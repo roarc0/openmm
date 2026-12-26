@@ -52,6 +52,7 @@ pub struct StaticGameData {
     /// Award/achievement definitions (icons/awards.txt).
     pub awards_table: Option<crate::assets::awards::AwardsTable>,
     /// Auto-journal entry definitions (icons/autonotes.txt).
+    pub note_tabs: crate::assets::autonotes::NoteTabs,
     pub autonotes_table: Option<crate::assets::autonotes::AutonotesTable>,
     /// Item definitions (icons/items.txt).
     pub items_table: Option<crate::assets::items::ItemsTable>,
@@ -145,6 +146,7 @@ impl StaticGameData {
             prof_table,
             news_table,
             awards_table,
+            note_tabs: crate::assets::autonotes::NoteTabs::load(&exe, autonotes_table.as_ref()),
             autonotes_table,
             items_table,
             spells_table,

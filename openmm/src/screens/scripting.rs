@@ -180,6 +180,9 @@ pub fn parse_action(input: &str) -> Action {
         return Action::House(H::Erase);
     }
     use crate::game::ui::journal::Section;
+    if let Some(tab @ 0..=4) = parse_string_arg(s, "NoteTab").and_then(|v| v.parse::<usize>().ok()) {
+        return Action::Journal(Section::NoteTab(tab));
+    }
     match s {
         "DayTopic()" => return Action::DayTopic,
         "MoreDialogue()" => return Action::MoreDialogue,
@@ -392,7 +395,8 @@ pub fn execute_actions(action_strings: &[String], ctx: &ScriptContext) -> Vec<Ac
             }
             _ => {
                 if !in_block || condition_met {
-                    let open_journal = matches!(action, Action::Journal(_));
+                    use crate::game::ui::journal::Section;
+                    let open_journal = matches!(action, Action::Journal(Section::Quests | Section::Notes));
                     result.push(action);
                     if open_journal {
                         result.push(Action::ShowScreen("journal".into()));

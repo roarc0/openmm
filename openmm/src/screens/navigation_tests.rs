@@ -111,6 +111,17 @@ fn journal_routes_open_the_shared_view() {
             [Action::Journal(section), Action::ShowScreen(journal.id.clone())]
         );
     }
+    for index in 0..5 {
+        let button = journal
+            .elements
+            .iter()
+            .find(|e| e.id() == format!("note_tab_{index}"))
+            .unwrap();
+        assert_eq!(
+            execute_actions(button.on_click(), &ctx),
+            [Action::Journal(Section::NoteTab(index))]
+        );
+    }
     for (key, id) in [("M", "icons/BUTTBK3"), ("T", "icons/BUTTBK4"), ("Q", "icons/BUTTBK1")] {
         let playing = &all["playing"];
         let button = playing.elements.iter().find(|e| e.id() == id).unwrap();

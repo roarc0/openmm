@@ -89,6 +89,72 @@ impl LodSerialise for AutonotesTable {
     }
 }
 
+/// Native book order differs from both the text categories and numeric ID order.
+/// MM6.exe 0x40D78E indexes a 5 × 48 table of little-endian IDs at 0x4BC1F8.
+#[derive(Default)]
+pub struct NoteTabs([Vec<u16>; 5]);
+
+impl NoteTabs {
+    pub(super) fn load(exe: &[u8], table: Option<&AutonotesTable>) -> Self {
+        if let Some(rows) = Self::read(exe) {
+            return rows;
+        }
+        // Keep the journal usable with a data-only installation.
+        let mut tabs = Self::default();
+        if let Some(table) = table {
+            for entry in &table.entries {
+                let slot = match entry.category.to_ascii_lowercase().as_str() {
+                    "potion" => 0,
+                    "stat" => 1,
+                    "obelisk" => 2,
+                    "seer" => 3,
+                    _ => 4,
+                };
+                tabs.0[slot].push(entry.id);
+            }
+        }
+        tabs
+    }
+
+    fn read(exe: &[u8]) -> Option<Self> {
+        let bytes = exe.get(0xbc1f8..0xbc1f8 + 5 * 96)?;
+        let mut tabs = Self::default();
+        let mut seen = [false; 129];
+        for (row, chunk) in tabs.0.iter_mut().zip(bytes.as_chunks::<96>().0) {
+            for &pair in chunk.as_chunks::<2>().0 {
+                let id = u16::from_le_bytes(pair);
+                if id == 0 {
+                    break;
+                }
+                if std::mem::replace(seen.get_mut(id as usize)?, true) {
+                    return None;
+                }
+                row.push(id);
+            }
+            if row.is_empty() {
+                return None;
+            }
+        }
+        Some(tabs)
+    }
+
+    pub fn ids(&self, tab: usize) -> &[u16] {
+        self.0.get(tab).map_or(&[], Vec::as_slice)
+    }
+}
+
+#[test]
+#[ignore = "requires installed MM6.exe"]
+fn original_autonote_tab_order() {
+    let assets = crate::assets::test_lod().unwrap();
+    let tabs = &assets.data().note_tabs;
+    assert_eq!([0, 1, 2, 3, 4].map(|index| tabs.ids(index).len()), [25, 48, 15, 9, 23]);
+    assert_eq!([0, 1, 2, 3, 4].map(|index| tabs.ids(index)[0]), [54, 1, 79, 108, 97]);
+    assert_eq!(&tabs.ids(1)[45..], &[94, 95, 96]);
+    assert_eq!(&tabs.ids(4)[10..12], &[107, 117]);
+    assert!(tabs.ids(5).is_empty());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

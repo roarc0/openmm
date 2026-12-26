@@ -5,6 +5,8 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, Debug)]
 #[repr(u16)]
 pub enum Label {
+    AutoNotes = 154,
+    CurrentQuests = 174,
     FoundGoldShared = 466,
     FoundGold = 467,
     FoundItem = 471,
