@@ -272,7 +272,7 @@ A trapped chest checks the active member’s Disarm Trap rank, intact equipped a
 
 ### Remaining screen checks
 
-Static audit of the 54 screens and seven fragments. The navigation tests exercise action parsing, target names, key bindings and layering. Pixel alignment and native input behavior still require playthroughs.
+Static audit of the original 54 screens and seven fragments. The event prompt was added afterward. The navigation tests exercise action parsing, target names, key bindings and layering. Pixel alignment and native input behavior still require playthroughs.
 
 - [x] Restore startup order from 0x4a6b45–0x4a6b87. The logos precede MM6Intro before the menu. Each skip flag works independently and playback leaves preferences unchanged.
 - [ ] Verify the MM6TITLE transition picture and both party starts. Retire the unused `char_detail` and `member_menu` copies after checking editor references.

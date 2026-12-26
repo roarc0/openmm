@@ -115,7 +115,8 @@ fn original_operands() {
         InputString {
             question: 14,
             answers: [15, 16],
-            jump_step: 23
+            jump_step: 23,
+            ..
         }
     );
     check!("cd1",59,2,SetSprite{decoration_id:394,visibility:1,sprite_name} if sprite_name=="crysdisc");
@@ -333,6 +334,7 @@ fn encode_command(event: &GameEvent) -> Vec<u8> {
             question,
             answers,
             jump_step,
+            ..
         } => fields!(26, question, answers[0], answers[1], jump_step),
         Cmd1B { first, second } => fields!(27, first, second),
         Cmd1C { value } => fields!(28, value),

@@ -60,3 +60,9 @@ Calendar and special predicates | Hour, weekday, month, day of year, base-vs-eff
 These scheduling choices still need comparison with MM6. A rewind or map entry starts relative intervals again, including after loading a save. Calendar timers use the game epoch. The three invalid hour bytes in T4 events 16–18 are logged and skipped until their semantics are known. OnRefillTimer has a separate lifecycle and remains unimplemented.
 
 **Exit criterion.** For every row of the opcode inventory, record the number of source records, decoded records, executed fixtures, persistently correct outcomes and deliberately unresolved records. Report metadata separately. Never silently turn a failed check into unconditional execution.
+
+### Questions and message windows
+
+MM6.exe dispatches 0x1A at 0x43d451. It saves the event and step at 0x43e2bc, compares both local STR answers using ASCII case folding at 0x4af370 and reads the success label at record offset 17. Spaces are significant. OUTD3 event 210 checks two pairs in succession with the same reply. Opcode 0x21 stores the following step at 0x43e35e. The runtime keeps the pending message, party selector and full step list while waiting. A map change clears the continuation. Escape cancels a typed question. The exact original cancellation behavior still needs verification.
+
+The event_prompt screen anchors its leather and border at y=352 and 347 (0x43a91e). ARRUS draws the message. LUCIDA draws the question and current response together at (13,355), using the format string at 0x4bf5cc and draw call at 0x43aa58. Six-line paging, fixed line spacing and the caret are approximations. The installed-data test checks all 19 question records. A Bevy input test covers typing, backspace, submission, cancellation and preserving the selected recipient.

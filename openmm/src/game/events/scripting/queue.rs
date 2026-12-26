@@ -16,6 +16,8 @@ pub(crate) struct EventSequence {
 pub struct EventQueue {
     sequences: VecDeque<EventSequence>,
     dialogue: Option<EventSequence>,
+    pub(super) waiting: Option<super::prompt::Continuation>,
+    pub(super) resumed: Option<super::prompt::Continuation>,
 }
 
 impl EventQueue {
@@ -78,6 +80,8 @@ impl EventQueue {
     /// Clear all pending sequences.
     pub fn clear(&mut self) {
         self.sequences.clear();
+        self.waiting = None;
+        self.resumed = None;
         self.dialogue = None;
     }
 

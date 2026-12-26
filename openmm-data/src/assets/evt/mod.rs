@@ -508,6 +508,9 @@ impl EvtFile {
                 }
                 // ── Remaining opcodes with param parsing ─────────
                 Some(EvtOpcode::InputString) => (params.len() >= 13).then(|| GameEvent::InputString {
+                    strings: Box::new(
+                        [0, 4, 8].map(|off| str_table.get(u32_at(params, off) as usize).cloned().unwrap_or_default()),
+                    ),
                     question: u32_at(params, 0),
                     answers: [u32_at(params, 4), u32_at(params, 8)],
                     jump_step: params[12],

@@ -62,6 +62,7 @@ pub(crate) struct AudioParams<'w> {
     pub house: Option<ResMut<'w, crate::game::ui::HouseProfile>>,
     pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
     pub registry: Option<Res<'w, crate::screens::PropertyRegistry>>,
+    pub fonts: Res<'w, crate::screens::fonts::GameFonts>,
     pub meshes: ResMut<'w, Assets<Mesh>>,
 }
 
@@ -137,18 +138,30 @@ pub(crate) fn process_events(
     time: Res<Time>,
     mut entities: MapEntityParams,
 ) {
-    let dialogue = event_queue.take_dialogue();
-    let sequence = if ui.mode == crate::game::ui::UiMode::World {
-        event_queue.pop()
+    if ui.mode == crate::game::ui::UiMode::EventPrompt {
+        return;
+    }
+    let resumed = event_queue.resumed.take();
+    let mut target = openmm_data::enums::EvtTargetCharacter::Active;
+    let mut message = String::new();
+    let sequence = if let Some(cont) = resumed {
+        target = cont.target;
+        message = cont.message;
+        Some(cont.sequence)
     } else {
-        dialogue
-            .filter(|_| {
-                matches!(
-                    ui.mode,
-                    crate::game::ui::UiMode::Building | crate::game::ui::UiMode::NpcDialogue
-                )
-            })
-            .or_else(|| event_queue.pop_feedback())
+        let dialogue = event_queue.take_dialogue();
+        if ui.mode == crate::game::ui::UiMode::World {
+            event_queue.pop()
+        } else {
+            dialogue
+                .filter(|_| {
+                    matches!(
+                        ui.mode,
+                        crate::game::ui::UiMode::Building | crate::game::ui::UiMode::NpcDialogue
+                    )
+                })
+                .or_else(|| event_queue.pop_feedback())
+        }
     };
     let Some(sequence) = sequence else {
         return;
@@ -162,7 +175,7 @@ pub(crate) fn process_events(
         .unwrap_or_default();
     info!("── Event{} ({} steps) ──", id_str, steps.len());
     let qb = game_assets.quests();
-    party.active_target = openmm_data::enums::EvtTargetCharacter::Active;
+    party.active_target = target;
     let mut reward_sound = false;
     let mut pc = sequence.entry;
     let mut iterations = 0u32;
@@ -250,12 +263,15 @@ pub(crate) fn process_events(
             }
             GameEvent::ShowMessage { str_id, text } => {
                 debug!("ShowMessage(id={}): {}", str_id, text);
+                message.clone_from(text);
                 if ui.mode == crate::game::ui::UiMode::NpcDialogue
                     && let Some(profile) = audio.npc.as_mut()
                 {
                     profile.greeting_text = Some(text.clone());
                 } else {
-                    ui.footer.set_status(text, 4.0, time.elapsed_secs_f64());
+                    if !steps[pc..].iter().any(|s| matches!(s.event, GameEvent::PressAnyKey)) {
+                        ui.footer.set_status(text, 4.0, time.elapsed_secs_f64());
+                    }
                 }
             }
             GameEvent::ShowFace { player, expression } => {
@@ -285,7 +301,17 @@ pub(crate) fn process_events(
                 warn!("PlayVideo('{}') — not yet wired to screen runtime", name);
             }
             GameEvent::PressAnyKey => {
-                debug!("Marker: PressAnyKey");
+                if !message.is_empty() && ui.mode == crate::game::ui::UiMode::World {
+                    let mut cont = super::prompt::Continuation {
+                        sequence,
+                        target: party.active_target,
+                        message,
+                    };
+                    cont.sequence.entry = pc;
+                    cont.display(&mut ui, &audio.fonts);
+                    event_queue.waiting = Some(cont);
+                    return;
+                }
             }
 
             // ── Sound ────────────────────────────────────────────────
@@ -847,15 +873,16 @@ pub(crate) fn process_events(
             GameEvent::ChangeEvent { new_event_id } => {
                 stub_event!("ChangeEvent", "event={}", new_event_id);
             }
-            GameEvent::InputString {
-                question,
-                answers,
-                jump_step,
-            } => {
-                stub_event!(
-                    "InputString",
-                    "question={question} answers={answers:?} jump={jump_step}"
-                );
+            GameEvent::InputString { .. } => {
+                let mut cont = super::prompt::Continuation {
+                    sequence,
+                    target: party.active_target,
+                    message,
+                };
+                cont.sequence.entry = pc;
+                cont.display(&mut ui, &audio.fonts);
+                event_queue.waiting = Some(cont);
+                return;
             }
             GameEvent::Cmd14 { .. } | GameEvent::Cmd1B { .. } | GameEvent::Cmd1C { .. } => {}
             GameEvent::Unhandled {

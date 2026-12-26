@@ -3,6 +3,7 @@
 mod control_flow;
 pub(crate) mod dispatch;
 mod progress;
+mod prompt;
 mod queue;
 mod timers;
 
@@ -17,6 +18,8 @@ impl Plugin for EventDispatchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EventQueue>()
             .init_resource::<timers::MapTimers>()
+            .add_systems(Update, prompt::layout.run_if(in_state(GameState::Game)))
+            .add_systems(PostUpdate, prompt::input.run_if(in_state(GameState::Game)))
             .add_systems(OnEnter(GameState::Game), timers::register)
             .add_systems(
                 Update,

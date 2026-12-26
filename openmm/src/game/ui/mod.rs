@@ -70,6 +70,7 @@ pub enum UiMode {
     /// Talking to a street NPC.
     NpcDialogue,
     Chest,
+    EventPrompt,
     Inventory,
     Stats,
     Rest,
@@ -85,6 +86,10 @@ pub enum UiMode {
 pub struct UiState {
     pub mode: UiMode,
     pub footer: FooterText,
+    pub(crate) prompt_lines: Vec<String>,
+    pub(crate) prompt_entry: Option<String>,
+    pub(crate) question: String,
+    pub(crate) prompt_page: usize,
 }
 
 /// Resource holding the image to display as a fullscreen overlay in the viewport area.
@@ -196,7 +201,15 @@ impl PropertySource for UiState {
 
     fn resolve(&self, path: &str) -> Option<String> {
         match path {
+            "footer" if self.mode == UiMode::EventPrompt => Some(String::new()),
             "" | "footer" => Some(self.footer.text().to_string()),
+            "reply" => self.prompt_entry.as_ref().map(|s| format!("{} {s}_", self.question)),
+            key if key.starts_with("prompt_") => {
+                let row = key.strip_prefix("prompt_")?.parse::<usize>().ok()?;
+                let remaining = self.prompt_lines.get(self.prompt_page * 6..)?;
+                let start = 6usize.saturating_sub(remaining.len());
+                remaining.get(row.checked_sub(start)?).cloned()
+            }
             "footer_color" => Some(self.footer.color().to_string()),
             _ => None,
         }

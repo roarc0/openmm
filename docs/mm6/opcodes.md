@@ -31,14 +31,14 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 17 | SetFacetBit | 32 | 9 | CD2 33 | id32, mask32, on8 | Update render, collision and interaction together
 18 | SetFacetBitOutdoors | 6 | 13 | OUTC3 220 | model32, face32, mask32, on8 | Apply decoded mask to outdoor geometry
 19 | RandomGoTo | 88 | 6 | D05 10 | six jump bytes | Roll valid branches, verify zero and duplicate handling
-1A | Question | 19 | 13 | CD1 69 | question32, answerA32, answerB32, jump8 | Suspend and compare typed answer
+1A | Question | 19 | 13 | CD1 69 | question32, answerA32, answerB32, jump8 | Compare both STR answers and resume at success label. Check Escape in MM6
 1B | Cmd1B | 1 | 2 | D09 21 | two unknown bytes | [Dispatcher advances without reading operands](checks.md#c05)
 1C | Cmd1C | 1 | 1 | D09 39 | one unknown byte | [Dispatcher advances without reading operands](checks.md#c05)
 1D | StatusText | 723 | 4 | CD1 8 | string32 | Use appropriate map or global string context
 1E | SetMessage | 676 | 4 | CD1 64 | string32 | Select conversation text and retain pending message
 1F | OnTimer | 42 | 10 | CD1 70 | 10-byte timer | Map clock dispatches continuations. Verify T4 hours, save phase and catch-up
 20 | SetLight | 312 | 5 | ORACLE 2 | light32, on8 | Mutate indoor light and illumination
-21 | SimpleMessage | 77 | 1 | CD1 64 | pad | Show pending message, wait and resume
+21 | SimpleMessage | 77 | 1 | CD1 64 | pad | Resume after the wait. Verify mouse dismissal and pagination
 22 | SummonObject | 45 | 22 | CD2 35 | type32, xyz, speed32, count8, random angle8 | Resolve MM6 object type and movement
 23 | ForPlayer | 359 | 1 | CD2 57 | target8 | Scope selection to invocation
 24 | GoTo | 362 | 1 | CD1 69 | step8 | Resolve by label within event

@@ -313,6 +313,8 @@ pub enum GameEvent {
     InputString {
         question: u32,
         answers: [u32; 2],
+        /// Map-local STR operands, kept alongside their wire indexes.
+        strings: Box<[String; 3]>,
         jump_step: u8,
     },
     /// Set NPC group news.
