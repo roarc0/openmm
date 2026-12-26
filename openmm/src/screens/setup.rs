@@ -17,6 +17,14 @@ use super::elements::{spawn_runtime_element, spawn_screen_crosshair, spawn_scree
 #[derive(Resource)]
 pub(super) struct ReturnToMenu(pub &'static str);
 
+pub(super) fn startup_screen(skip_logo: bool, skip_intro: bool) -> &'static str {
+    match (skip_logo, skip_intro) {
+        (false, _) => "3dologo",
+        (true, false) => "mm6Intro",
+        (true, true) => "menu",
+    }
+}
+
 /// Menu state: spawn Camera2d + load "menu" screen.
 pub(super) fn menu_screen_setup(
     destination: Option<Res<ReturnToMenu>>,
@@ -32,7 +40,7 @@ pub(super) fn menu_screen_setup(
 ) {
     commands.spawn((Camera2d, ScreenLayer("__camera__".into())));
 
-    let start = destination.map_or("3dologo", |screen| screen.0);
+    let start = destination.map_or_else(|| startup_screen(cfg.skip_logo, cfg.skip_intro), |screen| screen.0);
     commands.remove_resource::<ReturnToMenu>();
     show_screen(
         start,
