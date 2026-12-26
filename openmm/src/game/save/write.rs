@@ -53,13 +53,20 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
         std::process::id(),
         chrono::Utc::now().timestamp_micros()
     ));
+    time.advance_minutes(137);
+    world.game_vars.last_store_refill = 123456;
     let file = write_checkpoint(&dir, &save, &world, &party, &time, &transform, 150.).unwrap();
     let other = write_checkpoint(&dir, &save, &world, &party, &time, &transform, 150.).unwrap();
     assert_ne!(other, file);
+    let preview = image::RgbImage::from_pixel(150, 112, image::Rgb([251, 42, 99]));
+    embed_preview(&file, &preview).unwrap();
     let restored = ActiveSave::from_file(file.clone()).unwrap();
+    assert_eq!(restored.header.playing_time, time.ticks() as i64);
+    assert_eq!(restored.session.variables.last_store_refill, 123456);
+    assert_eq!(SaveFile::open(&file).unwrap().screenshot().unwrap().to_rgb8(), preview);
     assert_eq!(restored.party.position, [213, 86, 50]);
     assert_eq!(restored.party.direction, 1024);
-    assert_eq!(restored.party.ticks(), save.party.ticks());
+    assert_eq!(restored.party.ticks(), time.ticks());
     assert_eq!(restored.party.characters[0].recovery_delay, 53);
     assert_eq!(restored.party.characters[2].condition_mask(), 2);
     assert_eq!(restored.party.characters[2].hp, 7);
@@ -101,6 +108,7 @@ pub(super) fn write_checkpoint(
     let vars = &world.game_vars;
     let data = &mut snapshot.party;
     data.set_ticks(time.ticks());
+    snapshot.header.playing_time = i64::try_from(time.ticks())?;
     data.set_airborne(vars.flying && world.map.name.is_outdoor());
     data.gold = vars.gold;
     data.food = vars.food;
@@ -123,10 +131,8 @@ pub(super) fn write_checkpoint(
         saved.resistance_bonuses = member.resistance_bonuses;
         saved.sync_conditions(member.conditions, time.total_minutes());
     }
-    let mut chunks = vec![
-        ("party.bin", data.to_bytes()),
-        ("header.bin", snapshot.header.to_bytes().to_vec()),
-    ];
+    let source = SaveFile::open(&active.path)?;
+    let mut chunks = source.native_chunks(&snapshot.header, data)?;
     let mut session = super::Session {
         separate_indoor_rosters: true,
         active: party.active,
@@ -151,9 +157,7 @@ pub(super) fn write_checkpoint(
                 }
             }
         }
-        let bytes = SaveFile::open(&active.path)?
-            .updated_npcs(&snapshot.npcs)
-            .ok_or("invalid NPC data")?;
+        let bytes = source.updated_npcs(&snapshot.npcs).ok_or("invalid NPC data")?;
         chunks.push(("npcdata.bin", bytes));
     }
     fs::create_dir_all(dir)?;
@@ -180,6 +184,19 @@ pub(super) fn write_checkpoint(
     Ok(file)
 }
 
+/// Only update the newly published local checkpoint. If capture or encoding
+/// fails, the durable gameplay snapshot remains available without the preview.
+fn embed_preview(path: &Path, preview: &image::RgbImage) -> SaveResult<()> {
+    let bytes = openmm_data::assets::pcx::encode_preview(preview).ok_or("invalid preview dimensions")?;
+    let pending = path.with_extension("preview.tmp");
+    SaveFile::write_patched(path, &pending, &[("image.pcx", bytes)])?;
+    if let Err(err) = fs::rename(&pending, path) {
+        let _ = fs::remove_file(pending);
+        return Err(err.into());
+    }
+    Ok(())
+}
+
 /// Capture only the world rectangle, excluding the party HUD and controls.
 /// Publishing the archive independently keeps the save usable without GPU readback.
 fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::ScreenshotCaptured>) {
@@ -190,9 +207,7 @@ fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::Scr
         let (w, h) = (frame.width(), frame.height());
         let view = frame.crop_imm(w * 8 / 640, h * 8 / 480, w * 460 / 640, h * 344 / 480);
         let preview = view.resize_exact(150, 112, image::imageops::FilterType::Triangle);
-        if let Ok(mut file) = fs::File::create_new(path.with_extension("png"))
-            && let Err(err) = preview.to_rgb8().write_to(&mut file, image::ImageFormat::Png)
-        {
+        if let Err(err) = embed_preview(&path, &preview.to_rgb8()) {
             warn!("Could not encode save preview: {err}");
         }
     }

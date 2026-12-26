@@ -41,8 +41,8 @@ fn journal_ids_are_msb_first_and_only_notes_start_at_one() {
 
 impl SaveParty {
     /// 0x485f40 initializes the party, 0x4862b6 sets the two letter bits
-    /// and 0x4588b8 places it in New Sorpigal. Keep template shop rows
-    /// until the engine can roll the full stock on the first visit.
+    /// and 0x4588b8 places it in New Sorpigal. Keep the template rows as a fallback.
+    /// Cleared deadlines trigger generation on the first browse.
     pub fn start_campaign(&mut self) {
         let mut bytes = vec![0; PARTY_BIN_SIZE];
         bytes[..0x28].copy_from_slice(&self.raw[..0x28]);

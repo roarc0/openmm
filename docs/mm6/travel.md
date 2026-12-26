@@ -30,7 +30,7 @@ House | Type | Region | Raw slots
 
 ## Routes
 
-Offset 0 selects a one-based Games.lod file when byte 9 is zero, otherwise a MapStats ID per MMExtension TravelInfo. Bytes 1–7 mark Monday through Sunday, byte 8 gives days, and five little-endian integers at +12 give arrival XYZ, heading and quest gate. Confirm fare, discounts, route eligibility and day rounding in the original.
+Offset 0 selects a one-based Games.lod file when byte 9 is zero, otherwise a MapStats ID per MMExtension TravelInfo. Bytes 1–7 mark Monday through Sunday, byte 8 gives days, and five little-endian integers at +12 give arrival XYZ, heading and quest gate. The fare calculation at 0x49CECF uses 25 times the house multiplier for stables and 50 times for boats, then applies Merchant. House 59 is free. The trip at 0x49D920 applies hireling reductions, floors the duration at one day and advances 1,440 minutes per day. The installed service tests cover all 36 route records, weekday and quest restrictions, and a stale departure that cannot debit gold or advance time.
 
 Index | Destination | Days offered | Duration in days | Arrival XYZ | Direction | QBit
 --- | --- | --- | --- | --- | --- | ---

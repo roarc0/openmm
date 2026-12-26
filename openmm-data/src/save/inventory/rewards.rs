@@ -46,7 +46,7 @@ fn accepts(info: &ItemInfo, kind: u8) -> bool {
         21 => matches("Armor"),
         22..=33 => info.skill_group.eq_ignore_ascii_case(
             [
-                "Club", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Misc", "Staff", "Leather", "Chain", "Plate",
+                "Misc", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Club", "Staff", "Leather", "Chain", "Plate",
             ][usize::from(kind - 22)],
         ),
         34..=43 => matches(

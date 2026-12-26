@@ -138,3 +138,15 @@ impl super::party::SaveParty {
             .saturating_sub(effect(45) + effect(48) + effect(50) + effect(51))
     }
 }
+
+#[test]
+fn merchant_jobs_stack_before_mastery_once_per_profession() {
+    use crate::assets::house_services::purchase_price;
+    let mut party = super::party::SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
+    party.raw[0x5b34 + PROFESSION] = 20;
+    party.raw[0x5b34 + RECORD_SIZE + PROFESSION] = 21;
+    assert_eq!(purchase_price(100, 4., party.merchant(&[], 0x44)), 148);
+    assert_eq!(purchase_price(100, 4., party.merchant(&[], 0)), 252);
+    party.raw[0x5b34 + RECORD_SIZE + PROFESSION] = 20;
+    assert_eq!(purchase_price(100, 4., party.merchant(&[], 0x44)), 244);
+}

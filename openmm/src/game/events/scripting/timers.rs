@@ -54,7 +54,7 @@ impl MapTimers {
                     let period = u64::from(half_minutes) * (TICKS_PER_MINUTE / 2);
                     (period, now + period)
                 } else {
-                    if hour >= 24 || minute >= 60 || second >= 60 {
+                    if minute >= 60 || second >= 60 {
                         warn!("Unsupported EVT clock for event {id}: {hour}:{minute}:{second}");
                         continue;
                     }
@@ -75,6 +75,10 @@ impl MapTimers {
                     let day = MINS_PER_DAY * TICKS_PER_MINUTE;
                     let next = if refill && previous.is_none_or(|last| last == 0 || now.saturating_sub(last) >= day) {
                         0
+                    } else if hour >= 24 {
+                        // 0x439aa8 zero-extends the hour. The daily branch at
+                        // 0x439ce0 adds it to tomorrow, even beyond one day.
+                        now - now % day + day + offset
                     } else if refill {
                         if days == 1 {
                             now - now % day + day + offset
@@ -269,4 +273,18 @@ fn all_refill_timers_check_previous_visit_and_resume_once() {
         }
     }
     assert_eq!(total, 23);
+}
+
+#[test]
+#[ignore = "installed Temple of the Sun script"]
+fn t4_extended_hours_start_after_the_next_midnight() {
+    let assets = openmm_data::Assets::new(openmm_data::get_data_path()).unwrap();
+    let evt = EvtFile::parse(&assets, "t4").unwrap();
+    let mut timers = MapTimers::default();
+    let hour = 60 * TICKS_PER_MINUTE;
+    timers.schedule(&evt, 9 * hour, None);
+    for (id, hours) in [(16, 88), (17, 208), (18, 244)] {
+        let t = timers.pending.iter().find(|t| t.id == id).unwrap();
+        assert_eq!((t.entry, t.next, t.period), (1, (24 + hours) * hour, 24 * hour));
+    }
 }

@@ -363,11 +363,22 @@ impl LodWriter {
         }
         result[272..276].copy_from_slice(&(DIRECTORY as u32).to_le_bytes());
         result[284..286].copy_from_slice(&u16::try_from(members.len())?.to_le_bytes());
-        for (i, replacement) in members.into_iter().enumerate() {
-            let bytes = replacement.unwrap_or_else(|| {
-                let start = original.offsets[i];
-                &original.data[start..start + original.entries[i].size]
-            });
+        // Directory order need not match physical order. Keep gaps, trailing
+        // bytes and duplicate descriptors while replacing only named payloads.
+        let mut order: Vec<_> = (0..members.len()).collect();
+        order.sort_by_key(|&i| original.offsets.get(i).copied().unwrap_or(usize::MAX));
+        let mut cursor = end;
+        for i in order {
+            let bytes = if let Some(&start) = original.offsets.get(i) {
+                let stop = start + original.entries[i].size;
+                if start >= cursor {
+                    result.extend_from_slice(&original.data[cursor..start]);
+                }
+                cursor = cursor.max(stop);
+                members[i].unwrap_or(&original.data[start..stop])
+            } else {
+                members[i].ok_or("missing new LOD member")?
+            };
             let desc = DIRECTORY + i * FILE_HEADER_SIZE;
             let offset = i32::try_from(result.len() - DIRECTORY)?;
             result[desc + 16..desc + 20].copy_from_slice(&offset.to_le_bytes());
@@ -376,6 +387,7 @@ impl LodWriter {
         }
         let size = i32::try_from(result.len() - DIRECTORY)?;
         result[276..280].copy_from_slice(&size.to_le_bytes());
+        result.extend_from_slice(&original.data[cursor..]);
         Ok(result)
     }
 }
@@ -450,4 +462,20 @@ mod tests {
             assert!(result.is_err());
         }
     }
+}
+
+#[test]
+fn resizing_keeps_unindexed_trailer_outside_the_directory() {
+    let mut writer = LodWriter::new(Version::MM6);
+    writer.add_file("one", vec![1]);
+    let mut data = vec![];
+    writer.write_to(&mut data).unwrap();
+    data.extend_from_slice(b"tail");
+    let path = std::env::temp_dir().join(format!("openmm-trailer-{}.lod", std::process::id()));
+    std::fs::write(&path, data).unwrap();
+    let archive = LodArchive::open(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let bytes = LodWriter::patched_bytes(archive, &[("one", vec![2, 3])]).unwrap();
+    assert!(bytes.ends_with(b"tail"));
+    assert_eq!(&bytes[276..280], &34u32.to_le_bytes());
 }

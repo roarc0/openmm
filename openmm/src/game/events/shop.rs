@@ -16,6 +16,27 @@ use openmm_data::{
     save::{character::SaveCharacter, inventory::ItemService},
 };
 
+pub(super) fn refill(save: &mut ActiveSave, vars: &mut GameVariables, assets: &GameAssets, house: u32, ticks: u64) {
+    let mut rng = crate::game::player::party::creation::SplitMix64::seeded();
+    if save
+        .party
+        .refill_shop(assets.assets(), house, ticks, &mut vars.last_store_refill, |n| {
+            rng.index(n)
+        })
+        .is_none()
+    {
+        warn!("Could not generate stock for house {house}, retaining previous inventory");
+    }
+}
+
+pub(super) fn merchant(
+    save: &ActiveSave,
+    member: &crate::game::player::party::member::PartyMember,
+) -> openmm_data::assets::house_services::Merchant {
+    save.party
+        .merchant(&save.npcs, member.get_skill(EvtVariable::SKILL_MERCHANT))
+}
+
 pub(super) fn pack_page(
     service: ItemService,
     recipient: usize,
@@ -25,7 +46,7 @@ pub(super) fn pack_page(
     assets: &GameAssets,
     images: &mut Assets<Image>,
 ) -> Page {
-    let merchant = party.members[recipient].get_skill(EvtVariable::SKILL_MERCHANT);
+    let merchant = merchant(save, &party.members[recipient]);
     let character = &save.party.characters[recipient];
     let items = (0..SaveCharacter::PACK_CELLS)
         .map(|cell| {
@@ -44,7 +65,12 @@ pub(super) fn pack_page(
             let price = if service == ItemService::Sell && item.broken() {
                 1
             } else {
-                service_price(service, info.value as i32, entry.val, merchant)
+                service_price(
+                    service,
+                    character.pack_value(item, assets.assets())?,
+                    entry.val,
+                    merchant,
+                )
             };
             Some(PackOffer {
                 image: images.add(icon),

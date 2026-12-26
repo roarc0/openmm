@@ -34,6 +34,10 @@ These are project policies and design targets. Implementation progress belongs i
 
 **Adopted.** A static executable check can close an exact constant or deterministic transformation. Gameplay, timing and player experience need matched observations in both games. A file inventory, another engine, a decompiler or a passing Rust test alone cannot establish gameplay parity. The [tracker](status.md) defines the labels.
 
+## D06 · Isolate the last general store from guild stock
+
+**Adopted for MM6.** House 47 uses its standard row and a separate deadline in openmm.ron. Its calculated native deadline and special stock would overlap guild 119. Reserve the native fields for the guild. Older checkpoints default to a first-visit refill for this store. Revisit this choice if an original save demonstrates a distinct native field. See [the refill check](mm6/checks.md#c20).
+
 ## New decision template
 
 Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

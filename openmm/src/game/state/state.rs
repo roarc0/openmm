@@ -30,6 +30,8 @@ pub struct GameVariables {
     /// Global quest bits (set/cleared by event scripts).
     #[serde(skip)]
     pub quest_bits: std::collections::HashSet<i32>,
+    /// Store 47's native refill field overlaps the first guild deadline.
+    pub(crate) last_store_refill: u64,
     /// Party gold.
     #[serde(skip)]
     pub gold: i32,
@@ -150,6 +152,7 @@ impl Default for GameVariables {
             map_vars: [0; 100],
             quest_bits: std::collections::HashSet::new(),
             bank_gold: 0,
+            last_store_refill: 0,
             gold: 200, // Starting gold in MM6
             food: 7,
             reputation: 0,

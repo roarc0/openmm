@@ -46,9 +46,17 @@ Stables and boats | Timetable, repeated destinations, gates, fares, travel time,
 Homes, thrones, council, seer, Oracle | Residents, changing topics, conditional branches, absent residents, quest recovery and special progress
 Circus, jail, arena, shrines and entrances | Calendar availability, games, prizes, penalties, wait time, challenges, entry messages, return map, quest state and special handling
 
-**Data to recover.** MMExtension lists standard/special weapon generators at 0x4C43DC/0x4C45F8, armor generators at 0x4C4468/0x4C4684, magic levels at 0x4C4580/0x4C479C, guild join costs at 0x4C3E10, awards at 0x4C3E94 and spell tiers at 0x4C48B0. These are addresses in this build. Resolve rows rather than hand-authoring inventories. Compare standard shop rows 0–47 and special rows 1–46 with the current stock code, particularly general store 47. Validate guild slots 119–140 and their separate refill timestamps.
+### Shop and guild stock
 
-**Current working-tree behavior to verify.** `openmm-data/src/assets/house_services.rs` and `openmm/src/game/events/houses.rs` contain initial service handling. The current merchant discount uses zero without skill, otherwise 7 + rank × 3/4/5 percent by mastery with a one-third price floor. Test the reference at rank 4 Expert, before modifiers, for a 100-gold service. The working code quotes 77. Verify hiring effects, reputation and rounding per service before generalizing this to shop sales. Training currently waits until the next 05:00 plus 172 hours once per visit. Confirm edge cases around 05:00.
+Browsing a shop checks the saved deadline against party ticks. Equality keeps the old stock. A later visit replaces the rows together and sets the next deadline using column C of 2DEvents in days. Failed generation leaves the rows and deadline unchanged. Weapon, armor and magic shops have 6, 8 and 12 slots per row. General stores expose a single six-slot row. The original addresses put store 47's next refill on guild 119's timestamp and its unused special row on the first guild inventory. OpenMM keeps store 47's deadline in openmm.ron and leaves the overlapping fields to the guild.
+
+The stock reader follows MM6.exe 0x49FB40 and 0x49FD40. Weapon rows begin at 0x4C43DC and 0x4C45F8. Armor uses 0x4C4468 and 0x4C4684 with a second selector from slot four. Magic uses 0x4C4580 and 0x4C479C. General stores use 0x4C459C. Guilds 119–140 draw twelve books from their schools and the limits at 0x4C48B0. The installed test `refill_is_atomic_persistent_and_independent` exercises all shops and guilds, including sold slots and reload. Exact random sequences still need a paired run.
+
+### Pricing and training
+
+The item record supplies ordinary bonus strength and the special modifier for buying, selling, repair and Golden Touch (0x448610). Merchant at 0x485340 adds 4, 6, 3, 4 and 8 ranks for professions 20, 21, 48, 49 and 50 respectively, once per profession. A nonzero total gets 7 plus the rank times 3, 4 or 5 by mastery. The inspected price routines do not read reputation. Purchases floor at item value, sales cap at item value and discounted services floor at a third.
+
+Training uses the ten limits at 0x4C3E80, current level, class ID modulo three plus one, and the house multiplier. The first successful training per visit waits for the next 05:00 and adds 172 hours (0x49A013 and 0x488BD0). A start exactly at 05:00 waits until the following morning. `training_charges_once_per_level_and_travel_rechecks_departure` exercises the New Sorpigal cap and elapsed time.
 
 ## NPCs, dialogue and hirelings
 

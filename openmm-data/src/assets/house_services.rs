@@ -4,6 +4,7 @@ use super::twodevents::HouseEntry;
 use crate::Assets;
 use std::collections::HashMap;
 pub mod lesson;
+pub(crate) mod stock;
 
 #[cfg(test)]
 mod tests {
@@ -92,6 +93,7 @@ impl Route {
 
 #[derive(Default)]
 pub struct HouseServices {
+    pub(crate) stock: stock::StockTables,
     awards: HashMap<u32, u8>,
     fees: Vec<i32>,
     routes: HashMap<u32, Vec<Route>>,
@@ -106,7 +108,10 @@ impl HouseServices {
         self.limits.get(&house).copied()
     }
     pub(super) fn load(data: &[u8], assets: &Assets) -> Self {
-        let mut table = Self::default();
+        let mut table = Self {
+            stock: stock::StockTables::read(data),
+            ..Self::default()
+        };
         table.load_guilds(data);
         for id in TRAINERS {
             let at = TRAINING_BASE + id as usize * 2;
@@ -138,9 +143,29 @@ impl HouseServices {
     }
 }
 
-// 0x485340, before follower bonuses. House services cap the reduction at two thirds.
-fn merchant_percent(skill: u8) -> i32 {
-    let rank = i32::from(skill & 0x3f);
+/// Effective Merchant percentage, including followers. MM6 0x485340
+/// reads the skill and the professions, without a reputation adjustment.
+#[derive(Clone, Copy)]
+pub struct Merchant(i32);
+
+impl From<u8> for Merchant {
+    fn from(skill: u8) -> Self {
+        Self(merchant_percent(skill, 0))
+    }
+}
+
+impl crate::save::SaveParty {
+    pub fn merchant(&self, npcs: &[crate::save::npc::SavedNpc], skill: u8) -> Merchant {
+        let bonus = [(20, 4), (21, 6), (48, 3), (49, 4), (50, 8)]
+            .into_iter()
+            .filter(|&(id, _)| self.has_profession(npcs, id))
+            .map(|(_, n)| n)
+            .sum();
+        Merchant(merchant_percent(skill, bonus))
+    }
+}
+fn merchant_percent(skill: u8, bonus: i32) -> i32 {
+    let rank = i32::from(skill & 0x3f) + bonus;
     let factor = if skill & 0x80 != 0 {
         5
     } else if skill & 0x40 != 0 {
@@ -151,31 +176,32 @@ fn merchant_percent(skill: u8) -> i32 {
     if rank == 0 { 0 } else { 7 + rank * factor }
 }
 /// MM6 0x49ea80 truncates the markup before applying Merchant and floors at item value.
-pub fn purchase_price(value: i32, multiplier: f32, merchant: u8) -> i32 {
-    let marked = (value as f32 * multiplier) as i32;
-    (marked.saturating_mul(100 - merchant_percent(merchant)) / 100)
-        .max(value)
-        .max(1)
+pub fn purchase_price(value: i32, multiplier: f32, merchant: impl Into<Merchant>) -> i32 {
+    let marked = (f64::from(value) * f64::from(multiplier)) as i32;
+    (marked.saturating_mul(100 - merchant.into().0) / 100).max(value).max(1)
 }
 
-fn discount(price: i32, skill: u8) -> i32 {
-    let percent = merchant_percent(skill);
+fn discount(price: i32, skill: impl Into<Merchant>) -> i32 {
+    let percent = skill.into().0;
     (price.saturating_mul(100 - percent) / 100).max(price / 3)
 }
 
 impl HouseEntry {
-    pub fn fare(&self, merchant: u8) -> i32 {
+    pub fn fare(&self, merchant: impl Into<Merchant>) -> i32 {
         if self.id == FREE_BOAT {
             return 0;
         }
         let base = if self.id < FIRST_BOAT { 25. } else { 50. };
-        discount((self.val * base) as i32, merchant)
+        discount((f64::from(self.val) * base) as i32, merchant)
     }
-    pub fn food_offer(&self, merchant: u8) -> (i32, i32) {
+    pub fn food_offer(&self, merchant: impl Into<Merchant>) -> (i32, i32) {
         (self.val as i32, discount((self.val.powi(3) * 0.01) as i32, merchant))
     }
-    pub fn training_cost(&self, level: u8, tier: u8, merchant: u8) -> i32 {
-        discount((self.val * f32::from(level) * (1. + f32::from(tier))) as i32, merchant)
+    pub fn training_cost(&self, level: u8, tier: u8, merchant: impl Into<Merchant>) -> i32 {
+        discount(
+            (f64::from(self.val) * f64::from(level) * (1. + f64::from(tier))) as i32,
+            merchant,
+        )
     }
 }
 
@@ -226,15 +252,15 @@ fn shop_quotes_match_native_service_divisors() {
 use crate::save::inventory::ItemService;
 /// 0x49ea20, 0x49ead0, 0x49eb30. Merchant adds a share of the item's
 /// value on sale, but discounts the shop fee on repairs and identification.
-pub fn service_price(service: ItemService, value: i32, multiplier: f32, merchant: u8) -> i32 {
+pub fn service_price(service: ItemService, value: i32, multiplier: f32, merchant: impl Into<Merchant>) -> i32 {
     match service {
         ItemService::Sell => {
-            let base = (value as f32 / (multiplier + 2.)) as i32;
-            let bonus = value.saturating_mul(merchant_percent(merchant)) / 100;
+            let base = (f64::from(value) / (f64::from(multiplier) + 2.)) as i32;
+            let bonus = value.saturating_mul(merchant.into().0) / 100;
             base.saturating_add(bonus).min(value)
         }
         ItemService::Identify => discount((multiplier * 50.) as i32, merchant),
-        ItemService::Repair => discount((value as f32 / (6. - multiplier)) as i32, merchant),
+        ItemService::Repair => discount((f64::from(value) / (6. - f64::from(multiplier))) as i32, merchant),
     }
     .max(1)
 }
@@ -256,7 +282,7 @@ impl HouseEntry {
             _ => false,
         }
     }
-    pub fn room_price(&self, merchant: u8) -> i32 {
+    pub fn room_price(&self, merchant: impl Into<Merchant>) -> i32 {
         discount((self.val * self.val * 0.1) as i32, merchant)
     }
 }
@@ -304,7 +330,7 @@ impl HouseServices {
 impl HouseEntry {
     /// 0x49c4cd handles mundane guilds. Magic guild study uses the integer
     /// part of Val before the multiplication in the shop command handler.
-    pub fn study_price(&self, merchant: u8) -> i32 {
+    pub fn study_price(&self, merchant: impl Into<Merchant>) -> i32 {
         match self.id {
             119..=140 => (self.val as i32) * 500,
             141..=146 => discount((100. * self.val) as i32, merchant),
@@ -369,3 +395,49 @@ impl HouseServices {
 pub const ALREADY_MEMBER: u16 = 137;
 pub const NOT_ENOUGH_GOLD: u16 = 260;
 pub const INCAPACITATED: u16 = 264;
+
+#[test]
+#[ignore = "installed MM6 house and destination tables"]
+fn scheduled_routes_and_training_limits_match_executable() {
+    let a = crate::test_lod().unwrap();
+    let db = a.data().houses.as_ref().unwrap();
+    let services = &db.services;
+    assert_eq!(
+        TRAINERS
+            .map(|id| services.training_limit(id).unwrap())
+            .collect::<Vec<_>>(),
+        [15, 60, 40, 65535, 20, 100, 200, 30, 80, 50]
+    );
+    assert_eq!((48..=67).map(|id| services.routes(id).len()).sum::<usize>(), 36);
+    for house in 48..=67 {
+        let routes = services.routes(house);
+        assert!(!routes.is_empty());
+        for route in routes {
+            assert!(a.data().mapstats.get(&route.map).is_some());
+            assert!((0..7).any(|day| route.offered(day, |_| true)));
+            assert!(!route.offered(7, |_| true));
+        }
+    }
+    let trainer = &db.houses[&79];
+    assert_eq!(trainer.training_cost(4, 0, 0), 40);
+    assert_eq!(trainer.training_cost(4, 1, 0x44), 61);
+    assert_eq!(trainer.training_cost(4, 2, 0xbf), 40);
+    let mist = &services.routes(57)[0];
+    assert_eq!(
+        (&*mist.map, mist.days, mist.xyz, mist.heading),
+        ("oute2.odm", 3, [-4225, -14604, 177], 0)
+    );
+    assert_eq!(
+        (0..7).filter(|&day| mist.offered(day, |_| false)).collect::<Vec<_>>(),
+        [1, 3, 5]
+    );
+    assert!(
+        services
+            .routes(59)
+            .iter()
+            .all(|route| !route.offered(6, |_| false) && route.offered(6, |id| id == 168))
+    );
+    assert_eq!(db.houses[&48].fare(0x44), 19);
+    assert_eq!(db.houses[&57].fare(0x44), 77);
+    assert_eq!(db.houses[&59].fare(0x44), 0);
+}

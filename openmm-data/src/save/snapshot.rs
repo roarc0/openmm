@@ -10,6 +10,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+type NativeChunks = Vec<(&'static str, Vec<u8>)>;
+
 const RUNTIME: &str = "openmm.bin";
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -17,6 +19,22 @@ impl SaveFile {
     /// Optional OpenMM-only state. Original MM6 archives have no such member.
     pub fn runtime_state(&self) -> Option<Vec<u8>> {
         self.lod.get_file_raw(RUNTIME)
+    }
+
+    pub fn native_chunks(&self, header: &SaveHeader, party: &SaveParty) -> Result<NativeChunks, Box<dyn Error>> {
+        let mut updates = Vec::new();
+        // Some editions append extra data to fixed-size structures.
+        for (name, fields) in [
+            ("party.bin", party.to_bytes()),
+            ("header.bin", header.to_bytes().to_vec()),
+        ] {
+            let mut raw = self.lod.get_file_raw(name).ok_or("missing native member")?;
+            raw.get_mut(..fields.len())
+                .ok_or("short native member")?
+                .copy_from_slice(&fields);
+            updates.push((name, raw));
+        }
+        Ok(updates)
     }
 
     pub fn write_snapshot(
@@ -33,17 +51,7 @@ impl SaveFile {
         let mut party = party.clone();
         party.set_ticks(header.playing_time as u64);
         let mut updates = vec![(RUNTIME, runtime.to_vec())];
-        // Some editions append extra data to fixed-size structures.
-        for (name, fields) in [
-            ("party.bin", party.to_bytes()),
-            ("header.bin", header.to_bytes().to_vec()),
-        ] {
-            let mut raw = self.lod.get_file_raw(name).ok_or("missing native member")?;
-            raw.get_mut(..fields.len())
-                .ok_or("short native member")?
-                .copy_from_slice(&fields);
-            updates.push((name, raw));
-        }
+        updates.extend(self.native_chunks(header, &party)?);
         if !npcs.is_empty() {
             let raw = self.updated_npcs(npcs).ok_or("invalid NPC data")?;
             updates.push(("npcdata.bin", raw));

@@ -2,6 +2,8 @@
 
 [MM6 guide](README.md) · [World lifecycle](world.md) · [Existing game state](../game-state.md)
 
+OpenMM checkpoints write the same tick count into header.bin and party.bin. Fixed-size updates preserve any extra member bytes. Resizing keeps unindexed gaps and the archive trailer. After publication, a successful screenshot updates image.pcx in the new slot through a verified temporary archive. The preview uses 150 × 112 RGB pixels in three RLE planes. Older local PNG previews still load. The checkpoint regression reopens the slot and verifies pixels, time, session state and the unchanged source. Original-engine readback remains a separate check.
+
 ## Data ownership
 
 Layer | Contents and policy

@@ -55,8 +55,91 @@ fn value(r: &[u8], base: usize, a: &Assets) -> Option<usize> {
         base.checked_add(modifier)
     }
 }
-fn bonus(a: &Assets, col: usize, rank: usize, roll: &mut impl FnMut(usize) -> usize) -> Option<(usize, usize, usize)> {
-    let special = col < 3 || (rank > 0 && roll(100) >= 80);
+fn quoted_value(record: &[u8], assets: &Assets) -> Option<i32> {
+    let id = super::number(record)?;
+    let base = assets.data().items_table.as_ref()?.get(id)?.value;
+    i32::try_from(value(record, base as usize, assets)?).ok()
+}
+
+impl super::SaveParty {
+    pub fn shop_value(&self, house: u32, stock: super::Stock, slot: usize, a: &Assets) -> Option<i32> {
+        let at = stock.offset(house, slot)?;
+        quoted_value(self.raw.get(at..at + ITEM_SIZE)?, a)
+    }
+}
+impl SaveCharacter {
+    pub fn pack_value(&self, item: PackItem, a: &Assets) -> Option<i32> {
+        if self.pack_item(item.cell)? != item {
+            return None;
+        }
+        let at = ITEMS + item.record * ITEM_SIZE;
+        quoted_value(&self.raw[at..at + ITEM_SIZE], a)
+    }
+}
+
+fn bonus_column(info: &crate::assets::items::ItemInfo) -> Option<usize> {
+    Some(match info.equip_stat.to_ascii_lowercase().as_str() {
+        "weapon" | "weapon1or2" => 0,
+        "weapon2" => 1,
+        "missile" => 2,
+        "armor" => 3,
+        "shield" => 4,
+        "helm" => 5,
+        "belt" => 6,
+        "cloak" => 7,
+        "gauntlets" => 8,
+        "boots" => 9,
+        "ring" => 10,
+        "amulet" => 11,
+        _ => return None,
+    })
+}
+
+pub(super) fn roll_shop_bonus(
+    record: &mut [u8],
+    a: &Assets,
+    info: &crate::assets::items::ItemInfo,
+    level: u8,
+    roll: &mut impl FnMut(usize) -> usize,
+) -> Option<()> {
+    let col = bonus_column(info)?;
+    let raw = a.get_decompressed("icons/rnditems.txt").ok()?;
+    let chance = |label: &[u8]| {
+        let row = rows(&raw).find(|r| r.get(1).is_some_and(|s| s.trim_ascii() == label))?;
+        number(row.get(usize::from(level) + 1)?)
+    };
+    let (standard, special) = if col < 3 {
+        (0, chance(b"Special %")?)
+    } else {
+        (chance(b"Standard")?, chance(b"Special")?)
+    };
+    if standard + special == 0 {
+        return Some(());
+    }
+    let draw = roll(100);
+    if draw >= standard + special {
+        return Some(());
+    }
+    // 0x448d26 limits special enchantment groups by treasure level.
+    let groups: &[u8] = match level {
+        3 => b"AB",
+        4 => b"ABC",
+        5 => b"BCD",
+        6 => b"D",
+        _ => b"",
+    };
+    apply_bonus(record, a, col, draw >= standard, usize::from(level), groups, roll)
+}
+
+fn apply_bonus(
+    record: &mut [u8],
+    a: &Assets,
+    col: usize,
+    special: bool,
+    level: usize,
+    groups: &[u8],
+    roll: &mut impl FnMut(usize) -> usize,
+) -> Option<()> {
     let name = if special { "spcitems" } else { "stditems" };
     let raw = a.get_decompressed(format!("icons/{name}.txt")).ok()?;
     let column = if special { col + 2 } else { col - 1 };
@@ -65,7 +148,7 @@ fn bonus(a: &Assets, col: usize, rank: usize, roll: &mut impl FnMut(usize) -> us
         if r.first()?.trim_ascii().is_empty() {
             break;
         }
-        if special && !matches!(r.get(15)?.trim_ascii(), b"A" | b"B") {
+        if special && !groups.contains(r.get(15)?.trim_ascii().first()?) {
             continue;
         }
         let w = number(r.get(column)?)?;
@@ -87,15 +170,17 @@ fn bonus(a: &Assets, col: usize, rank: usize, roll: &mut impl FnMut(usize) -> us
         }
     })?;
     if special {
-        return Some((0, 0, id));
+        record[12..16].copy_from_slice(&(id as u32).to_le_bytes());
+        return Some(());
     }
-    let bounds = rows(&raw).find(|r| {
-        r.first().is_some_and(|f| f.is_empty())
-            && r.get(1).and_then(|v| number(v)) == Some(if rank == 0 { 3 } else { 4 })
-    })?;
+    let bounds = rows(&raw)
+        .find(|r| r.first().is_some_and(|f| f.is_empty()) && r.get(1).and_then(|v| number(v)) == Some(level))?;
     let min = number(bounds.get(2)?)?;
     let max = number(bounds.get(3)?)?;
-    Some((id, min + roll(max.checked_sub(min)? + 1), 0))
+    let strength = min + roll(max.checked_sub(min)? + 1);
+    record[4..8].copy_from_slice(&(id as u32).to_le_bytes());
+    record[8..12].copy_from_slice(&(strength as u32).to_le_bytes());
+    Some(())
 }
 impl SaveCharacter {
     pub fn cast_on_item(
@@ -122,29 +207,13 @@ impl SaveCharacter {
                 }
             }
             29 if item.id <= 134 && r[4..16].iter().all(|v| *v == 0) => {
-                let col = match info.equip_stat.to_ascii_lowercase().as_str() {
-                    "weapon" | "weapon1or2" => 0,
-                    "weapon2" => 1,
-                    "missile" => 2,
-                    "armor" => 3,
-                    "shield" => 4,
-                    "helm" => 5,
-                    "belt" => 6,
-                    "cloak" => 7,
-                    "gauntlets" => 8,
-                    "boots" => 9,
-                    "ring" => 10,
-                    "amulet" => 11,
-                    _ => return None,
-                };
+                let col = bonus_column(info)?;
                 if col < 3 && rank < 2 {
                     return None;
                 }
                 if success && info.value >= if col < 3 { 250 } else { 450 } {
-                    let (id, strength, special) = bonus(a, col, rank, &mut roll)?;
-                    for (chunk, n) in r[4..16].as_chunks_mut::<4>().0.iter_mut().zip([id, strength, special]) {
-                        chunk.copy_from_slice(&(n as u32).to_le_bytes());
-                    }
+                    let special = col < 3 || (rank > 0 && roll(100) >= 80);
+                    apply_bonus(r, a, col, special, if rank == 0 { 3 } else { 4 }, b"AB", &mut roll)?;
                     return Some(0);
                 }
             }
@@ -153,4 +222,27 @@ impl SaveCharacter {
         r[FLAGS] |= 2;
         Some(0)
     }
+}
+
+#[test]
+#[ignore = "installed item and bonus tables"]
+fn quoted_value_survives_purchase_and_reload() {
+    let a = crate::test_lod().unwrap();
+    let mut bytes = vec![0; crate::save::party::PARTY_BIN_SIZE];
+    let start = super::STANDARD + super::ROW_SIZE;
+    bytes[start] = 1;
+    bytes[start + 4] = 1;
+    bytes[start + 8] = 5;
+    let mut p = super::SaveParty::parse(&bytes);
+    assert_eq!(p.shop_value(1, super::Stock::Standard, 0, &a), Some(550));
+    p.take_stock(1, super::Stock::Standard, 0, 0, (1, 1)).unwrap();
+    let p = super::SaveParty::parse(&p.to_bytes());
+    let c = &p.characters[0];
+    assert_eq!(c.pack_value(c.pack_item(0).unwrap(), &a), Some(550));
+    bytes[start + 4] = 0;
+    bytes[start + 12] = 1;
+    assert_eq!(
+        super::SaveParty::parse(&bytes).shop_value(1, super::Stock::Standard, 0, &a),
+        Some(1050)
+    );
 }

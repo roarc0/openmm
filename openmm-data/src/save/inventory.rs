@@ -3,6 +3,7 @@
 pub mod chest;
 pub mod equipment;
 mod magic;
+mod refill;
 pub mod rewards;
 pub mod starting;
 use super::{character::SaveCharacter, party::SaveParty};

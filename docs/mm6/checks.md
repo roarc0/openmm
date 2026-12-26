@@ -21,7 +21,7 @@ At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 n
 
 **Verified · START · initial resources.** At `0x485F59..0x485FA2` the party receives 0x21C00 ticks at +0x98 with a zero high word, 200 gold at +0xE0, zero bank gold at +0xE4 and 7 food at +0xBC. At 256 ticks per game minute this is 09:00.
 
-`reset_campaign_discards_developer_progress` in `openmm-data/src/save/party/start.rs` checks the reset from installed `new.lod`. The template contains advanced progress. See [template inventory](persistence.md#template-inventory). Shop stock and custom party generation need separate checks.
+`reset_campaign_discards_developer_progress` in `openmm-data/src/save/party/start.rs` checks the reset from installed `new.lod`. The template contains advanced progress. See [template inventory](persistence.md#template-inventory). See [C20](#c20) for stock on first browse. Custom party generation needs separate checks.
 
 ## C02
 
@@ -62,6 +62,8 @@ At `2be71d6` the parser dropped 565 records. See the [corrected layouts](events.
 ## C06
 
 **Tested · SAVE · local restore.** `checkpoint_reloads_live_values_without_overwriting_source` in `openmm/src/game/save/write.rs` writes a distinct temporary checkpoint and compares source bytes. Check position [213, 86, 50], direction 1024, HP 7, condition mask 2, gold 654, bank 123, Q62, NPC 1 location 111 and second topic 123, active index 2, map variable 17 = 2 and dead OUTE3 actor 88.
+
+The checkpoint test advances 137 minutes, verifies header and party ticks, reopens a 150 × 112 RGB preview and checks store 47’s separate deadline. `resizing_keeps_unindexed_trailer_outside_the_directory` exercises trailer preservation.
 
 The menu writer stages, verifies and publishes a separate `openmm-*.mm6` checkpoint. A successful local restore leaves [native interchange](persistence.md) open. Back up originals, compare hashes and use only disposable copies for that test.
 
@@ -117,7 +119,7 @@ Copy this section under the next C number. Keep both observations even when they
 
 **Timers · data and scheduler integration.** Both timer opcodes use the same ten-byte layout. C05 covers 42 OnTimer and 23 OnRefillTimer records. Run `timer_operands_preserve_flags_interval_and_reserved_word` to check nonzero reserved bytes independently of the installed examples.
 
-Run `trap_clock_resumes_after_marker_once_across_rest_and_map_changes` with ignored tests enabled. CD1 event 70 queues its spell once after ten game minutes, including when a rest spans multiple deadlines. D04 event 56 queues at noon. `simultaneous_deadlines_keep_each_script_and_rewind_rearms_them` checks stable order and rewinds. These are local scheduling checks. Original execution of T4 events 16–18, refill timing and phase across saves remain open. See [timer behavior](events.md).
+Run `trap_clock_resumes_after_marker_once_across_rest_and_map_changes` with ignored tests enabled. CD1 event 70 queues its spell once after ten game minutes, including when a rest spans multiple deadlines. D04 event 56 queues at noon. `simultaneous_deadlines_keep_each_script_and_rewind_rearms_them` checks stable order and rewinds. `t4_extended_hours_start_after_the_next_midnight` reads T4 events 16–18 and checks the three initial offsets and daily periods. These are local scheduling checks. Original execution of T4 events 16–18, refill timing and phase across saves remain open. See [timer behavior](events.md).
 
 ## C09
 
@@ -255,6 +257,17 @@ At 0x4031B3–0x4034D6, Queen death sets Q202 and plays sound 997. Reactor death
 Run `cargo test --locked -p openmm --lib hive -- --include-ignored`. The two campaign tests spawn the installed bosses and inject duplicate lethal events. They check the doors, relocation, one set of reinforcements, early exit without the Queen, missing ritual at either decision, and HIVE 60 with the ritual in pack four. The success path checks item removal, award 36 and quest flags across checkpoints. Player attacks, actual escape and a continuous original playthrough remain separate checks.
 
 **Endings.** 0x43C357–0x43C3A4 dispatches special houses 600–602. At 0x4A6D54 the shared Comped movie leads to End_dome and End_seq1 on success or Planetxp on loss. Case 602 skips the acknowledgement. Run the installed `ending_` tests for decoding, routing, story text and score. Compare playback, sound, score layout and post-result destinations against a live original run. OpenMM currently returns to the world after victory and the menu after loss. It does not write a commemorative PCX.
+
+## C20
+
+**Services · executable inspection and local integration.** Run `cargo test --workspace --lib -- --include-ignored service_tests refill_is_atomic scheduled_routes quoted_value merchant_jobs` with the installed data. See [economy](economy.md) and [routes](travel.md).
+
+- Check all 47 shops and 22 guilds. Buy a weapon, reopen the shop, then cross the exact deadline by one minute. Check the first fire guild's last book after a visit to store 47 and reject a nonmember purchase.
+- The item test follows a 50-gold sword with five bonus points through purchase and reload at 550 gold. A separate special modifier adds 1,000. The Merchant test uses two different professions, then two copies of the same job.
+- Check all ten training limits and the 04:59 and 05:00 boundary. New Sorpigal charges 140 gold to advance an unpromoted knight from level 14 to 15. A second request at the cap leaves gold and time unchanged.
+- Check 36 distinct scheduled routes, the Mist boat and the quest gate at house 59. A departure that expires while selected leaves gold, time and the transition queue unchanged.
+
+These tests do not establish matched random draws or a live original-engine playthrough.
 
 ## NPC dialogue layout
 

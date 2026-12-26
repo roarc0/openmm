@@ -123,7 +123,9 @@ impl UiAssets {
         let img = if slot_name.starts_with("openmm-")
             && path.parent() == Some(crate::game::save::slots::local_saves_dir().as_path())
         {
-            image::open(path.with_extension("png")).ok()?
+            image::open(path.with_extension("png"))
+                .ok()
+                .or_else(|| openmm_data::save::file::SaveFile::open(&path).ok()?.screenshot())?
         } else {
             openmm_data::save::file::SaveFile::open(path).ok()?.screenshot()?
         };
