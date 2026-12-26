@@ -195,6 +195,16 @@ pub enum ScreenKind {
     Modal,
 }
 
+/// Gameplay outcomes whose sound is selected by the visible screen stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum FeedbackSound {
+    GoldChanged,
+    ItemPickedUp,
+    HouseEntered,
+    HouseExited,
+    TempleHealed,
+}
+
 /// A UI screen definition — the root of a .screen.ron file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Screen {
@@ -210,6 +220,9 @@ pub struct Screen {
         skip_serializing_if = "Sound::is_empty"
     )]
     pub sound: Sound,
+    /// DSounds names. A blank entry silences an inherited cue.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub feedback_sounds: BTreeMap<FeedbackSound, String>,
     /// Keyboard shortcuts. Key = key name (e.g. "Escape", "Return", "N"), Value = actions.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keys: BTreeMap<String, Vec<String>>,
@@ -632,6 +645,7 @@ impl Screen {
             id: id.into(),
             kind: ScreenKind::default(),
             sound: Sound::None,
+            feedback_sounds: BTreeMap::new(),
             keys: BTreeMap::new(),
             on_load: Vec::new(),
             on_close: Vec::new(),

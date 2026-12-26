@@ -588,6 +588,7 @@ fn house_audio_dispatch_reaches_nonspatial_players_only_when_open() {
         .insert_resource(State::new(GameState::Game))
         .init_resource::<crate::system::config::GameConfig>()
         .init_resource::<Assets<AudioSource>>()
+        .insert_resource(crate::game::sound::effects::test_hud())
         .init_resource::<audio::Visit>()
         .add_plugins(EffectsPlugin)
         .add_systems(Update, audio::update.after(process_events));

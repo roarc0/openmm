@@ -5,9 +5,10 @@ use crate::{
     game::{
         player::party::{Party, creation::SplitMix64},
         save::{ActiveSave, actors::Origin},
-        sound::effects::PlayUiSoundEvent,
+        sound::effects::Feedback,
         state::WorldState,
     },
+    screens::FeedbackSound,
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
 use openmm_data::assets::global_text::Label;
@@ -27,7 +28,7 @@ pub(crate) struct Corpses<'w, 's> {
         With<ActorDead>,
     >,
     rng: Local<'s, Option<SplitMix64>>,
-    sounds: Option<MessageWriter<'w, PlayUiSoundEvent>>,
+    sounds: Feedback<'w>,
 }
 
 impl Corpses<'_, '_> {
@@ -65,9 +66,7 @@ impl Corpses<'_, '_> {
                     .replacen("%lu", &total.to_string(), 1)
                     .replacen("%lu", &fee.to_string(), 1),
                 );
-                if let Some(s) = self.sounds.as_mut() {
-                    s.write(PlayUiSoundEvent { sound_id: 200 });
-                }
+                self.sounds.play(FeedbackSound::GoldChanged);
             }
         }
         let mut remove = true;
@@ -83,9 +82,7 @@ impl Corpses<'_, '_> {
                     .and_then(|db| db.get(id))
                     .map_or("", |i| i.name.as_str());
                 lines.push(text(Label::FoundItem).replacen("%s", name, 1));
-                if let Some(s) = self.sounds.as_mut() {
-                    s.write(PlayUiSoundEvent { sound_id: 212 });
-                }
+                self.sounds.play(FeedbackSound::ItemPickedUp);
             } else {
                 // Keep the exact roll on the body while all packs are full.
                 remove = false;

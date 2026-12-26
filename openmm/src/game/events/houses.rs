@@ -4,7 +4,7 @@ use super::reactions::{Cue, Reaction};
 use crate::game::{
     events::EventQueue,
     player::party::{Party, member::PartyMember},
-    sound::effects::PlayUiSoundEvent,
+    sound::effects::Feedback,
     state::GameTime,
 };
 use crate::{
@@ -17,9 +17,10 @@ use crate::{
             house::{Offer, Page, Service},
         },
     },
+    screens::FeedbackSound,
 };
 use bevy::prelude::*;
-use openmm_data::assets::house_services::{HEAL_SOUND, can_treat, donation_reputation};
+use openmm_data::assets::house_services::{can_treat, donation_reputation};
 use openmm_data::{assets::global_text::Label, save::inventory::Stock};
 use openmm_data::{assets::twodevents::HouseCue, evt::GameEvent};
 
@@ -126,7 +127,7 @@ pub(crate) fn handle(
     mut party: ResMut<Party>,
     mut clock: ResMut<GameTime>,
     mut queue: ResMut<EventQueue>,
-    mut sfx: Option<MessageWriter<PlayUiSoundEvent>>,
+    mut sfx: Feedback,
     mut teardown: Commands,
     profile: Option<ResMut<HouseProfile>>,
     npc: Option<ResMut<crate::game::actors::npc_dialogue::NpcProfile>>,
@@ -175,12 +176,20 @@ pub(crate) fn handle(
         } else {
             action
         };
+        // Compare per action so two trades in a frame each get their own feedback.
+        let before = state.game_vars.gold;
+        let settle = |gold: i32, sfx: &mut Feedback| {
+            if gold != before {
+                sfx.play(FeedbackSound::GoldChanged);
+            }
+        };
         if ui.mode == UiMode::NpcDialogue {
             if let Some(npc) = npc.as_deref_mut()
                 && let Some(reaction) =
                     super::guild::dialogue(action, npc, &mut save, &mut state.game_vars, &assets, &mut party)
             {
                 reactions.write(reaction);
+                settle(state.game_vars.gold, &mut sfx);
             }
             continue;
         }
@@ -192,17 +201,7 @@ pub(crate) fn handle(
             return;
         };
         let movie = db.movies.get(&entry.picture_id);
-        let sound = |id: Option<u32>, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| {
-            if let Some(sound_id) = id
-                && assets
-                    .dsounds()
-                    .is_some_and(|table| table.get_by_id(sound_id).is_some())
-                && let Some(writer) = sfx.as_mut()
-            {
-                writer.write(PlayUiSoundEvent { sound_id });
-            }
-        };
-        let play = |cue, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| sound(movie.and_then(|m| m.cue(cue)), sfx);
+        let play = |cue, sfx: &mut Feedback| sfx.owner(movie.and_then(|m| m.cue(cue)));
         let label = |key| assets.data().text.get(key).unwrap_or_default();
         let mut status = |text: &str| ui.footer.set_status(text, 3., time.elapsed_secs_f64());
         let house_id = house.id;
@@ -257,7 +256,7 @@ pub(crate) fn handle(
                         }
                         let price = entry.study_price(super::shop::merchant(&save, member));
                         if state.game_vars.gold < price {
-                            sound(movie.and_then(|m| m.shop_refusal()), &mut sfx);
+                            sfx.owner(movie.and_then(|m| m.shop_refusal()));
                             status(label(Label::Insufficient));
                             continue;
                         }
@@ -283,15 +282,10 @@ pub(crate) fn handle(
                             continue;
                         }
                         state.game_vars.gold -= price;
-                        save.party.gold = state.game_vars.gold;
                         rest_at_inn(&mut party, &mut save, &mut clock, &assets);
                         play(HouseCue::Room, &mut sfx);
                         ui.footer.dismiss_status();
                         ui.mode = UiMode::World;
-                        teardown.remove_resource::<HouseProfile>();
-                        teardown.remove_resource::<crate::game::ui::BuildingScreen>();
-                        teardown.remove_resource::<crate::game::ui::OverlayImage>();
-                        return;
                     }
                     Service::Heal => {
                         let i = party.active;
@@ -315,9 +309,7 @@ pub(crate) fn handle(
                         house.services[index].label.clear();
                         reactions.write(Reaction::house(i, Cue::Heal));
                         status(label(Label::Healed));
-                        if let Some(writer) = sfx.as_mut() {
-                            writer.write(PlayUiSoundEvent { sound_id: HEAL_SOUND });
-                        }
+                        sfx.play(FeedbackSound::TempleHealed);
                     }
                     Service::Donate => {
                         let price = entry.val as i32;
@@ -416,7 +408,6 @@ pub(crate) fn handle(
                             continue;
                         }
                         state.game_vars.gold -= price;
-                        save.party.gold = state.game_vars.gold;
                         play(HouseCue::Departure, &mut sfx);
                         let days = save.party.transport_days(&save.npcs, house_id, destination.days);
                         clock.advance_minutes(u32::from(days) * 24 * 60);
@@ -442,10 +433,6 @@ pub(crate) fn handle(
                             map_name: destination.map.clone(),
                         });
                         ui.mode = UiMode::World;
-                        teardown.remove_resource::<HouseProfile>();
-                        teardown.remove_resource::<crate::game::ui::BuildingScreen>();
-                        teardown.remove_resource::<crate::game::ui::OverlayImage>();
-                        return;
                     }
                     Service::Bank(deposit) => {
                         house.page = Page::Amount {
@@ -520,7 +507,7 @@ pub(crate) fn handle(
                         }
                         house.traded = true;
                     } else if matches!(action, HouseAction::ServiceItem(_)) {
-                        sound(movie.and_then(|m| m.shop_refusal()), &mut sfx);
+                        sfx.owner(movie.and_then(|m| m.shop_refusal()));
                     }
                 }
             }
@@ -549,7 +536,7 @@ pub(crate) fn handle(
                     continue;
                 }
                 if state.game_vars.gold < price {
-                    sound(movie.and_then(|m| m.shop_refusal()), &mut sfx);
+                    sfx.owner(movie.and_then(|m| m.shop_refusal()));
                     status(label(Label::Insufficient));
                     continue;
                 }
@@ -576,9 +563,16 @@ pub(crate) fn handle(
             }
             _ => continue,
         }
+        settle(state.game_vars.gold, &mut sfx);
         house.balance = state.game_vars.bank_gold;
         save.party.gold = state.game_vars.gold;
         save.party.bank_gold = state.game_vars.bank_gold;
+        if ui.mode == UiMode::World {
+            teardown.remove_resource::<HouseProfile>();
+            teardown.remove_resource::<crate::game::ui::BuildingScreen>();
+            teardown.remove_resource::<crate::game::ui::OverlayImage>();
+            return;
+        }
     }
 }
 

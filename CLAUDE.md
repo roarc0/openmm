@@ -69,6 +69,8 @@ When any doc is added, renamed, or removed in `docs/`, update the Documentation 
 
 Never hardcode format-specific constants, range boundaries, enum mappings, or data tables inline in game code. All format knowledge belongs in the `openmm-data` crate as proper parsing functions that expose clean APIs. Game code should call a function (e.g., `dtile.tileset_for_tile(id)`) — never re-derive format logic with raw ranges or magic numbers. If the data comes from a binary file, the parser owns the logic.
 
+Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validates the action and reports the outcome. Keep variable sounds driven by the original game tables.
+
 ### Rule 4: Tests are mandatory for bug fixes and discoveries
 
 When debugging, **write the test first**. A failing test that reproduces the bug is the most reliable way to isolate the problem, drive the fix, and prove it's solved — with no risk of re-introducing it later.

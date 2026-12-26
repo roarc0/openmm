@@ -1,10 +1,12 @@
 use super::*;
+use crate::game::sound::effects::{PlayUiSoundEvent, test_hud};
 
 fn service_app() -> App {
     let data = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let save = ActiveSave::from_file(crate::game::save::slots::new_game_template()).unwrap();
     let mut app = App::new();
-    app.insert_resource(data)
+    app.insert_resource(test_hud())
+        .insert_resource(data)
         .insert_resource(save)
         .insert_resource(Time::<()>::default())
         .init_resource::<WorldState>()
@@ -106,9 +108,11 @@ fn native_services_use_the_live_world_and_existing_transition_queue() {
         .enumerate()
         .find_map(|(i, row)| Some((i, row.as_ref()?.price)))
         .unwrap();
-    for _ in 0..2 {
+    app.add_message::<PlayUiSoundEvent>();
+    for expected in [vec![200], vec![]] {
         app.world_mut().write_message(HouseAction::ServiceItem(slot));
         app.update();
+        assert_eq!(sounds(&mut app), expected);
     }
     assert_eq!(app.world().resource::<ActiveSave>().party.gold, after - 3 + price);
     assert!(
@@ -231,7 +235,19 @@ fn house_audio_buy_and_leave() {
     let mut audio = Assets::<AudioSource>::default();
     let db = assets.data().houses.as_ref().unwrap();
     let greet = db.movies[&db.houses[&1].picture_id].enter_sound().unwrap();
-    for id in [6, 7, greet, greet + 1, greet + 2, greet + 3] {
+    let layers = app.world().resource::<crate::screens::runtime::ScreenLayers>();
+    let bindings = &layers.screens["ingame"].feedback_sounds;
+    for (cue, id) in [
+        (FeedbackSound::HouseEntered, 6),
+        (FeedbackSound::HouseExited, 7),
+        (FeedbackSound::GoldChanged, 200),
+        (FeedbackSound::TempleHealed, 202),
+        (FeedbackSound::ItemPickedUp, 212),
+    ] {
+        let sound = assets.dsounds().unwrap().get_by_name(&bindings[&cue]).unwrap();
+        assert_eq!(sound.sound_id, id);
+    }
+    for id in [6, 7, 200, greet, greet + 1, greet + 2, greet + 3] {
         let clip = manager
             .load_sound(id, &mut audio)
             .unwrap_or_else(|| panic!("missing {id}"));
@@ -254,6 +270,10 @@ fn house_audio_buy_and_leave() {
     app.update();
     assert_eq!(sounds(&mut app), [greet + 1]);
     app.world_mut().resource_mut::<WorldState>().game_vars.gold = 500;
+    app.world_mut().write_message(HouseAction::Buy(0));
+    app.update();
+    assert_eq!(sounds(&mut app), [200]);
+    // A replayed purchase on the empty slot cannot charge or sound twice.
     app.world_mut().write_message(HouseAction::Buy(0));
     app.update();
     assert!(sounds(&mut app).is_empty());
@@ -485,7 +505,7 @@ fn house_audio_follows_service_result_and_active_portrait() {
     }
     app.update();
     assert_eq!(reaction(&mut app), [(2, 81)]);
-    assert!(sounds(&mut app).is_empty());
+    assert_eq!(sounds(&mut app), [200]);
     let mut party = app.world_mut().resource_mut::<Party>();
     party.members[2].experience = 0;
     party.members[2].level = 1;
@@ -499,7 +519,7 @@ fn house_audio_follows_service_result_and_active_portrait() {
     assert_eq!(sounds(&mut app), [line(&app, 69, 2)]);
     app.world_mut().resource_mut::<WorldState>().game_vars.gold = 1000;
     click(&mut app, 1);
-    assert!(sounds(&mut app).is_empty());
+    assert_eq!(sounds(&mut app), [200]);
     assert_eq!(reaction(&mut app), [(2, 83)]);
     for (house, cue) in [(48, 71), (57, 72)] {
         for _ in 0..7 {
@@ -515,7 +535,7 @@ fn house_audio_follows_service_result_and_active_portrait() {
         assert!(reaction(&mut app).is_empty());
         app.world_mut().resource_mut::<WorldState>().game_vars.gold = 1000;
         click(&mut app, 0);
-        assert_eq!(sounds(&mut app), [line(&app, house, 2)]);
+        assert_eq!(sounds(&mut app), [line(&app, house, 2), 200]);
         assert_eq!(reaction(&mut app), [(2, cue)]);
     }
 }
@@ -556,4 +576,31 @@ fn active_portrait_changes_temples_and_departures_and_bank_prompts() {
     assert_eq!(bank.resolve("service_1"), None);
     assert_eq!(bank.resolve("amount").as_deref(), Some("2_"));
     assert_eq!(bank.resolve("balance").as_deref(), Some("Balance: 0"));
+}
+
+#[test]
+#[ignore = "installed MM6 shop and sound tables"]
+fn house_audio_ron_override_can_replace_or_mute_gold() {
+    use crate::screens::{Screen, runtime::ScreenLayers};
+    let mut app = service_app();
+    app.add_message::<PlayUiSoundEvent>();
+    app.world_mut().resource_mut::<ActiveSave>().party.start_campaign();
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 10000;
+    app.world_mut().resource_mut::<GameTime>().set_clock("09:00");
+    enter(&mut app, 1, "weapon_shop");
+    click(&mut app, 0);
+    for (slot, name, expected) in [(0, "pickup", vec![212]), (1, "", vec![])] {
+        let ron = format!(r#"(id:"weapon_shop",feedback_sounds:{{GoldChanged:"{name}"}})"#);
+        let screen: Screen = ron::from_str(&ron).unwrap();
+        let mut layers = app.world_mut().resource_mut::<ScreenLayers>();
+        if slot == 0 {
+            layers.order.push(screen.id.clone());
+        }
+        layers.screens.insert(screen.id.clone(), screen);
+        let before = app.world().resource::<WorldState>().game_vars.gold;
+        app.world_mut().write_message(HouseAction::Buy(slot));
+        app.update();
+        assert!(app.world().resource::<WorldState>().game_vars.gold < before);
+        assert_eq!(sounds(&mut app), expected);
+    }
 }

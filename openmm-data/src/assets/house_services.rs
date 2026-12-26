@@ -218,7 +218,6 @@ fn temple_exceptions_and_reputation_caps() {
 
 const BAA: u32 = 78;
 const RESURRECTION_TEMPLE: u32 = 70;
-pub const HEAL_SOUND: u32 = 202;
 
 /// MM6 0x49dad0 and 0x49dcc0.
 pub fn can_treat(house: u32, conditions: u32) -> bool {

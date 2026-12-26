@@ -1,5 +1,12 @@
 (
     id: "ingame",
+    feedback_sounds: {
+        GoldChanged: "gold01",
+        ItemPickedUp: "pickup",
+        HouseEntered: "enter",
+        HouseExited: "wooddrclose",
+        TempleHealed: "heal",
+    },
     elements: [
         Image((
             id: "BORDER4",

@@ -9,11 +9,11 @@ use crate::{
         optional::OptionalWrite,
         player::party::{Party, creation::SplitMix64},
         save::ActiveSave,
-        sound::effects::PlayUiSoundEvent,
+        sound::effects::{Feedback, PlayUiSoundEvent},
         state::WorldState,
         ui::{UiMode, UiState},
     },
-    screens::runtime::ScreenLayers,
+    screens::{FeedbackSound, runtime::ScreenLayers},
 };
 use bevy::prelude::*;
 use openmm_data::{
@@ -96,7 +96,7 @@ pub(crate) fn handle(
     mut world: ResMut<WorldState>,
     mut ui: ResMut<UiState>,
     mut reactions: MessageWriter<Reaction>,
-    mut sounds: MessageWriter<PlayUiSoundEvent>,
+    mut sounds: Feedback,
     time: Res<Time>,
 ) {
     for req in requests.read() {
@@ -125,7 +125,7 @@ pub(crate) fn handle(
                 let vars = &mut world.game_vars;
                 vars.gold = vars.gold.saturating_add(total - fee);
                 members.gold = vars.gold;
-                sounds.write(PlayUiSoundEvent { sound_id: 200 });
+                sounds.play(FeedbackSound::GoldChanged);
                 text(if fee > 0 {
                     Label::FoundGoldShared
                 } else {
@@ -136,7 +136,7 @@ pub(crate) fn handle(
             }
             Some(Loot::Item(id)) => {
                 world.game_vars.give_item(i32::from(id), 1);
-                sounds.write(PlayUiSoundEvent { sound_id: 212 });
+                sounds.play(FeedbackSound::ItemPickedUp);
                 let name = data
                     .items_table
                     .as_ref()
