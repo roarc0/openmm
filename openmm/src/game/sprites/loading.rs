@@ -53,6 +53,7 @@ impl AlphaMask {
     }
 
     /// Construct an `AlphaMask` directly from raw boolean data (used in tests).
+    #[cfg(test)]
     pub fn new(width: u32, height: u32, data: Vec<bool>) -> Self {
         Self { width, height, data }
     }

@@ -229,9 +229,6 @@ impl RuntimeElement {
 #[derive(Component)]
 pub(super) struct HoverOverlay;
 
-#[derive(Component)]
-pub(super) struct ScreenMusic(pub(super) String);
-
 /// CPU-side alpha mask for pixel-perfect hit testing on a UI image.
 #[derive(Component)]
 pub(crate) struct ElementAlphaMask(pub(crate) std::sync::Arc<crate::game::sprites::loading::AlphaMask>);

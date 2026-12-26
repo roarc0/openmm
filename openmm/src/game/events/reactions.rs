@@ -5,7 +5,7 @@ use crate::{
         player::party::{
             Party,
             creation::SplitMix64,
-            portrait::{Expression, PortraitId, Speech},
+            portrait::{PortraitFrame, PortraitId, VoiceLine},
         },
         sound::{SoundManager, effects::PlayUiSoundEvent},
     },
@@ -76,12 +76,12 @@ impl Track {
         now: f64,
         conditions: u32,
         rng: &mut SplitMix64,
-    ) -> Expression {
+    ) -> PortraitFrame {
         let condition = table.condition_group(conditions);
         if let Some((group, start)) = self.action {
             let ticks = ((now - start) * FRAME_RATE) as u32;
             if (condition.is_none() || damage_group(group))
-                && let Some(frame) = table.frame(group, ticks).and_then(Expression::from_index)
+                && let Some(frame) = table.frame(group, ticks).and_then(PortraitFrame::from_index)
             {
                 return frame;
             }
@@ -91,8 +91,8 @@ impl Track {
         if let Some(group) = condition {
             return table
                 .frame(group, 0)
-                .and_then(Expression::from_index)
-                .unwrap_or(Expression::Unk1);
+                .and_then(PortraitFrame::from_index)
+                .unwrap_or(PortraitFrame::NEUTRAL);
         }
         if now >= self.idle_at {
             if self.idle_at > 0. && rng.index(5) == 0 {
@@ -101,12 +101,12 @@ impl Track {
                 self.idle_at = 0.;
                 return table
                     .frame(group, 0)
-                    .and_then(Expression::from_index)
-                    .unwrap_or(Expression::Unk1);
+                    .and_then(PortraitFrame::from_index)
+                    .unwrap_or(PortraitFrame::NEUTRAL);
             }
             self.idle_at = now + idle_delay(rng.next_u64() as usize);
         }
-        Expression::Unk1
+        PortraitFrame::NEUTRAL
     }
 }
 pub(crate) fn update(
@@ -130,23 +130,16 @@ pub(crate) fn update(
             Kind::Animation(id) => table.reaction(id, seed),
             Kind::Expression(group) => (None, Some(group)),
         };
-        if let (Some(manager), Some(voice), Some(writer)) =
-            (manager.as_deref(), speech.and_then(Speech::from_index), sounds.as_mut())
-        {
+        if let (Some(manager), Some(voice), Some(writer)) = (
+            manager.as_deref(),
+            speech.and_then(VoiceLine::from_index),
+            sounds.as_mut(),
+        ) {
             let face = PortraitId::ALL.iter().position(|p| *p == member.portrait);
             let native = face
                 .and_then(|i| table.voice_id(i, voice.index(), rng.next_u64() as usize))
                 .filter(|&id| manager.dsounds.get_by_id(id).is_some());
-            let sound = native.or_else(|| {
-                let choices = member.portrait.available_variants(voice, manager);
-                let take = choices.get(seed % choices.len().max(1))?;
-                Some(
-                    manager
-                        .dsounds
-                        .get_by_name(&member.portrait.voice_name(voice, *take))?
-                        .sound_id,
-                )
-            });
+            let sound = native.or_else(|| member.portrait.voice_by_name(voice, manager, seed));
             if let Some(sound_id) = sound {
                 debug!(
                     "portrait {} speech {} sound {} expression {:?}",

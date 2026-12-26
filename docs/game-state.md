@@ -46,7 +46,7 @@ Default party:
 All start at level 1.
 
 - `Party::active_target` — set by the `ForPartyMember` EVT opcode, used by subsequent variable reads/writes
-- `Party::max_skill(target, var)` — returns the highest skill level across all members matching `target`
+- `CheckSkill` reads the selected member through `Party::get_member_var` and tests rank and mastery separately with `openmm_data::evt::check_skill`.
 - `PartyMember::skills` is `[u8; 31]` indexed by `EvtVariable::skill_index()` (covers skills 0x38–0x56)
 - Use `set_skill` / `get_skill` with `EvtVariable`
 

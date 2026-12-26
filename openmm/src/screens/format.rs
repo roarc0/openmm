@@ -243,6 +243,38 @@ impl ScreenElement {
             Self::Text(e) => &e.id,
         }
     }
+
+    pub fn on_click(&self) -> &[String] {
+        match self {
+            Self::Image(e) => &e.on_click,
+            Self::Text(e) => &e.on_click,
+            Self::Video(_) => &[],
+        }
+    }
+    pub fn on_hover(&self) -> &[String] {
+        match self {
+            Self::Image(e) => &e.on_hover,
+            Self::Text(e) => &e.on_hover,
+            Self::Video(_) => &[],
+        }
+    }
+    pub fn as_image(&self) -> Option<&ImageElement> {
+        match self {
+            Self::Image(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn as_text(&self) -> Option<&TextElement> {
+        match self {
+            Self::Text(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(any(feature = "editor", test))]
+impl ScreenElement {
     pub fn position(&self) -> (f32, f32) {
         match self {
             Self::Image(e) => e.position,
@@ -292,26 +324,6 @@ impl ScreenElement {
             Self::Text(e) => e.hidden,
         }
     }
-    pub fn on_click(&self) -> &[String] {
-        match self {
-            Self::Image(e) => &e.on_click,
-            Self::Text(e) => &e.on_click,
-            Self::Video(_) => &[],
-        }
-    }
-    pub fn on_hover(&self) -> &[String] {
-        match self {
-            Self::Image(e) => &e.on_hover,
-            Self::Text(e) => &e.on_hover,
-            Self::Video(_) => &[],
-        }
-    }
-    pub fn as_image(&self) -> Option<&ImageElement> {
-        match self {
-            Self::Image(e) => Some(e),
-            _ => None,
-        }
-    }
     pub fn as_image_mut(&mut self) -> Option<&mut ImageElement> {
         match self {
             Self::Image(e) => Some(e),
@@ -327,12 +339,6 @@ impl ScreenElement {
     pub fn as_video_mut(&mut self) -> Option<&mut VideoElement> {
         match self {
             Self::Video(e) => Some(e),
-            _ => None,
-        }
-    }
-    pub fn as_text(&self) -> Option<&TextElement> {
-        match self {
-            Self::Text(e) => Some(e),
             _ => None,
         }
     }
@@ -517,6 +523,7 @@ pub struct TextElement {
 }
 
 /// Valid text sources for the source dropdown (object.property format).
+#[cfg(feature = "editor")]
 pub const TEXT_SOURCES: &[&str] = &[
     "ui.footer",
     "player.gold",
@@ -534,8 +541,10 @@ pub const TEXT_SOURCES: &[&str] = &[
     "loading.step",
 ];
 /// Valid text alignments.
+#[cfg(feature = "editor")]
 pub const TEXT_ALIGNS: &[&str] = &["left", "center", "right"];
 /// Valid text colors.
+#[cfg(feature = "editor")]
 pub const TEXT_COLORS: &[&str] = &["white", "yellow", "gold", "red", "green", "blue", "cyan", "magenta"];
 
 impl TextElement {
@@ -609,6 +618,7 @@ pub struct ElementState {
     pub animation: Option<Animation>,
 }
 
+#[cfg(any(feature = "editor", test))]
 impl Screen {
     pub fn new(id: impl Into<String>) -> Self {
         Self {
@@ -636,6 +646,7 @@ impl Screen {
 }
 
 impl ImageElement {
+    #[cfg(any(feature = "editor", test))]
     pub fn new(id: impl Into<String>, texture: impl Into<String>, position: (f32, f32)) -> Self {
         let mut states = BTreeMap::new();
         states.insert(

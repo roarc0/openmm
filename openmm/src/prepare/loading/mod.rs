@@ -175,7 +175,6 @@ fn loading_setup(
     commands.remove_resource::<crate::game::map::indoor::DoorColliders>();
     commands.remove_resource::<crate::game::map::indoor::TouchTriggerFaces>();
     commands.remove_resource::<crate::game::map::indoor::OccluderFaces>();
-    commands.remove_resource::<crate::game::ui::MapOverviewImage>();
     commands.remove_resource::<crate::game::map::collision::BuildingColliders>();
     commands.remove_resource::<crate::game::map::collision::TerrainHeightMap>();
     commands.remove_resource::<crate::game::map::collision::WaterMap>();
