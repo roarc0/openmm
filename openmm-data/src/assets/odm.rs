@@ -526,7 +526,7 @@ impl OdmData {
         // UVs point to the inner 128×128 content area; the padded border ensures
         // linear filtering that bleeds slightly past the UV boundary still samples
         // the correct edge color rather than the neighbouring tile.
-        let tile_px = 128.0_f32;
+        let tile_px = crate::assets::image::ATLAS_TILE_SIZE as f32;
         let pad = crate::assets::image::ATLAS_TILE_PAD as f32;
         let slot_px = tile_px + 2.0 * pad;
 

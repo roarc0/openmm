@@ -30,8 +30,7 @@ pub(super) fn spawn_world(
 ) {
     let prepared = prepared.as_mut();
 
-    let (terrain_tex_handle, water_tex_handle, water_mask_handle) =
-        spawn_terrain::prepare_terrain_textures(prepared, &mut images, &cfg);
+    let (terrain_tex_handle, extension) = spawn_terrain::prepare_terrain_textures(prepared, &mut images, &cfg);
 
     let terrain_entity_id = spawn_terrain::spawn_terrain(
         &mut commands,
@@ -40,8 +39,7 @@ pub(super) fn spawn_world(
         terrain_materials.as_deref_mut(),
         prepared.terrain_mesh.clone(),
         terrain_tex_handle,
-        water_tex_handle,
-        water_mask_handle,
+        extension,
     );
 
     bsp::spawn_bsp_models(

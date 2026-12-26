@@ -62,6 +62,14 @@ Enhanced lighting draws a moon and stars in the existing sky pass. The moon
 cycles over 28 game days, starting full at the calendar epoch. Stars stay fixed as
 clouds pass and fade in heavy weather and daylight. The animated water tile
 uses a mip chain for distant ripples. Classic always samples level zero.
+
+Enhanced lighting blends from the native atlas to filtered land when one
+screen pixel spans one to two terrain texels. Each 128×128 tile has its
+own 64×64 through 1×1 mip chain, averaged in linear light without the
+atlas border. Fourfold anisotropic filtering preserves detail on slopes.
+The native atlas and the nearest-sampled shoreline mask stay unchanged.
+Both profiles load the array so changing lighting works without reloading
+the map. The loading screen waits for its upload.
 Sun shadows use two cascades with a split at 1,600 world units and the
 existing 10,000-unit maximum distance.
 Profiles leave the HUD, controls, reflective water, SSAO and other independent

@@ -25,6 +25,9 @@ pub struct WaterExtension {
     /// The reflective pass supplies water color when attached.
     #[uniform(104)]
     pub reflective_overlay: u32,
+    #[texture(105, dimension = "2d_array")]
+    #[sampler(106)]
+    pub terrain_mips: Handle<Image>,
 }
 
 impl MaterialExtension for WaterExtension {
@@ -44,8 +47,7 @@ pub fn spawn_terrain(
     terrain_materials: Option<&mut Assets<TerrainMaterial>>,
     terrain_mesh: Mesh,
     terrain_tex_handle: Handle<Image>,
-    water_tex_handle: Handle<Image>,
-    water_mask_handle: Handle<Image>,
+    extension: WaterExtension,
 ) -> Entity {
     let mut terrain_entity = commands.spawn((
         Name::new("odm"),
@@ -65,11 +67,7 @@ pub fn spawn_terrain(
                 cull_mode: Some(Face::Back),
                 ..default()
             },
-            extension: WaterExtension {
-                water_texture: water_tex_handle,
-                water_mask: water_mask_handle,
-                reflective_overlay: 0,
-            },
+            extension,
         });
         terrain_entity.insert(MeshMaterial3d(terrain_mat_handle));
     } else {
@@ -92,11 +90,12 @@ pub(super) fn prepare_terrain_textures(
     prepared: &PreparedWorld,
     images: &mut Assets<Image>,
     cfg: &crate::system::config::GameConfig,
-) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
+) -> (Handle<Image>, WaterExtension) {
     let mut terrain_texture = prepared.terrain_texture.clone();
     // Cyan markers have been replaced with neutral color by extract_water_mask(),
     // so the atlas can safely use linear filtering without cyan bleed.
     terrain_texture.sampler = crate::assets::sampler_for_filtering(&cfg.terrain_filtering);
+    let terrain_mips = images.add(super::terrain_mips::build(&terrain_texture));
     let terrain_tex_handle = images.add(terrain_texture);
 
     // Water mask: R8 texture with nearest filtering for sharp water boundaries
@@ -121,5 +120,13 @@ pub(super) fn prepare_terrain_textures(
         images.add(Image::default())
     };
 
-    (terrain_tex_handle, water_tex_handle, water_mask_handle)
+    (
+        terrain_tex_handle,
+        WaterExtension {
+            water_texture: water_tex_handle,
+            water_mask: water_mask_handle,
+            reflective_overlay: 0,
+            terrain_mips,
+        },
+    )
 }

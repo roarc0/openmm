@@ -19,6 +19,7 @@ mod lazy_spawn;
 mod spawn;
 mod spawn_actors;
 pub mod spawn_terrain;
+mod terrain_mips;
 mod texture_swap;
 
 pub use boundary::PLAY_WIDTH;
