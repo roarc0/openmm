@@ -144,9 +144,9 @@ pub(super) fn write_checkpoint(
     let name = stamp.format("openmm-%Y%m%d-%H%M%S-%f");
     let file = dir.join(format!("{name}.mm6"));
     let pending = dir.join(format!(".{name}.tmp"));
-    fs::File::create_new(&pending)?;
+    // The data writer creates the staging file exclusively. Only clean up a file we own.
+    SaveFile::write_patched(&active.path, &pending, &chunks)?;
     let result = (|| -> SaveResult<()> {
-        SaveFile::write_patched(&active.path, &pending, &chunks)?;
         let check = SaveFile::open(&pending)?;
         if chunks
             .iter()

@@ -114,7 +114,11 @@ impl SaveParty {
 
 impl SaveCharacter {
     pub fn item_ids(&self) -> impl Iterator<Item = u16> + '_ {
-        self.raw[ITEMS..GRID].chunks_exact(ITEM_SIZE).filter_map(number)
+        self.raw[ITEMS..GRID]
+            .as_chunks::<ITEM_SIZE>()
+            .0
+            .iter()
+            .filter_map(|record| number(record))
     }
     fn cell(&self, index: usize) -> i32 {
         let at = GRID + index * 4;

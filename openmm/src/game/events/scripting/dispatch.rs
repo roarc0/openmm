@@ -68,10 +68,10 @@ pub(crate) struct AudioParams<'w> {
 /// Macro for concise stub logging in event arms.
 macro_rules! stub_event {
     ($name:literal, $fmt:literal) => {
-        warn!(concat!("STUB ", $name, ": ", $fmt))
+        warn!("STUB {}: {}", $name, format_args!($fmt))
     };
     ($name:literal, $fmt:literal, $($arg:tt)*) => {
-        warn!(concat!("STUB ", $name, ": ", $fmt), $($arg)*)
+        warn!("STUB {}: {}", $name, format_args!($fmt, $($arg)*))
     };
 }
 
@@ -247,7 +247,7 @@ pub(crate) fn process_events(
             }
 
             // ── Sound ────────────────────────────────────────────────
-            GameEvent::PlaySound { sound_id } => {
+            GameEvent::PlaySound { sound_id } | GameEvent::PlaySoundAt { sound_id, .. } => {
                 audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: *sound_id });
             }
 
@@ -278,6 +278,7 @@ pub(crate) fn process_events(
                 z,
                 direction,
                 map_name,
+                ..
             } => {
                 event_handlers::handle_move_to_map(
                     map_name,
@@ -395,23 +396,11 @@ pub(crate) fn process_events(
             }
 
             // ── Actor / group operations ─────────────────────────────
-            GameEvent::ToggleActorFlag { actor_id, flag, on } => {
-                let flag = *flag as u32;
-                let on = *on != 0;
-                let entry = world_state.game_vars.actor_flags.entry(*actor_id).or_insert(0);
-                if on {
-                    *entry |= flag;
-                } else {
-                    *entry &= !flag;
-                }
-                for (mut actor, mut vis) in entities.actors.iter_mut() {
-                    if actor.ddm_id != *actor_id {
-                        continue;
-                    }
-                    apply_actor_flags(&mut actor, &mut vis, flag, on);
-                    break;
-                }
-                info!("ToggleActorFlag: actor={} flag=0x{:x} on={}", actor_id, flag, on);
+            GameEvent::SetFacetBitOutdoors { model, facet, mask, on } => {
+                stub_event!(
+                    "SetFacetBitOutdoors",
+                    "model={model} facet={facet} mask={mask:#x} on={on}"
+                );
             }
             GameEvent::ToggleActorGroupFlag { group_id, flag, on } => {
                 let flag = *flag as u32;
@@ -441,7 +430,7 @@ pub(crate) fn process_events(
             }
 
             // ── World / decoration operations ────────────────────────
-            GameEvent::SetSnow { on } => {
+            GameEvent::SetSnow { on, .. } => {
                 info!("SetSnow: on={} (no weather system)", on);
             }
             GameEvent::SetFacesBit { face_id, bit, on } => {
@@ -453,6 +442,7 @@ pub(crate) fn process_events(
             GameEvent::SetSprite {
                 decoration_id,
                 sprite_name,
+                ..
             } => {
                 event_handlers::handle_set_sprite(
                     *decoration_id,
@@ -542,7 +532,8 @@ pub(crate) fn process_events(
 
             // ── Combat / items ───────────────────────────────────────
             GameEvent::SummonMonsters {
-                monster_id,
+                pool,
+                tier,
                 count,
                 x,
                 y,
@@ -550,12 +541,7 @@ pub(crate) fn process_events(
             } => {
                 stub_event!(
                     "SummonMonsters",
-                    "id={} count={} at ({},{},{})",
-                    monster_id,
-                    count,
-                    x,
-                    y,
-                    z
+                    "pool={pool} tier={tier} count={count} at ({x},{y},{z})"
                 );
             }
             GameEvent::CastSpell { .. } => {
@@ -577,8 +563,17 @@ pub(crate) fn process_events(
                     audio.ui_sound.try_write(PlayUiSoundEvent { sound_id });
                 }
             }
-            GameEvent::ReceiveDamage { damage_type, amount } => {
-                stub_event!("ReceiveDamage", "type={} amount={}", damage_type, amount);
+            GameEvent::ReceiveDamage {
+                player,
+                damage_type,
+                amount,
+            } => {
+                stub_event!(
+                    "ReceiveDamage",
+                    "player={player} type={} amount={}",
+                    damage_type,
+                    amount
+                );
             }
             GameEvent::GiveItem {
                 strength,
@@ -589,8 +584,10 @@ pub(crate) fn process_events(
                 event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
                 info!("GiveItem: id={} str={} type={}", item_id, strength, item_type);
             }
-            GameEvent::SummonItem { item_id, x, y, z } => {
-                stub_event!("SummonItem", "id={} at ({},{},{})", item_id, x, y, z);
+            GameEvent::SummonObject {
+                object_type, x, y, z, ..
+            } => {
+                stub_event!("SummonObject", "type={object_type} at ({x},{y},{z})");
             }
             GameEvent::RemoveItems { item_id, count } => {
                 info!("RemoveItems: id={} cnt={}", item_id, count);
@@ -630,12 +627,17 @@ pub(crate) fn process_events(
             }
             GameEvent::CheckSkill {
                 skill_id,
+                mastery,
                 skill_level,
                 jump_step,
             } => {
-                let var = openmm_data::enums::EvtVariable(EvtVariable::SKILL_STAFF.0 + *skill_id);
-                let current = party.get_member_var(party.active_target, var);
-                if current >= *skill_level as i32
+                let var = EvtVariable(EvtVariable::SKILL_STAFF.0.saturating_add(*skill_id));
+                if var.is_skill()
+                    && openmm_data::evt::check_skill(
+                        party.get_member_var(party.active_target, var) as u8,
+                        *mastery,
+                        *skill_level,
+                    )
                     && !execute_conditional_jump(steps, &mut pc, *jump_step, "CheckSkill jump")
                 {
                     return;
@@ -682,27 +684,11 @@ pub(crate) fn process_events(
             GameEvent::OnMapLeave => {
                 debug!("Marker: OnMapLeave");
             }
-            GameEvent::OnTimer {
-                year,
-                month,
-                week,
-                day,
-                hour,
-                minute,
-            } => {
-                stub_event!(
-                    "OnTimer trigger",
-                    "{:04}-{:02}-{:02} (week {}) {:02}:{:02}",
-                    year,
-                    month,
-                    day,
-                    week,
-                    hour,
-                    minute
-                );
+            GameEvent::OnTimer(timer) => {
+                stub_event!("OnTimer", "{:?}", timer);
             }
-            GameEvent::OnLongTimer { timer_data } => {
-                stub_event!("OnLongTimer trigger", "data={:02x?}", timer_data);
+            GameEvent::OnLongTimer(timer) => {
+                stub_event!("OnLongTimer", "{:?}", timer);
             }
             GameEvent::OnDateTimer { timer_data } => {
                 stub_event!("OnDateTimer", "data={:02x?}", timer_data);
@@ -729,12 +715,20 @@ pub(crate) fn process_events(
             }
 
             // ── Misc ─────────────────────────────────────────────────
-            GameEvent::ChangeEvent { target, new_event_id } => {
-                stub_event!("ChangeEvent", "target={} event={}", target, new_event_id);
+            GameEvent::ChangeEvent { new_event_id } => {
+                stub_event!("ChangeEvent", "event={}", new_event_id);
             }
-            GameEvent::InputString { params } => {
-                stub_event!("InputString", "params={:02x?}", params);
+            GameEvent::InputString {
+                question,
+                answers,
+                jump_step,
+            } => {
+                stub_event!(
+                    "InputString",
+                    "question={question} answers={answers:?} jump={jump_step}"
+                );
             }
+            GameEvent::Cmd14 { .. } | GameEvent::Cmd1B { .. } | GameEvent::Cmd1C { .. } => {}
             GameEvent::Unhandled {
                 opcode,
                 opcode_name,

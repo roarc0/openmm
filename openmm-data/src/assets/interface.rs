@@ -44,7 +44,9 @@ impl Interface {
             priority: exe
                 .get(0xc276c..0xc276c + 17 * 4)
                 .unwrap_or_default()
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|row| row[0])
                 .filter(|i| *i < 17)
                 .collect(),
@@ -56,7 +58,9 @@ impl Interface {
         {
             let count = u32::from_le_bytes(data[..4].try_into().unwrap()) as usize;
             table.frames = data[4..]
-                .chunks_exact(10)
+                .as_chunks::<10>()
+                .0
+                .iter()
                 .take(count)
                 .map(|row| std::array::from_fn(|i| u16::from_le_bytes([row[2 * i], row[2 * i + 1]])))
                 .collect();
@@ -65,7 +69,7 @@ impl Interface {
         if let Some(rows) = exe.get(REACTIONS..REACTIONS + 103 * 8)
             && rows[24..28] == [9, 0, 0, 25]
         {
-            table.reactions = rows.chunks_exact(8).map(|r| r.try_into().unwrap()).collect();
+            table.reactions = rows.as_chunks::<8>().0.to_vec();
         }
         table.schools = (0..9)
             .map(|i| School::read(exe, i))

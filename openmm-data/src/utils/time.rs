@@ -132,3 +132,8 @@ pub fn format_full(total_minutes: u64) -> String {
         y
     )
 }
+
+/// Whole game minutes since the start of 1165.
+pub fn save_minutes(ticks: i64) -> u64 {
+    ticks.max(0) as u64 / TICKS_PER_MINUTE
+}

@@ -14,7 +14,7 @@ Current implementation lives in `openmm-data/src/assets/{evt/mod.rs,event_enums.
 
 ## Decoder checks
 
-The [corpus count](checks.md#c05) refers to `2be71d6`. The corrections on the separate data branch need retesting on integration.
+The [corpus regression](checks.md#c05) compares every typed command with its original bytes. The table shows the earlier guards at `2be71d6`.
 
 Opcode | Installed payload | Parser at baseline | Required test
 --- | --- | --- | ---
@@ -24,16 +24,16 @@ Opcode | Installed payload | Parser at baseline | Required test
 15 | 27 × 129 | Requires 36 | CD1 event 70 casts ID 6, raw mastery 0, skill 10 along a coordinate segment.
 2A | 4 × 41 | Requires 8 | Replace the originating decoration's event, including zero, and retain across reload.
 
-Four guards reject **565 instructions** before execution. Recount after any concurrent parser change. Additional errors can survive a successful parse.
+The decoder now retains all **565 previously lost instructions**. The following gameplay checks remain separate.
 
 - [ ] **18** has 13 bytes. OUTC3 220 step 2 encodes model 4, facet −1, mask 0x2000, off. Step 5 reverses it. Verify the all-facets convention and test collision, visibility and triggers. Reject the MM7 monster-flag interpretation in MM6.
-- [ ] **2B** has seven bytes. T7 event 1 uses skill 26 (Perception), raw mastery 0, threshold 8 and jump 4. Current decoding treats the mastery byte as the level and the low byte of the threshold as the branch. Compare 7 and 8, normal and higher mastery. Reference describes zero as accepting any mastery and higher values as exact matches.
+- [ ] **2B** has seven bytes. T7 event 1 uses skill 26 (Perception), raw mastery 0, threshold 8 and jump 4. Decode the full signed threshold after the mastery byte. Compare 7 and 8, normal and higher mastery. Zero accepts any mastery. One and two test individual mastery bits.
 - [ ] **0A** has independent effect and switch bytes. OUTC1 211 is 00 01 and OUTD3 203 is 01 00. **0D** carries a visibility byte before the sprite name. Verify invisible replacements.
 - [ ] **06** retains pitch, vertical velocity and the two transition bytes before the filename. Test a literal 0 destination, a same-map teleport, fall momentum, cancelled entrance and a different map.
 - [ ] **22** carries motion, multiplicity and random-angle controls beyond position. Resolve the correct MM6 object namespace. **03** includes coordinates in addition to the sound ID.
 - [ ] **19** now samples weighted destinations. Verify padding, repeated targets, branch weights and the all-zero case.
 - [x] STR decoding preserves empty slots and Windows-1252 characters. Use the archive decoder instead of locating an arbitrary zlib signature inside a useful payload.
-- [ ] Investigate Cmd14 in ZNWC 71 and Cmd1B/1C in D09 21 and 39. Preserve their bytes and identify whether execution reaches them.
+- [ ] Check whether ZNWC 71 and D09 21 and 39 are reached in play. [C05](checks.md#c05) establishes that the dispatcher advances past Cmd14, Cmd1B and Cmd1C.
 
 ## Interpreter contract to implement
 

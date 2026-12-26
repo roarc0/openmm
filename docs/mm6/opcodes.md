@@ -14,7 +14,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 06 | MoveToMap | 211 | 28, 33, 34, 35, 36, 37, 38 | CD1 13 | xyz, facing32, pitch32, vertical speed32, two UI bytes, name | Restore all transition parameters and same-map movement
 07 | OpenChest | 361 | 1 | CD1 30 | index8 | Bind the exact chest instance and trap
 08 | FaceExpression | 47 | 2 | D05 25 | player8, frame8 | Two-byte records retained, verify selected member
-09 | DamagePlayer | 123 | 6 | D04 27 | player8, type8, amount32 | Current eight-byte minimum loses these
+09 | DamagePlayer | 123 | 6 | D04 27 | player8, type8, amount32 | Decode six-byte records. Check target and resistance against D04
 0A | SetSnow | 2 | 2 | OUTC1 211 | effect8, on8 | Use second byte for the switch
 0B | SetTexture | 215 | 10, 11, 12, 13, 14 | CD2 45 | face32, name | Update all matching faces and persist
 0C | SetTextureOutdoors | 12 | 15 | OUTB2 211 | model32, face32, name | Use MM6 outdoor texture handler
@@ -24,16 +24,16 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 10 | Add | 1076 | 5 | CD1 18 | var8, value32 | Apply correct numeric or membership operation
 11 | Subtract | 326 | 5 | CD1 8 | var8, value32 | Consume exact item or clear bit where applicable
 12 | Set | 940 | 5 | CD1 59 | var8, value32 | Set value or insert membership
-13 | SummonMonsters | 272 | 15 | CD1 18 | pool8, tier8, count8, xyz | Current 20-byte minimum loses these
-14 | Cmd14 | 7 | 5 | ZNWC 71 | unknown32, unknown8 | Trace ZNWC 71 before assigning meaning
-15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Current 36-byte minimum loses these
+13 | SummonMonsters | 272 | 15 | CD1 18 | pool8, tier8, count8, xyz | Covered by native operand tests
+14 | Cmd14 | 7 | 5 | ZNWC 71 | unknown32, unknown8 | [Dispatcher advances without reading operands](checks.md#c05)
+15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Covered by native operand tests
 16 | SpeakNPC | 15 | 4 | D02 14 | npc32 | Resolve fixed or runtime actor and dialogue context
 17 | SetFacetBit | 32 | 9 | CD2 33 | id32, mask32, on8 | Update render, collision and interaction together
-18 | SetFacetBitOutdoors | 6 | 13 | OUTC3 220 | model32, face32, mask32, on8 | Correct erroneous actor flag interpretation
+18 | SetFacetBitOutdoors | 6 | 13 | OUTC3 220 | model32, face32, mask32, on8 | Apply decoded mask to outdoor geometry
 19 | RandomGoTo | 88 | 6 | D05 10 | six jump bytes | Roll valid branches, verify zero and duplicate handling
 1A | Question | 19 | 13 | CD1 69 | question32, answerA32, answerB32, jump8 | Suspend and compare typed answer
-1B | Cmd1B | 1 | 2 | D09 21 | two unknown bytes | Trace D09 21
-1C | Cmd1C | 1 | 1 | D09 39 | one unknown byte | Trace D09 39
+1B | Cmd1B | 1 | 2 | D09 21 | two unknown bytes | [Dispatcher advances without reading operands](checks.md#c05)
+1C | Cmd1C | 1 | 1 | D09 39 | one unknown byte | [Dispatcher advances without reading operands](checks.md#c05)
 1D | StatusText | 723 | 4 | CD1 8 | string32 | Use appropriate map or global string context
 1E | SetMessage | 676 | 4 | CD1 64 | string32 | Select conversation text and retain pending message
 1F | OnTimer | 42 | 10 | CD1 70 | 10-byte timer | Register schedule per map and handle time skips
@@ -47,7 +47,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 27 | SetNPCTopic | 132 | 9 | G1 | npc32, slot8, event32 | Persist topic replacement or removal
 28 | MoveNPC | 29 | 8 | G4 | npc32, house32 | Update residence, remove old link, handle zero
 29 | GiveItem | 80 | 6 | CD2 61 | strength8, type8, item32 | Generate or grant item with legal placement
-2A | ChangeEvent | 41 | 4 | G411 | new event32 | Use triggering decoration, current eight-byte minimum loses these
+2A | ChangeEvent | 41 | 4 | G411 | new event32 | Apply to the triggering decoration
 2B | CheckSkill | 1 | 7 | T7 1 | skill8, mastery8, level32, jump8 | Read full threshold and final jump byte
 
 ## Variable operands

@@ -41,39 +41,21 @@ Run `reset_campaign_discards_developer_progress` and `journal_ids_are_msb_first_
 
 ## C05
 
-**Mismatch · EVT · archive comparison at `2be71d6`.** Walk GLOBAL plus the 67 map scripts, excluding unrelated archive members. Across 2,860 event groups there are 14,477 records and 43 opcode values. `EvtFile::parse` retains 13,912. The [four guards](events.md) drop 123 + 272 + 129 + 41 = 565. The earlier 612 included 47 face expressions now retained. Also check OUTC3 220 for opcode 0x18 and T7 1 for 0x2B. Equal counts cannot detect wrong operands.
+**Tested · EVT · original archive comparison.** On the integration of `76cef38` with `2111f1e`, run the following against the installation above.
 
-To repeat, put this temporary example in `openmm-data/examples/compat_audit.rs` and run `cargo run -p openmm-data --example compat_audit` with the environment above. The assertion expresses the desired result and fails on the reviewed parser.
-
-```rust
-use openmm_data::{Assets, evt::EvtFile};
-
-fn main() {
-    let assets = Assets::new(openmm_data::get_data_path()).unwrap();
-    let mut names = vec![String::from("global")];
-    for file in assets.files_in("games").unwrap() {
-        if let Some((stem, "odm" | "blv")) = file.to_lowercase().rsplit_once('.') {
-            names.push(stem.to_owned());
-        }
-    }
-    let (mut raw, mut parsed) = (0, 0);
-    for name in &names {
-        let bytes = assets.get_decompressed(format!("icons/{name}.evt")).unwrap();
-        let mut pos = 0;
-        while pos < bytes.len() {
-            pos += 1 + usize::from(bytes[pos]);
-            raw += 1;
-        }
-        assert_eq!(pos, bytes.len());
-        let script = EvtFile::parse(&assets, name).unwrap();
-        parsed += script.events.values().map(Vec::len).sum::<usize>();
-    }
-    assert_eq!((names.len(), raw), (68, 14477));
-    assert_eq!(parsed, raw);
-}
+```sh
+cargo test -p openmm-data --lib assets::evt:: -- --include-ignored
+objdump -d -Mintel --no-show-raw-insn --start-address=0x43c92f --stop-address=0x43c94f data/mm6/MM6.exe
+objdump -s --start-address=0x43e3c8 --stop-address=0x43e474 data/mm6/MM6.exe
 ```
 
-The separate `76cef38` data work retained all records including nine opaque instructions. Verify source order, duplicate labels, opaque payloads and handler effects again after integration. This is data evidence only.
+`original_scripts_keep_every_record_in_source_order` walks GLOBAL and all 67 matching map scripts independently of the parser. For every event ID, compare the original sequence including duplicate labels. Reconstruct the opcode and entire operand payload from the typed fields using an independent test encoder. The 68 files contain 2,860 groups and 14,477 records across all 43 opcodes. Any unhandled variant fails the check. The [archive selection](evidence.md) excludes 15 other EVT members.
+
+At `2be71d6` the parser dropped 565 records. See the [corrected layouts](events.md) and `original_operands` for named examples. Byte agreement checks field widths and order. The effects of spells, timers, movement and scripts still require gameplay comparisons.
+
+**Direct dispatcher check.** At 0x43C937 the executable reads byte 4, subtracts one and indexes a 43-entry pointer table at 0x43E3C8. Commands 0x14 (seven ZNWC 71 records), 0x1B (D09 21) and 0x1C (D09 39) all point to 0x43E1E2. This advances the step and scan index without reading operands. Retain the fields as i32 + byte, two bytes and one byte respectively. Other consumers and original authoring intent remain unknown.
+
+**CheckSkill.** At 0x43C94F the threshold is assembled from record bytes 7–10. At 0x43CA65 the game compares the low six skill bits, selects unconditional success or the individual 0x40/0x80 mask using byte 6, then takes the jump from byte 11. See `t7_perception_uses_rank_not_mastery_bits`.
 
 ## C06
 

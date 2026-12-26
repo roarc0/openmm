@@ -160,6 +160,10 @@ impl Travel<'_, '_> {
             y,
             z,
             direction: d.direction,
+            pitch: 0,
+            vertical_speed: 0,
+            house_id: 0,
+            icon: 0,
             map_name,
         });
         true

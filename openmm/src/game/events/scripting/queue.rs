@@ -92,6 +92,7 @@ impl EventQueue {
                         event: GameEvent::Hint { .. }
                             | GameEvent::StatusText { .. }
                             | GameEvent::PlaySound { .. }
+                            | GameEvent::PlaySoundAt { .. }
                             | GameEvent::CharacterAnimation { .. }
                             | GameEvent::ShowFace { .. },
                         ..
@@ -191,7 +192,7 @@ fn sword_in_stone_reload_can_jump_back_to_the_empty_pedestal() {
     ));
     assert!(matches!(
         &seq.steps[pc].event,
-        GameEvent::SetSprite { decoration_id: 339, sprite_name } if sprite_name == "swrdstx"
+        GameEvent::SetSprite { decoration_id: 339, sprite_name, .. } if sprite_name == "swrdstx"
     ));
     assert!(matches!(seq.steps[pc + 1].event, GameEvent::Exit));
 }

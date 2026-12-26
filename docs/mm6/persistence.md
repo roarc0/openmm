@@ -13,6 +13,10 @@ Runtime | Own current mutable state once. Keep original member bytes for unknown
 
 The current entry points are `openmm-data/src/assets/provider/archive/lod.rs`, `openmm-data/src/save/`, `openmm/src/game/save/` and `game/state/`. Archive read/write primitives, campaign reset, slot discovery, hydration and [local checkpoints](checks.md#c06) exist. Validate the entire round trip before claiming interchangeability.
 
+## Data integration
+
+Preserve duplicate directory entries and patch the first matching member. Prefer a usable header map over ambiguous padding. Fixed-width names use Windows-1252. Keep the menu checkpoint format and 1165 epoch. The data library can also write a snapshot with an optional runtime payload in `openmm.bin`. This does not enable an alternative F5 workflow. Both writers publish verified files without replacing existing destinations. Exercise `native_snapshot_roundtrip`, `patch_only_changes_requested_native_bytes` and [C06](checks.md#c06) together.
+
 ## Container rules
 
 The observed MM6 directory starts at 0x100 with a 32-byte root descriptor. For these archives the entry area starts at 0x120. Each 32-byte entry has a 16-byte name field, relative offset at +16, size at +20 and two more fields at +24/+28. Use the root descriptor and archive version when resolving actual offsets. Preserve directory order, name casing, unknown fields and bytes after NUL. The existing loader uses the name tail in some save heuristics. The explicit current map in a valid header should be checked first.

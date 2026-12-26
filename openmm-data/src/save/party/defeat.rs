@@ -101,6 +101,10 @@ impl SaveParty {
             y,
             z,
             direction: HEADING,
+            pitch: 0,
+            vertical_speed: 0,
+            house_id: 0,
+            icon: 0,
         }
     }
 }

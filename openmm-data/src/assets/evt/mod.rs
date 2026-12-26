@@ -13,13 +13,26 @@
 
 use std::collections::HashMap;
 use std::error::Error;
-use std::io::Read;
 
 use crate::Assets;
 use crate::assets::enums::{DoorAction, EvtOpcode, EvtVariable};
 
 mod evt_types;
-pub use evt_types::{EvtStep, GameEvent};
+#[cfg(test)]
+mod tests;
+pub use evt_types::{EvtStep, EvtTimer, GameEvent};
+
+/// MM6 CheckSkill stores the rank in the low six bits. A zero mastery
+/// operand accepts any mastery. MM6.exe at 0x43CA65 tests each bit independently.
+pub fn check_skill(value: u8, mastery: u8, minimum: i32) -> bool {
+    let allowed = match mastery {
+        0 => true,
+        1 => value & 0x40 != 0,
+        2 => value & 0x80 != 0,
+        _ => false,
+    };
+    allowed && i32::from(value & 63) >= minimum
+}
 
 /// Parsed events from a .evt file, keyed by event_id.
 pub struct EvtFile {
@@ -91,7 +104,10 @@ fn read_i32(params: &[u8]) -> Option<i32> {
 /// Read a null-terminated string from params.
 fn read_string(params: &[u8]) -> String {
     let end = params.iter().position(|&b| b == 0).unwrap_or(params.len());
-    String::from_utf8_lossy(&params[..end]).to_string()
+    encoding_rs::WINDOWS_1252
+        .decode_without_bom_handling(&params[..end])
+        .0
+        .into_owned()
 }
 
 impl EvtFile {
@@ -102,21 +118,15 @@ impl EvtFile {
 
         // Try multiple archive locations
         let path = format!("icons/{}.evt", map_base);
-        let raw = assets
-            .get_bytes(&path)
-            .or_else(|_| assets.get_bytes(format!("games/{}.evt", map_base)))
-            .or_else(|_| assets.get_bytes(format!("new/{}.evt", map_base)))?;
+        let data = assets
+            .get_decompressed(&path)
+            .or_else(|_| assets.get_decompressed(format!("games/{}.evt", map_base)))
+            .or_else(|_| assets.get_decompressed(format!("new/{}.evt", map_base)))?;
 
-        // Decompress if zlib-compressed
-        let data = if let Some(zlib_pos) = raw.windows(2).position(|w| w[0] == 0x78 && w[1] == 0x9c) {
-            let mut decoder = flate2::read::ZlibDecoder::new(&raw[zlib_pos..]);
-            let mut decompressed = Vec::new();
-            decoder.read_to_end(&mut decompressed)?;
-            decompressed
-        } else {
-            raw.to_vec()
-        };
+        Self::decode(assets, map_base, &str_table, &data)
+    }
 
+    fn decode(assets: &Assets, map_base: &str, str_table: &[String], data: &[u8]) -> Result<Self, Box<dyn Error>> {
         let mut events: HashMap<u16, Vec<EvtStep>> = HashMap::new();
         let mut pos = 0;
 
@@ -124,7 +134,7 @@ impl EvtFile {
             let size_byte = data[pos] as usize;
             let total = size_byte + 1;
             if total < 5 || pos + total > data.len() {
-                break;
+                return Err(format!("{map_base}.evt at {pos}: invalid record size {total}").into());
             }
 
             let event_id = u16::from_le_bytes([data[pos + 1], data[pos + 2]]);
@@ -139,44 +149,44 @@ impl EvtFile {
                 Some(EvtOpcode::SpeakInHouse) => {
                     read_i32(params).map(|v| GameEvent::SpeakInHouse { house_id: v as u32 })
                 }
-                Some(EvtOpcode::PlaySound) => read_i32(params).map(|v| GameEvent::PlaySound { sound_id: v as u32 }),
+                Some(EvtOpcode::PlaySound) => (params.len() >= 12).then(|| GameEvent::PlaySoundAt {
+                    sound_id: u32_at(params, 0),
+                    x: i32_at(params, 4),
+                    y: i32_at(params, 8),
+                }),
                 Some(EvtOpcode::MouseOver) => {
-                    let str_id = params.first().copied().unwrap_or(0);
+                    let str_id = *params
+                        .first()
+                        .ok_or_else(|| format!("{map_base}.evt at {pos}: missing operand"))?;
                     let text = str_table.get(str_id as usize).cloned().unwrap_or_default();
                     Some(GameEvent::Hint { str_id, text })
                 }
                 Some(EvtOpcode::LocationName) => {
-                    let str_id = params.first().copied().unwrap_or(0);
+                    let str_id = *params
+                        .first()
+                        .ok_or_else(|| format!("{map_base}.evt at {pos}: missing operand"))?;
                     let text = str_table.get(str_id as usize).cloned().unwrap_or_default();
                     Some(GameEvent::LocationName { str_id, text })
                 }
-                Some(EvtOpcode::MoveToMap) => {
-                    if params.len() >= 26 {
-                        let x = i32_at(params, 0);
-                        let y = i32_at(params, 4);
-                        let z = i32_at(params, 8);
-                        let direction = i32_at(params, 12);
-                        let name_bytes = &params[26..];
-                        let end = name_bytes.iter().position(|&b| b == 0).unwrap_or(name_bytes.len());
-                        let map_name = String::from_utf8_lossy(&name_bytes[..end]).to_string();
-                        Some(GameEvent::MoveToMap {
-                            x,
-                            y,
-                            z,
-                            direction,
-                            map_name,
-                        })
-                    } else {
-                        None
-                    }
-                }
+                Some(EvtOpcode::MoveToMap) => (params.len() >= 27).then(|| GameEvent::MoveToMap {
+                    x: i32_at(params, 0),
+                    y: i32_at(params, 4),
+                    z: i32_at(params, 8),
+                    direction: i32_at(params, 12),
+                    pitch: i32_at(params, 16),
+                    vertical_speed: i32_at(params, 20),
+                    house_id: params[24],
+                    icon: params[25],
+                    map_name: read_string(&params[26..]),
+                }),
                 Some(EvtOpcode::OpenChest) => Some(GameEvent::OpenChest {
-                    id: params.first().copied().unwrap_or(0),
+                    id: *params
+                        .first()
+                        .ok_or_else(|| format!("{map_base}.evt at {pos}: missing operand"))?,
                 }),
                 Some(EvtOpcode::ShowMessage | EvtOpcode::StatusText) => {
-                    let str_id = read_i32(params)
-                        .map(|id| id as u32)
-                        .unwrap_or_else(|| u32::from(params.first().copied().unwrap_or_default()));
+                    let str_id =
+                        read_i32(params).ok_or_else(|| format!("{map_base}.evt at {pos}: missing text ID"))? as u32;
                     let text = if map_base.eq_ignore_ascii_case("global") {
                         u16::try_from(str_id)
                             .ok()
@@ -196,7 +206,8 @@ impl EvtFile {
                     if params.len() >= 2 {
                         Some(GameEvent::ChangeDoorState {
                             door_id: params[0],
-                            action: DoorAction::from_u8(params[1]).unwrap_or(DoorAction::Toggle),
+                            action: DoorAction::from_u8(params[1])
+                                .ok_or_else(|| format!("{map_base}.evt at {pos}: invalid door action"))?,
                         })
                     } else {
                         None
@@ -216,10 +227,14 @@ impl EvtFile {
                     }
                 }
                 Some(EvtOpcode::Jmp) => Some(GameEvent::Jmp {
-                    target_step: params.first().copied().unwrap_or(0),
+                    target_step: *params
+                        .first()
+                        .ok_or_else(|| format!("{map_base}.evt at {pos}: missing operand"))?,
                 }),
                 Some(EvtOpcode::ForPartyMember) => Some(GameEvent::ForPartyMember {
-                    player: params.first().copied().unwrap_or(0),
+                    player: *params
+                        .first()
+                        .ok_or_else(|| format!("{map_base}.evt at {pos}: missing operand"))?,
                 }),
                 // ── Variable operations ─────────────────────────────────
                 // MM6: Add/Subtract/Set = var_id(u8) + value(i32 LE) = 5 bytes
@@ -290,14 +305,7 @@ impl EvtFile {
                 }
                 Some(EvtOpcode::SpeakNPC) => read_i32(params).map(|v| GameEvent::SpeakNPC { npc_id: v }),
                 Some(EvtOpcode::ChangeEvent) => {
-                    if params.len() >= 8 {
-                        Some(GameEvent::ChangeEvent {
-                            target: i32_at(params, 0),
-                            new_event_id: i32_at(params, 4),
-                        })
-                    } else {
-                        None
-                    }
+                    read_i32(params).map(|new_event_id| GameEvent::ChangeEvent { new_event_id })
                 }
                 Some(EvtOpcode::SetNPCGreeting) => {
                     if params.len() >= 8 {
@@ -322,17 +330,12 @@ impl EvtFile {
                         None
                     }
                 }
-                Some(EvtOpcode::ToggleActorFlag) => {
-                    if params.len() >= 9 {
-                        Some(GameEvent::ToggleActorFlag {
-                            actor_id: i32_at(params, 0),
-                            flag: i32_at(params, 4),
-                            on: params[8],
-                        })
-                    } else {
-                        None
-                    }
-                }
+                Some(EvtOpcode::SetFacetBitOutdoors) => (params.len() >= 13).then(|| GameEvent::SetFacetBitOutdoors {
+                    model: i32_at(params, 0),
+                    facet: i32_at(params, 4),
+                    mask: u32_at(params, 8),
+                    on: params[12],
+                }),
                 Some(EvtOpcode::SetTexture) => {
                     if params.len() >= 5 {
                         let face_id = i32_at(params, 0);
@@ -346,12 +349,13 @@ impl EvtFile {
                     }
                 }
                 Some(EvtOpcode::SetSprite) => {
-                    // Format: cog(u32) + hide(u8) + name(null-terminated string)
+                    // Format: cog(u32) + visibility(u8) + name(null-terminated string)
                     if params.len() >= 6 {
                         let decoration_id = i32_at(params, 0);
                         let name = read_string(&params[5..]);
                         Some(GameEvent::SetSprite {
                             decoration_id,
+                            visibility: params[4],
                             sprite_name: name,
                         })
                     } else {
@@ -368,44 +372,35 @@ impl EvtFile {
                         None
                     }
                 }
-                Some(EvtOpcode::SetSnow) => Some(GameEvent::SetSnow {
-                    on: params.first().copied().unwrap_or(0),
+                Some(EvtOpcode::SetSnow) => (params.len() >= 2).then(|| GameEvent::SetSnow {
+                    effect: params[0],
+                    on: params[1],
                 }),
-                Some(EvtOpcode::SummonMonsters) => {
-                    if params.len() >= 20 {
-                        Some(GameEvent::SummonMonsters {
-                            monster_id: i32_at(params, 0),
-                            count: i32_at(params, 4),
-                            x: i32_at(params, 8),
-                            y: i32_at(params, 12),
-                            z: i32_at(params, 16),
-                        })
-                    } else {
-                        None
-                    }
-                }
-                Some(EvtOpcode::CastSpell) => {
-                    if params.len() >= 36 {
-                        Some(GameEvent::CastSpell {
-                            spell_id: i32_at(params, 0),
-                            skill_level: i32_at(params, 4),
-                            skill_mastery: i32_at(params, 8),
-                            from_x: i32_at(params, 12),
-                            from_y: i32_at(params, 16),
-                            from_z: i32_at(params, 20),
-                            to_x: i32_at(params, 24),
-                            to_y: i32_at(params, 28),
-                            to_z: i32_at(params, 32),
-                        })
-                    } else {
-                        None
-                    }
-                }
+                Some(EvtOpcode::SummonMonsters) => (params.len() >= 15).then(|| GameEvent::SummonMonsters {
+                    pool: params[0],
+                    tier: params[1],
+                    count: params[2],
+                    x: i32_at(params, 3),
+                    y: i32_at(params, 7),
+                    z: i32_at(params, 11),
+                }),
+                Some(EvtOpcode::CastSpell) => (params.len() >= 27).then(|| GameEvent::CastSpell {
+                    spell_id: params[0].into(),
+                    skill_mastery: params[1].into(),
+                    skill_level: params[2].into(),
+                    from_x: i32_at(params, 3),
+                    from_y: i32_at(params, 7),
+                    from_z: i32_at(params, 11),
+                    to_x: i32_at(params, 15),
+                    to_y: i32_at(params, 19),
+                    to_z: i32_at(params, 23),
+                }),
                 Some(EvtOpcode::ReceiveDamage) => {
-                    if params.len() >= 8 {
+                    if params.len() >= 6 {
                         Some(GameEvent::ReceiveDamage {
-                            damage_type: i32_at(params, 0),
-                            amount: i32_at(params, 4),
+                            player: params[0],
+                            damage_type: params[1],
+                            amount: i32_at(params, 2),
                         })
                     } else {
                         None
@@ -413,23 +408,8 @@ impl EvtFile {
                 }
                 Some(EvtOpcode::ShowFace) => face_expression(params),
                 // ── Timer / conditional ─────────────────────────────────
-                Some(EvtOpcode::OnTimer) => {
-                    if params.len() >= 8 {
-                        Some(GameEvent::OnTimer {
-                            year: u16::from_le_bytes([params[0], params[1]]),
-                            month: params[2],
-                            week: params[3],
-                            day: u16::from_le_bytes([params[4], params[5]]),
-                            hour: params[6],
-                            minute: params[7],
-                        })
-                    } else {
-                        None
-                    }
-                }
-                Some(EvtOpcode::OnLongTimer) => Some(GameEvent::OnLongTimer {
-                    timer_data: params.to_vec(),
-                }),
+                Some(EvtOpcode::OnTimer) => EvtTimer::parse(params).map(GameEvent::OnTimer),
+                Some(EvtOpcode::OnLongTimer) => EvtTimer::parse(params).map(GameEvent::OnLongTimer),
                 Some(EvtOpcode::OnMapReload) => Some(GameEvent::OnMapReload),
                 Some(EvtOpcode::OnMapLeave) => Some(GameEvent::OnMapLeave),
                 Some(EvtOpcode::OnCanShowDialogItemCmp) => {
@@ -444,7 +424,9 @@ impl EvtFile {
                 }
                 Some(EvtOpcode::EndCanShowDialogItem) => Some(GameEvent::EndCanShowDialogItem),
                 Some(EvtOpcode::SetCanShowDialogItem) => Some(GameEvent::SetCanShowDialogItem {
-                    on: params.first().copied().unwrap_or(0),
+                    on: *params
+                        .first()
+                        .ok_or_else(|| format!("{map_base}.evt at {pos}: missing operand"))?,
                 }),
                 // ── Misc ────────────────────────────────────────────────
                 Some(EvtOpcode::IsActorKilled) => {
@@ -458,32 +440,24 @@ impl EvtFile {
                         None
                     }
                 }
-                Some(EvtOpcode::CheckSkill) => {
-                    if params.len() >= 3 {
-                        Some(GameEvent::CheckSkill {
-                            skill_id: params[0],
-                            skill_level: params[1],
-                            jump_step: params[2],
-                        })
-                    } else {
-                        None
-                    }
-                }
-                Some(EvtOpcode::RandomGoTo) => Some(GameEvent::RandomGoTo {
+                Some(EvtOpcode::CheckSkill) => (params.len() >= 7).then(|| GameEvent::CheckSkill {
+                    skill_id: params[0],
+                    mastery: params[1],
+                    skill_level: i32_at(params, 2),
+                    jump_step: params[6],
+                }),
+                Some(EvtOpcode::RandomGoTo) => (params.len() == 6).then(|| GameEvent::RandomGoTo {
                     steps: random_labels(params),
                 }),
-                Some(EvtOpcode::SummonItem) => {
-                    if params.len() >= 16 {
-                        Some(GameEvent::SummonItem {
-                            item_id: i32_at(params, 0),
-                            x: i32_at(params, 4),
-                            y: i32_at(params, 8),
-                            z: i32_at(params, 12),
-                        })
-                    } else {
-                        None
-                    }
-                }
+                Some(EvtOpcode::SummonObject) => (params.len() >= 22).then(|| GameEvent::SummonObject {
+                    object_type: i32_at(params, 0),
+                    x: i32_at(params, 4),
+                    y: i32_at(params, 8),
+                    z: i32_at(params, 12),
+                    speed: i32_at(params, 16),
+                    count: params[20],
+                    random_angle: params[21],
+                }),
                 Some(EvtOpcode::CharacterAnimation) => {
                     if params.len() >= 2 {
                         Some(GameEvent::CharacterAnimation {
@@ -533,8 +507,10 @@ impl EvtFile {
                     }
                 }
                 // ── Remaining opcodes with param parsing ─────────
-                Some(EvtOpcode::InputString) => Some(GameEvent::InputString {
-                    params: params.to_vec(),
+                Some(EvtOpcode::InputString) => (params.len() >= 13).then(|| GameEvent::InputString {
+                    question: u32_at(params, 0),
+                    answers: [u32_at(params, 4), u32_at(params, 8)],
+                    jump_step: params[12],
                 }),
                 Some(EvtOpcode::SetNPCGroupNews) => {
                     if params.len() >= 8 {
@@ -678,6 +654,15 @@ impl EvtFile {
                         None
                     }
                 }
+                Some(EvtOpcode::Unknown20) => (params.len() == 5).then(|| GameEvent::Cmd14 {
+                    value: i32_at(params, 0),
+                    flag: params[4],
+                }),
+                Some(EvtOpcode::Unknown27) => (params.len() == 2).then(|| GameEvent::Cmd1B {
+                    first: params[0],
+                    second: params[1],
+                }),
+                Some(EvtOpcode::Unknown28) => (params.len() == 1).then(|| GameEvent::Cmd1C { value: params[0] }),
                 _ => Some(GameEvent::Unhandled {
                     opcode,
                     opcode_name: evt_opcode.map_or("Unknown", |o| o.name()),
@@ -685,9 +670,12 @@ impl EvtFile {
                 }),
             };
 
-            if let Some(event) = action {
-                events.entry(event_id).or_default().push(EvtStep { step, event });
-            }
+            let event = action.ok_or_else(|| {
+                format!(
+                    "{map_base}.evt at {pos}: event {event_id} step {step}, invalid operands for opcode {opcode:#x}"
+                )
+            })?;
+            events.entry(event_id).or_default().push(EvtStep { step, event });
 
             pos += total;
         }
@@ -705,7 +693,7 @@ impl EvtFile {
 }
 
 #[test]
-#[ignore = "requires MM6 global scripts"]
+
 fn npc_topics_use_full_width_text_indices() {
     let assets = crate::assets::test_lod().unwrap();
     let global = EvtFile::parse(&assets, "global").unwrap();

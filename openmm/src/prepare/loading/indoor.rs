@@ -359,6 +359,7 @@ fn resolve_indoor_spawn(blv: &Blv, load_request: &LoadRequest, game_assets: &Gam
                         z,
                         direction,
                         map_name,
+                        ..
                     } = &s.event
                     {
                         if map_name.eq_ignore_ascii_case(&blv_name) {

@@ -1,8 +1,8 @@
 //! Parser for `header.bin` (100 bytes) inside an MM6 save LOD.
 //!
 //! Layout:
-//! - 0x00..0x14: save_name  (20 bytes, null-terminated ASCII)
-//! - 0x14..0x28: map_name   (20 bytes, null-terminated ASCII)
+//! - 0x00..0x14: save_name  (20 bytes, null-terminated Windows-1252)
+//! - 0x14..0x28: map_name   (20 bytes, null-terminated Windows-1252)
 //! - 0x28..0x30: playing_time (i64, game ticks -- 128 ticks/real second)
 //! - 0x30..0x64: padding    (52 bytes, zeroed)
 
@@ -92,24 +92,27 @@ impl SaveHeader {
 }
 
 /// Read a null-terminated string from a fixed-size buffer.
-fn read_fixed_str(buf: &[u8]) -> String {
+pub(super) fn read_fixed_str(buf: &[u8]) -> String {
     let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-    String::from_utf8_lossy(&buf[..end]).into_owned()
+    encoding_rs::WINDOWS_1252
+        .decode_without_bom_handling(&buf[..end])
+        .0
+        .into_owned()
 }
 
 /// Write a string into a fixed-size buffer, null-padding the remainder.
-fn write_fixed_str(buf: &mut [u8], s: &str) {
+pub(super) fn write_fixed_str(buf: &mut [u8], s: &str) {
     // Some saves retain nonzero bytes after the terminator. Preserve the
     // entire original field unless the caller actually changed its value.
     if read_fixed_str(buf) == s {
         return;
     }
-    let bytes = s.as_bytes();
-    let len = bytes.len().min(buf.len());
-    buf[..len].copy_from_slice(&bytes[..len]);
-    // zero-fill the rest
-    for b in &mut buf[len..] {
-        *b = 0;
+    buf.fill(0);
+    let capacity = buf.len().saturating_sub(1);
+    for (out, ch) in buf[..capacity].iter_mut().zip(s.chars().take_while(|&ch| ch != '\0')) {
+        let mut utf8 = [0; 4];
+        let (bytes, _, unrepresentable) = encoding_rs::WINDOWS_1252.encode(ch.encode_utf8(&mut utf8));
+        *out = if unrepresentable { b'?' } else { bytes[0] };
     }
 }
 

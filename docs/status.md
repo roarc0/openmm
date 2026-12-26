@@ -2,7 +2,7 @@
 
 [Project goals](README.md) · [Decision log](decisions.md) · [MM6 mechanics](mm6/README.md) · [Checks and reproduction](mm6/checks.md) · [Engineering tasks](todo.md)
 
-**Reviewed through `2111f1e`.** VI has a playable subset. No whole gameplay system has a recorded matched playthrough here. The strongest evidence is for [four narrow rules](mm6/checks.md#c01). VII and VIII are planned separately. The next useful milestone is a repeatable trip from New Sorpigal through Goblinwatch and back, including quitting the process.
+**Gameplay review at `2111f1e` with the `76cef38` data fixes integrated.** VI has a playable subset. No whole gameplay system has a recorded matched playthrough here. The strongest evidence is for [four narrow rules](mm6/checks.md#c01). VII and VIII are planned separately. The next useful milestone is a repeatable trip from New Sorpigal through Goblinwatch and back, including quitting the process.
 
 ## Reading and updating this page
 
@@ -12,7 +12,7 @@
 
 ## What to tackle first
 
-1. **EVT + SAVE + TIME** — Compare `fix/mm6-data` at `76cef38` with the current game. Its event fixes, F5 extension and clock assumptions need reconciliation with the menu checkpoint and year 1165 baseline. Rerun the corpus count and restore both formats on copies before adopting a migration.
+1. **EVT + SAVE + TIME** — Replay decoded effects against original behavior. Keep the menu checkpoint and year 1165 calendar. Test original-engine interchange on copies before claiming compatibility.
 2. **QUEST + NPC** — Start fresh, withhold item 505, then present it to NPC 1. Compare message, gold, Q81/Q82 and replacement topic G2. Repeat after rest and restart. Exercise G9 separately with NPC 4 and compare item removal, award 58, XP and gold. See [dialogue data](mm6/global-events.md) and the [letter run sheet](mm6/checks.md#c07).
 3. **WORLD + FIGHT** — Enter Goblinwatch, use a door, take damage, loot, leave a wounded enemy and a corpse, save and quit. Reload, exit and return. Compare objects, timers, enemy state and rewards with an uninterrupted run and the original.
 4. **Campaign** — Extend by quest dependency through promotions, Council, Oracle and ending. Include side quests and alternative orders. Use the [campaign](mm6/campaign.md), [quest index](mm6/quest-index.md) and [release criteria](mm6/release.md).
@@ -26,7 +26,8 @@ ID | State | Working scope or evidence | Next comparison
 START | Verified | [C01](mm6/checks.md#c01) initial resources and time, [C02](mm6/checks.md#c02) two quest flags, [C03](mm6/checks.md#c03) spawn | Track custom party setup, inventory and shop seeding under PARTY.
 SKILL | Verified | [C04](mm6/checks.md#c04) learned skill cost, mastery preservation and rank cap | Track acquisition and promotion separately under PARTY.
 DATA | Partial | [LOD inventory and edition](mm6/evidence.md), maps, tables and sprites read from disk | Test duplicate names, truncated payloads and edition differences without losing unknown bytes.
-EVT | Mismatch | [C05](mm6/checks.md#c05) counts missing records and wrong operands | Check every decoded step and each effect separately, especially timers, summoning, spell damage, light and texture changes.
+EVT | Tested | [C05](mm6/checks.md#c05) reproduces all 14,477 command payloads from typed fields across 43 opcodes | Repeat the corpus check on each parser change.
+SCRIPT | Partial | [Dispatch](mm6/events.md) and selected executable checks | Compare effects separately, especially timers, summoning, spell damage, light and texture changes.
 SAVE | Tested | [C06](mm6/checks.md#c06) local checkpoint and source preservation | Verify native DDM/DLV deltas, doors, overlays, beacons and original-engine readback on copies. See [persistence](mm6/persistence.md).
 TIME | Partial | [Calendar](mm6/world.md), rest, waiting, training and clock jumps | Measure seconds per game minute, pause, midnight, travel, interrupted rest and respawn.
 QUEST | Partial | [Branch catalogs](mm6/events.md), journal labels and variable dispatch | Run the letter case above, including a failed condition and duplicate reward check.
