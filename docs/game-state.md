@@ -70,6 +70,16 @@ atlas border. Fourfold anisotropic filtering preserves detail on slopes.
 The native atlas and the nearest-sampled shoreline mask stay unchanged.
 Both profiles load the array so changing lighting works without reloading
 the map. The loading screen waits for its upload.
+
+With MSAA, enhanced lighting uses alpha-to-coverage on ordinary billboard
+sprites. Trees and characters can cover part of a pixel along their edges
+without an extra render pass. As a pixel spans one to two sprite texels,
+the shader blends in four samples to reduce shimmer inside the silhouette.
+Classic keeps the original cutout, as do views with a depth prepass or
+without MSAA. Flames and additive effects keep their existing materials.
+Changing lighting updates the shared sprite uniform without rebuilding
+the materials.
+
 Sun shadows use two cascades with a split at 1,600 world units and the
 existing 10,000-unit maximum distance.
 Profiles leave the HUD, controls, reflective water, SSAO and other independent

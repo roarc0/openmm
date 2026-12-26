@@ -290,7 +290,11 @@ fn animate_day_cycle(
     if lighting_state.last_lighting_time != Some(tod) || cfg.is_changed() || lighting_state.cloud != cloud {
         lighting_state.cloud = cloud;
         let (regular, selflit, _) = compute_sprite_tints(tod, is_indoor);
-        tint_buffers.set_if_neq(SpriteTintBuffers { regular, selflit });
+        tint_buffers.set_if_neq(SpriteTintBuffers {
+            regular,
+            selflit,
+            smooth_edges: cfg.lighting == "enhanced",
+        });
         lighting_state.last_lighting_time = Some(tod);
     } else if !is_indoor {
         return;
@@ -518,6 +522,24 @@ mod tests {
         assert!((0.8 * baseline..=1.2 * baseline).contains(&noon_fill));
         let (night, brightness) = ambient_from_time(0.0);
         assert!(night.to_linear().green * brightness < noon_fill);
+    }
+
+    #[test]
+    fn switching_lighting_refreshes_sprite_edges_with_a_stationary_clock() {
+        let mut app = App::new();
+        app.insert_resource(CurrentMap("oute3.odm".try_into().unwrap()))
+            .init_resource::<GameConfig>()
+            .init_resource::<GameTime>()
+            .init_resource::<LightingState>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<SpriteTintBuffers>()
+            .add_systems(Update, animate_day_cycle);
+
+        for (lighting, smooth) in [("classic", false), ("enhanced", true), ("classic", false)] {
+            app.world_mut().resource_mut::<GameConfig>().lighting = lighting.into();
+            app.update();
+            assert_eq!(app.world().resource::<SpriteTintBuffers>().smooth_edges, smooth);
+        }
     }
 
     #[test]
