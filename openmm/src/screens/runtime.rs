@@ -33,6 +33,7 @@ impl Plugin for ScreenRuntimePlugin {
             .or_else(in_state(GameState::Game))
             .or_else(in_state(GameState::Loading));
 
+        super::welcome::register(app);
         super::reveal::register(app);
         super::inspection::register(app);
         app.init_resource::<super::gamepad::Focus>()

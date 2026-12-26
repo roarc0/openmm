@@ -4,83 +4,71 @@
 [![Release](https://github.com/roarc0/openmm/actions/workflows/release.yml/badge.svg)](https://github.com/roarc0/openmm/actions/workflows/release.yml)
 [![codecov](https://codecov.io/gh/roarc0/openmm/branch/main/graph/badge.svg)](https://codecov.io/gh/roarc0/openmm)
 
-OpenMM is a Rust engine for playing Might and Magic with the original game data. **VI is in development. VII and VIII are planned.** The goal is to preserve the pace, controls, art, sound and gameplay of each game, with optional improvements for modern displays and GPUs such as reflective water, shadows and higher rendering resolutions.
+Play **Might and Magic VI** with your original game data. OpenMM is an independent, open-source engine in Rust. You can keep the classic look or try dynamic lighting, smoother terrain and reflective water.
 
-Explore indoor and outdoor maps, start a party, talk to NPCs, fight, cast spells and save local checkpoints. These paths are under development. Full campaigns and save interchange with the original engine still need verification.
+VI is playable and in development. You can create a party, explore, fight, talk to NPCs and save local checkpoints. Full campaigns and save interchange with the original game still need verification. VII and VIII are planned.
 
-[Development guide](docs/README.md) · [What works and what needs work](docs/status.md) · [MM6 mechanics](docs/mm6/README.md) · [MM6.exe checks](docs/mm6/checks.md) · [Demo video](https://www.youtube.com/watch?v=xBLvt3cBPcw)
+[Download OpenMM](https://github.com/roarc0/openmm/releases) · [Watch the demo](https://www.youtube.com/watch?v=xBLvt3cBPcw) · [Check what works](docs/status.md) · [Build from source](#build-from-source)
 
-> OpenMM is an independent fan project unaffiliated with Ubisoft or New World Computing. You must own a copy of Might and Magic VI to use it.
+## Start playing
 
-## Requirements
+You need your own installed copy of **Might and Magic VI**. The download includes the engine and its interface assets. You only need Rust if you build from source.
 
-- **Might and Magic VI game data files** (you must own a copy of the original game)
-- Rust toolchain (see Build section)
-- System dependencies:
-  - **All platforms**: Rust 1.101.0 via [rustup](https://rustup.rs/)
-  - **Linux**: libasound2-dev, libudev-dev, pkg-config, libwayland-dev, libxkbcommon-dev
-  - **macOS / Windows**: No additional system dependencies
+1. Download the [release archive](https://github.com/roarc0/openmm/releases) for Windows, Linux or macOS. On Mac, choose `aarch64` for Apple silicon or `x86_64` for Intel.
+2. Extract the whole archive into a writable folder. Keep `assets/` beside the executable.
+3. Copy your original MM6 installation into that folder and name the copy `mm6`. To use your existing installation without copying it, [set the game path](#use-an-existing-installation) instead.
+4. Open `openmm.exe` on Windows. On Linux or macOS, open a terminal in the extracted folder and run `./openmm`.
 
-## Installation
+```text
+OpenMM/
+  openmm.exe       (openmm on Linux and macOS)
+  assets/
+  mm6/
+    data/
+      games.lod
+      bitmaps.lod
+      icons.lod
+      sprites.lod
+      new.lod
+    Anims/
+    Sounds/
+```
 
-### Download Pre-built Binaries (Recommended)
+### First launch
 
-1. Download the latest release for your platform from the [Releases page](https://github.com/roarc0/openmm/releases)
-2. Extract the archive
-3. Place your Might and Magic VI game data files in the correct location (see Setup Game Data below)
-4. Run the executable
+Pick **Classic** for the original lighting and water, **Modern** for enhanced lighting and smoother textures, or **Custom** to keep your current choices. Reflective water is optional and costs extra GPU time. Classic always uses the original water.
 
-## Game Data Setup
+Click **Save and continue** or press **Enter**. After the intro, choose **New** to create a party. **Esc** skips setup without saving changes. Once you reach the main menu, setup stays out of the way.
 
-OpenMM requires the original Might and Magic VI data files (`games.lod`, `bitmaps.lod`, `icons.lod`, `sprites.lod`, etc.).
+To reopen it, click **Setup** in the bottom-left corner of the main menu or press **S**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
 
-> MM6 is available on [GOG](https://www.gog.com). The GOG version installs directly to a folder you can point the engine at.
+While playing, press **F1** to open the developer menu if the console is enabled. Choose **Settings** there, or use **Options → World settings** with the console off. [See all world settings](#world-settings) · [Controls](#controls)
 
-The engine searches for game data in this order:
+### Use an existing installation
 
-**Option 0 - Config file (default):**
+Create or edit `openmm.toml` in the folder you launch from. Set `path_mm6` to the folder **containing** `data/`. For example, on Windows use forward slashes so TOML reads the path literally.
+
 ```toml
-path_mm6 = "./mm6"
+path_mm6 = "C:/GOG Games/Might and Magic 6"
 ```
 
-`path_mm6` points at the MM6 install root. OpenMM reads game data from `path_mm6/data/`.
+On Linux or macOS, you can also set the path for one launch. `OPENMM_PATH_MM6` takes precedence over the config file.
 
-**Option 1 — Environment variable (any build):**
 ```bash
-export OPENMM_PATH_MM6=/path/to/your/mm6
-./openmm
+OPENMM_PATH_MM6="/path/to/Might and Magic 6" ./openmm
 ```
 
-**Option 2 — `mm6/` folder next to the binary (recommended for releases):**
+**Game data not found?** Check that `games.lod` and `new.lod` are directly inside the installation’s `data/` folder. If you see `mm6/mm6/data/`, move the inner installation up one level. Keep the original video and sound folders with the installation.
 
-Place your MM6 installation folder (or a copy of it) as `mm6/` in the same directory as the executable. The engine expects original data files inside `mm6/data/`:
+OpenMM is an independent fan project unaffiliated with Ubisoft or New World Computing.
 
-```
-openmm          ← binary
-mm6/
-  data/
-    games.lod
-    bitmaps.lod
-    ...
-```
-
-**Option 3 — `data/mm6/` folder (standard for local development):**
-
-In the source repository, the engine defaults to looking for data in `data/mm6/data/`:
-
-```
-data/mm6/
-  data/
-    games.lod
-    ...
-```
-
+[Development guide](docs/README.md) · [MM6 mechanics](docs/mm6/README.md) · [MM6.exe checks](docs/mm6/checks.md)
 
 ## Build from Source
 
 ### Prerequisites
 
-Install Rust via [rustup](https://rustup.rs/):
+Install Rust via [rustup](https://rustup.rs/). The repository pins Rust 1.101.0. Set the [game path](#use-an-existing-installation) in the repository root before running. For a checkout with the game in `data/mm6/`, use `path_mm6 = "./data/mm6"`.
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
@@ -90,21 +78,12 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 **Linux (Debian/Ubuntu):**
 ```bash
-sudo apt-get install libasound2-dev libudev-dev pkg-config libwayland-dev libxkbcommon-dev
+sudo apt-get install clang mold libasound2-dev libudev-dev pkg-config libwayland-dev libxkbcommon-dev
 ```
 
 **Linux (Arch):**
 ```bash
-sudo pacman -S alsa-lib systemd-libs pkg-config wayland libxkbcommon
-```
-
-**Optional: Install mold linker for faster builds (Linux only):**
-```bash
-# Arch
-sudo pacman -S mold
-
-# Ubuntu/Debian
-sudo apt install mold
+sudo pacman -S clang mold alsa-lib systemd-libs pkg-config wayland libxkbcommon
 ```
 
 ### Build Commands
@@ -134,8 +113,7 @@ just dump_vid            # Extract SMK videos from VID archives
 Or use cargo directly:
 
 ```bash
-cargo build --release
-cargo run --release
+cargo run --release -p openmm --bin openmm
 ```
 
 For a repeatable comparison, keep the same save, map, resolution and heading.
@@ -216,7 +194,7 @@ Try `--profile modern --weather overcast` for one run.
 
 ### Experimental reflective water
 
-Set `reflective_water = true` in `openmm.toml`, or try it for one run with
+Enable **Reflective water** on the welcome screen, set `reflective_water = true` in `openmm.toml`, or try it for one run with
 `./target/release/openmm --map oute3 --reflective-water`.
 
 Modern and Custom can reflect the sky, sun and visible scenery in outdoor water, pools and fountains. Classic always uses the animated water tile and remembers the preference for switching back.

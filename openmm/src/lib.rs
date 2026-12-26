@@ -23,6 +23,7 @@ const APP_NAME: &str = "openmm";
 pub(crate) enum GameState {
     #[default]
     Menu,
+    Welcome,
     Loading,
     Game,
     #[cfg(feature = "editor")]
@@ -34,10 +35,15 @@ pub struct GamePlugin;
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         let cfg = GameConfig::load();
-        unsafe {
-            std::env::set_var(openmm_data::ENV_OPENMM_PATH_MM6, &cfg.path_mm6);
+        if std::env::var_os(openmm_data::ENV_OPENMM_PATH_MM6).is_none() {
+            unsafe {
+                std::env::set_var(openmm_data::ENV_OPENMM_PATH_MM6, &cfg.path_mm6);
+            }
         }
-        let game_assets = GameAssets::new(openmm_data::get_data_path().into()).expect("unable to load game data files");
+        let data = openmm_data::get_data_path();
+        let game_assets = GameAssets::new(data.clone().into()).unwrap_or_else(|error| {
+            panic!("Could not load Might and Magic VI data from {data} ({error}). Set path_mm6 in {} to the game installation folder containing data/.", cfg.config_path.display())
+        });
         let game_fonts = screens::fonts::GameFonts::load(&game_assets);
         let active_save = if let Some(ref save_name) = cfg.save {
             let path = slots::slot_path(save_name);
@@ -66,6 +72,8 @@ impl Plugin for GamePlugin {
             #[cfg(feature = "editor")]
             bevy::log::info!("starting game mode (editor is isolated; use --editor for screen editor)");
             GameState::Loading
+        } else if cfg.welcome.is_some() {
+            GameState::Welcome
         } else {
             #[cfg(feature = "editor")]
             bevy::log::info!("starting game mode (editor is isolated; use --editor for screen editor)");

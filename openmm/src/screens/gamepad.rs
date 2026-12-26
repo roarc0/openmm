@@ -139,6 +139,7 @@ pub(super) fn update(
                 .spawn((
                     rect,
                     GlobalZIndex(1000),
+                    DespawnOnEnter(crate::GameState::Welcome),
                     bevy::ui::FocusPolicy::Pass,
                     Outline {
                         width: px(2.),
