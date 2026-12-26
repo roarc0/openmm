@@ -316,3 +316,7 @@ MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at sp
 ## Shrinking Ray visuals
 
 The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale by the active shrink power. Run `shrinking_keeps_feet_and_pick_bounds_aligned_then_restores_the_quad` to check vertex positions and mouse bounds at all three powers and expiry. Physical collision stays unchanged.
+
+## Area spell targets
+
+0x430CD3 calls 0x409170 to exclude removed, dying, dead, petrified and paralyzed actors. 0x430D23 adds the actor radius, 0x430D53 rejects the exact boundary and 0x430DC2 checks sight from 50 units above the feet. Run `ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis` for player spells. NPCs behind a wall, outside the radius or paralyzed keep their health and disposition. Test terrain occlusion and other spell delivery paths separately.

@@ -414,7 +414,12 @@ fn advance(
             arrived.write(Arrival {
                 payload: f.payload,
                 target,
-                point: tf.translation,
+                // Keep the explosion on the incoming side for visibility rays.
+                point: if normal.is_some() && target.is_none() && !party_hit {
+                    tf.translation - heading * 0.1
+                } else {
+                    tf.translation
+                },
             });
         }
         if let Some(id) = table.impact(visual.id) {

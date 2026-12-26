@@ -576,3 +576,45 @@ fn pursuit_escapes_a_dead_end_for_a_distant_party() {
     }
     panic!("failed to escape: {:?}", w.get::<Transform>(id).unwrap().translation);
 }
+
+#[test]
+#[ignore = "installed MM6 Ring of Fire book and peasant profiles"]
+fn ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis() {
+    use crate::{game::events::casting::Command, game::events::casting::learned_spell};
+    let mut app = learned_spell(12, 306, 7, 30);
+    app.init_resource::<PlayerSettings>();
+    let w = app.world_mut();
+    w.spawn((Player, Transform::default()));
+    let mut bystander = |x: f32| {
+        let id = add(w, "PeasantF1", x);
+        let mut entity = w.entity_mut(id);
+        entity.remove::<damage::CombatProfile>();
+        entity.insert(GlobalTransform::from_translation(Vec3::X * x));
+        let mut actor = entity.get_mut::<Actor>().unwrap();
+        actor.hostile = false;
+        actor.hp = 100;
+        actor.max_hp = 100;
+        id
+    };
+    let exposed = bystander(100.);
+    let hidden = bystander(300.);
+    let frozen = bystander(-100.);
+    let far = bystander(-700.);
+    w.get_mut::<Actor>(frozen).unwrap().effects.paralyze_until(u64::MAX / 2);
+    w.insert_resource(OccluderFaces::new(vec![OccluderFaceInfo {
+        normal: Vec3::X,
+        plane_dist: 200.,
+        vertices: [(-300., -300.), (300., -300.), (300., 300.), (-300., 300.)]
+            .map(|(y, z)| Vec3::new(200., y, z))
+            .to_vec(),
+    }]));
+    w.write_message(Command::Begin { caster: 0, id: 7 });
+    app.update();
+    let w = app.world();
+    let hit = w.get::<Actor>(exposed).unwrap();
+    assert!(hit.hostile && hit.hp < 100);
+    for id in [hidden, frozen, far] {
+        let actor = w.get::<Actor>(id).unwrap();
+        assert!(!actor.hostile && actor.hp == 100, "{id:?}");
+    }
+}

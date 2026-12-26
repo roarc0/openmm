@@ -303,7 +303,7 @@ pub(crate) fn handle(
                     &mut party,
                     &mut save,
                     data,
-                    now,
+                    &clock,
                     &mut rng,
                     &mut reactions,
                 ) else {
@@ -453,7 +453,7 @@ fn casting_validates_mana_recovery_and_target_before_charging() {
 }
 
 #[cfg(test)]
-fn learned_spell(skill: usize, book: u16, spell: usize, sp: i16) -> App {
+pub(crate) fn learned_spell(skill: usize, book: u16, spell: usize, sp: i16) -> App {
     use crate::game::save::slots::new_game_template;
     use openmm_data::save::character::CHARACTER_SIZE;
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();

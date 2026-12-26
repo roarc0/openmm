@@ -21,7 +21,7 @@ impl impact::Impact<'_, '_> {
         let origin = self.player.single().ok().map(|p| p.translation);
         let mut victims = self.targets.p1();
         for entity in targets {
-            let Ok((_, mut actor, at, enemy)) = victims.get_mut(entity) else {
+            let Ok((_, mut actor, at, enemy)) = victims.actors.get_mut(entity) else {
                 continue;
             };
             let defense = enemy.map_or_else(default, |e| e.0);
@@ -47,7 +47,7 @@ impl impact::Impact<'_, '_> {
         true
     }
     pub(super) fn armageddon(&mut self, damage: i16, clock: &GameTime, rng: &mut SplitMix64) {
-        for (entity, mut actor, _, enemy) in &mut self.targets.p1() {
+        for (entity, mut actor, _, enemy) in &mut self.targets.p1().actors {
             if actor.hp <= 0 || actor.effects.incapacitated(clock.ticks()) {
                 continue;
             }
