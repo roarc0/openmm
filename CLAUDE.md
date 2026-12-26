@@ -240,10 +240,10 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 
 ### In-game clock (GameTime)
 
-- `GameTime` resource in `game/state/time.rs` — authoritative in-game clock, 1 real second = 1 game minute.
-- Epoch: midnight, January 1, Year 1000 (Monday). Default start: 9:00am.
+- `GameTime` resource in `game/state/time.rs` — authoritative in-game clock, 2 real seconds = 1 game minute.
+- Epoch: midnight, January 1, Year 1165 (Monday). Default start: 9:00am.
 - `time_of_day() -> f32`: 0.0 = midnight, 0.5 = noon, 0.75 = 6pm — consumed by lighting and sky.
-- `format_datetime() -> String`: e.g. `"Monday Jan 1 1000 9:00am"`.
+- `format_datetime() -> String`: e.g. `"Monday Jan 1 1165 9:00am"`.
 - `calendar_date() -> (year, month, day)`, `hour()`, `minute()`, `day_of_week()`.
 - Pauses automatically when `UiMode ≠ World`; can be manually paused with console `time stop` / `time start`.
 - `GameTimePlugin` registered in `InGamePlugin`. Do NOT put time-related state in `WorldState`.

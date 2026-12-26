@@ -489,7 +489,7 @@ fn action_conditions_match_mm6() {
 pub fn can_act(conditions: u32) -> bool {
     conditions & ((1 << 2) | (0b11111 << 12)) == 0
 }
-pub const RECOVERY_PER_SECOND: f32 = 128.;
+pub const RECOVERY_PER_SECOND: f32 = crate::utils::time::TICKS_PER_REAL_SECOND as f32;
 pub const PASS_RECOVERY: i16 = 100;
 
 #[test]

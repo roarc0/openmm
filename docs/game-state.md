@@ -18,7 +18,7 @@ OpenMM loads the native archive into `ActiveSave`, then populates the live world
 | 0.5 | Noon |
 | 0.75 | Evening, still daylight |
 
-The CPU clock advances one game minute per real second in world mode. A full day takes 24 real minutes. Menus and `time stop` pause it. The HUD property registry updates once per game minute, including after clock jumps. Classic samples whole minutes. Modern uses fractional minutes.
+In ordinary real-time play the [shared clock](mm6/checks.md#real-time-clock) advances one game minute every two real seconds. A full day takes 48 real minutes. Menus and `time stop` pause it. The HUD property registry updates once per game minute, including after clock jumps. Classic samples whole minutes. Modern uses fractional minutes.
 
 MM6 outdoor routines 0x47b910 and 0x47bfe0 read hour and minute at
 0x908d20 and 0x908d24. Dawn blends from 05:00 until 06:00. Dusk blends

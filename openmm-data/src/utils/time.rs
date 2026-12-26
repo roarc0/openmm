@@ -9,6 +9,9 @@ pub const EPOCH: u32 = 1165;
 pub const DAYS_PER_MONTH: u64 = 28;
 pub const MONTHS_PER_YEAR: u64 = 12;
 pub const TICKS_PER_MINUTE: u64 = 256;
+/// MM6 0x420ec0 converts GetTickCount milliseconds to 128 Hz ticks.
+/// 0x4880a0 adds these to the saved party clock in ordinary play.
+pub const TICKS_PER_REAL_SECOND: u64 = 128;
 
 #[test]
 fn mm6_calendar_and_party_clock_agree() {

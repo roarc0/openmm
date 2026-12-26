@@ -4,7 +4,7 @@
 
 ## A single calendar
 
-MMExtension Core/ConstAndBits gives 128 engine ticks per real second and 256 ticks per game minute. One game minute therefore takes two real seconds at the reference rate. The reviewed `game/state/time.rs` uses one second. Treat accelerated time as an explicit setting and measure the original under ordinary play, turn mode and rest.
+MMExtension Core/ConstAndBits gives 128 engine ticks per real second and 256 ticks per game minute. One game minute therefore takes two real seconds at the reference rate. OpenMM uses the [same rate](checks.md#real-time-clock) for ordinary play across graphics profiles. Verify elapsed time against live MM6 under ordinary play, turn mode and rest.
 
 Unit | Ticks | Test
 --- | ---: | ---

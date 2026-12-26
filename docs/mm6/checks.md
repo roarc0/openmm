@@ -350,3 +350,9 @@ Run `cargo test -p openmm -p openmm-data --lib inspect -- --include-ignored` wit
 MM6.exe 0x47B910 uses integer hours and minutes. Darkness goes from 60/60 to 0/60 between 05:00 and 06:00, stays zero until 20:00 and reaches 60/60 at 21:00. 0x46A1B2 and 0x47C120 refresh the sky table on minute changes. 0x457FF8–0x45803F stores RGB endpoints for day and night. 0x46E9F0 interpolates the bytes and fills a 200-entry gradient. The night branch at 0x47A4E1 can select that gradient at 0x4728D0 or a texture. OpenMM uses the gradient at night, the map cloud texture by day and a continuous blend through twilight.
 
 Run `installed_classic_sky_colors` with ignored tests enabled, `classic_uses_whole_minutes_across_twilight_and_clock_jumps`, `classic_water_takes_priority_over_file_and_cli_opt_in` and `reflective_water_shares_terrain_geometry_and_only_masks_land`. Check the New Sorpigal pier with reflections requested at 05:30, 06:00, 12:00, 20:30 and 21:00, then switch Classic → Modern → Classic without reloading. The checks cover OpenMM renders and static evidence. Native palette quantization, night distance shading, gradient placement, daily sky selection and paired original captures remain open.
+
+## Real-time clock
+
+At 0x420EC0 MM6.exe calls GetTickCount through 0x4B9080 and converts milliseconds to 128 Hz. 0x453B01 updates the timer at 0x4D5180. During normal play 0x453B50 calls 0x4880A0, which adds the delta at 0x4D519C to the 64-bit time at 0x908D08. 0x4880E4 multiplies the tick count by the float at 0x4B9374 (0.234375 game seconds per tick). This gives 256 ticks per game minute and 48 real minutes per game day.
+
+Run `native_real_time_preserves_half_minutes_and_calendar_jumps` for one-second deltas, sub-minute reload, explicit calendar jumps and midnight. This verifies clock units, not the turn-mode and resting paths or wall-clock behavior under stalls.

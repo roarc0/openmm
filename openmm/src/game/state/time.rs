@@ -6,15 +6,15 @@ use openmm_data::utils::time;
 
 // ── Time scale ────────────────────────────────────────────────────────────────
 
-/// 1 real second = 1 in-game minute, so a full day passes in 24 real minutes.
-const SECS_PER_GAME_MINUTE: f64 = 1.0;
+/// Shared by all graphics profiles. Rest, travel and saves use calendar time directly.
+const SECS_PER_GAME_MINUTE: f64 = time::TICKS_PER_MINUTE as f64 / time::TICKS_PER_REAL_SECOND as f64;
 
 // ── Resource ──────────────────────────────────────────────────────────────────
 
 /// Authoritative in-game clock.
 ///
-/// Runs at 1 real second = 1 in-game minute. A full 24-hour game day passes
-/// in 24 real minutes. The clock pauses while `UiMode` is not `World`
+/// Runs at two real seconds per game minute. A full 24-hour game day passes
+/// in 48 real minutes. The clock pauses while `UiMode` is not `World`
 /// (inventory, dialogue, chests, etc.) or when explicitly stopped via the
 /// console commands `time stop` / `time start`.
 ///
@@ -67,7 +67,6 @@ impl GameTime {
 
     /// Adjust by signed in-game hours (console `time add <hours>`), stopping at the epoch.
     pub fn advance_hours(&mut self, hours: f32) {
-        // 1 hour = 60 game minutes = 60 real seconds (since 1 sec = 1 game minute)
         if hours.is_finite() {
             let next = self.elapsed_secs + hours as f64 * 60.0 * SECS_PER_GAME_MINUTE;
             self.elapsed_secs = next.max(-(self.start_minute as f64) * SECS_PER_GAME_MINUTE);
@@ -96,10 +95,11 @@ impl GameTime {
         self.start_minute as f64 + self.elapsed_secs / SECS_PER_GAME_MINUTE
     }
 
-    /// Ten lighting samples per game minute (one real second at normal speed).
+    /// Ten lighting samples per real second for smooth sun movement.
     pub(crate) fn lighting_time(&self) -> f32 {
         let minutes = self.fractional_minutes() % time::MINS_PER_DAY as f64;
-        ((minutes * 10.0).floor() / (10 * time::MINS_PER_DAY) as f64) as f32
+        let samples = 10.0 * SECS_PER_GAME_MINUTE;
+        ((minutes * samples).floor() / (samples * time::MINS_PER_DAY as f64)) as f32
     }
 
     /// Minute within the current hour (0–59).
@@ -245,7 +245,7 @@ fn update_time_registry(
     registry.register(Box::new(game_time.clone()));
 }
 
-/// Advance the game clock. 1 real second = 1 in-game minute.
+/// Advance the game clock at MM6’s real-time rate.
 /// Does not run when `UiMode` is not `World` (menus, dialogue, etc.) or when
 /// the clock is explicitly paused via `GameTime::set_paused`.
 pub(crate) fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>) {
@@ -257,6 +257,23 @@ pub(crate) fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_real_time_preserves_half_minutes_and_calendar_jumps() {
+        let mut clock = GameTime::from_ticks(0);
+        clock.elapsed_secs = 1.;
+        assert_eq!((clock.total_minutes(), clock.ticks()), (0, 128));
+        let mut resumed = GameTime::from_ticks(clock.ticks());
+        resumed.elapsed_secs += 1.;
+        assert_eq!((resumed.total_minutes(), resumed.ticks()), (1, 256));
+        resumed.advance_minutes(59);
+        assert_eq!(resumed.ticks(), 15360);
+        resumed.advance_hours(23.);
+        assert_eq!(resumed.ticks(), 368640);
+        assert_eq!(resumed.time_of_day(), 0.);
+        clock.elapsed_secs = 48. * 60.;
+        assert_eq!(clock.ticks(), resumed.ticks());
+    }
 
     #[test]
     fn lighting_updates_ten_times_per_second_and_tracks_clock_jumps() {
