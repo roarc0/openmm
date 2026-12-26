@@ -5,7 +5,7 @@ use crate::{
     screens::{
         PropertyRegistry, PropertySource,
         fonts::GameFonts,
-        runtime::{RuntimeElement, ScreenLayers},
+        runtime::{RuntimeElement, RuntimeText, ScreenLayers},
     },
 };
 use bevy::prelude::*;
@@ -50,13 +50,55 @@ impl Journal {
     }
 }
 
-const ROWS: usize = 14;
+// MM6.exe 0x40E1ED, 0x40E330 and 0x40E878. Both books count entries,
+// measuring their text at font height minus three (0x442EB8).
+const TOP: usize = 70;
+const LIMIT: usize = 264;
+const GAP: usize = 24;
+const ROWS: usize = 20;
+
+#[derive(Default, Clone, PartialEq)]
+struct Page {
+    lines: Vec<(usize, String)>,
+    dividers: Vec<usize>,
+}
+
+fn paginate(items: Vec<String>, stride: usize, fits: impl Fn(&str) -> bool) -> Vec<Page> {
+    let mut pages = Vec::new();
+    let mut page = Page::default();
+    let mut y = TOP;
+    for item in items {
+        let mut lines = Vec::new();
+        wrap(&item, &fits, &mut lines);
+        if lines.is_empty() {
+            continue;
+        }
+        // Keep ordinary entries together. Allow unusually long translations
+        // to continue on another page without dropping their last lines.
+        if !page.lines.is_empty() && (y + lines.len() * stride > LIMIT || page.lines.len() + lines.len() > ROWS) {
+            pages.push(std::mem::take(&mut page));
+            y = TOP;
+        }
+        for line in lines {
+            if y + stride > LIMIT || page.lines.len() == ROWS {
+                pages.push(std::mem::take(&mut page));
+                y = TOP;
+            }
+            page.lines.push((y, line));
+            y += stride;
+        }
+        page.dividers.push(y + 12);
+        y += GAP;
+    }
+    pages.push(page);
+    pages
+}
 
 #[derive(Default, Clone, PartialEq)]
 pub(crate) struct View {
     title: String,
     tab: Option<usize>,
-    lines: Vec<String>,
+    pages: Vec<Page>,
     page: usize,
 }
 
@@ -74,17 +116,13 @@ impl PropertySource for View {
                 let state = if self.tab == Some(index) { "on" } else { "off" };
                 Some(format!("anot{sprite}{state}"))
             }
-            "page" => Some(format!(
-                "{} / {}",
-                self.page + 1,
-                self.lines.len().div_ceil(ROWS).max(1)
-            )),
+            "page" => Some(format!("{} / {}", self.page + 1, self.pages.len().max(1))),
             _ => {
                 let row = path.parse::<usize>().ok()?;
                 if row >= ROWS {
                     return None;
                 }
-                self.lines.get(self.page * ROWS + row).cloned()
+                self.pages.get(self.page)?.lines.get(row).map(|(_, text)| text.clone())
             }
         }
     }
@@ -124,7 +162,15 @@ pub(crate) fn wrap(text: &str, fits: impl Fn(&str) -> bool, lines: &mut Vec<Stri
 
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct JournalUi<'w, 's> {
-    nodes: Query<'w, 's, (&'static RuntimeElement, &'static mut Node)>,
+    nodes: Query<
+        'w,
+        's,
+        (
+            &'static RuntimeElement,
+            &'static mut Node,
+            Option<&'static mut RuntimeText>,
+        ),
+    >,
     sounds: Option<MessageWriter<'w, PlayUiSoundEvent>>,
     previous: Local<'s, View>,
 }
@@ -170,11 +216,36 @@ pub(crate) fn update(
         )
     };
     let title = assets.data().text.get(title).unwrap_or_default().to_owned();
-    // MM6.exe 0x40E446..0x40E648 draws selected tabs three pixels farther left.
-    for (marker, mut node) in &mut ui.nodes {
+    let stride = fonts.get("autonote").map_or(18, |font| {
+        usize::from(font.height).saturating_sub(3).clamp(10, LIMIT - TOP)
+    });
+    let pages = paginate(items, stride, |s| fonts.measure(s, "autonote") <= 360);
+    let page = journal.page.min(pages.len() - 1);
+    let current = &pages[page];
+    for (marker, mut node, text) in &mut ui.nodes {
         if marker.screen_id != "journal" {
             continue;
         }
+        let id = marker.element_id.as_str();
+        if let Some(i) = id.strip_prefix("divider").and_then(|s| s.parse::<usize>().ok()) {
+            if let Some(&y) = current.dividers.get(i) {
+                node.display = Display::Flex;
+                node.top = Val::Percent(y as f32 / crate::screens::REF_H * 100.);
+            } else {
+                node.display = Display::None;
+            }
+            continue;
+        }
+        if let Some(i) = id.strip_prefix("line").and_then(|s| s.parse::<usize>().ok()) {
+            if let (Some((y, _)), Some(mut text)) = (current.lines.get(i), text) {
+                text.set_top(*y as f32);
+                node.display = Display::Flex;
+            } else {
+                node.display = Display::None;
+            }
+            continue;
+        }
+        // MM6.exe 0x40E446..0x40E648 draws selected tabs three pixels farther left.
         let Some(index) = marker
             .element_id
             .strip_prefix("note_tab_")
@@ -186,23 +257,13 @@ pub(crate) fn update(
         let x = if tab == Some(index) { 415. } else { 418. };
         node.left = Val::Percent(x / crate::screens::REF_W * 100.);
     }
-    let mut lines = Vec::new();
-
-    for item in items {
-        if !lines.is_empty() && !lines.len().is_multiple_of(ROWS) {
-            lines.push(String::new());
-        }
-        wrap(&item, |s| fonts.measure(s, "autonote") <= 360, &mut lines);
-    }
-
-    let page = journal.page.min(lines.len().saturating_sub(1) / ROWS);
     if journal.page != page {
         journal.page = page;
     }
     let view = View {
         title,
         tab,
-        lines,
+        pages,
         page,
     };
     if *ui.previous != view {
@@ -210,7 +271,7 @@ pub(crate) fn update(
         if matches!(journal.section, Section::NoteTab(_)) && ui.previous.tab.is_some() && ui.previous.tab != tab {
             ui.sounds.try_write(PlayUiSoundEvent { sound_id: 75 });
         } else if ui.previous.tab == tab
-            && ui.previous.lines == view.lines
+            && ui.previous.pages == view.pages
             && ui.previous.page != page
             && journal.is_changed()
         {
@@ -258,6 +319,16 @@ mod tests {
     }
 
     #[test]
+    fn entries_advance_past_dividers_and_move_to_the_next_page_intact() {
+        let pages = paginate(vec!["abc".into(), "de".into(), "fghi".into()], 18, |s| s.len() <= 1);
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].dividers, [136, 196]);
+        assert_eq!(pages[0].lines[3].0, 148);
+        assert_eq!(pages[1].lines[0], (TOP, "f".into()));
+        assert_eq!(pages[1].lines.len(), 4);
+    }
+
+    #[test]
     fn long_words_and_page_boundaries() {
         let mut lines = Vec::new();
         wrap("one two éééé", |s| s.chars().count() <= 3, &mut lines);
@@ -265,10 +336,10 @@ mod tests {
         let view = View {
             title: "Test".into(),
             tab: None,
-            lines: (0..=ROWS).map(|id| id.to_string()).collect(),
+            pages: paginate(vec!["x".repeat(11)], 18, |s| s.len() <= 1),
             page: 1,
         };
-        assert_eq!(view.resolve("0"), Some(ROWS.to_string()));
+        assert_eq!(view.resolve("0").as_deref(), Some("x"));
         assert_eq!(view.resolve("1"), None);
         assert_eq!(view.resolve("page").as_deref(), Some("2 / 2"));
     }

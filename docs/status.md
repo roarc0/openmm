@@ -39,7 +39,7 @@ WORLD | Partial | [Goblinwatch route and door persistence](mm6/checks.md#c15), [
 AI | Partial | [Monster profiles](mm6/bestiary.md), pursuit and persistent enemies | Recover starting RNG state, then compare spawn, factions, sight, pathing, targeting, fleeing and recovery.
 FIGHT | Partial | [Melee, ranged attacks, damage and XP](mm6/combat.md), [secondary effects](mm6/checks.md#c17) | Trace real-time and turn-based order, misses, projectiles, interrupted actions, party wipe and recovery.
 MAGIC | Partial | [99 spell targets and implemented effects](mm6/spells.md) | Record each mastery, target, SP cost, expiry, failure and immunity. Check monster and scripted casts too.
-UI | Partial | Menus, HUD, [autonotes](mm6/checks.md#c17), inventory, dialogue and input | Replay mouse and keyboard actions at 4:3 and 16:9. Check edge targeting, modal pause, text and portrait feedback.
+UI | Partial | Menus, HUD, [quest and autonote pages](mm6/checks.md#c17), inventory, dialogue and input | Replay mouse and keyboard actions at 4:3 and 16:9. Check edge targeting, modal pause, text and portrait feedback.
 GPU | Partial | Terrain, interiors, sprites, day/night, shadows and experimental reflective water | Capture [paired views and timings](README.md#modern-presentation) on a fixed route with moving and fixed sun. Compare gameplay state.
 MEDIA | Partial | Spatial audio and movie playback paths | Check music transitions, speech, combat cues, movie interruption and return to input.
 END | Planned | [End-to-end acceptance](mm6/release.md) | Complete a clean campaign, reload milestone saves and verify ending, score and credits.

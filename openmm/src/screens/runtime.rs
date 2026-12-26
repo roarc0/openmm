@@ -305,7 +305,7 @@ pub(crate) struct FrameAnimation {
 
 /// Marks a text element with its data source binding.
 #[derive(Component)]
-pub(super) struct RuntimeText {
+pub(crate) struct RuntimeText {
     pub(super) fit_width: bool,
     pub(super) source: String,
     pub(super) value: String,
@@ -324,6 +324,13 @@ pub(super) struct RuntimeText {
     pub(super) last_color: [u8; 4],
     /// Cached text width in font pixels — avoids per-frame `measure()` calls.
     pub(super) cached_measure_px: f32,
+}
+
+impl RuntimeText {
+    /// Set the top of the reference box used by the text layout pass.
+    pub(crate) fn set_top(&mut self, top: f32) {
+        self.bounds.1 = top;
+    }
 }
 
 /// Element starts hidden (from `hidden: true` in RON). Restored to Hidden on unhover.
