@@ -13,7 +13,9 @@ impl Plugin for PhysicsPlugin {
         // spawn time for probe_ground_height (bridges, BSP floors).
         app.add_systems(
             Update,
+            // Resolve ground contact for the new pose before next frame's landing check.
             gravity_system
+                .after(super::PlayerInputSet)
                 .run_if(in_state(GameState::Game))
                 .run_if(crate::game::ui::is_world_mode),
         );

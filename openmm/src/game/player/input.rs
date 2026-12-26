@@ -222,7 +222,9 @@ pub(super) fn player_movement(
     let Ok(cursor_options) = cursor_query.single() else {
         return;
     };
-    if !has_gamepad_input && matches!(cursor_options.grab_mode, CursorGrabMode::None) {
+    // Flight controls remain active with a free cursor. Menus and the console
+    // already block this system through game_input_active.
+    if !world_state.player.fly_mode && !has_gamepad_input && matches!(cursor_options.grab_mode, CursorGrabMode::None) {
         return;
     }
 
@@ -555,36 +557,62 @@ mod tests {
     use crate::game::state::WorldState;
 
     #[test]
-    fn home_enables_flight_from_ground_and_disables_it_in_air() {
+    fn home_enables_flight_from_ground_and_page_up_lands() {
+        use crate::game::player::{PlayerInputSet, physics::PhysicsPlugin};
+
         let mut app = App::new();
-        app.init_resource::<WorldState>()
+        let mut time = Time::<()>::default();
+        time.advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+        app.insert_resource(time)
+            .insert_resource(State::new(crate::GameState::Game))
+            .init_resource::<crate::game::ui::UiState>()
+            .init_resource::<WorldState>()
+            .init_resource::<PlayerSettings>()
+            .init_resource::<GameConfig>()
+            .init_resource::<SpeedMultiplier>()
             .init_resource::<PlayerKeyBindings>()
             .init_resource::<ButtonInput<KeyCode>>()
-            .add_systems(Update, toggle_fly_mode);
+            .insert_resource(TerrainHeightMap {
+                heights: vec![0; 128 * 128],
+            })
+            .add_plugins(PhysicsPlugin)
+            .add_systems(
+                Update,
+                (toggle_fly_mode, player_movement).chain().in_set(PlayerInputSet),
+            );
+        let window = app.world_mut().spawn((PrimaryWindow, CursorOptions::default())).id();
         let player = app
             .world_mut()
-            .spawn((
-                Player,
-                PlayerPhysics {
-                    on_ground: true,
-                    ..default()
-                },
-            ))
+            .spawn((Player, PlayerPhysics::default(), Transform::default()))
             .id();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::Home);
-        app.update();
-        assert!(app.world().resource::<WorldState>().player.fly_mode);
+        let height = |app: &App| app.world().get::<Transform>(player).unwrap().translation.y;
+        let frame = |app: &mut App, key: Option<KeyCode>| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            if let Some(key) = key {
+                keys.press(key);
+            }
+            app.update();
+        };
 
-        app.world_mut().get_mut::<PlayerPhysics>(player).unwrap().on_ground = false;
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
-        app.update();
+        frame(&mut app, None);
+        let floor = height(&app);
+        frame(&mut app, Some(KeyCode::Home));
+        frame(&mut app, None);
         assert!(app.world().resource::<WorldState>().player.fly_mode);
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::Home);
-        app.update();
+        frame(&mut app, Some(KeyCode::Insert));
+        assert!(height(&app) > floor);
+        frame(&mut app, Some(KeyCode::PageUp));
+        frame(&mut app, Some(KeyCode::PageUp));
+        frame(&mut app, None);
+        assert_eq!(height(&app), floor);
+        assert!(!app.world().resource::<WorldState>().player.fly_mode);
+
+        app.world_mut().get_mut::<CursorOptions>(window).unwrap().grab_mode = CursorGrabMode::Locked;
+        frame(&mut app, Some(KeyCode::Home));
+        frame(&mut app, Some(KeyCode::Insert));
+        assert!(height(&app) > floor);
+        frame(&mut app, Some(KeyCode::Home));
         assert!(!app.world().resource::<WorldState>().player.fly_mode);
     }
 }
