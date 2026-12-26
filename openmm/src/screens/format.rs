@@ -200,6 +200,7 @@ pub enum ScreenKind {
 pub enum FeedbackSound {
     GoldChanged,
     ItemPickedUp,
+    PotionExploded,
     HouseEntered,
     HouseExited,
     TempleHealed,

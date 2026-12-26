@@ -344,10 +344,27 @@ The installed MM6 manual describes context help and inventory actions on pages 2
 - The handler at 0x4113C0 pauses the game timer at 0x411468. Release at 0x42FAC0 guards the resume. OpenMM preserves a pre-existing virtual pause.
 - The monster panel at 0x41CE20 draws the actor, name, health bar and effects. At 0x41D271 it searches four inventories of 138 records for 0x1B3, the Horn of Ros. The numeric HP line at 0x41D2A3 depends on that check. OpenMM also shows maximum HP with the Horn and retains extra combat stats.
 - Item inspection at 0x41C556 checks Identify and Repair against the item difficulty. Multiply the low six skill bits by one, two or three according to mastery. The profession lookup at 0x467F30 supplies specialist overrides.
-- Mixing at 0x410A40 uses the held row and clicked column in `USEITEMS.TXT`. The table specifies four accident tiers. OpenMM uses fire resistance for damage and draws breakage candidates from intact ordinary gear. Recipe notes use the product ID minus 110.
+- Mixing at 0x410A40 uses the held row and clicked column in `USEITEMS.TXT`. See [potion explosions](#potion-explosions) for the four accident tiers. Recipe notes use the product ID minus 110.
 - The use handler at 0x459040 covers drinks and scrolls. Scrolls use spell ID minus the item offset of 199 and Master rank 5 at 0x45973C. Items 228 and 278 are excluded. OpenMM leaves unsupported spells in the pack. Rest calls 0x484520 at 0x484D83 to clear temporary bonuses.
 
 Run `cargo test -p openmm -p openmm-data --lib inspect -- --include-ignored` with installed data. Check targeting and occlusion, the fourth inventory, pause ownership, text tables, saved item flags, recipes, accidents, rest, cross-character potion use and scroll consumption. For manual comparison, hold right mouse on a monster during an attack, move across shop and spellbook entries and compare the selected character's quotes, conditions and remaining effects. Layout, animation timing and individual explosion rolls still need side-by-side comparison.
+
+## Potion explosions
+
+Pick up a potion and right-click another in the same inventory. Both ingredients are consumed on an accident. Only the mixer is hit. The three damage branches at 0x410BEE, 0x410CBF and 0x410D9C pass fire damage to 0x47FEE0 before any extra gear rolls. Fire resistance can reduce the hit. Normal wound rules still apply, including unconsciousness, death and armor damage.
+
+| USEITEMS.TXT | Example held + target | Before resistance | Extra breakage |
+| --- | --- | --- | --- |
+| E1 | 164 + 168 | 10–20 HP | None |
+| E2 | 164 + 170 | 30–100 HP | One roll |
+| E3 | 164 + 178 | 50–250 HP | Five rolls |
+| E4 | 170 + 178 | Eradication, HP and SP set to zero | All eligible gear |
+
+At 0x410970 the game scans all 138 records for IDs 1–134. Rolls can select broken items and can repeat. The E4 path writes condition 16 at 0x410E88 and passes zero to the breakage routine to select every eligible item.
+
+Each accident plays DSounds 8 (`fireBall`), queues UI message 113 and creates impact 1051 at a distance of 64 from the eye. OpenMM closes the character sheet and uses a visual impact without a second damage pass. The damage handler requests reaction 24 on HP loss. Mixing requests reaction 17 on failure or 16 on success. The footer reports the mixer and the actual HP loss or eradication.
+
+Run `cargo test -p openmm -p openmm-data --lib potion -- --include-ignored` and the inventory tests above with installed data. Check the impact timing and voice overlap against the original manually.
 
 ## Classic outdoor lighting
 
