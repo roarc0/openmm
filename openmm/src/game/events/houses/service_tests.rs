@@ -209,3 +209,115 @@ fn browsing_keeps_purchases_sold_until_the_first_minute_past_refill() {
         Some(book)
     );
 }
+
+fn sounds(app: &mut App) -> Vec<u32> {
+    app.world_mut()
+        .resource_mut::<Messages<PlayUiSoundEvent>>()
+        .drain()
+        .map(|m| m.sound_id)
+        .collect()
+}
+
+#[test]
+#[ignore = "installed MM6 shops and Audio.snd"]
+fn house_audio_buy_and_leave() {
+    use bevy::audio::Decodable;
+    let mut app = service_app();
+    app.add_message::<PlayUiSoundEvent>()
+        .init_resource::<audio::Visit>()
+        .add_systems(Update, audio::update.after(handle));
+    let assets = app.world().resource::<GameAssets>();
+    let mut manager = crate::game::sound::SoundManager::from_game_assets(assets).unwrap();
+    let mut audio = Assets::<AudioSource>::default();
+    let db = assets.data().houses.as_ref().unwrap();
+    let greet = db.movies[&db.houses[&1].picture_id].enter_sound().unwrap();
+    for id in [6, 7, greet, greet + 1, greet + 2, greet + 3] {
+        let clip = manager
+            .load_sound(id, &mut audio)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        assert!(
+            audio.get(&clip).unwrap().decoder().any(|sample| sample.abs() > 0.001),
+            "silent {id}"
+        );
+    }
+    app.world_mut().resource_mut::<ActiveSave>().party.start_campaign();
+    app.world_mut().resource_mut::<GameTime>().set_clock("09:00");
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 0;
+    enter(&mut app, 1, "weapon_shop");
+    app.update();
+    assert_eq!(sounds(&mut app), [6, greet]);
+    click(&mut app, 0);
+    app.world_mut().write_message(HouseAction::Inspect(0));
+    app.update();
+    assert!(sounds(&mut app).is_empty());
+    app.world_mut().write_message(HouseAction::Buy(0));
+    app.update();
+    assert_eq!(sounds(&mut app), [greet + 1]);
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 500;
+    app.world_mut().write_message(HouseAction::Buy(0));
+    app.update();
+    assert!(sounds(&mut app).is_empty());
+    app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
+    app.world_mut().remove_resource::<HouseProfile>();
+    app.update();
+    assert_eq!(sounds(&mut app), [greet + 3, 7]);
+    app.update();
+    assert!(sounds(&mut app).is_empty());
+}
+
+#[test]
+#[ignore = "installed MM6 voices and shops"]
+fn house_audio_rude_reply_and_resident_greeting() {
+    use crate::game::{events::reactions, sound::SoundManager};
+    use bevy::audio::Decodable;
+    let mut app = service_app();
+    let manager = SoundManager::from_game_assets(app.world().resource::<GameAssets>()).unwrap();
+    app.insert_resource(manager)
+        .add_message::<PlayUiSoundEvent>()
+        .init_resource::<audio::Visit>()
+        .add_systems(Update, (audio::update, reactions::update).chain().after(handle));
+    let mut clips = Assets::<AudioSource>::default();
+    let spoken = |app: &mut App, clips: &mut Assets<AudioSource>, ids: &[u32]| {
+        assert_eq!(ids.len(), 1, "{ids:?}");
+        assert!(openmm_data::assets::portraits::is_character_voice(ids[0]));
+        let clip = app
+            .world_mut()
+            .resource_mut::<SoundManager>()
+            .load_sound(ids[0], clips)
+            .unwrap();
+        assert!(clips.get(&clip).unwrap().decoder().any(|sample| sample.abs() > 0.001));
+    };
+    let mut party = app.world_mut().resource_mut::<Party>();
+    for (i, m) in party.members.iter_mut().enumerate() {
+        m.hp = if i == 0 { 10 } else { 0 };
+    }
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 10001;
+    enter(&mut app, 1, "weapon_shop");
+    app.update();
+    assert_eq!(sounds(&mut app), [6, 33301]);
+    for mode in [UiMode::NpcDialogue, UiMode::Building] {
+        app.world_mut().resource_mut::<UiState>().mode = mode;
+        app.update();
+        assert!(sounds(&mut app).is_empty());
+    }
+    app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
+    app.update();
+    assert_eq!(sounds(&mut app), [33303, 7]);
+    for seconds in [2, 1, 1] {
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs(seconds));
+        app.update();
+        let ids = sounds(&mut app);
+        if app.world().resource::<Time>().elapsed_secs() == 3. {
+            spoken(&mut app, &mut clips, &ids);
+        } else {
+            assert!(ids.is_empty());
+        }
+    }
+    enter(&mut app, 204, "building");
+    app.update();
+    let ids = sounds(&mut app);
+    assert_eq!(ids.first(), Some(&6));
+    spoken(&mut app, &mut clips, &ids[1..]);
+}

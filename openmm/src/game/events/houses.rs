@@ -1,4 +1,5 @@
 //! Commands for native house services. Scripted dialogue still uses GLOBAL.EVT.
+pub(crate) mod audio;
 use super::reactions::{Cue, Reaction};
 use crate::game::{
     events::EventQueue,
@@ -166,8 +167,9 @@ pub(crate) fn handle(
     let Some(entry) = db.houses.get(&house.id) else {
         return;
     };
-    let play = |cue, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| {
-        if let Some(sound_id) = db.movies.get(&entry.picture_id).and_then(|movie| movie.cue(cue))
+    let movie = db.movies.get(&entry.picture_id);
+    let sound = |id: Option<u32>, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| {
+        if let Some(sound_id) = id
             && assets
                 .dsounds()
                 .is_some_and(|table| table.get_by_id(sound_id).is_some())
@@ -176,6 +178,7 @@ pub(crate) fn handle(
             writer.write(PlayUiSoundEvent { sound_id });
         }
     };
+    let play = |cue, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| sound(movie.and_then(|m| m.cue(cue)), sfx);
     let label = |key| assets.data().text.get(key).unwrap_or_default();
     let mut status = |text: &str| ui.footer.set_status(text, 3., time.elapsed_secs_f64());
     for action in commands.read() {
@@ -438,7 +441,9 @@ pub(crate) fn handle(
                                 },
                             ));
                         }
-                        play(HouseCue::Success, &mut sfx);
+                        house.traded = true;
+                    } else if matches!(action, HouseAction::ServiceItem(_)) {
+                        sound(movie.and_then(|m| m.shop_refusal()), &mut sfx);
                     }
                 }
             }
@@ -478,6 +483,7 @@ pub(crate) fn handle(
                     }
                     let price = entry.study_price(super::shop::merchant(&save, member));
                     if state.game_vars.gold < price {
+                        sound(movie.and_then(|m| m.shop_refusal()), &mut sfx);
                         status(label(Label::Insufficient));
                         continue;
                     }
@@ -486,7 +492,6 @@ pub(crate) fn handle(
                     member.skills[skill] = 1;
                     reactions.write(Reaction::house(index, Cue::Study));
                     house.page = Page::Main;
-                    play(HouseCue::Success, &mut sfx);
                 }
                 if let Page::Pack { service, .. } = house.page
                     && index < party.members.len()
@@ -533,6 +538,7 @@ pub(crate) fn handle(
                     continue;
                 }
                 if state.game_vars.gold < price {
+                    sound(movie.and_then(|m| m.shop_refusal()), &mut sfx);
                     status(label(Label::Insufficient));
                     continue;
                 }
@@ -546,6 +552,7 @@ pub(crate) fn handle(
                     .take_stock(house_id, *stock, slot, *recipient, offer.size)
                     .is_none()
                 {
+                    reactions.write(Reaction::house(*recipient, Cue::CantCarry));
                     status(label(Label::Full));
                     continue;
                 }
@@ -554,6 +561,7 @@ pub(crate) fn handle(
                 status(&format!("{}   −{} {}", offer.name, price, label(Label::Gold)));
                 reactions.write(Reaction::house(*recipient, Cue::Purchase));
                 offers[slot] = None;
+                house.traded = true;
             }
             _ => continue,
         }

@@ -92,14 +92,6 @@ pub(super) fn handle_speak_in_house(
     let screen_name = super::events::building_screen_for_type(&entry.building_type);
     commands.insert_resource(ui::BuildingScreen(screen_name.to_owned()));
     let movie = houses.and_then(|h| h.movies.get(&entry.picture_id));
-    if let Some(sound_id) = movie.and_then(|m| m.enter_sound())
-        && feedback
-            .sound_manager
-            .as_ref()
-            .is_some_and(|sm| sm.dsounds.get_by_id(sound_id).is_some())
-    {
-        feedback.ui_sound.try_write(PlayUiSoundEvent { sound_id });
-    }
     let portrait = u32::try_from(entry.owner_picture)
         .ok()
         .filter(|id| *id != 0)

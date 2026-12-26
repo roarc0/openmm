@@ -573,3 +573,37 @@ fn map_refill_retires_the_ambush_without_resetting_letter_progress() {
             .all(|member| member.has_award(58))
     );
 }
+
+#[test]
+#[ignore = "installed New Sorpigal shops and Audio.snd"]
+fn house_audio_dispatch_reaches_nonspatial_players_only_when_open() {
+    use crate::game::{
+        events::houses::audio,
+        sound::{SoundManager, effects::EffectsPlugin},
+    };
+    use openmm_data::evt::GameEvent;
+    let mut app = campaign();
+    let manager = SoundManager::from_game_assets(app.world().resource::<GameAssets>()).unwrap();
+    app.insert_resource(manager)
+        .insert_resource(State::new(GameState::Game))
+        .init_resource::<crate::system::config::GameConfig>()
+        .init_resource::<Assets<AudioSource>>()
+        .init_resource::<audio::Visit>()
+        .add_plugins(EffectsPlugin)
+        .add_systems(Update, audio::update.after(process_events));
+    for (hour, count) in [("02:00", 0), ("10:00", 2)] {
+        app.world_mut().resource_mut::<GameTime>().set_clock(hour);
+        app.world_mut()
+            .resource_mut::<EventQueue>()
+            .push_single(GameEvent::SpeakInHouse { house_id: 1 });
+        app.update();
+        app.update();
+        let w = app.world_mut();
+        let mut players = w.query::<(&AudioPlayer, &PlaybackSettings)>();
+        assert_eq!(players.iter(w).count(), count);
+        for (player, settings) in players.iter(w) {
+            assert!(!settings.spatial && !settings.paused);
+            assert!(w.resource::<Assets<AudioSource>>().get(&player.0).is_some());
+        }
+    }
+}

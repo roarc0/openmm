@@ -366,3 +366,11 @@ On a host with PipeWire running and an installed but inactive ALSA PipeWire conf
 With no system Wine, scripts/run_og.sh can use Steam Flatpak's Proton Experimental and matching i386 runtime. Set OPENMM_PATH_MM6 to a copy of the game root and WINEPREFIX to an isolated directory. Run `scripts/run_og.sh -nomovie` to skip startup. The supplied 32-bit PulseAudio client needs its private pulseaudio library directory. Avoid applications holding the output device directly. An earlier failed DirectSound reopen (8889000f) ended in MSS32+0x130b.
 
 With intact GOG DLLs and two live PipeWire streams, loaded Warlord's Fortress and entered turn mode. A fresh prefix using the launcher also loaded New Sorpigal save004. In both, S fired Toxic Cloud down an empty sightline. Music and effects were routed to the desktop HDMI sink. This checks live playback and the free shot, without establishing exact audio balance or combat parity.
+
+## Building audio
+
+MM6.exe requests sound 6 at 0x43E0DA after successful entry and sound 7 at 0x42BD03 after the exit handler. The movie record supplies the type at byte 12 and sound group at byte 13. At 0x43C71C–0x43C7A5 guild membership and route availability affect the greeting, and houses 204–550 trigger reaction 84. The owner line uses 30000 + 100 × group + slot.
+
+The shop refusal paths at 0x4A5053 and 0x4A520C use slot 2. At 0x496310, types 1, 2 and 4 use slot 4 after trading. Without a trade they use slot 3 only above 10,000 carried gold and queue reaction 80 for a capable party member after 384 ticks. Types 3 and 22 use slot 3 after trading. Type 23 uses slot 3 on exit.
+
+Run `cargo test -p openmm -p openmm-data --lib house_audio -- --include-ignored` with installed MM6 data. The tests dispatch an open and closed shop visit through the audio player, decode the door, merchant and party clips, cover the gold boundary and check that nested dialogue does not repeat the greeting. Compare mix levels and timing on an audio device during a live visit.
