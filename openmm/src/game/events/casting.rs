@@ -101,6 +101,24 @@ pub(crate) fn handle(
             }
         }
     }
+    if crate::game::actors::combat_active(ui.mode, layers.top_modal_id())
+        && let Some(damage) = save.advance_armageddon(time.delta())
+    {
+        let mut rng = SplitMix64::seeded();
+        effects.p0().armageddon(damage, &clock, &mut rng);
+        for i in 0..party.members.len() {
+            if SaveCharacter::can_receive_healing(party.members[i].conditions) {
+                let amount = save
+                    .party
+                    .resist_spell(i, now, data.growth.as_ref(), "Magic", damage, || rng.next_u64());
+                if amount > 0 {
+                    reactions.write(crate::game::actors::damage::wound(
+                        &mut party, &mut save, i, amount, now,
+                    ));
+                }
+            }
+        }
+    }
     let mut status = |key| {
         ui.footer
             .set_status(data.text.get(key).unwrap_or_default(), 2., time.elapsed_secs_f64())
@@ -176,22 +194,9 @@ pub(crate) fn handle(
                 }
             }
             Effect::Armageddon { damage, limit } => {
-                if indoor.is_some() || !save.party.characters[caster].use_armageddon(limit) {
+                if indoor.is_some() || !save.begin_armageddon(caster, limit, damage) {
                     status(Label::SpellFailed);
                     continue;
-                }
-                effects.p0().armageddon(damage, &clock, &mut rng);
-                for i in 0..party.members.len() {
-                    if SaveCharacter::can_receive_healing(party.members[i].conditions) {
-                        let amount = save
-                            .party
-                            .resist_spell(i, now, data.growth.as_ref(), "Magic", damage, || rng.next_u64());
-                        if amount > 0 {
-                            reactions.write(crate::game::actors::damage::wound(
-                                &mut party, &mut save, i, amount, now,
-                            ));
-                        }
-                    }
                 }
             }
             Effect::Travel { id, level, rank } | Effect::Item { id, level, rank } => {
@@ -556,4 +561,32 @@ fn telekinesis_collects_only_the_nearest_visible_drop() {
         w.resource::<ActiveSave>().party.characters[0].pack_item(0).unwrap().id,
         301
     );
+}
+
+#[test]
+#[ignore = "installed MM6 Armageddon spellbook"]
+fn armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds() {
+    use crate::game::ui::UiMode;
+    let mut app = learned_spell(20, 397, 98, 300);
+    let w = app.world_mut();
+    w.resource_mut::<Party>().members[0].hp = 200;
+    w.resource_mut::<ActiveSave>().party.characters[0].hp = 200;
+    w.write_message(Command::Begin { caster: 0, id: 98 });
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 150);
+    let hp = |app: &App| app.world().resource::<Party>().members[0].hp;
+    assert_eq!(hp(&app), 200);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs(1));
+    app.world_mut().resource_mut::<UiState>().mode = UiMode::Building;
+    app.update();
+    app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
+    app.update();
+    assert_eq!(hp(&app), 200);
+    app.update();
+    let after = hp(&app);
+    assert!(after < 200);
+    app.update();
+    assert_eq!(hp(&app), after);
 }

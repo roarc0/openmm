@@ -308,3 +308,7 @@ The installed DOBJLIST marks Sparks and Flare for bouncing. MM6.exe 0x4625B2 and
 ## Ice Blast
 
 MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at speed 1000, advancing 45 degrees per shard. 0x45CB71 converts a shard to effect 3091 and dispatches damage. Run `ice_blast_splits_on_contact_and_only_shards_deal_damage` and `installed_spell_missile_and_impact_graphics`. Compare crowd hits and wall contact points in live play.
+
+## Armageddon countdown
+
+0x4299E1–0x429A73 checks location, a mastery limit of one to three daily casts per caster and one shared countdown of 256 ticks. 0x401857–0x4019B9 resolves Magic damage on expiry, skipping petrified and paralyzed actors. Run `armageddon_is_shared_persistent_and_map_local` and `armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds`. The session stores pending damage. Camera shake, visual flash and live turn timing remain unverified.

@@ -48,13 +48,12 @@ impl impact::Impact<'_, '_> {
     }
     pub(super) fn armageddon(&mut self, damage: i16, clock: &GameTime, rng: &mut SplitMix64) {
         for (entity, mut actor, _, enemy) in &mut self.targets.p1() {
-            if actor.hp <= 0 || actor.effects.stoned(clock.ticks()) {
+            if actor.hp <= 0 || actor.effects.incapacitated(clock.ticks()) {
                 continue;
             }
             let amount = enemy.map_or(damage, |e| e.0.resist(Damage::Magic, damage, || rng.next_u64()));
             if amount > 0 {
-                actor.effects.break_charm();
-                actor.hp = actor.hp.saturating_sub(amount).max(0);
+                actor.take_party_hit(entity, amount, enemy, &mut self.commands);
                 if actor.hp == 0 {
                     self.kills.write(KillActorEvent(entity));
                 }

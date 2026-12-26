@@ -24,6 +24,7 @@ pub mod npc_text;
 pub mod physics;
 pub(crate) mod projectile;
 mod strike;
+pub(crate) use strike::available as combat_active;
 pub(crate) mod target;
 mod timing;
 pub(crate) mod trap;

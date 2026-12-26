@@ -1,6 +1,7 @@
 //! Bevy-side save integration: ActiveSave resource, state sync, slot helpers.
 
 pub(crate) mod actors;
+mod armageddon;
 mod chests;
 #[cfg(test)]
 mod goblinwatch;
@@ -38,6 +39,7 @@ const SESSION_ENTRY: &str = "openmm.ron";
 #[serde(default)]
 struct Session {
     actors: actors::History,
+    armageddon: Option<armageddon::Armageddon>,
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
     fresh_maps: bool,
@@ -166,6 +168,9 @@ impl ActiveSave {
 
     /// Update the map name in both header and local state.
     pub fn update_map(&mut self, map_name: &MapName) {
+        if &self.map_name != map_name {
+            self.session.armageddon = None;
+        }
         self.map_name = map_name.clone();
         self.header.map_name = map_name.filename();
     }
