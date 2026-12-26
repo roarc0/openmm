@@ -233,10 +233,7 @@ impl GlobalText {
     }
     /// 482d30 reads priority from 4c276c. 47d370 fills the translation IDs.
     pub fn condition(&self, mask: u32) -> &str {
-        let idx = [16, 15, 14, 13, 2, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 1, 0]
-            .into_iter()
-            .find(|&i| mask & (1u32 << i) != 0)
-            .unwrap_or(17);
+        let idx = crate::save::character::primary_condition(mask);
         let id = [
             52, 241, 14, 4, 69, 117, 166, 65, 166, 65, 166, 65, 162, 231, 58, 220, 76, 98,
         ][idx];

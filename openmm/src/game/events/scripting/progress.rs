@@ -77,6 +77,16 @@ pub(super) fn compare(
         return days >= value;
     }
     match var {
+        // 0x440338 tests presence directly. 0x440346 accepts a healthy
+        // character unconditionally and compares other primary conditions by ID.
+        V::COND_MAIN => party.target_indices(party.active_target).into_iter().any(|i| {
+            let primary = party.members[i].get_var(var);
+            primary == 17 || primary >= value
+        }),
+        v if (V::COND_CURSED.0..V::COND_MAIN.0).contains(&v.0) => party
+            .target_indices(party.active_target)
+            .into_iter()
+            .any(|i| party.members[i].get_var(v) != 0),
         // 0x44032B compares the packed byte. The skipped Thievery slot
         // reaches 0x440195 with the dispatcher's initial value of -1.
         V::SKILL_THIEVERY => -1 >= value,
@@ -154,6 +164,13 @@ pub(super) fn change(
         return Some(false);
     }
     match var {
+        v if (V::COND_CURSED.0..=V::COND_MAIN.0).contains(&v.0) => {
+            let ticks = time.map_or_else(|| save.party.ticks(), GameTime::ticks);
+            for i in party.target_indices(party.active_target) {
+                save.party.characters[i].apply_evt_condition(&mut party.members[i].conditions, v, subtract, ticks);
+            }
+            Some(false)
+        }
         // All three write dispatch tables skip variable 0x54.
         V::SKILL_THIEVERY => Some(false),
         v if v.is_skill() => {

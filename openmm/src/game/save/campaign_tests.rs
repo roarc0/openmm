@@ -196,3 +196,63 @@ fn stable_reward_changes_on_the_31st_midnight() {
         assert_eq!(vars.npc_topics[&(14, 0)], 81);
     }
 }
+
+#[test]
+#[ignore = "uses the installed campaign template"]
+fn scripted_conditions_reapply_and_clear_on_the_target_only() {
+    use openmm_data::{enums::EvtVariable as V, evt::GameEvent};
+    let mut app = campaign();
+    let fire = |app: &mut App, event| {
+        app.world_mut().resource_mut::<EventQueue>().push_single(event);
+        app.update();
+    };
+    app.world_mut().resource_mut::<Party>().active = 2;
+    fire(
+        &mut app,
+        GameEvent::Set {
+            var: V::COND_AFRAID,
+            value: 0,
+        },
+    );
+    app.world_mut().resource_mut::<GameTime>().advance_hours(3.);
+    fire(
+        &mut app,
+        GameEvent::Add {
+            var: V::COND_AFRAID,
+            value: 0,
+        },
+    );
+    fire(
+        &mut app,
+        GameEvent::Add {
+            var: V::COND_CURSED,
+            value: 0,
+        },
+    );
+    reload(&mut app);
+    let party = app.world().resource::<Party>();
+    assert_eq!(party.members.each_ref().map(|m| m.conditions), [0, 0, 9, 0]);
+    assert_eq!(party.members[2].get_var(V::COND_MAIN), 3);
+    let now = app.world().resource::<GameTime>().total_minutes();
+    let mut saved = app.world().resource::<ActiveSave>().party.characters[2].clone();
+    let mut mask = saved.condition_mask();
+    saved.cure(&mut mask, 8, now, 1);
+    assert_eq!(mask, 1);
+    fire(
+        &mut app,
+        GameEvent::Subtract {
+            var: V::COND_AFRAID,
+            value: 0,
+        },
+    );
+    assert_eq!(app.world().resource::<Party>().members[2].conditions, 1);
+    fire(
+        &mut app,
+        GameEvent::Set {
+            var: V::COND_MAIN,
+            value: 0,
+        },
+    );
+    reload(&mut app);
+    assert_eq!(app.world().resource::<Party>().members[2].get_var(V::COND_MAIN), 17);
+}

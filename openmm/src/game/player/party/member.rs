@@ -49,7 +49,7 @@ pub struct PartyMember {
 
     // ── Conditions ──────────────────────────────────────────────────────
     /// Bitmask of active conditions.
-    /// Bit N corresponds to EvtVariable(EvtVariable::COND_CURSED.0 + N): bit 0=Cursed, 1=Weak, …, 17=CondMain.
+    /// Bit N corresponds to EvtVariable(EvtVariable::COND_CURSED.0 + N): bit 0=Cursed, 1=Weak, …, 16=Eradicated.
     pub conditions: u32,
 }
 
@@ -148,8 +148,8 @@ impl PartyMember {
             }
             // Skills: 0x38..=0x56
             _ if var.is_skill() => self.get_skill(var) as i32,
-            // Conditions: 0x57..=0x68
-            _ if (EvtVariable::COND_CURSED.0..=EvtVariable::COND_MAIN.0).contains(&var.0) => {
+            EvtVariable::COND_MAIN => openmm_data::save::character::primary_condition(self.conditions) as i32,
+            _ if (EvtVariable::COND_CURSED.0..EvtVariable::COND_MAIN.0).contains(&var.0) => {
                 ((self.conditions >> (var.0 - EvtVariable::COND_CURSED.0)) & 1) as i32
             }
             _ => 0,
@@ -186,7 +186,7 @@ impl PartyMember {
             }
             _ if var.is_skill() => self.set_skill(var, value as u8),
             // Conditions: set bit
-            _ if (EvtVariable::COND_CURSED.0..=EvtVariable::COND_MAIN.0).contains(&var.0) => {
+            _ if (EvtVariable::COND_CURSED.0..EvtVariable::COND_MAIN.0).contains(&var.0) => {
                 let bit = var.0 - EvtVariable::COND_CURSED.0;
                 if value != 0 {
                     self.conditions |= 1 << bit;

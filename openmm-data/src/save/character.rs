@@ -278,6 +278,15 @@ fn temple_timers_roundtrip_and_clear_without_touching_skill_points() {
 
 const CONDITIONS_OFFSET: usize = 0x1380;
 const CONDITION_COUNT: usize = 17;
+
+/// MM6.exe 0x482d30 reads the priority table at 0x4c276c.
+/// The final value is the healthy sentinel, not a condition bit.
+pub fn primary_condition(mask: u32) -> usize {
+    [16, 15, 14, 13, 2, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 1, 0]
+        .into_iter()
+        .find(|&i| mask & (1u32 << i) != 0)
+        .unwrap_or(CONDITION_COUNT)
+}
 const DEAD: usize = 14;
 const STONE: usize = 15;
 const ERADICATED: usize = 16;
@@ -292,6 +301,28 @@ impl SaveCharacter {
             .filter(|&i| self.condition_timer(i) != 0)
             .fold(0, |mask, i| mask | (1 << i))
     }
+    /// EVT Add and Set refresh the onset even if the condition was already present.
+    /// Subtract clears one slot. CondMain clears the full 36-dword block.
+    pub fn apply_evt_condition(&mut self, mask: &mut u32, var: crate::enums::EvtVariable, subtract: bool, ticks: u64) {
+        use crate::enums::EvtVariable as V;
+        if var == V::COND_MAIN {
+            if !subtract {
+                self.raw[CONDITIONS_OFFSET..SKILL_POINTS_OFFSET].fill(0);
+                *mask = 0;
+            }
+        } else if (V::COND_CURSED.0..V::COND_MAIN.0).contains(&var.0) {
+            let slot = usize::from(var.0 - V::COND_CURSED.0);
+            let at = CONDITIONS_OFFSET + 8 * slot;
+            let onset = if subtract { 0 } else { ticks.max(1) };
+            self.raw[at..at + 8].copy_from_slice(&onset.to_le_bytes());
+            if subtract {
+                *mask &= !(1 << slot)
+            } else {
+                *mask |= 1 << slot
+            }
+        }
+    }
+
     pub fn clear_conditions(&mut self) {
         self.raw[CONDITIONS_OFFSET..CONDITIONS_OFFSET + 8 * CONDITION_COUNT].fill(0);
     }
