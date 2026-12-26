@@ -354,3 +354,69 @@ fn event_bonuses_and_full_vitals_follow_the_saved_character() {
     let member = &app.world().resource::<Party>().members[3];
     assert_eq!((member.hp, member.sp), (max.0, 0));
 }
+
+#[test]
+#[ignore = "uses the installed NPC records and campaign template"]
+fn recruited_npc_remembers_move_and_returns_after_reload() {
+    use crate::game::ui::HouseProfile;
+    use openmm_data::{enums::EvtVariable as V, evt::GameEvent};
+    let mut app = campaign();
+    let fire = |app: &mut App, event| {
+        app.world_mut().resource_mut::<EventQueue>().push_single(event);
+        app.update();
+    };
+    app.init_resource::<HouseProfile>();
+    app.world_mut().resource_mut::<HouseProfile>().id = 154;
+    fire(&mut app, GameEvent::Add { var: V::NPCS, value: 1 });
+    fire(&mut app, GameEvent::MoveNPC { npc_id: 1, map_id: 154 });
+    reload(&mut app);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert_eq!((vars.npcs_in_party, vars.npc_locations[&1]), (1, 0));
+    fire(&mut app, GameEvent::Subtract { var: V::NPCS, value: 1 });
+    assert!(
+        app.world()
+            .resource::<HouseProfile>()
+            .residents
+            .iter()
+            .any(|r| r.0 == 1)
+    );
+    reload(&mut app);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert_eq!((vars.npcs_in_party, vars.npc_locations[&1]), (0, 154));
+}
+
+#[test]
+#[ignore = "uses installed hireling professions"]
+fn profession_removal_preserves_unrelated_paid_slot() {
+    use openmm_data::{enums::EvtVariable as V, evt::GameEvent, save::party::hire::Hireling};
+    let mut app = campaign();
+    app.world_mut().resource_scope(|w, mut save: Mut<ActiveSave>| {
+        let mut gold = 10000;
+        for (i, profession) in [34, 11].into_iter().enumerate() {
+            let table = w.resource::<GameAssets>().data().prof_table.as_ref().unwrap();
+            let npc = Hireling {
+                name: format!("Hire{i}"),
+                portrait: 81,
+                profession,
+            };
+            save.party
+                .hire(&npc, table.get(profession).unwrap(), &mut gold)
+                .unwrap();
+            w.resource_mut::<WorldState>().game_vars.hires[i] = Some(("oute3.odm".into(), 5000 + i as i32));
+        }
+    });
+    app.world_mut()
+        .resource_mut::<EventQueue>()
+        .push_single(GameEvent::Subtract {
+            var: V::HAS_NPC_PROFESSION,
+            value: 34,
+        });
+    app.update();
+    reload(&mut app);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert!(vars.hires[0].is_none());
+    assert_eq!(vars.npcs_in_party, 1);
+    let save = app.world().resource::<ActiveSave>();
+    assert!(!save.party.has_profession(&save.npcs, 34));
+    assert!(save.party.has_profession(&save.npcs, 11));
+}

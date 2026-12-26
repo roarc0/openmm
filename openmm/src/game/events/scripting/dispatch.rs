@@ -196,6 +196,14 @@ pub(crate) fn process_events(
             )
         {
             use openmm_data::assets::portraits::{AWARD_REACTION, QUEST_REACTION, REWARD_SOUND};
+            if matches!(*var, EvtVariable::NPCS | EvtVariable::HAS_NPC_PROFESSION)
+                && let Some(house) = audio.house.as_mut()
+            {
+                house.refresh_residents(
+                    map_events.as_deref().and_then(|e| e.npc_table.as_ref()),
+                    &world_state.game_vars,
+                );
+            }
             if changed && !reward_sound {
                 audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: REWARD_SOUND });
                 reward_sound = true;
@@ -622,7 +630,14 @@ pub(crate) fn process_events(
                 }
             }
             GameEvent::MoveNPC { npc_id, map_id } => {
-                world_state.game_vars.npc_locations.insert(*npc_id, *map_id);
+                let mut visible_location = *map_id;
+                if let Some(npc) = transition.active_save.npcs.iter_mut().find(|npc| npc.id == *npc_id) {
+                    npc.location = *map_id;
+                    if npc.hired {
+                        visible_location = 0;
+                    }
+                }
+                world_state.game_vars.npc_locations.insert(*npc_id, visible_location);
                 if let Some(house) = audio.house.as_mut() {
                     house.refresh_residents(
                         map_events.as_deref().and_then(|e| e.npc_table.as_ref()),

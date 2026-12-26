@@ -205,6 +205,22 @@ impl GameVariables {
         }
     }
 
+    /// Fixed NPCs can be both a quest follower and an occupied paid slot.
+    /// Generated followers have no NPCData row.
+    pub(crate) fn sync_followers(&mut self, save: &crate::game::save::ActiveSave) {
+        let mut count = save.npcs.iter().filter(|row| row.hired).count();
+        for (i, key) in self.hires.iter().enumerate() {
+            if save.party.hireling(i).is_some()
+                && !key
+                    .as_ref()
+                    .is_some_and(|(_, id)| save.npcs.iter().any(|row| row.id == *id && row.hired))
+            {
+                count += 1;
+            }
+        }
+        self.npcs_in_party = count as i32;
+    }
+
     pub fn has_qbit(&self, bit: i32) -> bool {
         self.quest_bits.contains(&bit)
     }

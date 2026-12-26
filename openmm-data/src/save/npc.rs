@@ -83,8 +83,8 @@ impl SaveFile {
                 row[FLAGS] |= HIRED as u8;
             } else {
                 row[FLAGS] &= !(HIRED as u8);
-                row[HOUSE..HOUSE + 4].copy_from_slice(&npc.location.to_le_bytes());
             }
+            row[HOUSE..HOUSE + 4].copy_from_slice(&npc.location.to_le_bytes());
             for (slot, value) in npc.topics.iter().enumerate() {
                 let at = EVENTS + 4 * slot;
                 row[at..at + 4].copy_from_slice(&value.to_le_bytes());

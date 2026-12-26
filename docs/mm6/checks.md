@@ -183,6 +183,8 @@ At 0x440FC4 and 0x441DC3 the game stamps individual conditions with the current 
 
 **Follower services.** At 0x4A2AB0 the engine dispatches healer and food actions. Movement and party buffs follow at 0x4A2C04–0x4A2ECB. 0x4A4021 records use in the follower record at +0x34. The 03:00 reset and transport modifiers are at 0x4881C4 and 0x49D920. Run `follower_action_uses_native_topic_and_daily_clock`, `hire_actions_survive_saves_and_reset_per_slot`, `hire_spells_preserve_cost_free_flight_and_party_blessings` and `transport_uses_matching_jobs_and_takes_at_least_one_day`. Gate Master still needs the destination picker.
 
+**Follower locations.** Recruitment hides a fixed NPC from their house while retaining their return location in the save. At 0x44217E–0x4421DC profession removal clears matching NPC flags and paid slots. Run `recruited_npc_remembers_move_and_returns_after_reload` and `profession_removal_preserves_unrelated_paid_slot`.
+
 **Combat.** At 0x431C65–0x431DAC the engine uses selected melee dice and damage type. At 0x431DC1 it rolls for a secondary effect. Projectile AC and Shield checks appear at 0x431EEE–0x431F54. Run `melee_damage_uses_selected_dice_and_target_resistance`, `cobra_bonus_checks_level_multiplier_then_poison_resistance` and `melee_status_respects_worn_protection_and_survives_reload`. Theft, item breakage and complete modifier coverage remain open.
 
 **Autonotes.** The five groups of 48 IDs at 0x4BC1F8 feed the reader at 0x40D78E. The artwork order is 1, 2, 3, 5, 4 at 0x40E446–0x40E648. Run `original_autonote_tab_order`, `journal_resolves_live_asset_labels` and `note_tab_switches_reset_the_page_without_reopening_the_book`. Exact pagination and divider placement still need paired captures.

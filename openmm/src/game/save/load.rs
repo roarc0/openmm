@@ -39,7 +39,7 @@ pub fn populate_state_from_save(
 
     // ── Gold, food, reputation ──────────────────────────────────────────
     world_state.game_vars = save.session.variables.clone();
-    world_state.game_vars.npcs_in_party = (0..2).filter(|&i| sp.hireling(i).is_some()).count() as i32;
+    world_state.game_vars.sync_followers(save);
     for npc in &save.npcs {
         world_state
             .game_vars

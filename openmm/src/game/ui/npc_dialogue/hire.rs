@@ -232,7 +232,7 @@ pub(super) fn handle(
                 }
             }
         }
-        vars.npcs_in_party = (0..2).filter(|&i| save.party.hireling(i).is_some()).count() as i32;
+        vars.sync_followers(&save);
         set_ui_mode(&mut ui, &mut cursor, UiMode::World);
     }
 }

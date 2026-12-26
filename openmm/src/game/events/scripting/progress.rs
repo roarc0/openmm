@@ -248,7 +248,9 @@ pub(super) fn change(
             give(save, vars, party, assets, value)
         }),
         V::NPCS => {
-            let npc = save.npcs.iter_mut().find(|npc| npc.id == value)?;
+            let Some(npc) = save.npcs.iter_mut().find(|npc| npc.id == value) else {
+                return Some(false);
+            };
             if npc.hired == subtract {
                 if !subtract {
                     npc.location = vars.npc_locations.get(&value).copied().unwrap_or(npc.location);
@@ -257,7 +259,27 @@ pub(super) fn change(
                 vars.npc_locations
                     .insert(value, if npc.hired { 0 } else { npc.location });
             }
-            vars.npcs_in_party = save.npcs.iter().filter(|n| n.hired).count() as i32;
+            vars.sync_followers(save);
+            Some(false)
+        }
+        // MM6.exe 0x44217E clears every matching NPCData flag and both
+        // paid records of that profession, including generated followers.
+        V::HAS_NPC_PROFESSION if subtract && value > 0 => {
+            for npc in save.npcs.iter_mut().filter(|npc| npc.hired && npc.profession == value) {
+                npc.hired = false;
+                vars.npc_locations.insert(npc.id, npc.location);
+            }
+            for slot in 0..2 {
+                if save
+                    .party
+                    .hireling(slot)
+                    .is_some_and(|h| i32::from(h.profession) == value)
+                {
+                    save.party.dismiss(slot);
+                    vars.hires[slot] = None;
+                }
+            }
+            vars.sync_followers(save);
             Some(false)
         }
         V::QBITS => {

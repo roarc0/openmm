@@ -138,7 +138,9 @@ pub(super) fn write_checkpoint(
     chunks.push((super::SESSION_ENTRY, ron::to_string(&session)?.into_bytes()));
     if !snapshot.npcs.is_empty() {
         for npc in &mut snapshot.npcs {
-            if let Some(&loc) = vars.npc_locations.get(&npc.id) {
+            if !npc.hired
+                && let Some(&loc) = vars.npc_locations.get(&npc.id)
+            {
                 npc.location = loc;
             }
             for (i, topic) in npc.topics.iter_mut().enumerate() {
