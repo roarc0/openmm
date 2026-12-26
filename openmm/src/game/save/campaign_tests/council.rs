@@ -90,3 +90,57 @@ fn council_admission_requires_each_of_the_six_awards_after_exposure() {
         check_exposure(&mut app, missing.is_none());
     }
 }
+
+fn advice(app: &mut App, message: u16, note: i32) {
+    choose(app, 9, 46, message);
+    reload(app);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    for id in 108..=116 {
+        assert_eq!(vars.has_autonote(id), id >= note, "G46 message {message}, note {id}");
+    }
+}
+
+#[test]
+#[ignore = "uses the installed GLOBAL.EVT and campaign template"]
+fn seer_advice_tracks_letter_council_and_oracle_across_reloads() {
+    let mut app = campaign();
+    advice(&mut app, 435, 116);
+    topic(&mut app, 1, 1, 1, 2);
+    advice(&mut app, 427, 115);
+    topic(&mut app, 4, 9, 12, 10);
+
+    // G46 step 11 tests the base level (+0x32 at 0x4400FB) of any member.
+    app.world_mut().resource_mut::<Party>().members[3].level = 24;
+    advice(&mut app, 428, 114);
+    app.world_mut().resource_mut::<Party>().members[3].level = 25;
+    reload(&mut app);
+    advice(&mut app, 430, 113);
+    for award in 2..=7 {
+        app.world_mut().resource_mut::<ActiveSave>().party.characters[1].update_award(award, true);
+    }
+    advice(&mut app, 432, 112);
+    supply_evidence(&mut app);
+    check_exposure(&mut app, true);
+    advice(&mut app, 433, 111);
+
+    app.world_mut().resource_mut::<ActiveSave>().party.characters[2].update_award(33, true);
+    // Without weapon 64 the script exits at step 48 without adding a note.
+    let mut queue = EventQueue::default();
+    queue.select_topic(46, app.world().resource::<MapEvents>().global.as_ref().unwrap());
+    app.insert_resource(queue);
+    app.update();
+    reload(&mut app);
+    assert!(!app.world().resource::<WorldState>().game_vars.has_autonote(110));
+
+    for (slot, item, message, note) in [(1, 64, 434, 110), (2, 65, 437, 109), (3, 544, 438, 108)] {
+        app.world_mut().resource_scope(|w, mut save: Mut<ActiveSave>| {
+            assert!(save.party.characters[slot].receive_item(w.resource::<GameAssets>().assets(), item));
+        });
+        advice(&mut app, message, note);
+    }
+    app.world_mut().resource_mut::<ActiveSave>().party.characters[1].update_award(36, true);
+    choose(&mut app, 9, 46, 439);
+    reload(&mut app);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert!((108..=116).all(|id| vars.has_autonote(id)));
+}
