@@ -84,7 +84,6 @@ pub(super) fn pack_page(
         service,
         items,
         recipient,
-        names: save.party.characters.each_ref().map(|c| c.name.clone()),
     }
 }
 

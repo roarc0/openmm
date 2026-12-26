@@ -169,6 +169,9 @@ fn modal_children_receive_input_but_covered_layers_do_not() {
 fn building_variants_share_the_live_panel() {
     use crate::game::events::events::building_screen_for_type;
     let all = screens();
+    for key in ["1", "2", "3", "4", "Tab"] {
+        assert_eq!(all["npc_speak"].keys[key], all["playing"].keys[key]);
+    }
     for kind in [
         "Bank",
         "Tavern",
@@ -191,6 +194,15 @@ fn building_variants_share_the_live_panel() {
     ] {
         let screen = &all[building_screen_for_type(kind)];
         assert_eq!(screen.kind, ScreenKind::Modal);
+        assert_eq!(screen.keys["Tab"], ["NextMember()"]);
+        for key in ["1", "2", "3", "4"] {
+            let expected = if kind == "Bank" {
+                format!(r#"AmountDigit("{key}")"#)
+            } else {
+                all["playing"].keys[key][0].clone()
+            };
+            assert_eq!(screen.keys[key], [expected]);
+        }
         for id in ["interior", "panel", "proprietor", "resident_0", "exit"] {
             assert!(screen.elements.iter().any(|e| e.id() == id), "{kind} {id}");
         }
@@ -555,6 +567,10 @@ fn gamepad_uses_gameplay_actions_and_respects_flight_and_modals() {
             .flat_map(|m| m.actions)
             .collect::<Vec<_>>()
     };
+    for (mode, screen) in [(UiMode::Building, "training"), (UiMode::NpcDialogue, "npc_speak")] {
+        assert_eq!(press(mode, screen, false, false, North), ["NextMember()"]);
+        assert!(press(mode, screen, false, false, RightTrigger2).is_empty());
+    }
     for (mode, screen) in [(UiMode::World, "playing"), (UiMode::TurnBattle, "turnbattle")] {
         assert_eq!(press(mode, screen, false, false, RightTrigger2), ["Attack()"]);
         assert_eq!(press(mode, screen, false, false, LeftTrigger2), ["CastReadySpell()"]);

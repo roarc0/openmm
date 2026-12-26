@@ -242,16 +242,12 @@ impl Context<'_> {
                 let house = self.house.as_ref()?;
                 let save = self.save.as_ref()?;
                 match &house.page {
-                    Page::Goods {
-                        stock,
-                        recipient,
-                        offers,
-                        ..
-                    } => {
+                    Page::Goods { stock, offers, .. } => {
                         let slot = index("stock_")?;
                         let offer = offers.get(slot)?.as_ref()?;
                         let entry = self.assets.data().houses.as_ref()?.houses.get(&house.id)?;
-                        let merchant = crate::game::events::shop::merchant(save, party?.members.get(*recipient)?);
+                        let party = party?;
+                        let merchant = crate::game::events::shop::merchant(save, &party.members[party.active]);
                         let price = purchase_price(offer.value, entry.val, merchant);
                         Some(Subject::Shop(
                             save.party.inspect_stock(house.id, *stock, slot)?,

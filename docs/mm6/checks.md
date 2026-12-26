@@ -380,3 +380,10 @@ Run `cargo test -p openmm -p openmm-data --lib house_audio -- --include-ignored`
 In New Sorpigal save004, pressing 4 then S produced a right-side Toxic Cloud in MM6 and a centered cloud in OpenMM before the correction. The jump table at 0x42A9F4 and branches from 0x42A7B5 to 0x42A85E apply lateral offsets of −24, −8, 8 and 24. Tests check pitch-independent position and heading. Falling barrages keep their own origins.
 
 0x45D99C increments the spell's base sound ID on impact. The tests resolve 15 impact descriptors in DSOUNDS and check the location and single sound event from a D03 fireball. The party range check adds 32 at 0x430BBE, followed by eye-to-impact visibility at 0x430C02. Player and trap blasts now use the same test for walls and floors. Vertical range is approximated from eye height. Exact sprite size, timing, weather and damage parity still need comparison.
+
+### Active portrait
+
+MM6.exe reads the active player at 0x496C90 for a lesson and again at 0x49699A on acceptance. Guild enrollment grants all four awards at 0x496AAD. Training selects the player at 0x499D36 before reading the hall ceiling at 0x499DE5.
+
+- Open an expert lesson, switch between eligible and ineligible characters with Tab or a portrait, then accept once. Check the packed skill and gold in the save with `changing_pupil_refreshes_an_open_lesson_before_acceptance`.
+- Train two characters in the same visit, change packs while selling, then enter 14 at the bank. Check `cycling_portraits_preserves_training_visit_pack_and_bank_entry` and `building_variants_share_the_live_panel`.

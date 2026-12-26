@@ -20,7 +20,6 @@ pub struct NpcProfile {
     pub(crate) recruiting: bool,
     pub(crate) follower: Option<usize>,
     pub(crate) offer: Option<u16>,
-    pub(crate) candidates: Vec<String>,
     pub(crate) invitation: Option<String>,
     pub topics: Vec<(u16, String)>,
     pub name: String,
@@ -169,16 +168,12 @@ impl PropertySource for NpcProfile {
     }
 
     fn resolve(&self, path: &str) -> Option<String> {
-        if self.offer.is_some() {
-            if let Some(i) = path.strip_prefix("topic_").and_then(|i| i.parse::<usize>().ok()) {
-                return self.candidates.get(i).cloned();
-            }
-            if path == "day_topic" {
-                return self.candidates.get(3).cloned();
-            }
-            if path == "invitation" {
-                return self.invitation.clone();
-            }
+        if self.offer.is_some() && (path.starts_with("topic_") || matches!(path, "day_topic" | "invitation")) {
+            return if path == "topic_0" {
+                self.invitation.clone()
+            } else {
+                None
+            };
         }
         if path == "invitation" {
             return self.hire_label.clone();

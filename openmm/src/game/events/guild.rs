@@ -28,26 +28,40 @@ pub(super) fn dialogue(
 ) -> Option<Reaction> {
     let services = &assets.data().houses.as_ref()?.services;
     let text = |id| assets.npctext()?.get(id).map(|t| t.text.clone());
+    // MM6 0x496c90 previews the active pupil. 0x49699a rechecks the pupil on purchase.
+    let index = party.active;
     match action {
         HouseAction::Offer(topic) if npc.topics.iter().any(|(id, _)| *id == topic) => {
             match services.offer(topic)? {
-                NativeOffer::Lesson(lesson) => {
-                    npc.greeting_text = text(topic);
-                    npc.invitation = lesson.invitation(&assets.data().text);
-                    npc.candidates = party.members.iter().map(|member| member.name.clone()).collect();
-                }
+                NativeOffer::Lesson(lesson) => match promotion(lesson, index, party, save, vars) {
+                    Ok(_) => {
+                        npc.greeting_text = text(topic);
+                        npc.invitation = lesson.invitation(&assets.data().text);
+                    }
+                    Err(id) => {
+                        npc.greeting_text = text(id);
+                        npc.invitation = None;
+                    }
+                },
                 NativeOffer::Membership(offer) => {
-                    npc.greeting_text = text(offer.introduction);
-                    npc.invitation = None;
-                    npc.candidates = vec![text(offer.invitation)?];
+                    let refusal = if !can_act(party.members[index].conditions) {
+                        Some(house_services::INCAPACITATED)
+                    } else if save.party.characters[index].has_guild_award(offer.award) {
+                        Some(house_services::ALREADY_MEMBER)
+                    } else if vars.gold < offer.fee {
+                        Some(house_services::NOT_ENOUGH_GOLD)
+                    } else {
+                        None
+                    };
+                    npc.greeting_text = text(refusal.unwrap_or(offer.introduction));
+                    npc.invitation = refusal.is_none().then(|| text(offer.invitation)).flatten();
                 }
             }
             npc.offer = Some(topic);
         }
-        HouseAction::Accept(index) if index < npc.candidates.len() => {
+        HouseAction::Accept if npc.invitation.is_some() => {
             let topic = npc.offer.take()?;
             npc.invitation = None;
-            npc.candidates.clear();
             let (_, label) = npc.topics.iter().find(|(id, _)| *id == topic)?;
             match services.offer(topic)? {
                 NativeOffer::Lesson(lesson) => match teach(lesson, index, party, save, vars, assets) {
@@ -92,13 +106,25 @@ fn teach(
     vars: &mut GameVariables,
     assets: &GameAssets,
 ) -> Result<(), u16> {
+    let next = promotion(lesson, index, party, save, vars)?;
+    let member = &mut party.members[index];
+    let saved = &mut save.party.characters[index];
+    vars.gold -= lesson.fee;
+    save.party.gold = vars.gold;
+    saved.skills[lesson.skill] = next;
+    member.skills[lesson.skill] = next;
+    member.refresh_maxima(assets.data().growth.as_ref(), saved);
+    Ok(())
+}
+
+fn promotion(lesson: Lesson, index: usize, party: &Party, save: &ActiveSave, vars: &GameVariables) -> Result<u8, u16> {
     let party_experience = party
         .members
         .iter()
         .map(|m| m.experience)
         .fold(0_i64, i64::saturating_add);
-    let member = &mut party.members[index];
-    let saved = &mut save.party.characters[index];
+    let member = &party.members[index];
+    let saved = &save.party.characters[index];
     let pupil = Pupil {
         skill: member.skills[lesson.skill],
         class: member.class.id(),
@@ -113,12 +139,7 @@ fn teach(
     if vars.gold < lesson.fee {
         return Err(house_services::NOT_ENOUGH_GOLD);
     }
-    vars.gold -= lesson.fee;
-    save.party.gold = vars.gold;
-    saved.skills[lesson.skill] = next;
-    member.skills[lesson.skill] = next;
-    member.refresh_maxima(assets.data().growth.as_ref(), saved);
-    Ok(())
+    Ok(next)
 }
 
 #[derive(Debug, PartialEq)]
@@ -191,14 +212,18 @@ fn staff_lesson_uses_native_topic_checks_pupil_and_charges_once() {
         topics: vec![(200, assets.npctopic().unwrap().get(200).unwrap().topic.clone())],
         ..Default::default()
     };
+    party.active = 2;
     party.members[2].skills[0] = 4;
     let mut act =
         |cmd, vars: &mut GameVariables, npc: &mut NpcProfile| dialogue(cmd, npc, &mut save, vars, &assets, &mut party);
     for gold in [1999, 4000, 2000] {
         vars.gold = gold;
         assert!(act(HouseAction::Offer(200), &mut vars, &mut npc).is_none());
-        assert_eq!(npc.invitation.as_deref(), Some("Become Expert in Staff for 2000 gold"));
-        let response = act(HouseAction::Accept(2), &mut vars, &mut npc);
+        assert_eq!(
+            npc.invitation.as_deref(),
+            (gold == 4000).then_some("Become Expert in Staff for 2000 gold")
+        );
+        let response = act(HouseAction::Accept, &mut vars, &mut npc);
         if gold == 4000 {
             assert_eq!(response.unwrap().member, 2);
             assert_eq!(vars.gold, 2000);

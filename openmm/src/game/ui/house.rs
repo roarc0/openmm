@@ -14,11 +14,11 @@ pub(crate) enum Service {
     Browse(Stock),
     Food { days: i32, price: i32 },
     Travel { route: usize, price: i32 },
-    Train(usize),
+    Train,
     Pack(ItemService),
     Room(i32),
     Study(usize),
-    Heal(usize),
+    Heal,
     Donate,
 }
 impl Service {
@@ -26,13 +26,13 @@ impl Service {
         match self {
             Self::Food { .. } => Label::FillPacks,
             Self::Travel { .. } => Label::Route,
-            Self::Train(_) => Label::Train,
+            Self::Train => Label::Train,
             Self::Pack(ItemService::Sell) => Label::Sell,
             Self::Pack(ItemService::Repair) => Label::Repair,
             Self::Pack(ItemService::Identify) => Label::Identify,
             Self::Room(_) => Label::Room,
             Self::Study(_) => Label::Study,
-            Self::Heal(_) => Label::Heal,
+            Self::Heal => Label::Heal,
             Self::Donate => Label::Donate,
             Self::Bank(true) => Label::Deposit,
             Self::Bank(false) => Label::Withdraw,
@@ -64,21 +64,14 @@ pub(crate) enum Page {
         deposit: bool,
         digits: String,
     },
-    Study {
-        skill: usize,
-        names: [String; 4],
-    },
     Pack {
         service: ItemService,
         items: Vec<Option<PackOffer>>,
         recipient: usize,
-        names: [String; 4],
     },
     Goods {
         stock: Stock,
         offers: Vec<Option<Offer>>,
-        recipient: usize,
-        names: [String; 4],
     },
 }
 /// Active building's display metadata for screen element bindings.
@@ -201,19 +194,9 @@ impl PropertySource for HouseProfile {
         let indexed = |prefix: &str| path.strip_prefix(prefix)?.parse::<usize>().ok();
         if let Some(i) = indexed("service_") {
             return match &self.page {
-                Page::Study { names, .. } => names.get(i).cloned(),
                 Page::Main => self.services.get(i).map(|row| row.label.clone()),
                 Page::Amount { deposit, .. } if i == 0 => {
                     self.services.get(usize::from(!deposit)).map(|row| row.label.clone())
-                }
-                Page::Pack { names, recipient, .. } | Page::Goods { names, recipient, .. } => {
-                    names.get(i).map(|name| {
-                        if i == *recipient {
-                            format!("> {name} <")
-                        } else {
-                            name.clone()
-                        }
-                    })
                 }
                 _ => None,
             };

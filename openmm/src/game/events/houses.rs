@@ -65,7 +65,9 @@ pub(crate) enum HouseAction {
     Inspect(usize),
     Buy(usize),
     Offer(u16),
-    Accept(usize),
+    Accept,
+    /// None cycles through portraits, including patients who cannot act.
+    Select(Option<usize>),
     ServiceItem(usize),
     InspectItem(usize),
 }
@@ -92,7 +94,6 @@ fn bank(vars: &mut GameVariables, deposit: bool, n: i32) -> bool {
 }
 
 fn stock_page(
-    recipient: usize,
     house: &HouseProfile,
     save: &ActiveSave,
     stock: Stock,
@@ -116,12 +117,7 @@ fn stock_page(
             })
         })
         .collect();
-    Page::Goods {
-        stock,
-        offers,
-        recipient,
-        names: save.party.characters.each_ref().map(|c| c.name.clone()),
-    }
+    Page::Goods { stock, offers }
 }
 
 pub(crate) fn handle(
@@ -141,49 +137,76 @@ pub(crate) fn handle(
     mut ui: ResMut<UiState>,
     time: Res<Time>,
 ) {
-    if ui.mode == UiMode::NpcDialogue
-        && let Some(mut npc) = npc
-    {
-        for action in commands.read() {
-            if let Some(reaction) =
-                super::guild::dialogue(*action, &mut npc, &mut save, &mut state.game_vars, &assets, &mut party)
+    if !matches!(ui.mode, UiMode::Building | UiMode::NpcDialogue) {
+        commands.clear();
+        return;
+    }
+    let mut profile = profile;
+    let mut npc = npc;
+    for &action in commands.read() {
+        let selection = match action {
+            HouseAction::Select(target) => Some(target.unwrap_or_else(|| (party.active + 1) % party.members.len())),
+            // The bank owns the number keys only during amount entry.
+            HouseAction::Digit(n @ 1..=4) if profile.as_ref().is_some_and(|h| matches!(h.page, Page::Main)) => {
+                Some(usize::from(n - 1))
+            }
+            _ => None,
+        };
+        let action = if let Some(i) = selection {
+            if i >= party.members.len() || i == party.active {
+                continue;
+            }
+            party.active = i;
+            ui.footer.dismiss_status();
+            if let Some(house) = profile.as_deref_mut()
+                && let Some(entry) = assets.data().houses.as_ref().and_then(|db| db.houses.get(&house.id))
+            {
+                let screen = super::events::building_screen_for_type(&entry.building_type);
+                house.init_services(screen, &assets.data().text);
+                add_services(house, screen, &assets, &state.game_vars, &party, Some(&clock), &save);
+                if let Page::Pack { service, .. } = house.page {
+                    house.page = super::shop::pack_page(service, i, entry, &save, &party, &assets, &mut images);
+                }
+            }
+            let Some(topic) = npc.as_ref().and_then(|n| n.offer) else {
+                continue;
+            };
+            HouseAction::Offer(topic)
+        } else {
+            action
+        };
+        if ui.mode == UiMode::NpcDialogue {
+            if let Some(npc) = npc.as_deref_mut()
+                && let Some(reaction) =
+                    super::guild::dialogue(action, npc, &mut save, &mut state.game_vars, &assets, &mut party)
             {
                 reactions.write(reaction);
             }
+            continue;
         }
-        return;
-    }
-    let Some(mut house) = profile else {
-        commands.clear();
-        return;
-    };
-    if ui.mode != UiMode::Building {
-        commands.clear();
-        return;
-    }
-    let Some(db) = assets.data().houses.as_ref() else {
-        return;
-    };
-    let Some(entry) = db.houses.get(&house.id) else {
-        return;
-    };
-    let movie = db.movies.get(&entry.picture_id);
-    let sound = |id: Option<u32>, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| {
-        if let Some(sound_id) = id
-            && assets
-                .dsounds()
-                .is_some_and(|table| table.get_by_id(sound_id).is_some())
-            && let Some(writer) = sfx.as_mut()
-        {
-            writer.write(PlayUiSoundEvent { sound_id });
-        }
-    };
-    let play = |cue, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| sound(movie.and_then(|m| m.cue(cue)), sfx);
-    let label = |key| assets.data().text.get(key).unwrap_or_default();
-    let mut status = |text: &str| ui.footer.set_status(text, 3., time.elapsed_secs_f64());
-    for action in commands.read() {
+        let Some(house) = profile.as_deref_mut() else { continue };
+        let Some(db) = assets.data().houses.as_ref() else {
+            return;
+        };
+        let Some(entry) = db.houses.get(&house.id) else {
+            return;
+        };
+        let movie = db.movies.get(&entry.picture_id);
+        let sound = |id: Option<u32>, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| {
+            if let Some(sound_id) = id
+                && assets
+                    .dsounds()
+                    .is_some_and(|table| table.get_by_id(sound_id).is_some())
+                && let Some(writer) = sfx.as_mut()
+            {
+                writer.write(PlayUiSoundEvent { sound_id });
+            }
+        };
+        let play = |cue, sfx: &mut Option<MessageWriter<PlayUiSoundEvent>>| sound(movie.and_then(|m| m.cue(cue)), sfx);
+        let label = |key| assets.data().text.get(key).unwrap_or_default();
+        let mut status = |text: &str| ui.footer.set_status(text, 3., time.elapsed_secs_f64());
         let house_id = house.id;
-        match *action {
+        match action {
             HouseAction::Choose(index) if matches!(house.page, Page::Main) => {
                 let Some(service) = house
                     .services
@@ -195,12 +218,49 @@ pub(crate) fn handle(
                 };
                 match service {
                     Service::Study(skill) => {
-                        let names = std::array::from_fn(|i| {
-                            let member = &party.members[i];
-                            let price = entry.study_price(super::shop::merchant(&save, member));
-                            format!("{}  {} {}", member.name, price, label(Label::Gold))
-                        });
-                        house.page = Page::Study { skill, names };
+                        let index = party.active;
+                        let Some(member) = party.members.get_mut(index) else {
+                            continue;
+                        };
+                        let saved = &save.party.characters[index];
+                        if !db
+                            .services
+                            .guild_award(house_id)
+                            .is_some_and(|id| saved.has_guild_award(id))
+                        {
+                            if let Some(text) = assets.npctext().and_then(|t| t.get(172)) {
+                                status(&text.text);
+                            }
+                            continue;
+                        }
+                        let name = assets.data().text.skill_name(skill).unwrap_or_default();
+                        if !assets
+                            .data()
+                            .growth
+                            .as_ref()
+                            .is_some_and(|g| g.can_learn(member.class.id(), skill))
+                        {
+                            status(&label(Label::Ineligible).replacen("%s", &member.name, 1).replacen(
+                                "%s",
+                                member.class.name(),
+                                1,
+                            ));
+                            continue;
+                        }
+                        if member.skills[skill] != 0 {
+                            status(&label(Label::AlreadyKnows).replace("%s", name));
+                            continue;
+                        }
+                        let price = entry.study_price(super::shop::merchant(&save, member));
+                        if state.game_vars.gold < price {
+                            sound(movie.and_then(|m| m.shop_refusal()), &mut sfx);
+                            status(label(Label::Insufficient));
+                            continue;
+                        }
+                        state.game_vars.gold -= price;
+                        save.party.characters[index].skills[skill] = 1;
+                        member.skills[skill] = 1;
+                        reactions.write(Reaction::house(index, Cue::Study));
                     }
                     Service::Pack(service) => {
                         use openmm_data::save::inventory::ItemService;
@@ -229,7 +289,8 @@ pub(crate) fn handle(
                         teardown.remove_resource::<crate::game::ui::OverlayImage>();
                         return;
                     }
-                    Service::Heal(i) => {
+                    Service::Heal => {
+                        let i = party.active;
                         let member = &mut party.members[i];
                         let saved = &mut save.party.characters[i];
                         let Some(price) = healing_price(entry, member, saved) else {
@@ -284,7 +345,8 @@ pub(crate) fn handle(
                         save.party.food = days;
                         play(HouseCue::Food, &mut sfx);
                     }
-                    Service::Train(i) => {
+                    Service::Train => {
+                        let i = party.active;
                         let Some(member) = party.members.get_mut(i) else {
                             continue;
                         };
@@ -381,7 +443,7 @@ pub(crate) fn handle(
                     }
                     Service::Browse(stock) => {
                         super::shop::refill(&mut save, &mut state.game_vars, &assets, house_id, clock.ticks());
-                        house.page = stock_page(party.active, &house, &save, stock, &assets, &mut images);
+                        house.page = stock_page(house, &save, stock, &assets, &mut images);
                         status(label(if stock == Stock::Special {
                             Label::SelectSpecial
                         } else {
@@ -426,7 +488,7 @@ pub(crate) fn handle(
             }
             HouseAction::ServiceItem(_) | HouseAction::InspectItem(_) => {
                 if let Some((message, success)) =
-                    super::shop::transact(&mut house.page, *action, &mut save, &mut state.game_vars, &assets)
+                    super::shop::transact(&mut house.page, action, &mut save, &mut state.game_vars, &assets)
                 {
                     status(&message);
                     if success {
@@ -447,80 +509,14 @@ pub(crate) fn handle(
                     }
                 }
             }
-            HouseAction::Choose(index) => {
-                if let Page::Study { skill, .. } = house.page {
-                    let Some(member) = party.members.get_mut(index) else {
-                        continue;
-                    };
-                    let saved = &save.party.characters[index];
-                    if !db
-                        .services
-                        .guild_award(house_id)
-                        .is_some_and(|id| saved.has_guild_award(id))
-                    {
-                        if let Some(text) = assets.npctext().and_then(|t| t.get(172)) {
-                            status(&text.text);
-                        }
-                        continue;
-                    }
-                    let name = assets.data().text.skill_name(skill).unwrap_or_default();
-                    if !assets
-                        .data()
-                        .growth
-                        .as_ref()
-                        .is_some_and(|g| g.can_learn(member.class.id(), skill))
-                    {
-                        status(&label(Label::Ineligible).replacen("%s", &member.name, 1).replacen(
-                            "%s",
-                            member.class.name(),
-                            1,
-                        ));
-                        continue;
-                    }
-                    if member.skills[skill] != 0 {
-                        status(&label(Label::AlreadyKnows).replace("%s", name));
-                        continue;
-                    }
-                    let price = entry.study_price(super::shop::merchant(&save, member));
-                    if state.game_vars.gold < price {
-                        sound(movie.and_then(|m| m.shop_refusal()), &mut sfx);
-                        status(label(Label::Insufficient));
-                        continue;
-                    }
-                    state.game_vars.gold -= price;
-                    save.party.characters[index].skills[skill] = 1;
-                    member.skills[skill] = 1;
-                    reactions.write(Reaction::house(index, Cue::Study));
-                    house.page = Page::Main;
-                }
-                if let Page::Pack { service, .. } = house.page
-                    && index < party.members.len()
-                {
-                    party.active = index;
-                    house.page = super::shop::pack_page(service, index, entry, &save, &party, &assets, &mut images);
-                    continue;
-                }
-                if let Page::Goods { recipient, names, .. } = &mut house.page
-                    && index < names.len()
-                {
-                    *recipient = index;
-                    party.active = index;
-                }
-            }
             HouseAction::Buy(slot) | HouseAction::Inspect(slot) => {
-                let Page::Goods {
-                    stock,
-                    offers,
-                    recipient,
-                    ..
-                } = &mut house.page
-                else {
+                let Page::Goods { stock, offers } = &mut house.page else {
                     continue;
                 };
                 let Some(offer) = offers.get(slot).and_then(Option::as_ref) else {
                     continue;
                 };
-                let merchant = super::shop::merchant(&save, &party.members[*recipient]);
+                let merchant = super::shop::merchant(&save, &party.members[party.active]);
                 let price = openmm_data::assets::house_services::purchase_price(offer.value, entry.val, merchant);
                 if matches!(action, HouseAction::Inspect(_)) {
                     status(&format!("{}   {} {}", offer.name, price, label(Label::Gold)));
@@ -530,7 +526,7 @@ pub(crate) fn handle(
                     && !db
                         .services
                         .guild_award(house_id)
-                        .is_some_and(|id| save.party.characters[*recipient].has_guild_award(id))
+                        .is_some_and(|id| save.party.characters[party.active].has_guild_award(id))
                 {
                     if let Some(text) = assets.npctext().and_then(|t| t.get(172)) {
                         status(&text.text);
@@ -549,17 +545,17 @@ pub(crate) fn handle(
                 }
                 if save
                     .party
-                    .take_stock(house_id, *stock, slot, *recipient, offer.size)
+                    .take_stock(house_id, *stock, slot, party.active, offer.size)
                     .is_none()
                 {
-                    reactions.write(Reaction::house(*recipient, Cue::CantCarry));
+                    reactions.write(Reaction::house(party.active, Cue::CantCarry));
                     status(label(Label::Full));
                     continue;
                 }
                 state.game_vars.gold -= price;
                 state.game_vars.give_item(i32::from(offer.id), 1);
                 status(&format!("{}   −{} {}", offer.name, price, label(Label::Gold)));
-                reactions.write(Reaction::house(*recipient, Cue::Purchase));
+                reactions.write(Reaction::house(party.active, Cue::Purchase));
                 offers[slot] = None;
                 house.traded = true;
             }
@@ -598,17 +594,21 @@ fn training_label(
     assets: &GameAssets,
     save: &ActiveSave,
 ) -> String {
-    let text = &assets.data().text;
-    if u16::from(member.level) >= limit || member.level == u8::MAX || member.experience < required_xp(member.level) {
-        return member.name.clone();
+    let label = |key| assets.data().text.get(key).unwrap_or_default();
+    if u16::from(member.level) >= limit || member.level == u8::MAX {
+        return label(Label::TrainingLimit).into();
+    }
+    let level = (member.level + 1).to_string();
+    let missing = required_xp(member.level).saturating_sub(member.experience);
+    if missing > 0 {
+        return label(Label::NeedExperience)
+            .replacen("%d", &missing.to_string(), 1)
+            .replacen("%d", &level, 1);
     }
     let price = entry.training_cost(member.level, member.class.tier(), super::shop::merchant(save, member));
-    format!(
-        "{}  {} {}",
-        member.name,
-        price,
-        text.get(Label::Gold).unwrap_or_default()
-    )
+    label(Label::TrainingCost)
+        .replacen("%d", &level, 1)
+        .replacen("%d", &price.to_string(), 1)
 }
 
 fn healing_price(
@@ -638,12 +638,22 @@ pub(super) fn add_services(
         return;
     };
     let label = |key| data.text.get(key).unwrap_or_default();
-    let merchant = super::shop::merchant(save, &party.members[party.active]);
+    let member = &party.members[party.active];
+    let merchant = super::shop::merchant(save, member);
     match screen {
         "guild" => {
             for skill in entry.guild_skills() {
                 if let Some(name) = data.text.skill_name(skill) {
-                    profile.add_service(Service::Study(skill), label(Label::Study).replace("%s", name));
+                    let price = entry.study_price(merchant);
+                    profile.add_service(
+                        Service::Study(skill),
+                        format!(
+                            "{}  {} {}",
+                            label(Label::Study).replace("%s", name),
+                            price,
+                            label(Label::Gold)
+                        ),
+                    );
                 }
             }
         }
@@ -652,19 +662,17 @@ pub(super) fn add_services(
                 Service::Donate,
                 format!("{} {} {}", label(Label::Donate), entry.val as i32, label(Label::Gold)),
             );
-            for (i, (member, saved)) in party.members.iter().zip(&save.party.characters).enumerate() {
-                if let Some(price) = healing_price(entry, member, saved) {
-                    profile.add_service(
-                        Service::Heal(i),
-                        format!(
-                            "{} {} {} {}",
-                            label(Label::Heal),
-                            member.name,
-                            price,
-                            label(Label::Gold)
-                        ),
-                    );
-                }
+            if let Some(price) = healing_price(entry, member, &save.party.characters[party.active]) {
+                profile.add_service(
+                    Service::Heal,
+                    format!(
+                        "{} {} {} {}",
+                        label(Label::Heal),
+                        member.name,
+                        price,
+                        label(Label::Gold)
+                    ),
+                );
             }
         }
         "tavern" => {
@@ -682,13 +690,9 @@ pub(super) fn add_services(
             let Some(limit) = db.services.training_limit(entry.id) else {
                 return;
             };
-            profile.notice = label(Label::Train).into();
-            for (index, member) in party.members.iter().enumerate() {
-                profile.add_service(
-                    Service::Train(index),
-                    training_label(member, entry, limit, assets, save),
-                );
-            }
+            // MM6 0x499d36 selects the active character before reading the hall limit.
+            profile.notice = member.name.clone();
+            profile.add_service(Service::Train, training_label(member, entry, limit, assets, save));
         }
         "travel" => {
             let Some(clock) = clock else {

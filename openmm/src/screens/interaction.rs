@@ -297,6 +297,7 @@ fn tick_anim(anim: &mut HoverAnimation, node: &mut ImageNode, delta: f32) {
 
 /// On click: swap to "clicked" texture (or hide if none), then fire actions after 200ms.
 pub(super) fn screen_click(
+    building: Option<Res<crate::game::ui::BuildingScreen>>,
     mut commands: Commands,
     mut query: Query<
         (
@@ -319,9 +320,12 @@ pub(super) fn screen_click(
             continue;
         }
         let Some(screen) = layers.input_screen(&rt_elem.screen_id).or_else(|| {
-            // Portraits remain accessible below the character and combat overlays.
+            // Portraits remain accessible when a modal supports changing members.
             if rt_elem.screen_id == "ingame"
-                && matches!(layers.top_modal_id(), Some("spellbook" | "chdetails" | "turnbattle"))
+                && layers.top_modal_id().is_some_and(|id| {
+                    matches!(id, "spellbook" | "chdetails" | "turnbattle" | "npc_speak")
+                        || building.as_ref().is_some_and(|b| b.0 == id)
+                })
             {
                 let s = layers.screens.get("ingame")?;
                 let image = s.elements.get(rt_elem.index)?.as_image()?;
@@ -449,10 +453,12 @@ pub(super) fn screen_keys(
         return;
     }
     let back = gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::East));
+    let cycle = matches!(ui.mode, UiMode::Building | UiMode::NpcDialogue)
+        && gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::North));
     for screen in layers.keyboard_targets() {
         for (key_name, action_strings) in &screen.keys {
             if let Some(code) = crate::game::controls::parse_key_code(key_name)
-                && (keys.just_pressed(code) || (back && code == KeyCode::Escape))
+                && (keys.just_pressed(code) || (back && code == KeyCode::Escape) || (cycle && code == KeyCode::Tab))
             {
                 info!("screen key [{}]: {}", screen.id, key_name);
                 actions.try_write(ScreenActions {
@@ -853,15 +859,10 @@ pub(super) fn process_pending_actions(
                         continue;
                     }
                     if npc.offer.is_some() {
-                        let choice = match action {
-                            Action::NpcTopic(i) => Some(i),
-                            Action::DayTopic => Some(3),
-                            _ => None,
-                        };
-                        if let Some(i) = choice {
-                            params.house_commands.write(HouseAction::Accept(i));
-                            continue;
+                        if matches!(action, Action::NpcTopic(0)) && npc.invitation.is_some() {
+                            params.house_commands.write(HouseAction::Accept);
                         }
+                        continue;
                     }
                     match action {
                         Action::NpcTopic(index) => {
@@ -897,7 +898,20 @@ pub(super) fn process_pending_actions(
                     params.skills.write(command);
                 }
                 Action::Party(command) => {
-                    params.turns.write(command);
+                    if ui_action_set
+                        .p0()
+                        .is_some_and(|ui| matches!(ui.mode, UiMode::Building | UiMode::NpcDialogue))
+                    {
+                        use crate::game::{events::houses::HouseAction, player::party::turns::Command};
+                        let target = match command {
+                            Command::Select(i) | Command::Portrait(i) => Some(i),
+                            Command::Next => None,
+                            _ => continue,
+                        };
+                        params.house_commands.write(HouseAction::Select(target));
+                    } else {
+                        params.turns.write(command);
+                    }
                 }
                 Action::Spell(command) => {
                     params.spells.write(command);

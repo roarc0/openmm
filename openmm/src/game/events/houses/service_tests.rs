@@ -321,3 +321,98 @@ fn house_audio_rude_reply_and_resident_greeting() {
     assert_eq!(ids.first(), Some(&6));
     spoken(&mut app, &mut clips, &ids[1..]);
 }
+
+#[test]
+#[ignore = "requires installed MM6 data"]
+fn changing_pupil_refreshes_an_open_lesson_before_acceptance() {
+    use crate::{game::actors::npc_dialogue::NpcProfile, screens::PropertySource};
+    let mut app = service_app();
+    let world = app.world_mut();
+    world.resource_mut::<UiState>().mode = UiMode::NpcDialogue;
+    world.resource_mut::<WorldState>().game_vars.gold = 4000;
+    world.resource_mut::<Party>().members[0].skills[0] = 0;
+    world.resource_mut::<Party>().members[1].skills[0] = 4;
+    world.insert_resource(NpcProfile {
+        topics: vec![(200, "Staff".into())],
+        ..default()
+    });
+    world.write_message(HouseAction::Offer(200));
+    app.update();
+    let npc = app.world().resource::<NpcProfile>();
+    assert!(npc.greeting_text.is_some() && npc.resolve("topic_0").is_none());
+    app.world_mut().write_message(HouseAction::Select(None));
+    app.update();
+    let npc = app.world().resource::<NpcProfile>();
+    assert_eq!(
+        npc.resolve("topic_0").as_deref(),
+        Some("Become Expert in Staff for 2000 gold")
+    );
+    for key in ["topic_1", "topic_2", "day_topic", "invitation"] {
+        assert!(npc.resolve(key).is_none());
+    }
+    for cmd in [
+        HouseAction::Select(Some(0)),
+        HouseAction::Accept,
+        HouseAction::Select(Some(1)),
+        HouseAction::Accept,
+        HouseAction::Accept,
+    ] {
+        app.world_mut().write_message(cmd);
+    }
+    app.update();
+    let party = app.world().resource::<Party>();
+    assert_eq!((party.members[0].skills[0], party.members[1].skills[0]), (0, 0x44));
+    let saved = &app.world().resource::<ActiveSave>().party;
+    assert_eq!((saved.gold, saved.characters[1].skills[0]), (2000, 0x44));
+}
+
+#[test]
+#[ignore = "requires installed MM6 data"]
+fn cycling_portraits_preserves_training_visit_pack_and_bank_entry() {
+    let mut app = service_app();
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 10000;
+    for member in &mut app.world_mut().resource_mut::<Party>().members[..2] {
+        member.level = 14;
+        member.experience = required_xp(14);
+        member.class = crate::game::player::party::class::Class::from_id(0).unwrap();
+        member.set_skill(openmm_data::enums::EvtVariable::SKILL_MERCHANT, 0);
+    }
+    enter(&mut app, 79, "training");
+    let house = app.world().resource::<HouseProfile>();
+    assert_eq!(house.services.len(), 1);
+    assert_eq!(house.services[0].label, "Train to level 15 for 140 gold");
+    app.world_mut().write_message(HouseAction::Select(None));
+    click(&mut app, 0);
+    let elapsed = app.world().resource::<GameTime>().total_minutes();
+    let party = app.world().resource::<Party>();
+    assert_eq!((party.members[0].level, party.members[1].level), (14, 15));
+    app.world_mut().write_message(HouseAction::Select(Some(0)));
+    click(&mut app, 0);
+    assert_eq!(elapsed, app.world().resource::<GameTime>().total_minutes());
+    let saved = &app.world().resource::<ActiveSave>().party;
+    assert_eq!(
+        (saved.gold, saved.characters[0].level, saved.characters[1].level),
+        (9720, 15, 15)
+    );
+    enter(&mut app, 42, "general_store");
+    click(&mut app, 1);
+    app.world_mut().write_message(HouseAction::Select(Some(3)));
+    app.update();
+    assert!(matches!(
+        app.world().resource::<HouseProfile>().page,
+        Page::Pack { recipient: 3, .. }
+    ));
+    enter(&mut app, 113, "bank");
+    for cmd in [
+        HouseAction::Select(None),
+        HouseAction::Choose(0),
+        HouseAction::Digit(1),
+        HouseAction::Digit(4),
+        HouseAction::Confirm,
+    ] {
+        app.world_mut().write_message(cmd);
+    }
+    app.update();
+    assert_eq!(app.world().resource::<Party>().active, 0);
+    assert_eq!(app.world().resource::<ActiveSave>().party.gold, 9706);
+}
