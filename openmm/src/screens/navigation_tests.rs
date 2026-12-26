@@ -404,3 +404,37 @@ fn jewelry_uses_the_unoutlined_glass_at_the_native_blit_origin() {
     assert_eq!(Vec2::from(glass.position), Vec2::new(603., 299.));
     assert_eq!(Vec2::from(glass.size), Vec2::new(33., 51.));
 }
+
+#[test]
+fn startup_respects_independent_logo_and_intro_preferences() {
+    use super::{
+        scripting::{ScriptContext, execute_actions},
+        setup::startup_screen,
+    };
+    let all = screens();
+    let vars = Default::default();
+    for skip_intro in [false, true] {
+        let config_flags = if skip_intro {
+            ["skip_intro".to_owned()].into()
+        } else {
+            Default::default()
+        };
+        let ctx = ScriptContext {
+            vars: &vars,
+            config_flags: &config_flags,
+        };
+        let after_logo = if skip_intro { "menu" } else { "mm6Intro" };
+        assert_eq!(startup_screen(true, skip_intro), after_logo);
+        assert_eq!(startup_screen(false, skip_intro), "3dologo");
+        for (id, next) in [("3dologo", "jvc"), ("jvc", after_logo), ("mm6Intro", "menu")] {
+            let video = all[id].elements[0].as_video().unwrap();
+            assert_eq!(execute_actions(&video.on_end, &ctx), [Action::LoadScreen(next.into())]);
+            if !video.skippable {
+                assert_eq!(
+                    execute_actions(&all[id].keys["Escape"], &ctx),
+                    [Action::LoadScreen("menu".into())]
+                );
+            }
+        }
+    }
+}

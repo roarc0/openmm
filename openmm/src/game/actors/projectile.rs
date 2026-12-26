@@ -324,3 +324,76 @@ fn a_dodge_avoids_damage_and_flights_become_animated_impacts() {
     }
     assert_eq!(shots.iter(app.world()).count(), 0);
 }
+
+#[test]
+#[ignore = "uses the installed spell, save and projectile data"]
+fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
+    use crate::game::{
+        events::reactions::Reaction,
+        player::party::Party,
+        save::{ActiveSave, slots::new_game_template},
+        state::GameTime,
+    };
+    use openmm_data::evt::GameEvent;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::from_file(new_game_template()).unwrap();
+    let mut party = Party::default();
+    for (m, c) in party.members.iter_mut().zip(&mut save.party.characters) {
+        m.hp = 50;
+        m.conditions = 0;
+        c.hp = 50;
+        c.resistances.fill(0);
+        c.resistance_bonuses.fill(0);
+        c.base_stats.fill(13);
+        c.stat_bonuses.fill(0);
+    }
+    let before = save.party.characters.each_ref().map(|c| (c.sp, c.recovery_delay));
+    let eye = Vec3::new(-52., 128., 0.);
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(100));
+    app.insert_resource(time)
+        .init_resource::<GameTime>()
+        .init_resource::<PlayerSettings>()
+        .add_message::<Arrival>()
+        .add_message::<Reaction>()
+        .add_systems(Update, (advance, super::trap::landed).chain());
+    let world = app.world_mut();
+    world.spawn((Player, Transform::from_translation(eye)));
+    // D03.EVT uses an all-zero destination.
+    let event = GameEvent::CastSpell {
+        spell_id: 6,
+        skill_mastery: 0,
+        skill_level: 3,
+        from_x: -52,
+        from_y: 1162,
+        from_z: 128,
+        to_x: 0,
+        to_y: 0,
+        to_z: 0,
+    };
+    assert!(
+        super::trap::fire(
+            &mut world.commands(),
+            &event,
+            assets.data(),
+            eye,
+            &mut party,
+            &mut save,
+            0
+        )
+        .is_some()
+    );
+    world.flush();
+    world.insert_resource(save);
+    world.insert_resource(party);
+    world.insert_resource(assets);
+    app.update();
+    assert!(app.world().resource::<Party>().members.iter().all(|m| m.hp == 50));
+    app.update();
+    app.update();
+    let characters = &app.world().resource::<ActiveSave>().party.characters;
+    assert!(characters.iter().all(|c| (32..=47).contains(&c.hp)));
+    assert_eq!(characters.each_ref().map(|c| (c.sp, c.recovery_delay)), before);
+    assert_eq!(app.world().resource::<Messages<Reaction>>().len(), 4);
+}

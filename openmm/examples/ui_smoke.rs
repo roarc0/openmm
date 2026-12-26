@@ -123,7 +123,21 @@ fn menu(
             151 => keys.release(KeyCode::Escape),
             190 => keys.press(KeyCode::KeyI),
             191 => keys.release(KeyCode::KeyI),
-            240 => {
+            240..=245 | 295..=300 => {
+                let (x, y) = if *in_world < 295 { (618., 316.) } else { (557., 320.) };
+                window
+                    .bypass_change_detection()
+                    .set_cursor_position(Some(Vec2::new(x, y) * scale));
+                match *in_world {
+                    242 | 297 => {
+                        info!("Testing jewelry toggle at {x},{y}");
+                        mouse.press(MouseButton::Left);
+                    }
+                    244 | 299 => mouse.release(MouseButton::Left),
+                    _ => {}
+                }
+            }
+            345 => {
                 exit.write(AppExit::Success);
             }
             _ => {}

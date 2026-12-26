@@ -20,7 +20,7 @@ use crate::game::state::variables;
 use crate::game::ui::UiState;
 
 use super::control_flow::{execute_conditional_jump, log_tail_unreachable};
-use super::queue::EventQueue;
+use super::{progress, queue::EventQueue};
 use crate::game::events::event_handlers;
 use crate::game::events::events::MapEvents;
 
@@ -163,6 +163,7 @@ pub(crate) fn process_events(
     info!("── Event{} ({} steps) ──", id_str, steps.len());
     let qb = game_assets.quests();
     party.active_target = openmm_data::enums::EvtTargetCharacter::Active;
+    let mut reward_sound = false;
     let mut pc = sequence.entry;
     let mut iterations = 0u32;
     const MAX_ITERATIONS: u32 = 500;
@@ -182,6 +183,47 @@ pub(crate) fn process_events(
 
         info!("  ▶ [step {}] {}", step, qb.annotate(&event.to_string()));
 
+        if let GameEvent::Add { var, value } | GameEvent::Set { var, value } | GameEvent::Subtract { var, value } =
+            event
+            && let Some(changed) = progress::change(
+                &mut world_state.game_vars,
+                &mut party,
+                &mut transition.active_save,
+                &game_assets,
+                event,
+                *var,
+                *value,
+            )
+        {
+            use openmm_data::assets::portraits::{AWARD_REACTION, QUEST_REACTION, REWARD_SOUND};
+            if changed && !reward_sound {
+                audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: REWARD_SOUND });
+                reward_sound = true;
+            }
+            if changed
+                && matches!(event, GameEvent::Add { .. })
+                && matches!(*var, EvtVariable::QBITS | EvtVariable::AWARDS)
+            {
+                let cue = if *var == EvtVariable::QBITS {
+                    QUEST_REACTION
+                } else {
+                    AWARD_REACTION
+                };
+                for member in party.target_indices(party.active_target) {
+                    audio.reactions.write(Reaction {
+                        member,
+                        kind: Kind::Animation(cue),
+                    });
+                }
+            }
+            if !changed && *var == EvtVariable::INVENTORY && !matches!(event, GameEvent::Subtract { .. }) {
+                audio
+                    .reactions
+                    .write(Reaction::house(party.active, crate::game::events::reactions::Cue::Full));
+                return;
+            }
+            continue;
+        }
         match event {
             // ── UI / feedback ────────────────────────────────────────
             GameEvent::Hint { str_id, text } => {
@@ -269,7 +311,24 @@ pub(crate) fn process_events(
                 );
             }
             GameEvent::OpenChest { id } => {
-                debug!("OpenChest(id={id})");
+                let now = audio.game_time.as_ref().map_or_else(
+                    || transition.active_save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+                    |clock| clock.total_minutes(),
+                );
+                if !crate::game::events::chest::open(
+                    *id,
+                    &world_state.map.name,
+                    &mut transition.active_save,
+                    &mut party,
+                    &game_assets,
+                    now,
+                    random,
+                    &mut audio.reactions,
+                    &mut audio.ui_sound,
+                    &mut commands,
+                ) {
+                    return;
+                }
                 crate::game::ui::set_ui_mode(&mut ui, &mut cursor_query, crate::game::ui::UiMode::Chest);
             }
             GameEvent::MoveToMap {
@@ -303,14 +362,20 @@ pub(crate) fn process_events(
             }
             GameEvent::Exit => {
                 log_tail_unreachable(steps, pc);
-                event_queue.clear();
+                // Only end this invocation. Other map triggers and UI feedback are independent.
                 return;
             }
 
             // ── Control flow ─────────────────────────────────────────
             GameEvent::Compare { var, value, jump_step } => {
-                if variables::evaluate_compare(&world_state.game_vars, &party, audio.game_time.as_deref(), *var, *value)
-                    && !execute_conditional_jump(steps, &mut pc, *jump_step, "Compare true")
+                if progress::compare(
+                    &world_state.game_vars,
+                    &party,
+                    &transition.active_save,
+                    audio.game_time.as_deref(),
+                    *var,
+                    *value,
+                ) && !execute_conditional_jump(steps, &mut pc, *jump_step, "Compare true")
                 {
                     return;
                 }
@@ -351,6 +416,18 @@ pub(crate) fn process_events(
 
             // ── Variable operations ──────────────────────────────────
             GameEvent::Add { var, value } => {
+                let (var, value) = match *var {
+                    EvtVariable::GOLD_ADD_RANDOM | EvtVariable::FOOD_ADD_RANDOM if *value > 0 => {
+                        let actual = if *var == EvtVariable::GOLD_ADD_RANDOM {
+                            EvtVariable::GOLD
+                        } else {
+                            EvtVariable::FOOD
+                        };
+                        (actual, 1 + random.index(*value as usize) as i32)
+                    }
+                    _ => (*var, *value),
+                };
+                let (var, value) = (&var, &value);
                 let show_note =
                     *var == EvtVariable::AUTONOTES_BITS && *value != 0 && !world_state.game_vars.has_autonote(*value);
                 let is_pickup = *value > 0 && matches!(*var, EvtVariable::GOLD | EvtVariable::FOOD);
@@ -376,7 +453,8 @@ pub(crate) fn process_events(
                     *value
                 };
                 variables::add_variable(&mut world_state.game_vars, &mut party, *var, credit);
-                if is_pickup {
+                if is_pickup && !reward_sound {
+                    reward_sound = true;
                     event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
                 }
                 if show_note {
@@ -473,7 +551,14 @@ pub(crate) fn process_events(
                 stub_event!("ToggleIndoorLight", "light={} on={}", light_id, on);
             }
             GameEvent::ToggleChestFlag { chest_id, flag, on } => {
-                stub_event!("ToggleChestFlag", "chest={} flag=0x{:x} on={}", chest_id, flag, on);
+                crate::game::events::chest::toggle(
+                    *chest_id,
+                    *flag,
+                    *on,
+                    &world_state.map.name,
+                    &mut transition.active_save,
+                    &game_assets,
+                );
             }
             GameEvent::StopAnimation { decoration_id } => {
                 stub_event!("StopAnimation", "deco={}", decoration_id);
@@ -568,19 +653,56 @@ pub(crate) fn process_events(
                 damage_type,
                 amount,
             } => {
-                stub_event!(
-                    "ReceiveDamage",
-                    "player={player} type={} amount={}",
-                    damage_type,
-                    amount
+                let Some(target) = openmm_data::enums::EvtTargetCharacter::from_u8(*player) else {
+                    continue;
+                };
+                let now = audio.game_time.as_ref().map_or_else(
+                    || transition.active_save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+                    |clock| clock.total_minutes(),
                 );
+                for i in party.target_indices(target) {
+                    let damage = transition.active_save.party.resist_spell(
+                        i,
+                        now,
+                        game_assets.data().growth.as_ref(),
+                        openmm_data::evt::damage_school(*damage_type),
+                        (*amount).clamp(0, i16::MAX as i32) as i16,
+                        || random.next_u64(),
+                    );
+                    if damage > 0 {
+                        let reaction =
+                            crate::game::actors::damage::wound(&mut party, &mut transition.active_save, i, damage, now);
+                        audio.reactions.write(reaction);
+                    }
+                }
             }
             GameEvent::GiveItem {
                 strength,
                 item_type,
                 item_id,
             } => {
-                world_state.game_vars.give_item(*item_id as i32, 1);
+                let Some(id) = (if *item_id == 0 {
+                    openmm_data::save::inventory::rewards::treasure(game_assets.assets(), *strength, *item_type, |n| {
+                        random.index(n)
+                    })
+                } else {
+                    u16::try_from(*item_id).ok()
+                }) else {
+                    warn!("Missing reward for level {strength}, category {item_type}");
+                    continue;
+                };
+                if !progress::give(
+                    &mut transition.active_save,
+                    &mut world_state.game_vars,
+                    &party,
+                    &game_assets,
+                    id.into(),
+                ) {
+                    audio
+                        .reactions
+                        .write(Reaction::house(party.active, crate::game::events::reactions::Cue::Full));
+                    return;
+                }
                 event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
                 info!("GiveItem: id={} str={} type={}", item_id, strength, item_type);
             }
@@ -591,7 +713,16 @@ pub(crate) fn process_events(
             }
             GameEvent::RemoveItems { item_id, count } => {
                 info!("RemoveItems: id={} cnt={}", item_id, count);
-                world_state.game_vars.remove_item(*item_id, *count);
+                for _ in 0..*count {
+                    if !progress::take(
+                        &mut transition.active_save,
+                        &mut world_state.game_vars,
+                        &party,
+                        *item_id,
+                    ) {
+                        break;
+                    }
+                }
             }
             GameEvent::CheckItemsCount {
                 item_id,

@@ -63,7 +63,7 @@ pub(crate) fn fire(
     match effect {
         EventSpell::Boon(boon) => {
             let conditions = party.members.each_ref().map(|member| member.conditions);
-            boon.apply(&mut save.party, Some(party.active), conditions, now);
+            boon.apply(&mut save.party, None, conditions, now);
         }
         EventSpell::Curse => {
             // 0x43f962 checks 4096 units before visiting all four records.

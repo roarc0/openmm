@@ -6,7 +6,7 @@ All 43 distinct opcodes found in the 67 matching map EVTs and GLOBAL.EVT. Counts
 
 Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 --- | --- | --- | --- | --- | --- | ---
-01 | Exit | 1609 | 1 | CD1 8 | pad | Stop only this invocation
+01 | Exit | 1609 | 1 | CD1 8 | pad | Stop only this invocation and preserve queued scripts
 02 | EnterHouse | 674 | 4 | HIVE 60 | house32 | Open correct service or residence and resume safely
 03 | PlaySound | 8 | 12 | D17 29 | sound32, x32, y32 | Restore position as well as sound ID
 04 | Hint | 2134 | 1 | CD1 1 | string8 | Hover metadata, preserve empty string slots
@@ -26,7 +26,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 12 | Set | 940 | 5 | CD1 59 | var8, value32 | Set value or insert membership
 13 | SummonMonsters | 272 | 15 | CD1 18 | pool8, tier8, count8, xyz | Covered by native operand tests
 14 | Cmd14 | 7 | 5 | ZNWC 71 | unknown32, unknown8 | [Dispatcher advances without reading operands](checks.md#c05)
-15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Covered by native operand tests
+15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Decode 27-byte records. Compare flight and area damage against CD1
 16 | SpeakNPC | 15 | 4 | D02 14 | npc32 | Resolve fixed or runtime actor and dialogue context
 17 | SetFacetBit | 32 | 9 | CD2 33 | id32, mask32, on8 | Update render, collision and interaction together
 18 | SetFacetBitOutdoors | 6 | 13 | OUTC3 220 | model32, face32, mask32, on8 | Apply decoded mask to outdoor geometry

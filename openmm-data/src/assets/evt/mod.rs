@@ -20,7 +20,7 @@ use crate::assets::enums::{DoorAction, EvtOpcode, EvtVariable};
 mod evt_types;
 #[cfg(test)]
 mod tests;
-pub use evt_types::{EvtStep, EvtTimer, GameEvent};
+pub use evt_types::{EvtStep, EvtTimer, GameEvent, damage_school};
 
 /// MM6 CheckSkill stores the rank in the low six bits. A zero mastery
 /// operand accepts any mastery. MM6.exe at 0x43CA65 tests each bit independently.
@@ -728,4 +728,38 @@ fn face_expression(params: &[u8]) -> Option<GameEvent> {
         player: *params.first()?,
         expression: i32::from(*params.get(1)?),
     })
+}
+
+#[test]
+#[ignore = "uses the installed dungeon event files"]
+fn dungeon_traps_read_packed_bytes_before_signed_coordinates() {
+    let a = crate::test_lod().unwrap();
+    let cd1 = EvtFile::parse(&a, "cd1").unwrap();
+    assert!(cd1.events[&70].iter().any(|e| matches!(
+        e.event,
+        GameEvent::CastSpell {
+            spell_id: 6,
+            skill_mastery: 0,
+            skill_level: 10,
+            from_x: 2995,
+            from_y: 9373,
+            from_z: -840,
+            to_x: 2000,
+            to_y: 9373,
+            to_z: -840
+        }
+    )));
+    let d04 = EvtFile::parse(&a, "d04").unwrap();
+    let targets: Vec<_> = d04.events[&27]
+        .iter()
+        .filter_map(|s| match s.event {
+            GameEvent::ReceiveDamage {
+                player,
+                damage_type: 0,
+                amount: 50,
+            } => Some(player),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(targets, [0, 1, 2, 3]);
 }

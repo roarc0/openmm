@@ -63,7 +63,13 @@ pub struct BindingsPlugin;
 impl Plugin for BindingsPlugin {
     fn build(&self, app: &mut App) {
         use crate::GameState;
-        app.add_systems(Update, super::wizard_eye::update.run_if(in_state(GameState::Game)));
+        app.init_resource::<super::indoor_map::MapCache>();
+        app.add_systems(
+            Update,
+            super::wizard_eye::update
+                .after(minimap_scroll)
+                .run_if(in_state(GameState::Game)),
+        );
         app.add_systems(
             Update,
             (
@@ -294,11 +300,6 @@ fn compass_scroll(
 
 // ── Minimap ────────────────────────────────────────────────────────────────
 
-pub(super) fn map_location(position: Vec3) -> Vec2 {
-    let span = 128. * openmm_data::odm::ODM_TILE_SCALE;
-    Vec2::new(position.x, position.z) / span + Vec2::splat(0.5)
-}
-
 /// Load minimap texture and scroll based on player position.
 fn minimap_scroll(
     player_q: Query<&Transform, With<Player>>,
@@ -311,33 +312,23 @@ fn minimap_scroll(
     mut overview: Query<(&mut ImageNode, &mut Visibility), (With<MapOverview>, Without<MinimapBinding>)>,
     mut markers: Query<(&OverviewMarker, &mut Node, &mut Visibility), (Without<MinimapBinding>, Without<MapOverview>)>,
     layers: Res<super::runtime::ScreenLayers>,
-    mut last_map: Local<String>,
-    mut map_handle: Local<Option<Handle<Image>>>,
+    indoor: Option<Res<crate::prepare::loading::PreparedIndoorWorld>>,
+    mut map: ResMut<super::indoor_map::MapCache>,
 ) {
     let Ok(window) = windows.single() else { return };
     let sx = window.width() / REF_W;
     let sy = window.height() / REF_H;
 
-    // Resolve map overview texture (changes when map changes).
-    let map_name = world_state
-        .as_ref()
-        .map(|ws| match &ws.map.name {
-            openmm_data::utils::MapName::Outdoor(odm) => odm.base_name(),
-            openmm_data::utils::MapName::Indoor(_) => String::new(),
-        })
-        .unwrap_or_default();
-
-    if map_name != *last_map {
-        *last_map = map_name.clone();
-        *map_handle = if map_name.is_empty() {
-            None
-        } else {
-            super::ui_assets::load_map_overview(&map_name, &game_assets, &mut images, &cfg)
-        };
-    }
+    map.resolve(
+        world_state.as_ref().map(|ws| &ws.map.name),
+        indoor.as_deref(),
+        &game_assets,
+        &mut images,
+        &cfg,
+    );
 
     for (mut node, mut visibility) in &mut overview {
-        if let Some(handle) = map_handle.as_ref() {
+        if let Some(handle) = map.overview.as_ref() {
             if node.image != *handle {
                 node.image = handle.clone();
             }
@@ -355,19 +346,19 @@ fn minimap_scroll(
         .find(|img| img.bindings.get("source").is_some_and(|s| s == "map.overview"));
     for (marker, mut node, mut vis) in &mut markers {
         *vis = Visibility::Hidden;
-        if map_handle.is_some()
+        if map.overview.is_some()
             && let Some(layout) = overview_layout
             && let Ok(player) = player_q.single()
         {
             let pos = Vec2::from(layout.position)
-                + map_marker(map_location(player.translation), layout.size.into(), marker.0);
+                + map_marker(map.projection.locate(player.translation), layout.size.into(), marker.0);
             node.left = Val::Percent(pos.x / REF_W * 100.);
             node.top = Val::Percent(pos.y / REF_H * 100.);
             *vis = Visibility::Inherited;
         }
     }
-    let Some(handle) = map_handle.as_ref() else {
-        // Indoor or no map — hide the minimap.
+    let Some(handle) = map.hud.as_ref() else {
+        // No usable map — hide the minimap.
         let offscreen = Val::Px(-9999.0);
         for (_, _, mut node, _) in &mut query {
             if node.left != offscreen {
@@ -379,7 +370,7 @@ fn minimap_scroll(
 
     let Ok(player_tf) = player_q.single() else { return };
 
-    let Vec2 { x: nx, y: nz } = map_location(player_tf.translation);
+    let Vec2 { x: nx, y: nz } = map.projection.locate(player_tf.translation);
 
     for (crop, minimap, mut node, mut img_node) in &mut query {
         let crop_w_px = crop.crop_w * sx;
@@ -389,8 +380,9 @@ fn minimap_scroll(
 
         // Center player in viewport, offset to match TAP transparent window.
         // Round to avoid subpixel jitter triggering UI layout every frame.
-        let offset_x = 3.0 * sx;
-        let offset_y = 20.0 * sy;
+        // 0x43524c passes (480,25)..(632,140), centered at (556,82).
+        let offset_x = 2.0 * sx;
+        let offset_y = 11.0 * sy;
         let target_left = Val::Px((crop_w_px / 2.0 + offset_x - nx * map_img_size).round());
         let target_top = Val::Px((crop_h_px / 2.0 + offset_y - nz * map_img_size).round());
         let target_w = Val::Px(map_img_size);

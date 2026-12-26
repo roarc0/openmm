@@ -637,3 +637,15 @@ pub struct EvtStep {
     pub step: u8,
     pub event: GameEvent,
 }
+
+/// Map damage kind is independent of the order of the saved resistances.
+pub fn damage_school(kind: u8) -> &'static str {
+    match kind {
+        1 => "Magic",
+        2 => "Fire",
+        3 => "Elec",
+        4 => "Cold",
+        5 => "Pois",
+        _ => "Physical",
+    }
+}

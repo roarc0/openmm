@@ -1,6 +1,7 @@
 //! EVT event dispatch: queue, scripting engine, and side-effect handlers.
 
 pub(crate) mod casting;
+pub(crate) mod chest;
 pub(crate) mod event_handlers;
 pub mod events;
 pub(crate) mod gear;

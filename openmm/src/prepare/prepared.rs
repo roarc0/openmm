@@ -23,6 +23,7 @@ pub fn texture_emissive(name: &str) -> LinearRgba {
 /// Resource for indoor (BLV) maps — the indoor equivalent of PreparedWorld.
 #[derive(Resource)]
 pub struct PreparedIndoorWorld {
+    pub map_edges: Vec<[Vec2; 2]>,
     pub models: Vec<PreparedModel>,
     pub start_points: Vec<StartPoint>,
     /// Wall collision geometry extracted from BLV faces.

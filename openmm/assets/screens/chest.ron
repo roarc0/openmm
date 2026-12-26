@@ -2,13 +2,15 @@
     id: "chest",
     kind: Modal,
     keys: {
+        "1": ["SelectMember(\"0\")"],
+        "2": ["SelectMember(\"1\")"],
+        "3": ["SelectMember(\"2\")"],
+        "4": ["SelectMember(\"3\")"],
+        "Tab": ["NextMember()"],
         "Escape": [
             "CloseWindow()",
         ],
     },
-    on_load: [
-        "PlaySoundNamed(\"openchest0101\")",
-    ],
     on_close: [
         "PlaySoundNamed(\"clickout\")",
     ],
@@ -37,37 +39,12 @@
             click_sound: "selectinganewcharacter",
         )),
         Image((
-            id: "icons/CHEST01",
+            id: "contents",
             position: (8.0, 8.0),
             size: (460.0, 344.0),
             z: 8,
-            states: {
-                "default": (
-                    texture: "icons/CHEST01",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
-        )),
-        Image((
-            id: "icons/coinSM",
-            position: (113.0, 146.0),
-            size: (52.0, 31.0),
-            z: 11,
-            states: {
-                "clicked": (
-                    texture: "icons/coinSM",
-                ),
-                "default": (
-                    texture: "icons/coinSM",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
-            transparent_color: "cyan",
-            click_sound: "tip",
+            hidden: true,
+            bindings: {"source":"chest.board"},
         )),
     ],
 )

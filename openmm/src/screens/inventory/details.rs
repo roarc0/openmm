@@ -5,7 +5,6 @@ use crate::{
     screens::{PropertyRegistry, PropertySource, runtime::ScreenLayers},
 };
 use bevy::prelude::*;
-use openmm_data::assets::global_text::Label;
 #[derive(Default)]
 struct Lines {
     title: String,
@@ -66,7 +65,7 @@ pub(crate) fn update(
         title: format!("{}     {}", m.name, m.class.name()),
         ..default()
     };
-    use Label::*;
+    use openmm_data::assets::global_text::Label::*;
     for (i, key) in [Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck]
         .into_iter()
         .enumerate()

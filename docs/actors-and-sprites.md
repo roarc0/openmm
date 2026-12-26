@@ -309,7 +309,11 @@ In `openmm-data`, `SaveCharacter::strike` rolls the equipped weapons' ITEMS.TXT 
 
 Lethal events enter the dying state in PostUpdate, even when turn simulation is paused. The death timer advances when simulation resumes. Indoor kill records use the original DLV slot, which remains stable after dead actors are filtered out. Monster chase and melee checks compare feet to feet so small actors can reach the player regardless of sprite or camera height. Sideways steering tapers near the party. Only hostile monsters in active pursuit can deal melee damage. The attack checks the existing indoor occluders and rolls against armor class (0x421d50). Speed, intact equipment and armor/shield skills contribute to defense. Attack 1 physical melee dice come from MONSTERS.TXT (0x446c20). Unknown attack types do not receive invented damage.
 
-Damage wakes sleepers and updates HP and condition timers for the struck member. Zero or negative HP causes unconsciousness, or death if HP plus base Endurance reaches zero. At −10 HP or below, worn armor breaks. The native reaction table supplies speech and portrait frames for damage cue 24 (0x47fee0), melee hit/miss cues 51/52 and kill cues 1/2 (0x4312b8, 0x431a9c). The kill handler splits integer XP among members without unconsciousness, death, stone or eradication. Learning adds 9% plus rank times mastery, capped at 4 billion total XP per character (0x421520). Spells and weapons share the same death handler.
+Damage wakes sleepers and updates HP and condition timers for the struck member. Zero or negative HP causes unconsciousness, or death if HP plus base Endurance reaches zero. At −10 HP or below, worn armor breaks. The native reaction table supplies speech and portrait frames for damage cue 24 (0x47fee0), melee hit/miss cues 51/52 and kill cues 1/2 (0x4312b8, 0x431a9c). The kill handler splits integer XP among members without unconsciousness, death, stone or eradication. Learning adds 9% plus rank times mastery, capped at 4 billion total XP per character (0x421520). Teacher and Instructor add 10% and 15% respectively before rounding a member’s share. Each profession contributes once across hired story NPCs and the party’s two hired NPC slots (0x4215b9 and 0x467f30).
+
+Spells and weapons share the same death handler. It credits the first death once, records the placed actor ID when present and increments the group count read by EVT IsActorKilled. A scripted group override takes priority over the actor’s original group. Reanimating an existing corpse keeps its credit marker.
+
+Weapon sounds follow the skill jump table at 0x42a408. A successful attack request plays the main weapon swing or bow release. Arrows, Flame Arrow and Magic Arrow use DSOUNDS 28 on contact (0x4321da). Surviving actors struck by a damaging spell play their own GotHit cue.
 
 ### Projectile flight
 
@@ -317,7 +321,13 @@ The executable maps spell IDs to object IDs via the four-byte table at 0x4bdbd4 
 
 Arrows, targeted spell bolts and monster missiles share the projectile system. A flight remembers its initial heading and spell or weapon roll, so the party can dodge and another monster can intercept an outgoing shot. Movement sweeps against indoor occluders, outdoor walls, sampled terrain and target spheres. A single arrival message carries each impact to the appropriate damage handler. The world and top-level turn screen allow flights to complete. Opening a modal pauses them. Incapacitated, frightened and charmed enemies cannot attack. Slow, curse and shrink affect recovery, success and damage. Stone blocks incoming hits. Damaging a charmed monster breaks the charm.
 
-Remaining gaps include monster target preferences, nonphysical melee, enchantments and hireling XP bonuses. Projectile spread, vertical aim and barrage placement are approximations. The simulation does not reproduce ricochets, gravity, particle trails or precise character silhouettes.
+### Map spell traps
+
+EVT CastSpell uses a separate jump table at 0x43ecbd. The opcode supplies spell ID, zero-based mastery, level and two MM6 positions. A zero destination aims at the party’s current eye position (0x43eb08). A nonzero destination sets a heading. Both paths use the shared flight simulation, including wall contact and dodging, without spending player mana or changing recovery. A hit rolls spell damage against a party member, or against each member in range for area damage. Active resistances apply before wounds and reactions.
+
+The native table remaps IDs 2, 35 and 45 to Cold Beam (0x43ecc4). Sparks uses 3, 5 or 7 projectiles (0x43f24a). Curse checks a 4096-unit range (0x43f962). IDs 46, 56, 59 and 83 apply boons. Unhandled map spell IDs, including 12, 94 and 98, fall through the original switch. The spell sound comes from the same index used by 0x43f99c.
+
+Remaining gaps include monster target preferences, nonphysical melee, Stun trap effects and enchantments. Projectile spread, vertical aim and barrage placement are approximations. The simulation does not reproduce ricochets, gravity, particle trails or precise character silhouettes.
 
 ## Party defeat
 

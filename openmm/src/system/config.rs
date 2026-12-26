@@ -15,11 +15,11 @@ struct Cli {
     #[arg(long)]
     map: Option<String>,
 
-    /// Skip splash and menu, go straight to game
+    /// Skip the MM6 intro movie before the main menu
     #[arg(long)]
     skip_intro: Option<bool>,
 
-    /// Skip logo video on startup
+    /// Skip the 3DO and JVC logo videos on startup
     #[arg(long)]
     skip_logo: Option<bool>,
 

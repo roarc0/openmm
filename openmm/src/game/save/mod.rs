@@ -1,6 +1,7 @@
 //! Bevy-side save integration: ActiveSave resource, state sync, slot helpers.
 
 pub(crate) mod actors;
+mod chests;
 pub mod load;
 mod new_game;
 pub mod slots;
@@ -48,6 +49,7 @@ const SESSION_ENTRY: &str = "openmm.ron";
 #[serde(default)]
 struct Session {
     actors: actors::History,
+    chests: chests::History,
     fresh_maps: bool,
     active: usize,
     variables: crate::game::state::state::GameVariables,

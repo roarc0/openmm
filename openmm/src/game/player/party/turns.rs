@@ -75,7 +75,7 @@ pub(crate) fn update(
     mut actions: MessageWriter<ScreenActions>,
 ) {
     let paused = ui.mode == UiMode::TurnBattle;
-    let inspecting = matches!(layers.top_modal_id(), Some("spellbook" | "chdetails"));
+    let inspecting = matches!(layers.top_modal_id(), Some("spellbook" | "chdetails" | "chest"));
     if !inspecting
         && (if paused {
             layers.top_modal_id() != Some("turnbattle")

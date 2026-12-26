@@ -2,6 +2,7 @@
 
 mod control_flow;
 pub(crate) mod dispatch;
+mod progress;
 mod queue;
 
 pub use queue::EventQueue;
