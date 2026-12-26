@@ -32,8 +32,7 @@ pub struct NpcProfile {
 
 /// Resolve and load all data needed to display an NPC dialogue.
 ///
-/// Returns `(NpcPortrait, NpcProfile)` ready to insert as resources, or `None` if the
-/// portrait image could not be loaded. Handles both generated street NPCs and quest NPCs.
+/// Returns `(NpcPortrait, NpcProfile)` ready to insert as resources, or `None` for an unknown identity. Handles both generated street NPCs and quest NPCs.
 ///
 /// `day_of_week`: 0 = Sunday … 6 = Saturday (proftext index).
 /// `npc_greetings`: from `world_state.game_vars.npc_greetings`.
@@ -45,66 +44,27 @@ pub fn prepare_npc_dialogue(
     day_of_week: u32,
     hour: u32,
     npc_greetings: &std::collections::HashMap<i32, i32>,
+    speaker: &crate::game::player::party::member::PartyMember,
 ) -> Option<(NpcPortrait, NpcProfile)> {
-    let (portrait_name, display_name) = if npc_id >= GENERATED_NPC_ID_BASE {
-        let entry = map_events.as_ref().and_then(|me| me.generated_npcs.get(&npc_id));
-        if entry.is_none() {
-            warn!(
-                "SpeakNPC: generated_npcs miss for npc_id={} (expected GENERATED_NPC_ID_BASE+actor_idx)",
-                npc_id
-            );
-        }
-        let portrait = entry
-            .map(|g| format!("NPC{:03}", g.portrait))
-            .unwrap_or_else(|| format!("NPC{:03}", npc_id));
-        let name = entry.map(|g| g.name.clone());
-        (portrait, name)
+    let events = map_events.as_ref()?;
+    let (portrait_id, display_name, job, can_join) = if npc_id >= GENERATED_NPC_ID_BASE {
+        let npc = events.generated_npcs.get(&npc_id)?;
+        (npc.portrait, &npc.name, npc.profession_id, true)
     } else {
-        let portrait = map_events
-            .as_ref()
-            .and_then(|me| me.npc_table.as_ref())
-            .and_then(|t| t.portrait_name(npc_id))
-            .unwrap_or_else(|| format!("NPC{:03}", npc_id));
-        let name = map_events
-            .as_ref()
-            .and_then(|me| me.npc_table.as_ref())
-            .and_then(|t| t.npc_name(npc_id).map(str::to_string));
-        (portrait, name)
+        let npc = events.npc_table.as_ref()?.get(npc_id)?;
+        (npc.portrait, &npc.name, npc.profession_id, npc.can_join)
     };
-
-    info!(
-        "SpeakNPC: npc_id={} portrait='{}' name={:?}",
-        npc_id, portrait_name, display_name
-    );
-
-    let profession_id = if npc_id >= GENERATED_NPC_ID_BASE {
-        map_events
-            .as_ref()
-            .and_then(|me| me.generated_npcs.get(&npc_id))
-            .filter(|g| g.profession_id > 0)
-            .map(|g| g.profession_id as u16)
-    } else {
-        map_events
-            .as_ref()
-            .and_then(|me| me.npc_table.as_ref())
-            .and_then(|t| t.get(npc_id))
-            .filter(|e| e.profession_id > 0)
-            .map(|e| e.profession_id as u16)
-    };
+    let profession_id = u16::try_from(job).ok().filter(|&id| id > 0);
     let prof_entry = profession_id.and_then(|id| game_assets.data().prof_table.as_ref()?.get(id));
+    let offer = prof_entry.filter(|_| can_join);
 
-    let portrait_img = game_assets
-        .lod()
-        .icon(&portrait_name)
-        .or_else(|| game_assets.lod().icon("npc001"))?;
-
-    let size = Vec2::new(portrait_img.width() as f32, portrait_img.height() as f32);
-    let portrait = NpcPortrait {
-        image: game_assets
-            .load_icon(&portrait_name, images)
-            .or_else(|| game_assets.load_icon("npc001", images))?,
-        size,
-    };
+    // Keep dialogue usable with LOD-only installs, without substituting a stranger's face.
+    let image = (portrait_id != 0)
+        .then(|| game_assets.load_icon(&format!("NPC{portrait_id:03}"), images))
+        .flatten()
+        .unwrap_or_default();
+    let size = images.get(&image).map_or(Vec2::ZERO, |img| img.size().as_vec2());
+    let portrait = NpcPortrait { image, size };
 
     // Greeting text from npcbtb: look up greeting_id, match personality code to NPC type column.
     // Default to greeting 1 (generic peasant greeting) when no EVT override exists.
@@ -145,32 +105,33 @@ pub fn prepare_npc_dialogue(
     })()
     .map_or((None, None), |(t, d)| (Some(t), Some(d)));
 
-    let first_name = display_name
-        .as_deref()
-        .and_then(|n| n.split_whitespace().next())
-        .unwrap_or_default()
-        .to_string();
+    // A generated name is already one complete entry, including names like Mary Jo.
+    let first_name = if npc_id >= GENERATED_NPC_ID_BASE {
+        display_name.as_str()
+    } else {
+        display_name.split_whitespace().next().unwrap_or_default()
+    };
 
-    // Expand %XX placeholders in greeting text.
-    let greeting_text = greeting_text.map(|text| {
-        let ctx = super::npc_text::SubstitutionContext {
-            npc_name: first_name.clone(),
-            hour,
-        };
-        super::npc_text::substitute_npc_text(&text, &ctx)
-    });
-
+    let ctx = super::npc_text::SubstitutionContext {
+        npc_name: first_name,
+        hour,
+        player: &speaker.name,
+        male: speaker.portrait.is_male(),
+        profession: prof_entry.map_or("", |p| &p.name),
+        cost: prof_entry.map_or(0, |p| p.cost_per_week),
+    };
+    let expand = |text: &str| super::npc_text::substitute_npc_text(text, &ctx);
     let profile = NpcProfile {
-        name: first_name,
+        name: first_name.to_owned(),
         profession: prof_entry.map(|p| p.name.clone()),
-        greeting_text,
-        day_topic,
-        day_text,
-        join_text: prof_entry.map(|p| p.join_text.clone()).filter(|s| !s.is_empty()),
-        in_party_benefit: prof_entry.map(|p| p.in_party_benefit.clone()).filter(|s| !s.is_empty()),
-        cost_per_week: prof_entry.map(|p| p.cost_per_week).filter(|&c| c > 0),
+        greeting_text: greeting_text.as_deref().map(expand),
+        day_topic: day_topic.as_deref().map(expand),
+        day_text: day_text.as_deref().map(expand),
+        join_text: offer.map(|p| expand(&p.join_text)).filter(|s| !s.is_empty()),
+        in_party_benefit: offer.map(|p| expand(&p.in_party_benefit)).filter(|s| !s.is_empty()),
+        cost_per_week: offer.map(|p| p.cost_per_week),
         personality: prof_entry.map(|p| p.personality.clone()).filter(|s| !s.is_empty()),
-        action_text: prof_entry.map(|p| p.action_text.clone()).filter(|s| !s.is_empty()),
+        action_text: offer.map(|p| expand(&p.action_text)).filter(|s| !s.is_empty()),
     };
 
     Some((portrait, profile))
@@ -195,6 +156,7 @@ impl PropertySource for NpcProfile {
             "greeting" => self.greeting_text.clone(),
             "day_topic" => self.day_topic.clone(),
             "day_text" => self.day_text.clone(),
+            "cost_per_week" => self.cost_per_week.map(|c| c.to_string()),
             "join_text" => self.join_text.clone(),
             "in_party_benefit" => self.in_party_benefit.clone(),
             "personality" => self.personality.clone(),

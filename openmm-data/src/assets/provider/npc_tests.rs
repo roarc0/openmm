@@ -7,7 +7,7 @@ fn street_npc_table_parse_synthetic() {
     let data = b"# header row 1\nid\tname\tpic\tstate\tfame\trep\tmap\tprof\n\
         1\tJohn Smith\t42\t0\t0\t0\t0\t52\n\
         2\tJane Doe\t81\t0\t0\t0\t0\t53\n";
-    let table = StreetNpcs::parse(data, None).unwrap();
+    let table = StreetNpcs::parse(data).unwrap();
     assert_eq!(table.npcs.len(), 2);
 
     let e1 = table.get(1).unwrap();
@@ -23,32 +23,10 @@ fn street_npc_table_parse_synthetic() {
 #[test]
 fn street_npc_table_get_invalid_id_returns_none() {
     let data = b"h1\nh2\n1\tFoo\t10\t0\t0\t0\t0\t52\n";
-    let table = StreetNpcs::parse(data, None).unwrap();
+    let table = StreetNpcs::parse(data).unwrap();
     assert!(table.get(0).is_none()); // id must be > 0
     assert!(table.get(-1).is_none()); // negative id
     assert!(table.get(99).is_none()); // non-existent
-}
-
-#[test]
-fn street_npc_table_peasant_portraits_sorted_and_unique() {
-    let data = b"h1\nh2\n\
-        1\tAlice\t42\t0\t0\t0\t0\t52\n\
-        2\tBob\t81\t0\t0\t0\t0\t55\n\
-        3\tCarol\t42\t0\t0\t0\t0\t60\n"; // portrait 42 duplicate
-    let table = StreetNpcs::parse(data, None).unwrap();
-    // dedup'd: [42, 81]
-    assert_eq!(table.peasant_portraits, vec![42, 81]);
-}
-
-#[test]
-fn street_npc_table_peasant_portrait_selection_wraps() {
-    let data = b"h1\nh2\n\
-        1\tAlice\t10\t0\t0\t0\t0\t52\n\
-        2\tBob\t20\t0\t0\t0\t0\t55\n";
-    let table = StreetNpcs::parse(data, None).unwrap();
-    assert_eq!(table.peasant_portrait(0), Some(10));
-    assert_eq!(table.peasant_portrait(1), Some(20));
-    assert_eq!(table.peasant_portrait(2), Some(10)); // wraps
 }
 
 #[test]
@@ -76,51 +54,42 @@ fn street_npc_table_portrait_name_format() {
 }
 
 #[test]
-fn peasant_portrait_pools_no_shared_portraits() {
-    let Some(assets) = test_lod() else { return };
-    let table = StreetNpcs::load(&assets).unwrap();
-    let female_set: std::collections::HashSet<u32> = table.peasant_female.iter().map(|(p, _)| *p).collect();
-    let male_set: std::collections::HashSet<u32> = table.peasant_male.iter().map(|(p, _)| *p).collect();
-    let shared: Vec<u32> = female_set.intersection(&male_set).copied().collect();
-    assert!(
-        shared.is_empty(),
-        "portraits appear in both female and male pools: {:?}",
-        shared
-    );
+fn join_and_news_are_flags_and_location_can_be_negative() {
+    let table = StreetNpcs::parse(b"h1\nh2\n1\tFoo\t10\t0\t0\t0\t-1\t52\t1\t0\n").unwrap();
+    let entry = table.get(1).unwrap();
+    assert_eq!(entry.location_id, -1);
+    assert!(entry.can_join && !entry.tells_news);
 }
 
 #[test]
-fn peasant_portrait_pools_nonempty() {
+fn street_portraits_and_professions_from_installation() {
     let Some(assets) = test_lod() else { return };
-    let table = StreetNpcs::load(&assets).unwrap();
-    assert!(!table.peasant_female.is_empty(), "female peasant pool empty");
-    assert!(!table.peasant_male.is_empty(), "male peasant pool empty");
-}
-
-#[test]
-fn peasant_portrait_no_cross_sex_in_synthetic() {
-    // Portrait 10 appears for both female (Alice) and male (Bob) — should be excluded from both.
-    use crate::assets::npcnames::NpcNamePools;
-    let npc_data = b"h1\nh2\n\
-        1\tAlice\t10\t0\t0\t0\t0\t52\n\
-        2\tBob\t10\t0\t0\t0\t0\t55\n\
-        3\tCarol\t20\t0\t0\t0\t0\t60\n\
-        4\tDave\t30\t0\t0\t0\t0\t62\n";
-    let name_data: &[u8] = b"Male\tFemale\nBob\tAlice\nDave\tCarol\n";
-    let pool = NpcNamePools::try_from(name_data).unwrap();
-    let table = StreetNpcs::parse(npc_data, Some(&pool)).unwrap();
-    // portrait 10 shared between Alice(female) and Bob(male) — removed from both pools
-    let female_portraits: Vec<u32> = table.peasant_female.iter().map(|(p, _)| *p).collect();
-    let male_portraits: Vec<u32> = table.peasant_male.iter().map(|(p, _)| *p).collect();
-    assert!(
-        !female_portraits.contains(&10),
-        "portrait 10 should be excluded from female pool"
-    );
-    assert!(
-        !male_portraits.contains(&10),
-        "portrait 10 should be excluded from male pool"
-    );
-    // portrait 20 (Carol, female) and 30 (Dave, male) should be in their respective pools
-    assert!(female_portraits.contains(&20));
-    assert!(male_portraits.contains(&30));
+    let gd = GameData::load(&assets).unwrap();
+    let pools = &gd.street_portraits;
+    if crate::utils::find_path_case_insensitive(assets.game_dir().parent().unwrap(), "MM6.exe").is_none() {
+        return;
+    }
+    assert_eq!((pools.male.len(), pools.female.len()), (120, 66));
+    assert!(pools.male.contains(&14) && pools.female.contains(&99));
+    for id in pools.male.iter().chain(&pools.female) {
+        assert!(![9, 202].contains(id));
+        assert!(assets.lod().icon(&format!("NPC{id:03}")).is_some());
+    }
+    for female in [true, false] {
+        let npc = GeneratedNpc::for_actor(&gd, "oute3.odm", 3, female);
+        let same = GeneratedNpc::for_actor(&gd, "OuTe3.ddm", 3, female);
+        assert_eq!(npc.portrait, same.portrait);
+        assert_eq!(npc.name, same.name);
+        let pool = if female { &pools.female } else { &pools.male };
+        assert!(pool.contains(&npc.portrait));
+        assert!(
+            gd.prof_table
+                .as_ref()
+                .unwrap()
+                .get(npc.profession_id as u16)
+                .unwrap()
+                .random_chance
+                > 0
+        );
+    }
 }

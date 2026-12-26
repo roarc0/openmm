@@ -36,6 +36,7 @@ pub struct StaticGameData {
     pub mapstats: crate::assets::mapstats::MapStats,
     /// Global NPC metadata table (icons/npcdata.txt).
     pub street_npcs: Option<npc::StreetNpcs>,
+    pub street_portraits: npc::StreetPortraits,
     /// Name pool (icons/npcnames.txt) for fallback peasant name generation.
     pub name_pool: Option<crate::assets::npcnames::NpcNamePools>,
     /// NPC profession definitions (icons/npcprof.txt).
@@ -110,6 +111,10 @@ impl StaticGameData {
             monsters: monsters_txt,
             mapstats,
             street_npcs,
+            street_portraits: npc::StreetPortraits::load(assets).unwrap_or_else(|| {
+                log::warn!("No compatible MM6.exe street portrait tables found. Generated NPCs will have no portrait.");
+                Default::default()
+            }),
             name_pool,
             prof_table,
             news_table,

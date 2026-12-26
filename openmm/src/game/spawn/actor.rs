@@ -143,6 +143,7 @@ pub fn spawn_actor(
                 name: params.name.to_string(),
             });
         }
+        ActorKind::Npc { npc_id: 0, .. } => {} // Non-speaking street actor.
         ActorKind::Npc { hover_name, npc_id } => {
             commands.entity(ent).insert(NpcInteractable {
                 name: hover_name.to_string(),

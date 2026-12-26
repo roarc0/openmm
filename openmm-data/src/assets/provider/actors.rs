@@ -17,6 +17,10 @@ pub struct MapStateSnapshot {
 
 /// A fully resolved actor from the map's DDM file.
 pub struct Actor {
+    /// Slot in the source map, unaffected by filtering dead or missing actors.
+    pub source_index: usize,
+    pub street_label: Option<String>,
+    pub generated_npc: Option<super::npc::GeneratedNpc>,
     pub position: [i32; 3],
     pub standing_sprite: String,
     pub walking_sprite: String,
@@ -70,10 +74,10 @@ pub struct Actor {
 
 impl Actor {
     pub fn is_npc(&self) -> bool {
-        self.npc_id > 0
+        self.is_peasant || self.npc_id > 0
     }
     pub fn is_monster(&self) -> bool {
-        self.npc_id == 0
+        !self.is_npc()
     }
     pub fn npc_id(&self) -> i16 {
         self.npc_id
@@ -96,128 +100,13 @@ impl Actors {
         game_data: &GameData,
     ) -> Result<Self, Box<dyn Error>> {
         let ddm = crate::assets::ddm::Ddm::load(assets, map_name)?;
-        let street_npcs = game_data.street_npcs.as_ref();
-
-        let dead_ids: &[u16] = state.map(|s| s.dead_actor_ids.as_slice()).unwrap_or(&[]);
-
-        let raw_monsters = ddm.actors.iter().filter(|a| a.npc_id == 0).count();
-        let raw_npcs = ddm.actors.iter().filter(|a| a.npc_id > 0).count();
-        log::warn!(
-            "Actors::new {}: {} raw actors ({} monsters npc_id=0, {} NPCs)",
-            map_name,
-            ddm.actors.len(),
-            raw_monsters,
-            raw_npcs
-        );
-
-        let mut actors = Vec::with_capacity(ddm.actors.len());
-
-        for (idx, raw) in ddm.actors.iter().enumerate() {
-            if dead_ids.contains(&(idx as u16)) {
-                continue;
-            }
-            // Do NOT filter by hp == 0 here. Fresh DDM files (never saved) have hp=0 for all
-            // monsters because the original engine initialises HP from monsters.txt at load time.
-            // Dead actors are tracked by dead_actor_ids once map-state persistence is implemented.
-            // However, ai_state == Dead is reliable — the OG engine sets it when killing,
-            // so saved DDMs from the original game correctly mark dead actors.
-            let is_dead = raw.ai_state == crate::assets::AIState::Dead as u16;
-            if is_dead {
-                log::debug!(
-                    "Actor '{}' idx={} is dead (ai_state=Dead) — loading as corpse",
-                    raw.name,
-                    idx
-                );
-            }
-
-            let Some(entry) = super::monster::resolve_entry(raw.monlist_id, game_data, assets) else {
-                log::warn!(
-                    "Actor '{}' idx={} npc_id={} monlist_id={} has no DSFT sprite — skipping",
-                    raw.name,
-                    idx,
-                    raw.npc_id,
-                    raw.monlist_id
-                );
-                continue;
-            };
-
-            let (portrait_name, profession_id, name) = if raw.npc_id > 0 {
-                let portrait = street_npcs.and_then(|t| t.portrait_name(raw.npc_id as i32));
-                let prof = street_npcs
-                    .and_then(|t| t.get(raw.npc_id as i32))
-                    .map(|e| e.profession_id as u8);
-                let name = street_npcs
-                    .and_then(|t| t.npc_name(raw.npc_id as i32))
-                    .unwrap_or(&raw.name)
-                    .to_string();
-                (portrait, prof, name)
-            } else {
-                (None, None, raw.name.clone())
-            };
-
-            // Initialise HP from monsters.txt when the DDM value is 0 (fresh/unvisited map).
-            let hp = if is_dead {
-                0
-            } else if raw.hp > 0 {
-                raw.hp
-            } else {
-                let prefix = entry.internal_name.trim_end_matches(|c: char| c.is_ascii_uppercase());
-                game_data.monsters.max_hp(prefix, entry.variant).unwrap_or(1)
-            };
-
-            actors.push(Actor {
-                position: [raw.position[0] as i32, raw.position[1] as i32, raw.position[2] as i32],
-                standing_sprite: entry.standing_sprite,
-                walking_sprite: entry.walking_sprite,
-                attacking_sprite: entry.attacking_sprite,
-                dying_sprite: entry.dying_sprite,
-                palette_id: entry.palette_id,
-                variant: entry.variant,
-                name,
-                portrait_name,
-                profession_id,
-                radius: raw.radius,
-                height: raw.height,
-                move_speed: raw.move_speed,
-                hp,
-                tether_distance: raw.tether_distance,
-                npc_id: raw.npc_id,
-                monlist_id: raw.monlist_id,
-                is_peasant: entry.is_peasant,
-                is_female: entry.is_female,
-                to_hit_radius: entry.to_hit_radius,
-                sound_ids: raw.sound_ids,
-                attributes: raw.attributes,
-                range_attack: raw.range_attack,
-                monster_id_type: raw.monster_id_type,
-                group: raw.group,
-                ally: raw.ally,
-                spell_buffs: raw.spell_buffs,
-                schedules: raw.schedules,
-                aggro_range: entry.aggro_range,
-                recovery_secs: entry.recovery_secs,
-                can_fly: entry.can_fly,
-                ai_type: entry.ai_type.clone(),
-            });
-        }
-
-        let n_monsters = actors.iter().filter(|a| a.npc_id == 0).count();
-        let n_npcs = actors.iter().filter(|a| a.npc_id > 0).count();
-        log::warn!(
-            "Actors::new {}: resolved {} actors ({} monsters, {} NPCs)",
-            map_name,
-            actors.len(),
-            n_monsters,
-            n_npcs
-        );
-
-        Ok(Actors { actors })
+        Self::from_raw_actors(assets, map_name, &ddm.actors, state, game_data)
     }
 
-    /// Build the actor roster from pre-parsed DDM actor records.
-    /// Used when the caller already has the raw actors (e.g., from a DLV file).
+    /// The save and original map must use the same actor resolution rules.
     pub fn from_raw_actors(
         assets: &Assets,
+        map_name: &str,
         raw_actors: &[crate::assets::ddm::DdmActor],
         state: Option<&MapStateSnapshot>,
         game_data: &GameData,
@@ -232,8 +121,8 @@ impl Actors {
             if dead_ids.contains(&(idx as u16)) {
                 continue;
             }
-            // See Actors::new — hp=0 means uninitialized in fresh DDM files, not dead.
-            let is_dead = raw.ai_state == 5;
+            // Zero HP can mean uninitialized on a fresh map.
+            let is_dead = raw.ai_state == crate::assets::AIState::Dead as u16;
 
             let Some(entry) = super::monster::resolve_entry(raw.monlist_id, game_data, assets) else {
                 log::warn!(
@@ -244,7 +133,16 @@ impl Actors {
                 continue;
             };
 
-            let (portrait_name, profession_id, name) = if raw.npc_id > 0 {
+            // Peasant NPC_ID values are flags, not NPCData row numbers.
+            let generated_npc = (entry.is_peasant && raw.npc_id > 0)
+                .then(|| super::npc::GeneratedNpc::for_actor(game_data, map_name, idx, entry.is_female));
+            let (portrait_name, profession_id, name) = if let Some(npc) = &generated_npc {
+                (
+                    (npc.portrait != 0).then(|| format!("NPC{:03}", npc.portrait)),
+                    Some(npc.profession_id as u8),
+                    npc.name.clone(),
+                )
+            } else if raw.npc_id > 0 {
                 let portrait = street_npcs.and_then(|t| t.portrait_name(raw.npc_id as i32));
                 let prof = street_npcs
                     .and_then(|t| t.get(raw.npc_id as i32))
@@ -268,6 +166,9 @@ impl Actors {
             };
 
             actors.push(Actor {
+                source_index: idx,
+                street_label: generated_npc.as_ref().map(|_| raw.name.clone()),
+                generated_npc,
                 position: [raw.position[0] as i32, raw.position[1] as i32, raw.position[2] as i32],
                 standing_sprite: entry.standing_sprite,
                 walking_sprite: entry.walking_sprite,
@@ -316,6 +217,9 @@ impl Actors {
             let offset_y = (r * angle.sin()) as i32;
 
             actors.push(Actor {
+                source_index: actors.len(),
+                street_label: None,
+                generated_npc: None,
                 position: [
                     m.spawn_position[0] + offset_x,
                     m.spawn_position[1] + offset_y,

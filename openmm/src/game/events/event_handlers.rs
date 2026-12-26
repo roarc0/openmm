@@ -243,6 +243,10 @@ pub(super) fn handle_set_sprite(
     }
 }
 
+fn profession_day(monday_first: u32) -> u32 {
+    (monday_first + 1) % 7
+}
+
 /// Handle SpeakNPC: prepare NPC dialogue portrait and profile, switch to dialogue view.
 pub(super) fn handle_speak_npc(
     npc_id: i32,
@@ -254,13 +258,13 @@ pub(super) fn handle_speak_npc(
     cursor_query: &mut Query<&mut CursorOptions, With<PrimaryWindow>>,
     audio: &AudioParams,
     world_state: &WorldState,
+    speaker: &crate::game::player::party::member::PartyMember,
 ) {
     // day_of_week: GameTime uses 0=Monday epoch; proftext uses 0=Sunday.
-    // Shift by 6 to convert: Monday(0)->1, ..., Sunday(6)->0.
     let dow = audio
         .game_time
         .as_ref()
-        .map(|gt| (gt.day_of_week() + 6) % 7)
+        .map(|gt| profession_day(gt.day_of_week()))
         .unwrap_or(0);
     let hour = audio.game_time.as_ref().map(|gt| gt.hour()).unwrap_or(9);
     if let Some((portrait, profile)) = npc_dialogue::prepare_npc_dialogue(
@@ -271,9 +275,19 @@ pub(super) fn handle_speak_npc(
         dow,
         hour,
         &world_state.game_vars.npc_greetings,
+        speaker,
     ) {
         commands.insert_resource(portrait);
         commands.insert_resource(profile);
         ui::set_ui_mode(ui, cursor_query, UiMode::NpcDialogue);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn dialogue_uses_sunday_first_profession_columns() {
+        assert_eq!(super::profession_day(0), 1);
+        assert_eq!(super::profession_day(6), 0);
     }
 }

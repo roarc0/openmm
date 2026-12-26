@@ -1,52 +1,44 @@
 //! NPC dialogue text substitution — expands %01..%XX placeholders in greeting
 //! and dialogue strings from npcbtb/proftext.
 //!
-//! MM6 substitution codes (from npcbtb.txt):
-//!   %01 = NPC first name
-//!   %02 = Player/party leader name
-//!   %03 = Possessive pronoun (his/her)
-//!   %04 = Gold amount (bribe cost)
-//!   %05 = Time-of-day word (morning/day/evening/night)
-//!   %06 = Gendered address (sir/madam)
-//!   %07 = Gendered honorific (Lord/Lady)
-//!   %08 = Reputation deed text
-//!   %09 = Article (a/an)
-//!   %10 = Gendered informal (lord/lady, lowercase)
-//!   %11 = Reputation value
-//!   %12 = Reputation threshold
-//!   %13 = Party title/demonym
-//!   %14 = Title prefix (Father/Sister etc.)
-//!   %15 = Formal address
-//!   %16 = Specific NPC reference
-//!   %17 = Percentage value
-
 use openmm_data::utils::time;
 
-/// Context needed for text substitution.
-pub struct SubstitutionContext {
-    /// NPC first name (%01).
-    pub npc_name: String,
-    /// Current hour 0–23, used to derive time-of-day word (%05).
+#[derive(Default)]
+pub struct SubstitutionContext<'a> {
+    pub npc_name: &'a str,
     pub hour: u32,
+    pub player: &'a str,
+    pub male: bool,
+    pub profession: &'a str,
+    pub cost: u32,
 }
 
-/// Expand %XX placeholders in NPC dialogue text.
-///
-/// Unrecognised codes are left in place so they're visible during development
-/// — makes it obvious which substitutions still need implementing.
-pub fn substitute_npc_text(text: &str, ctx: &SubstitutionContext) -> String {
-    let mut result = text.to_string();
-
-    // %01 — NPC first name
-    if result.contains("%01") {
-        result = result.replace("%01", &ctx.npc_name);
+/// Expand only the original tokens, never user-supplied names.
+pub fn substitute_npc_text(text: &str, ctx: &SubstitutionContext<'_>) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut parts = text.split('%');
+    result.push_str(parts.next().unwrap_or_default());
+    for part in parts {
+        let Some((token, rest)) = part.split_at_checked(2) else {
+            result.push('%');
+            result.push_str(part);
+            continue;
+        };
+        match token {
+            "01" => result.push_str(ctx.npc_name),
+            "02" => result.push_str(ctx.player),
+            "04" => result.push_str(&ctx.cost.to_string()),
+            "05" => result.push_str(time::time_of_day_word(ctx.hour)),
+            "06" => result.push_str(if ctx.male { "sir" } else { "madam" }),
+            "14" => result.push_str(ctx.profession),
+            "17" => result.push_str(&(ctx.cost / 100).to_string()),
+            _ => {
+                result.push('%');
+                result.push_str(token);
+            }
+        }
+        result.push_str(rest);
     }
-
-    // %05 — time-of-day word (from openmm_data::utils::time)
-    if result.contains("%05") {
-        result = result.replace("%05", time::time_of_day_word(ctx.hour));
-    }
-
     result
 }
 
@@ -58,8 +50,9 @@ mod tests {
     #[test]
     fn substitute_npc_name() {
         let ctx = SubstitutionContext {
-            npc_name: "Alice".into(),
+            npc_name: "Alice",
             hour: 10,
+            ..Default::default()
         };
         assert_eq!(
             substitute_npc_text("I'm %01. Pleased to meet you!", &ctx),
@@ -70,14 +63,16 @@ mod tests {
     #[test]
     fn substitute_time_of_day() {
         let ctx = SubstitutionContext {
-            npc_name: "Bob".into(),
+            npc_name: "Bob",
             hour: 9,
+            ..Default::default()
         };
         assert_eq!(substitute_npc_text("Good %05!", &ctx), "Good morning!");
 
         let evening_ctx = SubstitutionContext {
-            npc_name: "Bob".into(),
+            npc_name: "Bob",
             hour: 19,
+            ..Default::default()
         };
         assert_eq!(
             substitute_npc_text("Nice %05, isn't it?", &evening_ctx),
@@ -88,8 +83,9 @@ mod tests {
     #[test]
     fn substitute_combined() {
         let ctx = SubstitutionContext {
-            npc_name: "Carol".into(),
+            npc_name: "Carol",
             hour: 14,
+            ..Default::default()
         };
         assert_eq!(substitute_npc_text("Good %05! I'm %01.", &ctx), "Good day! I'm Carol.");
     }
@@ -97,12 +93,26 @@ mod tests {
     #[test]
     fn unknown_codes_preserved() {
         let ctx = SubstitutionContext {
-            npc_name: "Dan".into(),
+            npc_name: "Dan",
             hour: 10,
+            ..Default::default()
         };
-        // %02 (player name) not yet implemented — should remain in output.
-        let result = substitute_npc_text("%02, eh? I'll remember that.", &ctx);
-        assert!(result.contains("%02"));
+        let result = substitute_npc_text("%99, eh? I'll remember that.", &ctx);
+        assert!(result.contains("%99"));
+    }
+
+    #[test]
+    fn expands_speaker_and_profession_offers_once() {
+        let ctx = SubstitutionContext {
+            player: "Jo%05",
+            profession: "Smith",
+            cost: 200,
+            ..Default::default()
+        };
+        assert_eq!(
+            substitute_npc_text("%02, %06. %14 %04 gold, %17 percent.", &ctx),
+            "Jo%05, madam. Smith 200 gold, 2 percent."
+        );
     }
 
     #[test]

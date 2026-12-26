@@ -445,6 +445,7 @@ pub(crate) fn process_events(
                     &mut cursor_query,
                     &audio,
                     &world_state,
+                    &party.members[0],
                 );
             }
             GameEvent::SetNPCTopic {

@@ -1,5 +1,7 @@
-//! Aggregate loader for `npcdata.txt` — loads and cross-references NPC names against
-//! `npcnames.txt` to build sex-split peasant portrait pools.
+//! Fixed NPC records and deterministic street identities for MM6.
+#[path = "mm6_street_portraits.rs"]
+mod portraits;
+pub use portraits::StreetPortraits;
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -8,7 +10,7 @@ use std::io::Cursor;
 use csv::ReaderBuilder;
 
 use crate::Assets;
-use crate::assets::npcnames::NpcNamePools;
+use crate::assets::GameData;
 
 /// A name+portrait+profession for a dynamically generated street NPC (peasant).
 #[derive(Debug, Clone)]
@@ -18,6 +20,64 @@ pub struct GeneratedNpc {
     pub portrait: u32,
     /// Profession ID from npcprof.txt (e.g. 56 = Farmer). 0 if unknown.
     pub profession_id: u32,
+}
+
+impl GeneratedNpc {
+    /// Resolve once from the original map slot, before filtering or distance sorting.
+    pub fn for_actor(data: &GameData, map: &str, slot: usize, female: bool) -> Self {
+        let stem = map.split('.').next().unwrap_or(map).to_ascii_lowercase();
+        let key = format!("{stem}/{slot}");
+        // Independent, repeatable draws. Keep the same results across platforms.
+        let draw = |label: &str, count: usize| {
+            let hash = key
+                .bytes()
+                .chain(label.bytes())
+                .fold(2166136261u32, |h, byte| (h ^ u32::from(byte)).wrapping_mul(16777619));
+            hash as usize % count
+        };
+        let pool = if female {
+            &data.street_portraits.female
+        } else {
+            &data.street_portraits.male
+        };
+        let portrait = if pool.is_empty() {
+            0
+        } else {
+            pool[draw("portrait", pool.len())]
+        };
+        let name = data
+            .name_pool
+            .as_ref()
+            .and_then(|names| {
+                let names = if female { &names.female } else { &names.male };
+                (!names.is_empty()).then(|| names[draw("name", names.len())].clone())
+            })
+            .unwrap_or_else(|| "Peasant".into());
+        let profession_id = data
+            .prof_table
+            .as_ref()
+            .and_then(|table| {
+                let total: usize = table.professions.iter().map(|p| p.random_chance as usize).sum();
+                if total == 0 {
+                    return None;
+                }
+                let mut roll = draw("profession", total);
+                for p in &table.professions {
+                    let weight = p.random_chance as usize;
+                    if roll < weight {
+                        return Some(u32::from(p.id));
+                    }
+                    roll -= weight;
+                }
+                None
+            })
+            .unwrap_or_default();
+        Self {
+            name,
+            portrait,
+            profession_id,
+        }
+    }
 }
 
 /// Metadata for one street NPC from npcdata.txt.
@@ -34,13 +94,13 @@ pub struct NpcEntry {
     /// Reputation score (col 5).
     pub reputation: i32,
     /// 2D map location ID (col 6).
-    pub location_id: u32,
+    pub location_id: i32,
     /// Profession index (into npcprof.txt) (col 7).
     pub profession_id: u32,
-    /// Hire/join cost in gold (col 8).
-    pub join_cost: i32,
-    /// News string ID (col 9).
-    pub news: u32,
+    /// Whether this NPC may offer to join. Costs come from npcprof.txt.
+    pub can_join: bool,
+    /// Offers news (col 9).
+    pub tells_news: bool,
     /// Event script IDs A/B/C (cols 10-12).
     pub event_a: u32,
     pub event_b: u32,
@@ -52,33 +112,15 @@ pub struct NpcEntry {
 #[derive(Debug, Default, Clone)]
 pub struct StreetNpcs {
     pub npcs: HashMap<u32, NpcEntry>,
-    /// Peasant-profession (52-77) portrait+profession pairs for female actors.
-    /// Classified by cross-referencing npcdata.txt first names against npcnames.txt.
-    /// Entries with unclassifiable names are excluded from both pools.
-    pub peasant_female: Vec<(u32, u32)>,
-    /// Peasant-profession (52-77) portrait+profession pairs for male actors.
-    pub peasant_male: Vec<(u32, u32)>,
-    /// Portrait IDs collected from entries with peasant professions (52-77).
-    /// Used for deterministic portrait assignment to generated street NPCs.
-    pub peasant_portraits: Vec<u32>,
 }
 
 impl StreetNpcs {
-    /// Load from assets — reads npcdata.txt and cross-references npcnames.txt for sex classification.
     pub fn load(assets: &Assets) -> Result<Self, Box<dyn Error>> {
-        let name_pool = NpcNamePools::load(assets).ok();
-        let data = assets.get_decompressed("icons/npcdata.txt")?;
-        Self::parse(&data, name_pool.as_ref())
+        Self::parse(&assets.get_decompressed("icons/npcdata.txt")?)
     }
 
-    /// Parse raw bytes from `npcdata.txt`.
-    /// The file is Latin-1 (Windows-1252) encoded, not UTF-8.
-    /// `name_pool` (from npcnames.txt) is used to classify peasant entries by sex for
-    /// sex-appropriate portrait assignment. Entries whose sex can't be determined are
-    /// added to both pools as fallback portraits.
-    pub fn parse(data: &[u8], name_pool: Option<&NpcNamePools>) -> Result<Self, Box<dyn Error>> {
-        // Decode as Latin-1: every byte is a valid Unicode scalar value
-        let text: String = data.iter().map(|&b| b as char).collect();
+    pub fn parse(data: &[u8]) -> Result<Self, Box<dyn Error>> {
+        let text = encoding_rs::WINDOWS_1252.decode_without_bom_handling(data).0;
         let mut npcs = HashMap::new();
 
         // Skip the two header rows
@@ -109,8 +151,8 @@ impl StreetNpcs {
                     reputation: rec.get(5).unwrap_or("0").trim().parse().unwrap_or(0),
                     location_id: rec.get(6).unwrap_or("0").trim().parse().unwrap_or(0),
                     profession_id: rec.get(7).unwrap_or("0").trim().parse().unwrap_or(0),
-                    join_cost: rec.get(8).unwrap_or("0").trim().parse().unwrap_or(0),
-                    news: rec.get(9).unwrap_or("0").trim().parse().unwrap_or(0),
+                    can_join: rec.get(8).is_some_and(|s| s.trim() == "1"),
+                    tells_news: rec.get(9).is_some_and(|s| s.trim() == "1"),
                     event_a: rec.get(10).unwrap_or("0").trim().parse().unwrap_or(0),
                     event_b: rec.get(11).unwrap_or("0").trim().parse().unwrap_or(0),
                     event_c: rec.get(12).unwrap_or("0").trim().parse().unwrap_or(0),
@@ -118,74 +160,7 @@ impl StreetNpcs {
             );
         }
 
-        // Collect portrait IDs from peasant-profession entries (52-77) for
-        // deterministic portrait assignment to generated street NPCs.
-        let mut peasant_portraits: Vec<u32> = npcs
-            .values()
-            .filter(|e| (52..=77).contains(&e.profession_id) && e.portrait > 0)
-            .map(|e| e.portrait)
-            .collect();
-        peasant_portraits.sort();
-        peasant_portraits.dedup();
-
-        // Build sex-split portrait+profession pools from npcdata.txt peasant entries.
-        // npcdata.txt has no sex column, so sex is inferred by cross-referencing each
-        // entry's first name against npcnames.txt.
-        // Entries whose sex is ambiguous or unknown are excluded from both pools — putting
-        // them in both caused nearly 2/3 of male portraits to bleed into the female pool.
-        let mut peasant_entries: Vec<&NpcEntry> = npcs
-            .values()
-            .filter(|e| (52..=77).contains(&e.profession_id) && e.portrait > 0)
-            .collect();
-        peasant_entries.sort_by_key(|e| e.id);
-
-        let mut peasant_female: Vec<(u32, u32)> = Vec::new();
-        let mut peasant_male: Vec<(u32, u32)> = Vec::new();
-        for entry in peasant_entries {
-            let pair = (entry.portrait, entry.profession_id);
-            let sex = name_pool.and_then(|pool| {
-                let first = entry.name.split_whitespace().next().unwrap_or("");
-                pool.classify_name(first)
-            });
-            match sex {
-                Some(true) => peasant_female.push(pair),
-                Some(false) => peasant_male.push(pair),
-                None => log::warn!(
-                    "peasant NPC id={} name={:?} first={:?} — sex unclassifiable, excluded from portrait pools",
-                    entry.id,
-                    entry.name,
-                    entry.name.split_whitespace().next().unwrap_or("")
-                ),
-            }
-        }
-
-        // Remove portraits that appear in both pools — their portrait image is shared across
-        // sexes in npcdata.txt (two different NPC entries, one female-named, one male-named,
-        // same portrait number). Using such portraits in both pools causes sex-mismatched
-        // portraits, e.g. a female actor showing a male portrait.
-        let female_portraits: std::collections::HashSet<u32> = peasant_female.iter().map(|(p, _)| *p).collect();
-        let male_portraits: std::collections::HashSet<u32> = peasant_male.iter().map(|(p, _)| *p).collect();
-        let shared: std::collections::HashSet<u32> = female_portraits.intersection(&male_portraits).copied().collect();
-        if !shared.is_empty() {
-            log::warn!(
-                "peasant portrait pool: {} portrait(s) appear in both female and male pools — removing from both: {:?}",
-                shared.len(),
-                {
-                    let mut v: Vec<_> = shared.iter().copied().collect();
-                    v.sort();
-                    v
-                }
-            );
-            peasant_female.retain(|(p, _)| !shared.contains(p));
-            peasant_male.retain(|(p, _)| !shared.contains(p));
-        }
-
-        Ok(Self {
-            npcs,
-            peasant_female,
-            peasant_male,
-            peasant_portraits,
-        })
+        Ok(Self { npcs })
     }
 
     /// Look up an entry by NPC id.
@@ -208,30 +183,6 @@ impl StreetNpcs {
     /// Returns the display name for a given NPC id.
     pub fn npc_name(&self, npc_id: i32) -> Option<&str> {
         self.get(npc_id).map(|e| e.name.as_str())
-    }
-
-    /// Pick a portrait from npcdata.txt entries with peasant professions (52-77).
-    /// Uses `seed` (e.g. actor array index) for deterministic selection.
-    pub fn peasant_portrait(&self, seed: usize) -> Option<u32> {
-        if self.peasant_portraits.is_empty() {
-            return None;
-        }
-        Some(self.peasant_portraits[seed % self.peasant_portraits.len()])
-    }
-
-    /// Pick a peasant portrait+profession from the sex-appropriate pool.
-    /// Returns (portrait_number, profession_id).
-    /// For the NPC name, use `NpcNamePools::name_for(is_female, seed)` — it has sex-split lists.
-    pub fn peasant_identity(&self, is_female: bool, seed: usize) -> Option<(u32, u32)> {
-        let pool = if is_female {
-            &self.peasant_female
-        } else {
-            &self.peasant_male
-        };
-        if pool.is_empty() {
-            return None;
-        }
-        Some(pool[seed % pool.len()])
     }
 }
 

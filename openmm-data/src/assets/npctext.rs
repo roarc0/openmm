@@ -70,7 +70,7 @@ impl TryFrom<&[u8]> for NpcTextTable {
             Ok(d) => d.data,
             Err(_) => data.to_vec(),
         };
-        let text = String::from_utf8_lossy(&data);
+        let text = encoding_rs::WINDOWS_1252.decode_without_bom_handling(&data).0;
         Ok(Self::parse(&text))
     }
 }
@@ -81,7 +81,7 @@ impl LodSerialise for NpcTextTable {
         for e in &self.entries {
             out.push_str(&format!("{}\t{}\t{}\r\n", e.id, e.text, e.notes));
         }
-        out.into_bytes()
+        encoding_rs::WINDOWS_1252.encode(&out).0.into_owned()
     }
 }
 

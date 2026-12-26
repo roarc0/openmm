@@ -168,7 +168,7 @@ pub struct DdmActor {
     /// Convenience shortcut — both are 0-indexed (file stores 1-indexed, we subtract 1).
     pub monlist_id: u8,
     /// NPC dialogue index into npcdata.txt (1-based). Zero for monsters.
-    /// For peasant actors: 1 = female, 2 = male (sex flag, not a real npcdata index).
+    /// For peasant actors: use the monster list for sex, not this field.
     /// Offset 0x20 (i16).
     pub npc_id: i16,
     /// Padding at offset 0x22.
@@ -250,35 +250,21 @@ impl DdmActor {
     pub fn actor_attributes(&self) -> ActorAttributes {
         ActorAttributes::from_bits_truncate(self.attributes)
     }
-
-    /// For peasant actors, `npc_id` encodes sex: 1 = female, 2 = male.
-    /// Returns true if this actor is flagged as a female peasant.
-    pub fn is_female_peasant(&self) -> bool {
-        self.npc_id == 1
-    }
 }
 
 /// Parsed DDM (outdoor) delta file.
 ///
-/// On-disk layout (sections in order):
-///   1. MapVars     — 200 × u8 event/barrel state variables (no count prefix)
-///   2. MapObjects  — u32 count + count × 0x64 bytes each (projectiles / dropped items)
-///   3. MapSprites  — u32 count + count × 0x1C bytes each (decoration instances)
-///   4. SoundSprites — 10 × i32 (ambient sound positions, no count prefix)
-///   5. MapChests   — u32 count + count × ~4204 bytes each (chest contents)
-///   6. MapMonsters — u32 count + count × 548 bytes each (actors)
-///
-/// **Save support:** sections 1–5 are currently skipped by the heuristic actor-finder.
-/// To implement round-trip saving, parse all sections sequentially and store their raw
-/// bytes (or typed structs). Every section must be re-serialised in order with the
-/// correct C struct layout — all padding fields in `DdmActor` are already preserved for
-/// this purpose.
+/// Original MM6 outdoor deltas contain 1944 bytes before the actor count,
+/// then 548-byte actors, a count of 100-byte objects and the remaining map state.
+/// Keep both sides of the actor table intact when writing.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Ddm {
     pub actors: Vec<DdmActor>,
-    /// Sections before actors (MapVars, MapObjects, MapSprites, etc.)
+    /// Sections before the actor count.
     #[serde(skip)]
     pub prefix_data: Vec<u8>,
+    #[serde(skip)]
+    pub suffix_data: Vec<u8>,
 }
 
 impl LodSerialise for Ddm {
@@ -289,6 +275,7 @@ impl LodSerialise for Ddm {
         for actor in &self.actors {
             out.extend_from_slice(&actor.to_bytes());
         }
+        out.extend_from_slice(&self.suffix_data);
         out
     }
 }
@@ -302,7 +289,7 @@ impl TryFrom<&[u8]> for Ddm {
 
 impl Ddm {
     pub fn load(assets: &Assets, map_name: &str) -> Result<Self, Box<dyn Error>> {
-        let ddm_name = map_name.replace(".odm", ".ddm");
+        let ddm_name = map_name.to_ascii_lowercase().replace(".odm", ".ddm");
         let raw = assets.get_decompressed(format!("games/{}", ddm_name))?;
         Self::try_from(raw.as_slice())
     }
@@ -315,32 +302,38 @@ impl Ddm {
     }
 
     fn parse(data: &[u8]) -> Result<Self, Box<dyn Error>> {
-        // Scan for actor count: a u32 followed by ASCII name bytes
-        let actor_start = Self::find_actors(data)?;
-        let actor_count = u32::from_le_bytes([
-            data[actor_start],
-            data[actor_start + 1],
-            data[actor_start + 2],
-            data[actor_start + 3],
-        ]) as usize;
-
-        let mut actors = Vec::with_capacity(actor_count);
+        let actor_start = match Self::outdoor_actor_offset(data) {
+            Some(offset) => offset,
+            // Indoor DLV files and some save formats share the actor record only.
+            None => Self::find_actors(data)?,
+        };
+        let count = u32::from_le_bytes(data[actor_start..actor_start + 4].try_into()?) as usize;
         let base = actor_start + 4;
-
-        for i in 0..actor_count {
-            let offset = base + i * ACTOR_SIZE_MM6;
-            if offset + ACTOR_SIZE_MM6 > data.len() {
-                break;
-            }
-            if let Some(actor) = Self::read_actor(&data[offset..offset + ACTOR_SIZE_MM6]) {
-                actors.push(actor);
-            }
+        let end = base + count * ACTOR_SIZE_MM6;
+        if end > data.len() {
+            return Err("Truncated actor table".into());
         }
-
+        let actors = Self::parse_actors_at(data, base, count);
+        if actors.len() != count {
+            return Err("Invalid actor record".into());
+        }
         Ok(Ddm {
             actors,
             prefix_data: data[..actor_start].to_vec(),
+            suffix_data: data[end..].to_vec(),
         })
+    }
+
+    /// Verified across all 15 games.lod outdoor deltas. Validate both variable
+    /// sections before using this layout, including when there are no names to scan.
+    fn outdoor_actor_offset(data: &[u8]) -> Option<usize> {
+        const COUNT_OFFSET: usize = 1944;
+        const FIXED_SIZE: usize = 86292; // includes both counts and all fixed map state
+        const OBJECT_SIZE: usize = 100;
+        let read_count = |i: usize| Some(u32::from_le_bytes(data.get(i..i.checked_add(4)?)?.try_into().ok()?) as usize);
+        let actor_bytes = read_count(COUNT_OFFSET)?.checked_mul(ACTOR_SIZE_MM6)?;
+        let object_bytes = read_count((COUNT_OFFSET + 4).checked_add(actor_bytes)?)?.checked_mul(OBJECT_SIZE)?;
+        (FIXED_SIZE.checked_add(actor_bytes)?.checked_add(object_bytes)? == data.len()).then_some(COUNT_OFFSET)
     }
 
     /// Parse actors starting at a known byte offset (for DLV sequential parsing).

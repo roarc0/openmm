@@ -17,8 +17,6 @@ pub struct MapEvents {
     /// Global NPC metadata table (id → name, portrait, profession).
     /// Loaded from `npcdata.txt` in icons.lod; same for every map.
     pub npc_table: Option<openmm_data::StreetNpcs>,
-    /// Name pool for generating street NPC names (from `npcnames.txt`).
-    pub name_pool: Option<openmm_data::NpcNamePools>,
     /// Dynamically generated NPCs for peasant actors (npc_id ≥ GENERATED_NPC_ID_BASE).
     /// Populated at actor spawn time; keyed by the assigned npc_id.
     pub generated_npcs: std::collections::HashMap<i32, openmm_data::GeneratedNpc>,
@@ -195,13 +193,11 @@ pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_ba
         }
     }
     let npc_table = game_assets.data().street_npcs.clone();
-    let name_pool = game_assets.data().name_pool.clone();
 
     commands.insert_resource(MapEvents {
         evt,
         houses,
         npc_table,
-        name_pool,
         generated_npcs: Default::default(),
     });
 }

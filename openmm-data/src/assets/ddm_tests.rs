@@ -94,3 +94,16 @@ fn oute3_ddm_actors_near_goblin_spawn() {
     }
     println!("Total nearby: {}", nearby.len());
 }
+
+#[test]
+fn outdoor_actor_tables_include_empty_maps_and_retain_following_sections() {
+    let Some(assets) = test_lod() else { return };
+    for (name, count) in [("outa1", 0), ("outc2", 58), ("oute3", 38)] {
+        let data = assets.get_decompressed(format!("games/{name}.ddm")).unwrap();
+        let ddm = Ddm::try_from(data.as_slice()).unwrap();
+        assert_eq!(ddm.prefix_data.len(), 1944);
+        assert_eq!(ddm.actors.len(), count);
+        let end = 1948 + count * ACTOR_SIZE_MM6;
+        assert!(ddm.to_bytes().get(end..) == Some(&data[end..]));
+    }
+}

@@ -127,7 +127,7 @@ impl SaveFile {
         );
 
         let raw_actors = crate::assets::ddm::Ddm::parse_from_data(&data).ok()?;
-        Actors::from_raw_actors(assets, &raw_actors, state, game_data).ok()
+        Actors::from_raw_actors(assets, stem, &raw_actors, state, game_data).ok()
     }
 
     /// Detect the current map from the save archive.

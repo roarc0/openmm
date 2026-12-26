@@ -259,42 +259,19 @@ Wander uses position-based seeding (`initial_position.x * 7.3 + z * 13.7`) to de
 
 ## NPC Identity System
 
-### DDM npc_id field
+### Outdoor records and street identities
 
-Each DDM actor carries an `npc_id` (i16) that has different meanings depending on actor type:
+The 15 original MM6 outdoor DDMs store the actor count at byte 1944. Six maps have zero actors. The reader validates the length using both actor and object counts and preserves the sections around the actor table. Saves with other layouts and indoor records still use the existing fallback scanner.
 
-- **Quest NPCs** (`npc_id > 0`, not peasant): 1-based index into `npcdata.txt`. Directly identifies a named NPC (e.g. a smith or scholar) with fixed name, portrait, and profession.
-- **Peasant actors** (`is_peasant = true`): `npc_id` is a **type flag** (1 = female peasant, 2 = male peasant), NOT a npcdata.txt index. These have no fixed identity in the DDM — identity is generated at spawn time.
-- **Monsters** (`npc_id == 0`, not peasant): no NPC identity, combat-only.
+- For fixed NPCs, a positive ID selects the name, portrait, profession, Join and News flags, location and three events from `npcdata.txt`.
+- For peasants, a positive ID enables a generated identity. The sprite type in `dmonlist.bin` determines which name and portrait pools to use. Outc2 slot 11 has a female sprite and ID 2. Zero-flag peasants are neutral and have no dialogue.
+- `GeneratedNpc::for_actor` uses separate deterministic draws for name, portrait and profession, keyed by map stem and original actor slot. This keeps identities stable through filtering, distance sorting and reloading. MM6 itself randomizes these choices.
+- Names come from `npcnames.txt`. The two sorted portrait lists live in the installed MM6.exe data section at file offset 0xc13f0 (120 male and 66 female little-endian u32 IDs). Only the header signature and table bytes are read. Missing or unsupported executables leave generated portraits blank.
+- Professions use the Random Chance weights in `npcprof.txt`. The same row supplies the personality, hire cost, benefit, action and offer text. Fixed NPCs require the Join flag for an offer.
+- Spawning registers the resolved identity in `MapEvents::generated_npcs` at `GENERATED_NPC_ID_BASE + source_index`. These IDs are internal to OpenMM.
+- The dialogue profile reads personality greetings from `npcbtb.txt` and Sunday-first daily topics from `proftext.txt`. The party leader supplies the speaker name and form of address. The current screen displays the name and greeting. Hiring and quest topic selection still need gameplay and UI support.
 
-### Generated NPC IDs
-
-Since peasant actors have no fixed npcdata.txt entry, we assign synthetic IDs at spawn time:
-
-```
-generated_id = GENERATED_NPC_ID_BASE + actor_spawn_index
-```
-
-`GENERATED_NPC_ID_BASE = 5000` (arbitrary offset above the ~400 real npcdata.txt entries). These IDs key into `MapEvents::generated_npcs` — not a game-native concept, purely internal bookkeeping.
-
-### Peasant identity assignment
-
-In the original MM6, peasant names and professions are **randomized on every map load** — the DDM stores only a sex type flag (`npc_id = 1` female, `npc_id = 2` male), never a fixed identity.
-
-At spawn time, each peasant gets an identity from `npcdata.txt` entries with peasant professions (52–77):
-
-1. Pool is split by sex using `npcnames.txt` first-name classification
-2. `peasant_identity(is_female, seed)` picks `(name, portrait, profession_id)` from that pool
-3. `GeneratedNpc { name, portrait, profession_id }` is inserted into `MapEvents::generated_npcs`
-4. Portrait resolves to `"NPC{:03}"` icon (e.g. `NPC009`)
-5. Profession resolves via `npcprof.txt` (e.g. profession_id=56 → "Farmer")
-
-> **TODO**: Currently uses spawn index as seed (deterministic). Should use a per-load RNG seed so identities change each time the map loads, matching original engine behaviour. Once the save system exists, identities should be persisted in the save file.
-
-### npcprof.txt profession ranges
-
-- **IDs 1–51**: Hirable service NPCs (Smith, Alchemist, Guide, etc.) — provide in-party benefits
-- **IDs 52–77**: Peasant-type NPCs (Peasant, Serf, Farmer, Laborer, Child, etc.) — no useful skills, cheap to hire
+Run `cargo run -p openmm-data --example test_npc` to inspect the installed outdoor rosters.
 
 ### NPC display rules
 

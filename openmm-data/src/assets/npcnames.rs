@@ -73,7 +73,7 @@ impl TryFrom<&[u8]> for NpcNamePools {
             Ok(d) => d.data,
             Err(_) => data.to_vec(),
         };
-        let text = String::from_utf8_lossy(&data);
+        let text = encoding_rs::WINDOWS_1252.decode_without_bom_handling(&data).0;
         Ok(Self::parse(&text))
     }
 }
@@ -87,7 +87,7 @@ impl LodSerialise for NpcNamePools {
             let f = self.female.get(i).map(|s| s.as_str()).unwrap_or("");
             out.push_str(&format!("{}\t{}\r\n", m, f));
         }
-        out.into_bytes()
+        encoding_rs::WINDOWS_1252.encode(&out).0.into_owned()
     }
 }
 

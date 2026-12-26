@@ -7,6 +7,7 @@ authors.workspace = true
 [dependencies]
 bitflags = { version = "2.13.2", features = ["serde"] }
 byteorder = "1.5.1"
+encoding_rs = "0.8.44"
 csv = "1.4.0"
 flate2 = "1.1.11"
 image = "0.25.10"

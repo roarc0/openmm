@@ -4757,6 +4757,7 @@ dependencies = [
  "bitflags 2.13.2",
  "byteorder",
  "csv",
+ "encoding_rs",
  "env_logger",
  "flate2",
  "image",

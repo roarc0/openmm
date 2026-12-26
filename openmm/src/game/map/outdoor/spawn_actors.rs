@@ -64,7 +64,7 @@ pub(super) fn spawn_npc_actors(
                 recovery_secs: actor.recovery_secs,
                 can_fly: actor.can_fly,
                 ai_type: &actor.ai_type,
-                ddm_id: i as i32,
+                ddm_id: actor.source_index as i32,
                 group_id: actor.group,
                 hostile: true,
             };
@@ -85,46 +85,22 @@ pub(super) fn spawn_npc_actors(
         .max(actor.position[2] as f32);
         let ground_pos = Vec3::new(actor.position[0] as f32, ground_y, -(actor.position[1] as f32));
 
-        let (display_name, effective_npc_id) = if actor.is_peasant {
-            let gid = crate::game::events::GENERATED_NPC_ID_BASE + i as i32;
-            let name = map_events
-                .as_deref()
-                .and_then(|me| me.name_pool.as_ref())
-                .map(|pool| pool.name_for(actor.is_female, i).to_string())
-                .unwrap_or_else(|| actor.name.clone());
-            let (portrait, prof) = map_events
-                .as_deref()
-                .and_then(|me| me.npc_table.as_ref())
-                .and_then(|t| t.peasant_identity(actor.is_female, i))
-                .unwrap_or((1, 52));
+        let (hover_name, effective_npc_id) = if let Some(npc) = &actor.generated_npc {
+            let gid = crate::game::events::GENERATED_NPC_ID_BASE + actor.source_index as i32;
             if let Some(me) = map_events.as_mut() {
-                me.generated_npcs.insert(
-                    gid,
-                    openmm_data::GeneratedNpc {
-                        name: name.clone(),
-                        portrait,
-                        profession_id: prof,
-                    },
-                );
+                me.generated_npcs.insert(gid, npc.clone());
             }
-            (name, gid)
+            (actor.street_label.as_deref().unwrap_or(&actor.name), gid)
         } else {
-            (actor.name.clone(), actor.npc_id() as i32)
-        };
-
-        let hover_name = if actor.is_peasant {
-            "Peasant".to_string()
-        } else {
-            display_name
-                .split_whitespace()
-                .next()
-                .unwrap_or(&display_name)
-                .to_string()
+            (
+                actor.name.split_whitespace().next().unwrap_or(&actor.name),
+                actor.npc_id() as i32,
+            )
         };
 
         let params = ActorSpawnParams {
             kind: ActorKind::Npc {
-                hover_name: &hover_name,
+                hover_name,
                 npc_id: effective_npc_id as i16,
             },
             name: &actor.name,
@@ -144,7 +120,7 @@ pub(super) fn spawn_npc_actors(
             recovery_secs: actor.recovery_secs,
             can_fly: actor.can_fly,
             ai_type: &actor.ai_type,
-            ddm_id: i as i32,
+            ddm_id: actor.source_index as i32,
             group_id: actor.group,
             hostile: false,
         };

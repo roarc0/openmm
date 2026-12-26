@@ -103,7 +103,7 @@ impl TryFrom<&[u8]> for ProfTextTable {
             Ok(d) => d.data,
             Err(_) => data.to_vec(),
         };
-        let text = String::from_utf8_lossy(&data);
+        let text = encoding_rs::WINDOWS_1252.decode_without_bom_handling(&data).0;
         Ok(Self::parse(&text))
     }
 }
@@ -123,7 +123,7 @@ impl LodSerialise for ProfTextTable {
             }
             out.push_str("\r\n");
         }
-        out.into_bytes()
+        encoding_rs::WINDOWS_1252.encode(&out).0.into_owned()
     }
 }
 
@@ -150,4 +150,13 @@ mod tests {
         let p = table.get(1).expect("profession 1 missing");
         assert_eq!(p.days[0].topic, "Rest", "Sunday topic for Smith: {:?}", p.days[0].topic);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn original_punctuation_round_trips() {
+    let data = b"header\ncolumns\n1\tSmith\tRest\tIt\x92s Sunday\x85";
+    let table = ProfTextTable::try_from(&data[..]).unwrap();
+    assert_eq!(table.get(1).unwrap().day(0).unwrap().text, "It’s Sunday…");
+    assert!(table.to_bytes().contains(&0x85));
 }

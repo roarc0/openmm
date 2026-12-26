@@ -119,3 +119,43 @@ fn variant_is_precomputed() {
         "all actors should have variant >= 1 after pre-computation"
     );
 }
+
+#[test]
+fn peasant_identity_follows_the_sprite_and_survives_roster_filtering() {
+    let Some(assets) = test_lod() else { return };
+    let gd = game_data(&assets);
+    let all = Actors::new(&assets, "oute3.odm", None, &gd).unwrap();
+    let first = &all.get_actors()[0];
+    assert!(first.is_peasant && first.is_female);
+    assert_eq!(first.npc_id(), 1);
+    assert_ne!(first.name, gd.street_npcs.as_ref().unwrap().get(1).unwrap().name);
+    let filtered = Actors::new(
+        &assets,
+        "oute3.odm",
+        Some(&MapStateSnapshot {
+            dead_actor_ids: vec![0],
+        }),
+        &gd,
+    )
+    .unwrap();
+    for (actor, other) in all.get_actors()[1..].iter().zip(filtered.get_actors()) {
+        assert_eq!(actor.name, other.name);
+        assert_eq!(actor.portrait_name, other.portrait_name);
+        assert_eq!(actor.profession_id, other.profession_id);
+    }
+}
+
+#[test]
+fn map_flags_do_not_override_sprite_or_create_hostile_peasants() {
+    let Some(assets) = test_lod() else { return };
+    let mixed = Actors::new(&assets, "outc2.odm", None, assets.data()).unwrap();
+    let npc = &mixed.get_actors()[11];
+    assert_eq!(npc.npc_id(), 2);
+    assert!(npc.is_female && npc.is_peasant);
+    assert!(assets.data().name_pool.as_ref().unwrap().female.contains(&npc.name));
+    let quiet = Actors::new(&assets, "oute2.odm", None, assets.data()).unwrap();
+    let npc = &quiet.get_actors()[3];
+    assert_eq!(npc.npc_id(), 0);
+    assert!(npc.is_peasant && !npc.is_monster());
+    assert!(npc.generated_npc.is_none());
+}
