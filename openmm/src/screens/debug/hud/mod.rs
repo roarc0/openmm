@@ -37,15 +37,22 @@ impl Plugin for DebugHudPlugin {
                 (
                     super::debug_input,
                     tick_fps_history,
-                    super::cpu_usage::update_cpu_stats_system,
-                    update_fps_text,
-                    update_cpu_text,
-                    update_map_info_text,
-                    update_player_mode_text,
-                    update_position_text,
-                    update_tile_text.run_if(is_outdoor),
-                    update_chart_labels,
-                    update_fps_chart,
+                    (
+                        super::cpu_usage::update_cpu_stats_system,
+                        update_fps_text,
+                        update_cpu_text,
+                        update_map_info_text,
+                        update_player_mode_text,
+                        update_position_text,
+                        update_tile_text.run_if(is_outdoor),
+                        update_chart_labels,
+                        update_fps_chart,
+                    )
+                        .run_if(
+                            |cfg: Res<GameConfig>, console: Res<super::console::ConsoleState>| {
+                                hud_display(cfg.debug, console.open) == Display::Flex
+                            },
+                        ),
                     super::debug_log,
                 )
                     .run_if(in_state(GameState::Game)),
@@ -93,15 +100,12 @@ fn debug_setup(
     let dbg_left = vp_left + 20.0;
     let dbg_top = vp_top + 32.0;
 
-    let hud_visibility = if cfg.debug {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let display = hud_display(cfg.debug, false);
 
     commands
         .spawn((
             Node {
+                display,
                 position_type: PositionType::Absolute,
                 left: Val::Px(dbg_left + 80.0),
                 top: Val::Px(dbg_top),
@@ -109,7 +113,6 @@ fn debug_setup(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            hud_visibility,
             InGame,
             DebugHud,
         ))
@@ -173,13 +176,13 @@ fn debug_setup(
     commands
         .spawn((
             Node {
+                display,
                 position_type: PositionType::Absolute,
                 left: Val::Px(dbg_left + 80.0),
                 top: Val::Px(dbg_top + 25.0),
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
-            hud_visibility,
             InGame,
             DebugHud,
         ))
@@ -231,3 +234,18 @@ fn debug_setup(
 
 #[derive(Component)]
 pub struct DebugHud;
+
+pub(super) fn hud_display(enabled: bool, console_open: bool) -> Display {
+    if enabled && !console_open {
+        Display::Flex
+    } else {
+        Display::None
+    }
+}
+
+#[test]
+fn hidden_hud_skips_layout_and_diagnostics_updates() {
+    assert_eq!(hud_display(false, false), Display::None);
+    assert_eq!(hud_display(true, true), Display::None);
+    assert_eq!(hud_display(true, false), Display::Flex);
+}

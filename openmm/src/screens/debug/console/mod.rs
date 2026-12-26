@@ -580,21 +580,15 @@ fn update_console_ui(
 }
 
 /// Hide debug HUD while console is open. Only runs when console or config state changes.
-fn toggle_debug_hud(
-    state: Res<ConsoleState>,
-    cfg: Res<GameConfig>,
-    mut debug_q: Query<&mut Visibility, With<DebugHud>>,
-) {
+fn toggle_debug_hud(state: Res<ConsoleState>, cfg: Res<GameConfig>, mut debug_q: Query<&mut Node, With<DebugHud>>) {
     if !state.is_changed() && !cfg.is_changed() {
         return;
     }
-    let vis = if state.open || !cfg.debug {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    };
-    for mut v in debug_q.iter_mut() {
-        *v = vis;
+    let display = super::hud::hud_display(cfg.debug, state.open);
+    for mut node in &mut debug_q {
+        if node.display != display {
+            node.display = display;
+        }
     }
 }
 
