@@ -131,7 +131,7 @@ Run `mutable_faces_are_isolated_and_oracle_lights_resolve` with ignored tests en
 
 **Decoration events and visibility.** Static inspection of MM6.exe at 0x455220–0x45527F shows a cap of 124 selectors for decorations without local events. The eligibility table at 0x455298 and roll dispatch at 0x4551D0 select 14 descriptor IDs. At 0x427D3B and 0x45BC20 the script number is the selector plus 400. ChangeEvent at 0x43CB48 stores the replacement byte or hides the source for zero. SetSprite at 0x43DBE3 uses flag 0x20 and treats the name "0" as a visibility-only operation.
 
-Run the installed tests original_decoration_rolls_select_global_scripts and original_sprite_replacements_resolve. They cover all percentage inputs, global script existence and the 97 SetSprite operands. The checkpoint unit test covers hiding, revealing and redirecting. A live comparison of initial RNG, animated replacements, child lights and native save slots remains open.
+Run the installed tests original_decoration_rolls_select_global_scripts and original_sprite_replacements_resolve. They cover all percentage inputs, global script existence and the 97 SetSprite operands. The installed test campaign_set_sprite_targets resolves each source placement and checks that replacement art retains its map slot, coordinates and local event. Replacements use the shared decoration spawner for animation, lighting and collision. The checkpoint unit test covers hiding, revealing and redirecting. A live comparison of initial RNG, animated replacements, child lights and native save slots remains open.
 
 ## C12
 

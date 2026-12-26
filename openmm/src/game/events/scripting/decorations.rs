@@ -2,19 +2,19 @@
 use crate::{
     assets::GameAssets,
     game::{
-        interaction::DecorationInfo,
+        interaction::{DecorationInfo, DecorationTrigger},
         map::CurrentMap,
         player::party::creation::SplitMix64,
-        sprites::{
-            loading::{AlphaMask, SpriteSheet, sprite_to_material_with_mask},
-            material::SpriteMaterial,
+        spawn::{
+            SpawnCtx,
+            decoration::{DecSpriteCache, spawn_decoration},
         },
+        sprites::{loading::SpriteCache, material::SpriteMaterial},
         state::WorldState,
     },
     prepare::loading::{PreparedIndoorWorld, PreparedWorld},
 };
 use bevy::prelude::*;
-use std::collections::HashMap;
 
 #[derive(Default, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Change {
@@ -95,14 +95,6 @@ pub(super) fn update(
     }
 }
 
-type Replacement = (
-    Handle<SpriteMaterial>,
-    Handle<Mesh>,
-    std::sync::Arc<AlphaMask>,
-    f32,
-    f32,
-    u16,
-);
 pub(super) fn apply(
     mut commands: Commands,
     map: Res<CurrentMap>,
@@ -111,22 +103,30 @@ pub(super) fn apply(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<SpriteMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut cache: Local<HashMap<String, Replacement>>,
+    cfg: Res<crate::system::config::GameConfig>,
+    indoor: Option<Res<PreparedIndoorWorld>>,
+    outdoor: Option<Res<PreparedWorld>>,
     mut objects: Query<
         (
             Entity,
             &mut DecorationInfo,
             &mut Visibility,
-            &mut MeshMaterial3d<SpriteMaterial>,
-            &mut Mesh3d,
-            &mut Transform,
+            Option<&ChildOf>,
+            Option<&DecorationTrigger>,
             Has<Refresh>,
         ),
         Or<(Added<DecorationInfo>, With<Refresh>)>,
     >,
 ) {
     let changes = world.game_vars.decorations.get(&map.0.to_string());
-    for (entity, mut info, mut visibility, mut material, mut mesh, mut transform, refresh) in &mut objects {
+    let mut cache = DecSpriteCache::default();
+    let mut sprite_cache = SpriteCache::default();
+    let entries = if map.0.is_indoor() {
+        indoor.as_ref().map(|m| &m.decorations)
+    } else {
+        outdoor.as_ref().map(|m| &m.decorations)
+    };
+    for (entity, mut info, mut visibility, parent, trigger, refresh) in &mut objects {
         if refresh {
             commands.entity(entity).remove::<Refresh>();
         }
@@ -140,6 +140,7 @@ pub(super) fn apply(
         if info.hidden {
             commands.entity(entity).insert(Hidden);
             *visibility = Visibility::Hidden;
+            continue;
         } else if refresh {
             commands.entity(entity).remove::<Hidden>();
             *visibility = Visibility::Inherited;
@@ -147,34 +148,56 @@ pub(super) fn apply(
         let Some(name) = change.and_then(|c| c.sprite.as_ref()) else {
             continue;
         };
-        if !cache.contains_key(name) {
-            let lod = game.assets().lod();
-            let Some((id, _)) = lod.billboard_item_by_name(name) else {
-                warn!("Unknown SetSprite decoration {name}");
-                continue;
-            };
-            let Some(sprite) = lod.billboard(name, id) else {
-                warn!("Missing SetSprite image {name}");
-                continue;
-            };
-            let (w, h) = sprite.dimensions();
-            let (mat, mask) =
-                sprite_to_material_with_mask(sprite.image.into_rgba8(), &mut images, &mut materials, false);
-            cache.insert(name.clone(), (mat, meshes.add(Rectangle::new(w, h)), mask, w, h, id));
+
+        let Some((id, _)) = game.assets().lod().billboard_item_by_name(name) else {
+            warn!("Unknown SetSprite decoration {name}");
+            continue;
+        };
+        // A freshly spawned replacement also matches Added on the next frame.
+        if info.declist_id == id {
+            continue;
         }
-        let (mat, shape, mask, w, h, id) = cache[name].clone();
-        commands.entity(entity).remove::<SpriteSheet>();
-        material.0 = mat;
-        mesh.0 = shape;
-        info.half_w = w / 2.;
-        info.half_h = h / 2.;
-        info.mask = Some(mask);
-        info.declist_id = id;
-        transform.translation.y = info.ground_y + info.half_h;
-        info.position = transform.translation;
+        let Some(source) = entries.and_then(|r| r.iter().find(|d| d.billboard_index == info.billboard_index)) else {
+            continue;
+        };
+        let Some(replacement) = source.replacement(game.assets(), name) else {
+            warn!("Missing SetSprite decoration {name}");
+            continue;
+        };
+        let [x, y, z] = source.position;
+        let pos = crate::game::map::coords::mm6_position_to_bevy(x, y, z).into();
+        let mut ctx = SpawnCtx {
+            actors: None,
+            game_assets: &game,
+            images: &mut images,
+            meshes: &mut meshes,
+            sprite_materials: &mut materials,
+            sprite_cache: &mut sprite_cache,
+            billboard_shadows: cfg.billboard_shadows,
+            actor_shadows: cfg.actor_shadows,
+        };
+        if let Some(new) = spawn_decoration(
+            &mut commands,
+            &mut ctx,
+            &replacement,
+            pos,
+            parent.map(ChildOf::parent),
+            &mut cache,
+        ) {
+            // Carry the current selector and proximity edge across the entity swap.
+            if let Some(t) = trigger {
+                commands.entity(new).insert(*t);
+            }
+            let global_event = info.global_event;
+            commands.entity(new).queue(move |mut child: EntityWorldMut| {
+                if let Some(mut i) = child.get_mut::<DecorationInfo>() {
+                    i.global_event = global_event;
+                }
+            });
+            commands.entity(entity).try_despawn();
+        }
     }
 }
-
 #[test]
 fn visibility_only_preserves_sprite_and_checkpoint_selector() {
     let mut change = Change::default();

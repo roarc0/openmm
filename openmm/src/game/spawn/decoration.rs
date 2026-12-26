@@ -88,7 +88,7 @@ fn spawn_directional(
         .id();
 
     apply_shadow_config(commands, ent, ctx.billboard_shadows);
-    attach_common(commands, ent, dec, pos, dec_pos.y, 0.0, 0.0, None);
+    attach_common(commands, ent, dec, pos, 0.0, 0.0, None);
     if !dec.no_block_movement {
         commands.entity(ent).insert(WorldObstacle {
             radius: collision_radius_from_sprite_width(sw),
@@ -156,7 +156,7 @@ fn spawn_animated(
         .id();
 
     apply_shadow_config(commands, ent, ctx.billboard_shadows);
-    attach_common(commands, ent, dec, pos, dec_pos.y, 0.0, 0.0, None);
+    attach_common(commands, ent, dec, pos, 0.0, 0.0, None);
     // Animated flames don't get DecorFlicker — frame cycling IS the visual effect.
     if !dec.no_block_movement {
         commands.entity(ent).insert(WorldObstacle {
@@ -226,7 +226,7 @@ fn spawn_static(
         .id();
 
     apply_shadow_config(commands, ent, ctx.billboard_shadows);
-    attach_common(commands, ent, dec, pos, dec_pos.y, w / 2.0, h / 2.0, Some(mask));
+    attach_common(commands, ent, dec, pos, w / 2.0, h / 2.0, Some(mask));
     if !dec.no_block_movement {
         commands.entity(ent).insert(WorldObstacle {
             radius: collision_radius_from_sprite_width(w),
@@ -258,14 +258,13 @@ fn attach_common(
     ent: Entity,
     dec: &DecorationEntry,
     pos: Vec3,
-    ground_y: f32,
     half_w: f32,
     half_h: f32,
     mask: Option<Arc<AlphaMask>>,
 ) {
     commands
         .entity(ent)
-        .insert(DecorationInfo::from_entry(dec, pos, ground_y, half_w, half_h, mask));
+        .insert(DecorationInfo::from_entry(dec, pos, half_w, half_h, mask));
 
     if dec.trigger_radius > 0 && dec.event_id > 0 {
         commands

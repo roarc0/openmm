@@ -33,9 +33,6 @@ pub struct DecorationInfo {
     pub billboard_index: usize,
     /// Declist ID used to resolve sprite name and scale.
     pub declist_id: u16,
-    /// Ground Y in Bevy coords (transform.y at spawn minus original half_h).
-    /// Stable across sprite swaps — used by SetSprite to reposition the billboard.
-    pub ground_y: f32,
     /// World-space half-extents for static (non-SpriteSheet) decorations. Zero for directional.
     pub half_w: f32,
     pub half_h: f32,
@@ -47,11 +44,9 @@ pub struct DecorationInfo {
 
 impl DecorationInfo {
     /// Build from a decoration entry's common fields.
-    /// `position` = sprite centre, `ground_y` = floor Y (dec_pos.y before half-height offset).
     pub fn from_entry(
         dec: &openmm_data::provider::decorations::DecorationEntry,
         position: Vec3,
-        ground_y: f32,
         half_w: f32,
         half_h: f32,
         mask: Option<Arc<AlphaMask>>,
@@ -63,7 +58,6 @@ impl DecorationInfo {
             position,
             billboard_index: dec.billboard_index,
             declist_id: dec.declist_id,
-            ground_y,
             half_w,
             half_h,
             mask,
@@ -74,7 +68,7 @@ impl DecorationInfo {
 
 /// Component on decoration entities that fire an EVT event when the player enters their radius.
 /// Tracks whether the player was already in range to avoid re-firing every frame.
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct DecorationTrigger {
     pub event_id: u16,
     pub trigger_radius: f32,

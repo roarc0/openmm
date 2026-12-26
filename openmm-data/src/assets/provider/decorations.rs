@@ -170,7 +170,6 @@ impl Decorations {
     /// declist_id (pristine files always store 0). We resolve via name-based lookup.
     /// Markers ("Party Start") and no-draw entries are filtered out.
     pub fn from_blv(assets: &Assets, blv_decorations: &[BlvDecoration]) -> Result<Self, Box<dyn Error>> {
-        let lod = assets.lod();
         let mut entries = Vec::new();
 
         for (billboard_index, dec) in blv_decorations.iter().enumerate() {
@@ -180,82 +179,18 @@ impl Decorations {
                 continue;
             }
 
-            let Some((declist_id, declist_item)) = lod.billboard_item_by_name(&dec.name) else {
-                log::warn!(
-                    "blv decoration idx={} name='{}': not found in ddeclist — skipping",
-                    billboard_index,
-                    dec.name
-                );
-                continue;
-            };
-
-            if declist_item.is_marker() || declist_item.is_no_draw() {
-                continue;
-            }
-
-            let sound_id = declist_item.sound_id;
-            let event_id = dec.event;
-            // BLV direction_degrees → radians (same 2048-unit circle as ODM)
-            let facing_yaw = dec.direction_degrees as f32 * std::f32::consts::PI / 1024.0;
-
-            let flicker_rate = if declist_item.is_flicker_fast() {
-                4.0_f32
-            } else if declist_item.is_flicker_medium() {
-                2.0_f32
-            } else if declist_item.is_flicker_slow() {
-                1.0_f32
-            } else {
-                0.0_f32
-            };
-            let frame_duration = if declist_item.is_slow_loop() {
-                0.30_f32
-            } else {
-                0.15_f32
-            };
-
-            let (sprite_name, is_directional, width, height) =
-                if let Some(root) = find_directional_root(&dec.name, assets) {
-                    (root, true, 0.0_f32, 0.0_f32)
-                } else {
-                    let (w, h) = lod
-                        .billboard(&dec.name, declist_id)
-                        .map(|sprite| sprite.dimensions())
-                        .unwrap_or((1.0, 1.0));
-                    (dec.name.to_lowercase(), false, w, h)
-                };
-
-            let num_frames = if is_directional {
-                1
-            } else {
-                lod.billboard_animation_frame_count(declist_id)
-            };
-
-            entries.push(DecorationEntry {
-                hidden: dec.flags & 0x20 != 0,
+            let source = DecorationSource {
                 position: dec.position,
-                sprite_name,
-                is_directional,
-                width,
-                height,
-                sound_id,
-                event_id,
                 billboard_index,
-                facing_yaw,
-                declist_id,
-                num_frames,
-                frame_duration,
-                flicker_rate,
-                light_radius: declist_item.light_radius,
-                dec_type: declist_item.dec_type,
-                display_name: declist_item.display_name(),
+                event_id: dec.event,
                 event_variable: dec.event_variable,
                 trigger_radius: dec.trigger_radius,
-                no_block_movement: declist_item.is_no_block_movement(),
-                emit_fire: declist_item.is_emit_fire(),
-                sound_on_dawn: declist_item.is_sound_on_dawn(),
-                sound_on_dusk: declist_item.is_sound_on_dusk(),
-                emit_smoke: declist_item.is_emit_smoke(),
-            });
+                facing_yaw: dec.direction_degrees as f32 * std::f32::consts::PI / 1024.0,
+                hidden: dec.flags & 0x20 != 0,
+            };
+            if let Some(entry) = source.resolve(assets, &dec.name) {
+                entries.push(entry);
+            }
         }
 
         Ok(Decorations { entries })
@@ -423,4 +358,166 @@ fn original_sprite_replacements_resolve() {
         }
     }
     assert_eq!(total, 97);
+}
+
+/// Properties of a map placement that survive a SetSprite replacement.
+struct DecorationSource {
+    position: [i32; 3],
+    billboard_index: usize,
+    event_id: i16,
+    event_variable: i16,
+    trigger_radius: i16,
+    facing_yaw: f32,
+    hidden: bool,
+}
+
+impl DecorationEntry {
+    pub fn replacement(&self, assets: &Assets, name: &str) -> Option<Self> {
+        DecorationSource {
+            position: self.position,
+            billboard_index: self.billboard_index,
+            event_id: self.event_id,
+            event_variable: self.event_variable,
+            trigger_radius: self.trigger_radius,
+            facing_yaw: self.facing_yaw,
+            hidden: false,
+        }
+        .resolve(assets, name)
+    }
+}
+
+impl DecorationSource {
+    fn resolve(self, assets: &Assets, name: &str) -> Option<DecorationEntry> {
+        let Self {
+            position,
+            billboard_index,
+            event_id,
+            event_variable,
+            trigger_radius,
+            facing_yaw,
+            hidden,
+        } = self;
+        let lod = assets.lod();
+        let Some((declist_id, declist_item)) = lod.billboard_item_by_name(name) else {
+            return None;
+        };
+        if declist_item.is_marker() || declist_item.is_no_draw() {
+            return None;
+        }
+
+        let sound_id = declist_item.sound_id;
+
+        let flicker_rate = if declist_item.is_flicker_fast() {
+            4.0_f32
+        } else if declist_item.is_flicker_medium() {
+            2.0_f32
+        } else if declist_item.is_flicker_slow() {
+            1.0_f32
+        } else {
+            0.0_f32
+        };
+        let frame_duration = if declist_item.is_slow_loop() {
+            0.30_f32
+        } else {
+            0.15_f32
+        };
+
+        let (sprite_name, is_directional, width, height) = if let Some(root) = find_directional_root(name, assets) {
+            (root, true, 0.0_f32, 0.0_f32)
+        } else {
+            let (w, h) = lod
+                .billboard(name, declist_id)
+                .map(|sprite| sprite.dimensions())
+                .unwrap_or((1.0, 1.0));
+            (name.to_lowercase(), false, w, h)
+        };
+
+        let num_frames = if is_directional {
+            1
+        } else {
+            lod.billboard_animation_frame_count(declist_id)
+        };
+
+        Some(DecorationEntry {
+            position,
+            hidden,
+            sprite_name,
+            is_directional,
+            width,
+            height,
+            sound_id,
+            event_id,
+            billboard_index,
+            facing_yaw,
+            declist_id,
+            num_frames,
+            frame_duration,
+            flicker_rate,
+            light_radius: declist_item.light_radius,
+            dec_type: declist_item.dec_type,
+            display_name: declist_item.display_name(),
+            event_variable,
+            trigger_radius,
+            no_block_movement: declist_item.is_no_block_movement(),
+            emit_fire: declist_item.is_emit_fire(),
+            sound_on_dawn: declist_item.is_sound_on_dawn(),
+            sound_on_dusk: declist_item.is_sound_on_dusk(),
+            emit_smoke: declist_item.is_emit_smoke(),
+        })
+    }
+}
+
+#[test]
+#[ignore = "uses the installed MM6 decoration tables"]
+fn campaign_set_sprite_targets() {
+    use crate::{
+        blv::Blv,
+        evt::{EvtFile, GameEvent},
+        odm::Odm,
+    };
+    let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+    let mut count = 0;
+    let mut missing = Vec::new();
+    for file in assets.files_in("games").unwrap() {
+        let file = file.to_ascii_lowercase();
+        let Some((map, ext @ ("odm" | "blv"))) = file.rsplit_once('.') else {
+            continue;
+        };
+        let evt = EvtFile::parse(&assets, map).unwrap();
+        let mut roster = None;
+        for s in evt.events.values().flatten() {
+            let GameEvent::SetSprite {
+                decoration_id,
+                ref sprite_name,
+                ..
+            } = s.event
+            else {
+                continue;
+            };
+            count += 1;
+            let decs = roster.get_or_insert_with(|| {
+                if ext == "odm" {
+                    Decorations::load(&assets, &Odm::load(&assets, &file).unwrap().billboards).unwrap()
+                } else {
+                    Decorations::from_blv(&assets, &Blv::load(&assets, &file).unwrap().decorations).unwrap()
+                }
+            });
+            let Some(src) = decs.iter().find(|d| d.billboard_index == decoration_id as usize) else {
+                missing.push(format!("{map}/{decoration_id}"));
+                continue;
+            };
+            if sprite_name != "0" && !sprite_name.is_empty() {
+                let Some(dest) = src.replacement(&assets, sprite_name) else {
+                    missing.push(format!("{map}/{sprite_name}"));
+                    continue;
+                };
+                assert_eq!(
+                    (src.billboard_index, src.position, src.event_id),
+                    (dest.billboard_index, dest.position, dest.event_id)
+                );
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:?}");
+    assert_eq!(count, 97);
 }
