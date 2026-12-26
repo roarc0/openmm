@@ -356,3 +356,7 @@ Run `installed_classic_sky_colors` with ignored tests enabled, `classic_uses_who
 At 0x420EC0 MM6.exe calls GetTickCount through 0x4B9080 and converts milliseconds to 128 Hz. 0x453B01 updates the timer at 0x4D5180. During normal play 0x453B50 calls 0x4880A0, which adds the delta at 0x4D519C to the 64-bit time at 0x908D08. 0x4880E4 multiplies the tick count by the float at 0x4B9374 (0.234375 game seconds per tick). This gives 256 ticks per game minute and 48 real minutes per game day.
 
 Run `native_real_time_preserves_half_minutes_and_calendar_jumps` for one-second deltas, sub-minute reload, explicit calendar jumps and midnight. This verifies clock units, not the turn-mode and resting paths or wall-clock behavior under stalls.
+
+## Linux desktop sound
+
+On a host with PipeWire running and an installed but inactive ALSA PipeWire configuration, `wpctl status` showed both OpenMM channels connected to the default HDMI sink during live intro playback. The Linux startup fallback applies only to this process and leaves explicit ALSA configuration alone. No system mixer settings are changed.
