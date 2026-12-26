@@ -123,7 +123,11 @@ pub fn resolve_building_image(
 /// `map_base` is the map filename stem without extension, e.g. "oute3" or "d01".
 /// MM6 0x439ea0 loads a single map EVT/STR pair. The legacy OUT.EVT has
 /// no step byte and merging it would fabricate triggers such as event 37.
-pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_base: &str) {
+pub fn load_map_events(
+    commands: &mut Commands,
+    game_assets: &GameAssets,
+    map_base: &str,
+) -> std::collections::HashSet<usize> {
     let evt = match openmm_data::EvtFile::parse(game_assets.assets(), map_base) {
         Ok(e) => {
             info!("Loaded {}.evt: {} events", map_base, e.events.len());
@@ -152,6 +156,15 @@ pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_ba
     }
     let npc_table = game_assets.data().street_npcs.clone();
 
+    let mutable = evt
+        .iter()
+        .flat_map(|file| file.events.values().flatten())
+        .filter_map(|step| match step.event {
+            openmm_data::evt::GameEvent::SetTexture { face_id, .. }
+            | openmm_data::evt::GameEvent::SetFacesBit { face_id, .. } => usize::try_from(face_id).ok(),
+            _ => None,
+        })
+        .collect();
     commands.insert_resource(MapEvents {
         evt,
         global,
@@ -159,4 +172,5 @@ pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_ba
         npc_table,
         generated_npcs: Default::default(),
     });
+    mutable
 }

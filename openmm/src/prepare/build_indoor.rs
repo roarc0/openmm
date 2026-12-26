@@ -75,12 +75,15 @@ pub(crate) fn extract_blv_collision(
 
         if is_wall {
             let plane_dist = normal.dot(verts[0]);
-            walls.push(CollisionWall::new(normal, plane_dist, &verts));
+            let mut wall = CollisionWall::new(normal, plane_dist, &verts);
+            wall.blv_face = Some(face_idx);
+            walls.push(wall);
         }
 
         if is_floor || is_ceiling {
             for i in 0..verts.len().saturating_sub(2) {
-                let tri = CollisionTriangle::new(verts[0], verts[i + 1], verts[i + 2], normal);
+                let mut tri = CollisionTriangle::new(verts[0], verts[i + 1], verts[i + 2], normal);
+                tri.blv_face = Some(face_idx);
                 if is_floor {
                     floors.push(tri.clone());
                 }

@@ -31,7 +31,7 @@ pub(super) fn collect_texture_sizes<'a>(
 }
 
 /// Standard material for indoor BLV surfaces — matte stone/brick, no sun boost.
-pub(super) fn indoor_material(texture_name: &str) -> StandardMaterial {
+pub(crate) fn indoor_material(texture_name: &str) -> StandardMaterial {
     StandardMaterial {
         base_color: Color::WHITE,
         alpha_mode: AlphaMode::Opaque,

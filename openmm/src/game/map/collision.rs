@@ -19,6 +19,7 @@ const MAX_WALL_STEP: f32 = 24.0;
 /// Used for floor height sampling (point-in-triangle + barycentric interpolation).
 #[derive(Clone)]
 pub struct CollisionTriangle {
+    pub(crate) blv_face: Option<usize>,
     pub v0: Vec3,
     pub v1: Vec3,
     pub v2: Vec3,
@@ -34,6 +35,7 @@ pub struct CollisionTriangle {
 impl CollisionTriangle {
     pub fn new(v0: Vec3, v1: Vec3, v2: Vec3, normal: Vec3) -> Self {
         Self {
+            blv_face: None,
             min_x: v0.x.min(v1.x).min(v2.x),
             max_x: v0.x.max(v1.x).max(v2.x),
             min_z: v0.z.min(v1.z).min(v2.z),
@@ -76,6 +78,7 @@ impl CollisionTriangle {
 /// + distance) and the polygon vertices projected to XZ for containment testing.
 #[derive(Clone)]
 pub struct CollisionWall {
+    pub(crate) blv_face: Option<usize>,
     /// Outward-facing normal (in Bevy coords).
     pub normal: Vec3,
     /// Plane distance: dot(normal, point_on_plane).
@@ -115,6 +118,7 @@ impl CollisionWall {
         }
 
         Self {
+            blv_face: None,
             normal,
             plane_dist,
             polygon_xz,

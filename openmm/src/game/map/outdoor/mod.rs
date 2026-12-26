@@ -27,6 +27,7 @@ pub use lazy_spawn::SpawnProgress;
 pub use openmm_data::utils::OdmName;
 pub use spawn_terrain::TerrainMaterial;
 pub use texture_swap::ApplyTextureOutdoors;
+pub(crate) use texture_swap::BspSubMesh;
 
 pub struct OdmPlugin;
 

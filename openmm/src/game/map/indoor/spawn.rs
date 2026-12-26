@@ -76,11 +76,14 @@ fn spawn_static_meshes(
                 let tex_handle = images.add(img);
                 mat.base_color_texture = Some(tex_handle);
             }
-            commands.spawn((
+            let mut entity = commands.spawn((
                 Mesh3d(meshes.add(sub.mesh.clone())),
                 MeshMaterial3d(materials.add(mat)),
                 InGame,
             ));
+            if let &[id] = sub.face_indices.as_slice() {
+                entity.insert(super::effects::Facet(id as usize));
+            }
         }
     }
 }
@@ -102,6 +105,7 @@ fn spawn_door_faces(
         commands.spawn((
             Mesh3d(meshes.add(df.mesh.clone())),
             MeshMaterial3d(materials.add(mat)),
+            super::effects::Facet(df.face_index),
             DoorFace {
                 door_index: df.door_index,
                 face_index: df.face_index,
@@ -263,15 +267,15 @@ fn spawn_decorations(
 }
 
 /// Spawn BLV static point lights (designer-placed lights for campfires, cauldrons, etc.).
-/// radius field is always 0 in MM6 data — brightness alone drives the falloff.
+/// Keep the native index even when zero-radius lights were filtered out.
 fn spawn_blv_lights(prepared: &PreparedIndoorWorld, commands: &mut Commands) {
     // Range and intensity are decoupled: range scales linearly so small lights don't get
     // a range boost from a high-intensity formula.
-    // brightness=64 -> range~960 (small torch); brightness=640 -> range~9600 (campfire room-fill).
+
     const BLV_LIGHT_RANGE_SCALE: f32 = 5.0;
     const BLV_LIGHT_INTENSITY_SCALE: f32 = 300.0;
-    for &(pos, brightness) in &prepared.blv_lights {
-        let b = brightness as f32;
+    for &(index, pos, radius, enabled) in &prepared.blv_lights {
+        let b = radius as f32;
         let range = b * BLV_LIGHT_RANGE_SCALE;
         let intensity = b * b * BLV_LIGHT_INTENSITY_SCALE;
         commands.spawn((
@@ -281,6 +285,12 @@ fn spawn_blv_lights(prepared: &PreparedIndoorWorld, commands: &mut Commands) {
                 range,
                 shadow_maps_enabled: false, //cfg.shadows,
                 ..default()
+            },
+            super::effects::StaticLight(index),
+            if enabled {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
             },
             Transform::from_translation(pos),
             InGame,

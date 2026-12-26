@@ -5,6 +5,7 @@ use crate::GameState;
 use crate::game::map::is_indoor;
 
 mod doors;
+pub(crate) mod effects;
 mod interact;
 mod spawn;
 mod types;
@@ -19,7 +20,14 @@ pub struct BlvPlugin;
 
 impl Plugin for BlvPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(GameState::Game), spawn_indoor_world.run_if(is_indoor))
+        app.add_systems(OnEnter(GameState::Game), effects::refresh)
+            .add_systems(
+                PostUpdate,
+                effects::apply
+                    .run_if(in_state(GameState::Game))
+                    .run_if(resource_exists::<effects::Refresh>),
+            )
+            .add_systems(OnEnter(GameState::Game), spawn_indoor_world.run_if(is_indoor))
             .add_systems(
                 Update,
                 (

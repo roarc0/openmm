@@ -58,7 +58,12 @@ pub(super) fn step_build_models_indoor(
 
     // Exclude door faces from batched geometry
     let door_faces = openmm_data::blv::Blv::door_face_set(&dlv_doors, &blv.faces);
-    let textured = blv.textured_meshes(&texture_sizes, &door_faces);
+    let map_base = match &load_request.map_name {
+        openmm_data::utils::MapName::Indoor(name) => name.clone(),
+        _ => load_request.map_name.to_string().replace(".blv", ""),
+    };
+    let mutable = crate::game::events::load_map_events(commands, game_assets, &map_base);
+    let textured = blv.scripted_meshes(&texture_sizes, &door_faces, &mutable);
 
     // Generate individual door face meshes
     let door_face_meshes_raw = blv.door_face_meshes(&dlv_doors, &texture_sizes);
@@ -271,10 +276,6 @@ pub(super) fn step_build_models_indoor(
         collision_ceilings.clone(),
     ));
 
-    let map_base = match &load_request.map_name {
-        openmm_data::utils::MapName::Indoor(name) => name.clone(),
-        _ => load_request.map_name.to_string().replace(".blv", ""),
-    };
     // Resolve BLV decorations (torches, chests, etc.)
     let decorations = openmm_data::assets::Decorations::from_blv(game_assets.assets(), &blv.decorations)
         .unwrap_or_else(|e| {
@@ -304,19 +305,18 @@ pub(super) fn step_build_models_indoor(
         .collect();
 
     // Collect BLV static lights (designer-placed — campfires, braziers, etc.).
-    // radius is always 0 in MM6 data; brightness drives range + intensity.
-    let blv_lights: Vec<(Vec3, u16)> = blv
+    let blv_lights = blv
         .lights
         .iter()
-        .filter(|l| l.brightness > 0)
-        .map(|l| {
+        .enumerate()
+        .filter(|(_, l)| l.radius > 0)
+        .map(|(index, l)| {
             let [x, y, z] = l.position;
             let pos = Vec3::from(mm6_position_to_bevy(x as i32, y as i32, z as i32));
-            (pos, l.brightness)
+            (index, pos, l.radius, l.enabled())
         })
         .collect();
 
-    crate::game::events::load_map_events(commands, game_assets, &map_base);
     commands.insert_resource(PreparedIndoorWorld {
         map_edges: crate::prepare::build_indoor::map_edges(blv),
         models,

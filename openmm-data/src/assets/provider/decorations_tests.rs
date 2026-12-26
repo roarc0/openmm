@@ -117,7 +117,7 @@ fn campfire_has_zero_light_radius_but_exists_in_blv_lights() {
         "zddb01 should have BLV static lights for campfire illumination"
     );
     assert!(
-        blv.lights.iter().any(|l| l.brightness >= 640),
+        blv.lights.iter().any(|l| l.radius >= 640),
         "at least one bright light (campfire) expected"
     );
 }

@@ -112,3 +112,11 @@ Copy this section under the next C number. Keep both observations even when they
 **Timers · data and scheduler integration.** Both timer opcodes use the same ten-byte layout. C05 covers 42 OnTimer and 23 OnRefillTimer records. Run `timer_operands_preserve_flags_interval_and_reserved_word` to check nonzero reserved bytes independently of the installed examples.
 
 Run `trap_clock_resumes_after_marker_once_across_rest_and_map_changes` with ignored tests enabled. CD1 event 70 queues its spell once after ten game minutes, including when a rest spans multiple deadlines. D04 event 56 queues at noon. `simultaneous_deadlines_keep_each_script_and_rewind_rearms_them` checks stable order and rewinds. These are local scheduling checks. Original execution of T4 events 16–18, refill timing and phase across saves remain open. See [timer behavior](events.md).
+
+## C09
+
+**Map effects · static inspection and local tests.** MM6.exe at 0x43D666 reads the signed light index and the byte at +9. The on path clears bit 3 at light +6 (0x43D6BF), off sets it (0x43D6E1). The stride is 12. The MM6 MapLight layout places brightness at +8 and radius at +10. Keep native indices across zero-radius entries.
+
+At 0x43DB36 the game calls the indoor texture routine with a face and bitmap name. The indoor mask handler at 0x43D741 checks the map type and face index before setting or clearing bits. The outdoor helper at 0x43E730 checks model bounds and treats facet −1 as all faces at 0x43E765.
+
+Run `mutable_faces_are_isolated_and_oracle_lights_resolve` with ignored tests enabled and `map_changes_roundtrip_without_crossing_map_boundaries`. They exercise CD2 face 4298, Oracle event 2, mask reversal and local serialization. Matched captures and native delta interchange remain open.

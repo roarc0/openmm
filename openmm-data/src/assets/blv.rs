@@ -187,9 +187,9 @@ impl Blv {
                     cursor.read_i16::<LittleEndian>()?,
                     cursor.read_i16::<LittleEndian>()?,
                 ],
+                attributes: cursor.read_u16::<LittleEndian>()?,
+                brightness: cursor.read_i16::<LittleEndian>()?,
                 radius: cursor.read_i16::<LittleEndian>()?,
-                attributes: cursor.read_i16::<LittleEndian>()?,
-                brightness: cursor.read_u16::<LittleEndian>()?,
             });
         }
 

@@ -500,11 +500,13 @@ pub(crate) fn process_events(
             }
 
             // ── Actor / group operations ─────────────────────────────
-            GameEvent::SetFacetBitOutdoors { model, facet, mask, on } => {
-                stub_event!(
-                    "SetFacetBitOutdoors",
-                    "model={model} facet={facet} mask={mask:#x} on={on}"
-                );
+            GameEvent::SetFacetBitOutdoors { .. }
+            | GameEvent::SetFacesBit { .. }
+            | GameEvent::SetTexture { .. }
+            | GameEvent::ToggleIndoorLight { .. } => {
+                let map = world_state.map.name.to_string();
+                world_state.game_vars.map_effects.entry(map).or_default().record(event);
+                commands.insert_resource(crate::game::map::indoor::effects::Refresh);
             }
             GameEvent::ToggleActorGroupFlag { group_id, flag, on } => {
                 let flag = *flag as u32;
@@ -537,12 +539,6 @@ pub(crate) fn process_events(
             GameEvent::SetSnow { on, .. } => {
                 info!("SetSnow: on={} (no weather system)", on);
             }
-            GameEvent::SetFacesBit { face_id, bit, on } => {
-                stub_event!("SetFacesBit", "face={} bit=0x{:x} on={}", face_id, bit, on);
-            }
-            GameEvent::SetTexture { face_id, texture_name } => {
-                stub_event!("SetTexture", "face={} tex='{}'", face_id, texture_name);
-            }
             GameEvent::SetSprite {
                 decoration_id,
                 sprite_name,
@@ -572,9 +568,6 @@ pub(crate) fn process_events(
                     facet: *facet,
                     texture_name: texture_name.clone(),
                 });
-            }
-            GameEvent::ToggleIndoorLight { light_id, on } => {
-                stub_event!("ToggleIndoorLight", "light={} on={}", light_id, on);
             }
             GameEvent::ToggleChestFlag { chest_id, flag, on } => {
                 crate::game::events::chest::toggle(

@@ -468,7 +468,17 @@ impl Blv {
         texture_sizes: &HashMap<String, (u32, u32)>,
         exclude_faces: &std::collections::HashSet<usize>,
     ) -> Vec<BlvTexturedMesh> {
-        let mut meshes_by_texture: HashMap<String, BlvTexturedMesh> = HashMap::new();
+        self.scripted_meshes(texture_sizes, exclude_faces, &Default::default())
+    }
+
+    /// Keep mutable faces separate while batching the remaining static geometry.
+    pub fn scripted_meshes(
+        &self,
+        texture_sizes: &HashMap<String, (u32, u32)>,
+        exclude_faces: &std::collections::HashSet<usize>,
+        mutable: &std::collections::HashSet<usize>,
+    ) -> Vec<BlvTexturedMesh> {
+        let mut meshes_by_texture: HashMap<_, BlvTexturedMesh> = HashMap::new();
 
         for (face_idx, face) in self.faces.iter().enumerate() {
             if exclude_faces.contains(&face_idx) {
@@ -503,7 +513,7 @@ impl Blv {
             let normal = [mm6_normal[0] * sign, mm6_normal[2] * sign, -mm6_normal[1] * sign];
 
             let mesh = meshes_by_texture
-                .entry(tex_name.clone())
+                .entry((tex_name.clone(), mutable.contains(&face_idx).then_some(face_idx)))
                 .or_insert_with(|| BlvTexturedMesh {
                     texture_name: tex_name.clone(),
                     face_indices: Vec::new(),
@@ -511,6 +521,7 @@ impl Blv {
                     uvs: Vec::new(),
                     normals: Vec::new(),
                 });
+            mesh.face_indices.push(face_idx as u32);
 
             let triangles = Self::triangulate_face(face, &self.vertices);
             for tri in &triangles {

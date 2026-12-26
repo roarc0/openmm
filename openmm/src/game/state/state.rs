@@ -20,6 +20,7 @@ pub struct WorldState {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct GameVariables {
+    pub(crate) map_effects: std::collections::HashMap<String, crate::game::map::indoor::effects::Changes>,
     /// Map-local variables (MapVar0..MapVar99), reset on map change.
     #[serde(with = "locals")]
     pub map_vars: [i32; 100],
@@ -161,6 +162,7 @@ impl Default for GameVariables {
             actor_groups: std::collections::HashMap::new(),
             actor_ally_groups: std::collections::HashMap::new(),
             event_overrides: std::collections::HashMap::new(),
+            map_effects: Default::default(),
             actor_flags: std::collections::HashMap::new(),
             killed_groups: std::collections::HashMap::new(),
             dead_actor_ids: std::collections::HashMap::new(),
