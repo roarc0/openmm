@@ -1,0 +1,85 @@
+# Scheduled transport and portals
+
+[MM6 guide](README.md) · [Evidence and method](evidence.md)
+
+Scheduled houses 48–67 have three route slots beginning at 0xC43A0. The selector at dump line 189955 uses (house − 48) × 3 + slot. Each zero-based index selects a 32-byte record at 0xC3F20. A repeated slot must not be blindly sold as another destination. House 68 (The Enterprise) has a separate selector according to the current house service reader. Check that interaction separately. Do not interpret bytes beyond the normal table as valid routes. See [world](world.md).
+
+House | Type | Region | Raw slots
+--- | --- | --- | ---
+48 | Stables | E3 | 0, 0, 0
+49 | Stables | D3 | 1, 2, 3
+50 | Stables | C2 | 4, 5, 6
+51 | Stables | C2 | 7, 8, 9
+52 | Stables | C3 | 10, 10, 10
+53 | Stables | D1 | 11, 11, 11
+54 | Stables | C1 | 12, 12, 12
+55 | Stables | B1 | 13, 13, 13
+56 | Stables | B2 | 14, 14, 14
+57 | Boats | E3 | 15, 15, 15
+58 | Boats | D3 | 16, 17, 18
+59 | Boats | D3 | 19, 20, 21
+60 | Boats | E2 | 22, 23, 24
+61 | Boats | D1 | 25, 26, 27
+62 | Boats | C2 | 28, 29, 30
+63 | Boats | D1,N isle | 31, 31, 31
+64 | Boats | E1,S isle | 32, 32, 32
+65 | Boats | E1,N isle | 33, 33, 33
+66 | Boats | D2,R isle | 34, 34, 34
+67 | Boats | D2,L isle | 35, 35, 35
+68 | Boats | C2, Lake | Special selector, verify
+
+## Routes
+
+Offset 0 selects a one-based Games.lod file when byte 9 is zero, otherwise a MapStats ID per MMExtension TravelInfo. Bytes 1–7 mark Monday through Sunday, byte 8 gives days, and five little-endian integers at +12 give arrival XYZ, heading and quest gate. Confirm fare, discounts, route eligibility and day rounding in the original.
+
+Index | Destination | Days offered | Duration in days | Arrival XYZ | Direction | QBit
+--- | --- | --- | --- | --- | --- | ---
+0 | outd3.odm | Mo, We, Fr | 2 | 14317, 2696, 96 | 1024 | 0
+1 | oute3.odm | Mo, We, Fr | 2 | -10464, -9386, 161 | 0 | 0
+2 | outc2.odm | Tu, Sa | 4 | 5010, 13225, 161 | 1536 | 178
+3 | zarena.blv | Su | 1 | 3833, 2913, 193 | 512 | 0
+4 | outb2.odm | Mo, Th | 3 | -14595, 14450, 97 | 1024 | 0
+5 | outb1.odm | Tu, Fr | 3 | 5627, -18515, 256 | 512 | 0
+6 | outc1.odm | We, Sa | 3 | -4444, 14865, 97 | 512 | 0
+7 | outd1.odm | Mo, Th | 4 | 7293, -6558, 225 | 512 | 0
+8 | outd3.odm | Tu, Fr | 4 | 14317, 2696, 96 | 1024 | 0
+9 | outc3.odm | We, Sa | 5 | -18439, 8569, 256 | 0 | 0
+10 | outc2.odm | Mo, Fr | 5 | 5010, 13225, 161 | 1536 | 0
+11 | outc2.odm | Mo, Fr | 4 | 5010, 13225, 161 | 1536 | 0
+12 | outc2.odm | Mo, Th | 3 | 5010, 13225, 161 | 1536 | 0
+13 | outc2.odm | We, Sa | 3 | 5010, 13225, 161 | 1536 | 0
+14 | outc2.odm | Tu, Fr | 3 | 5010, 13225, 161 | 1536 | 0
+15 | oute2.odm | Tu, Th, Sa | 3 | -4225, -14604, 177 | 0 | 0
+16 | oute3.odm | Tu, Th, Sa | 2 | 1536, -10212, 161 | 1024 | 0
+17 | oute2.odm | Mo, We, Fr | 2 | -4225, -14604, 177 | 0 | 0
+18 | outd2.odm | Tu, Fr | 3 | 6923, 11118, 161 | 512 | 0
+19 | oute3.odm | Su | 2 | 19889, -17320, 1 | 768 | 168
+20 | oute3.odm | Su | 14 | 15953, 13520, 1 | 1544 | 168
+21 | outa3.odm | Mo, Tu, We, Th, Fr, Sa, Su | 21 | -18486, -20342, 1 | 256 | 168
+22 | outd3.odm | Mo, We, Fr | 2 | 21141, 8191, 192 | 1024 | 0
+23 | outd1.odm | Mo, Th | 3 | 4515, -11489, 177 | 0 | 179
+24 | outd2.odm | Tu, Th, Sa | 2 | 6923, 11118, 161 | 512 | 0
+25 | oute2.odm | Mo, Th, Sa | 3 | -4225, -14604, 177 | 0 | 0
+26 | outc2.odm | Tu, Fr | 3 | 14745, 12793, 177 | 1024 | 0
+27 | oute1.odm | We | 1 | 6399, 8992, 177 | 0 | 0
+28 | oute2.odm | Mo, Th | 4 | -4225, -14604, 177 | 0 | 0
+29 | outd1.odm | Tu, Th | 3 | 4515, -11489, 177 | 0 | 0
+30 | outd3.odm | We | 5 | 21141, 8191, 192 | 1024 | 0
+31 | oute1.odm | Th | 2 | -1726, -4024, 177 | 1536 | 0
+32 | oute1.odm | Sa | 1 | 6399, 8992, 177 | 0 | 0
+33 | outd1.odm | Mo | 2 | 4515, -11489, 177 | 0 | 0
+34 | outd2.odm | Mo, We | 1 | 875, 3945, 161 | 1024 | 0
+35 | outd3.odm | Tu, Th | 4 | 21141, 8191, 192 | 1024 | 0
+
+## Town Portal
+
+Six 20-byte arrival records at 0xC1F98. MM6 uses separate map selectors. Read their offsets listed here using the same Games.lod ordering. Confirm unlock conditions and screen hit boxes separately.
+
+Slot | Selector file offset | Map | XYZ | Facing | Pitch
+--- | --- | --- | --- | --- | ---
+0 | 0x2e627 | outb2.odm | -15079, 12878, 161 | 1536 | 0
+1 | 0x2e61b | outc2.odm | 6991, 13438, 97 | 0 | 0
+2 | 0x2e603 | oute2.odm | 3489, -14582, 257 | 0 | 0
+3 | 0x2e5f7 | oute3.odm | -9705, -6858, 161 | 1536 | 0
+4 | 0x2e60f | outd1.odm | 13146, -9194, 1 | 0 | 0
+5 | 0x2e633 | outc1.odm | -9138, 14518, 97 | 0 | 0

@@ -1,0 +1,151 @@
+# All 99 spell implementation targets
+
+[MM6 guide](README.md) · [Evidence and method](evidence.md)
+
+Rows join Spells.txt with 14-byte SpellInfo entries at file offset 0xBDD70 + 14 × ID. Triples use Normal, Expert, Master. SP columns show both archive and executable values. Delay is the raw executable value. The last column names an implementation test, not a validated formula. Consult the local spell descriptions for each mastery. See [combat and magic](combat.md).
+
+## Fire
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+1 | Torch Light | none | 1, 1, 1 | 1, 1, 1 | 60, 60, 60 | Light radius
+2 | Flame Arrow | Fire | 2, 1, 0 | 2, 1, 0 | 100, 90, 80 | Arrow accuracy
+3 | Protection from Fire | none | 3, 3, 3 | 3, 3, 3 | 120, 120, 120 | Fire resistance
+4 | Fire Bolt | Fire | 4, 4, 4 | 4, 4, 4 | 110, 100, 90 | Single projectile
+5 | Haste | none | 5, 5, 5 | 5, 5, 5 | 120, 120, 120 | Expiry weakness
+6 | Fireball | Fire | 8, 8, 8 | 8, 8, 8 | 110, 100, 90 | Explosion and allies
+7 | Ring of Fire | Fire | 10, 10, 10 | 10, 10, 10 | 110, 100, 90 | Party-centered fire
+8 | Fire Blast | Fire | 15, 15, 15 | 15, 15, 15 | 110, 90, 70 | Spread
+9 | Meteor Shower | Fire | 20, 20, 20 | 20, 20, 20 | 120, 110, 100 | Outdoor impacts
+10 | Inferno | Fire | 25, 25, 25 | 25, 25, 25 | 140, 120, 100 | Indoor group damage
+11 | Incinerate | Fire | 30, 30, 30 | 30, 30, 30 | 150, 130, 110 | Single-target fire
+
+## Air
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+12 | Wizard Eye | none | 1, 1, 1 | 1, 1, 1 | 60, 60, 60 | Map detection
+13 | Static Charge | Elec | 2, 1, 0 | 2, 2, 0 | 100, 90, 90 | SP conflict
+14 | Protection from Electricity | none | 3, 3, 3 | 3, 3, 3 | 120, 120, 120 | Electrical resistance
+15 | Sparks | Elec | 4, 4, 4 | 4, 4, 4 | 110, 100, 90 | Bounce lifetime
+16 | Feather Fall | none | 5, 5, 5 | 5, 5, 5 | 120, 120, 120 | Landing immunity
+17 | Shield | none | 8, 8, 8 | 8, 8, 8 | 120, 120, 120 | Missile mitigation
+18 | Lightning Bolt | Elec | 10, 10, 10 | 10, 10, 10 | 110, 100, 90 | Electric bolt
+19 | Jump | none | 15, 15, 15 | 15, 15, 15 | 110, 90, 70 | Jump impulse
+20 | Implosion | Phys | 20, 20, 20 | 20, 20, 20 | 120, 110, 100 | Direct damage
+21 | Fly | none | 25, 25, 25 | 25, 25, 25 | 250, 250, 250 | Flight control and upkeep
+22 | Starburst | Elec | 30, 30, 30 | 30, 30, 30 | 150, 130, 110 | Outdoor spread
+
+## Water
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+23 | Awaken | none | 1, 1, 1 | 1, 1, 1 | 60, 60, 60 | Wake age window
+24 | Cold Beam | Cold | 2, 1, 0 | 2, 1, 0 | 90, 80, 80 | Cold hit
+25 | Protection from Cold | none | 3, 3, 3 | 3, 3, 3 | 120, 120, 120 | Cold resistance
+26 | Poison Spray | Pois | 4, 4, 4 | 4, 4, 4 | 110, 100, 90 | Spray geometry
+27 | Water Walk | none | 5, 5, 5 | 5, 5, 5 | 150, 120, 120 | Water checks
+28 | Ice Bolt | Cold | 8, 8, 8 | 8, 8, 8 | 110, 100, 90 | Ice impact
+29 | Enchant Item | none | 10, 10, 10 | 10, 10, 10 | 140, 140, 140 | Item eligibility
+30 | Acid Burst | Pois | 15, 15, 15 | 15, 15, 15 | 110, 100, 90 | Poison hit
+31 | Town Portal | none | 20, 20, 20 | 20, 20, 20 | 200, 200, 200 | Portal destinations
+32 | Ice Blast | Cold | 25, 25, 25 | 25, 25, 25 | 120, 100, 80 | Shard split
+33 | Lloyd's Beacon | none | 30, 30, 30 | 30, 30, 30 | 250, 250, 250 | Beacon slots and expiry
+
+## Earth
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+34 | Stun | Magic | 1, 1, 1 | 1, 1, 1 | 80, 80, 80 | Interrupt
+35 | Magic Arrow | Phys | 2, 1, 0 | 2, 1, 0 | 100, 90, 80 | Projectile
+36 | Protection from Magic | none | 3, 3, 3 | 3, 3, 3 | 120, 120, 120 | Magic resistance
+37 | Deadly Swarm | Phys | 4, 4, 4 | 4, 4, 4 | 110, 100, 90 | Swarm hit
+38 | Stone Skin | none | 5, 5, 5 | 5, 5, 5 | 120, 120, 120 | Armor bonus
+39 | Blades | Phys | 8, 8, 8 | 8, 8, 8 | 110, 100, 90 | Physical blades
+40 | Stone to Flesh | none | 10, 10, 10 | 10, 10, 10 | 140, 140, 140 | Petrification age
+41 | Rock Blast | Phys | 15, 15, 15 | 15, 15, 15 | 110, 100, 90 | Ricochet
+42 | Turn to Stone | Magic | 20, 20, 20 | 20, 20, 20 | 130, 130, 130 | Petrification save
+43 | Death Blossom | Phys | 25, 25, 25 | 25, 25, 25 | 120, 110, 100 | Outdoor trajectory
+44 | Mass Distortion | Magic | 30, 30, 30 | 30, 30, 30 | 140, 120, 100 | Fractional HP damage
+
+## Spirit
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+45 | Spirit Arrow | Magic | 1, 1, 0 | 1, 1, 0 | 90, 80, 80 | Single projectile
+46 | Bless | none | 2, 2, 2 | 2, 2, 2 | 100, 100, 100 | Accuracy buff
+47 | Healing Touch | none | 3, 3, 3 | 3, 3, 3 | 100, 100, 100 | Heal ceiling
+48 | Lucky Day | none | 4, 4, 4 | 4, 4, 4 | 120, 120, 120 | Luck
+49 | Remove Curse | none | 5, 5, 5 | 5, 5, 5 | 120, 120, 120 | Curse age
+50 | Guardian Angel | none | 8, 8, 8 | 8, 8, 8 | 120, 120, 120 | Party defeat handling
+51 | Heroism | none | 10, 10, 10 | 10, 10, 10 | 120, 120, 120 | Damage buff
+52 | Turn Undead | Magic | 15, 15, 15 | 15, 15, 15 | 140, 120, 100 | Undead flee
+53 | Raise Dead | none | 20, 20, 20 | 20, 20, 20 | 240, 240, 240 | Death window
+54 | Shared Life | none | 25, 25, 25 | 25, 25, 25 | 150, 150, 150 | HP redistribution
+55 | Resurrection | none | 30, 30, 30 | 30, 30, 30 | 1000, 1000, 1000 | Eradication and death
+
+## Mind
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+56 | Meditation | none | 1, 1, 1 | 1, 1, 1 | 120, 120, 120 | Stat buff
+57 | Remove Fear | none | 2, 2, 2 | 2, 2, 2 | 120, 120, 120 | Fear removal
+58 | Mind Blast | Magic | 3, 3, 3 | 3, 3, 3 | 110, 100, 90 | Mind damage
+59 | Precision | none | 4, 4, 4 | 4, 4, 4 | 120, 120, 120 | Accuracy
+60 | Cure Paralysis | none | 5, 5, 5 | 5, 5, 5 | 120, 120, 120 | Paralysis window
+61 | Charm | Magic | 8, 8, 8 | 8, 8, 8 | 100, 100, 100 | Hostility change
+62 | Mass Fear | Magic | 10, 10, 10 | 10, 10, 10 | 100, 90, 80 | Group flee
+63 | Feeblemind | Magic | 15, 15, 15 | 15, 15, 15 | 110, 100, 90 | Casting suppression
+64 | Cure Insanity | none | 20, 20, 20 | 20, 20, 20 | 120, 120, 120 | Insanity window
+65 | Psychic Shock | Magic | 25, 25, 25 | 25, 25, 25 | 130, 120, 110 | Direct damage
+66 | Telekinesis | none | 30, 30, 30 | 30, 30, 30 | 250, 250, 250 | Remote interaction
+
+## Body
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+67 | Cure Weakness | none | 1, 1, 1 | 1, 1, 1 | 120, 120, 120 | Weakness
+68 | First Aid | none | 2, 2, 2 | 2, 2, 2 | 80, 80, 80 | Single heal
+69 | Protection from Poison | none | 3, 3, 3 | 3, 3, 3 | 120, 120, 120 | Poison resistance
+70 | Harm | Magic | 4, 4, 4 | 4, 4, 4 | 110, 100, 90 | Harm hit
+71 | Cure Wounds | none | 5, 5, 5 | 5, 5, 5 | 100, 90, 80 | Heal scale
+72 | Cure Poison | none | 8, 8, 8 | 8, 8, 8 | 120, 120, 120 | Poison severity
+73 | Speed | none | 10, 10, 10 | 10, 10, 10 | 120, 120, 120 | Speed
+74 | Cure Disease | none | 15, 15, 15 | 15, 15, 15 | 120, 120, 120 | Disease severity
+75 | Power | none | 20, 20, 20 | 20, 20, 20 | 120, 120, 120 | Might
+76 | Flying Fist | Magic | 25, 25, 25 | 25, 25, 25 | 130, 120, 110 | Physical strike
+77 | Power Cure | none | 30, 30, 30 | 30, 30, 30 | 150, 125, 100 | Party healing
+
+## Light
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+78 | Create Food | none | 20, 20, 20 | 20, 20, 20 | 100, 100, 100 | Food capacity
+79 | Golden Touch | none | 25, 25, 25 | 25, 25, 25 | 100, 100, 100 | Item conversion
+80 | Dispel Magic | none | 30, 30, 30 | 30, 30, 30 | 120, 110, 100 | Remove effects
+81 | Slow | Magic | 35, 35, 35 | 35, 35, 35 | 120, 100, 80 | Recovery change
+82 | Destroy Undead | Magic | 40, 40, 40 | 40, 40, 40 | 120, 110, 100 | Undead restriction
+83 | Day of the Gods | none | 45, 45, 45 | 45, 45, 45 | 500, 500, 500 | Combined stats
+84 | Prismatic Light | Magic | 50, 50, 50 | 50, 50, 50 | 150, 135, 120 | Indoor targets
+85 | Hour of Power | none | 55, 55, 55 | 55, 55, 55 | 250, 250, 250 | Combined buffs
+86 | Paralyze | Magic | 60, 60, 60 | 60, 60, 60 | 160, 140, 120 | Disable actor
+87 | Sun Ray | Fire | 65, 65, 65 | 65, 65, 65 | 180, 165, 150 | Daylight gate
+88 | Divine Intervention | none | 70, 70, 70 | 70, 70, 70 | 300, 300, 300 | Daily limits and aging
+
+## Dark
+
+ID | Spell | Res field | SP text | SP exe | Delay | Test
+--- | --- | --- | --- | --- | --- | ---
+89 | Reanimate | none | 20, 20, 20 | 20, 20, 20 | 100, 100, 100 | Corpse eligibility
+90 | Toxic Cloud | Pois | 30, 30, 30 | 30, 30, 30 | 120, 110, 100 | Cloud movement
+91 | Mass Curse | Magic | 40, 40, 40 | 40, 40, 40 | 120, 120, 120 | Area curse
+92 | Shrapmetal | Phys | 50, 50, 50 | 50, 50, 50 | 100, 90, 80 | Pellet collisions
+93 | Shrinking Ray | Magic | 60, 60, 60 | 60, 60, 60 | 120, 120, 120 | Attack reduction
+94 | Day of Protection | none | 70, 70, 70 | 70, 70, 70 | 500, 500, 500 | Combined defenses
+95 | Finger of Death | Magic | 80, 80, 80 | 80, 80, 80 | 130, 130, 130 | Death resistance
+96 | Moon Ray | Magic | 90, 90, 90 | 90, 90, 90 | 150, 140, 130 | Night damage and healing
+97 | Dragon Breath | Pois | 100, 100, 100 | 100, 100, 100 | 160, 140, 120 | Splash
+98 | Armageddon | Magic | 150, 150, 150 | 150, 150, 150 | 250, 250, 250 | Map-wide consequences
+99 | Dark Containment | Magic | 200, 200, 200 | 200, 200, 200 | 300, 300, 300 | Special availability
+
+**Regression case** · Static Charge (13) has Expert SP 1 in the text and 2 in the executable. Verify the untouched game and patch behavior separately. Check actual before/after SP, not just the tooltip. The mere presence of a row, especially 99, does not establish player availability.

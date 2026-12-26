@@ -288,6 +288,28 @@ See `docs/openmm-data-crate.md` for full module listing.
 
 Files in `docs/` — keep this list in sync (Rule 2):
 
+- `docs/mm6/README.md` — Implementing Might and Magic VI in OpenMM
+- `docs/mm6/bestiary.md` — Monster behavior test matrix
+- `docs/mm6/campaign.md` — Quest state, campaign and endings
+- `docs/mm6/combat.md` — Combat, monster AI and spellcasting
+- `docs/mm6/dungeon-events.md` — Dungeons and temples
+- `docs/mm6/economy.md` — Items, containers, towns and NPCs
+- `docs/mm6/events.md` — Event execution and compatibility defects
+- `docs/mm6/evidence.md` — Evidence, edition and repeatable checks
+- `docs/mm6/global-events.md` — Global dialogue and event index
+- `docs/mm6/maps.md` — All 67 maps and their script workloads
+- `docs/mm6/opcodes.md` — MM6 event instruction inventory
+- `docs/mm6/outdoor-events.md` — Outdoor events
+- `docs/mm6/party.md` — Party, character development and training
+- `docs/mm6/persistence.md` — LODs, new game and save compatibility
+- `docs/mm6/progression-tables.md` — Creation, class growth and training data
+- `docs/mm6/quest-index.md` — Quest log and bit cross-reference
+- `docs/mm6/release.md` — Player-facing features and release verification
+- `docs/mm6/services.md` — House and profession coverage
+- `docs/mm6/special-events.md` — Castles, endgame and special maps
+- `docs/mm6/spells.md` — All 99 spell implementation targets
+- `docs/mm6/travel.md` — Scheduled transport and portals
+- `docs/mm6/world.md` — World simulation, travel and map lifecycle
 - `docs/actors-and-sprites.md` — actor/NPC/monster sprite system, DSFT resolution, variants, caching, wander AI, interaction
 - `docs/terrain-tileset.md` — tile table format, tileset enums, atlas generation
 - `docs/sound-system.md` — SoundManager, events, music, footsteps, spatial audio

@@ -1,5 +1,8 @@
 # OpenMM Roadmap & TODOs
 
+For the full game, start with the [MM6 implementation guide](mm6/README.md). It maps original engine behavior to acceptance tests and catalogs every event in the installed map and global scripts. This file tracks individual engineering tasks.
+
+
 ## Save System
 
 ### Phase 1 — Load from .mm6 ✅
