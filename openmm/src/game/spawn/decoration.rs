@@ -266,6 +266,18 @@ fn attach_common(
         .entity(ent)
         .insert(DecorationInfo::from_entry(dec, pos, half_w, half_h, mask));
 
+    if dec.sound_id != 0 && (dec.sound_on_dawn || dec.sound_on_dusk) {
+        let [x, y, z] = dec.position;
+        commands
+            .entity(ent)
+            .insert(crate::game::sound::decoration_sounds::DecorationCue {
+                id: dec.sound_id,
+                dawn: dec.sound_on_dawn,
+                dusk: dec.sound_on_dusk,
+                position: crate::game::map::coords::mm6_position_to_bevy(x, y, z).into(),
+            });
+    }
+
     if dec.trigger_radius > 0 && dec.event_id > 0 {
         commands
             .entity(ent)

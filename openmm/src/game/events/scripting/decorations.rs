@@ -43,7 +43,7 @@ impl Change {
 #[derive(Component)]
 pub(crate) struct Hidden;
 #[derive(Component)]
-pub(super) struct Refresh;
+pub(crate) struct Refresh;
 
 pub(super) fn initialize(
     map: Res<CurrentMap>,
@@ -95,7 +95,7 @@ pub(super) fn update(
     }
 }
 
-pub(super) fn apply(
+pub(crate) fn apply(
     mut commands: Commands,
     map: Res<CurrentMap>,
     world: Res<WorldState>,

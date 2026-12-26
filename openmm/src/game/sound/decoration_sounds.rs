@@ -1,71 +1,95 @@
-//! Dawn and dusk ambient sounds for outdoor decorations.
-//!
-//! Decorations in `DecorationEntry` may have `sound_on_dawn` / `sound_on_dusk` flags
-//! and a `sound_id`. When the in-game clock crosses the dawn threshold (~6am) or the
-//! dusk threshold (~6pm), this system fires the sound for each matching decoration.
-
+//! Outdoor time cues come from the current decoration, including EVT replacements.
 use bevy::prelude::*;
 
-use crate::GameState;
-use crate::game::map::coords::mm6_position_to_bevy;
-use crate::game::map::is_outdoor;
-use crate::game::state::GameTime;
-use crate::prepare::loading::PreparedWorld;
-
 use super::effects::PlaySoundEvent;
+use crate::{
+    GameState,
+    game::{events::scripting::decorations::Hidden, map::is_outdoor, state::GameTime, ui::is_world_mode},
+};
 
-/// In-game time fraction for dawn (6am → tod=0.25) and dusk (6pm → tod=0.75).
-const DAWN_TOD: f32 = 0.25;
-const DUSK_TOD: f32 = 0.75;
-
-/// Tracks whether it was daytime last frame to detect dawn/dusk transitions.
-#[derive(Resource)]
-struct DawnDuskState {
-    was_day: bool,
+/// Only decorations with a dawn or dusk flag need an emitter.
+#[derive(Component)]
+pub(crate) struct DecorationCue {
+    pub id: u16,
+    pub dawn: bool,
+    pub dusk: bool,
+    pub position: Vec3,
 }
+
+#[derive(Resource, Default)]
+struct DawnDuskState(Option<bool>);
 
 pub struct DecorationSoundsPlugin;
 
 impl Plugin for DecorationSoundsPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(DawnDuskState { was_day: false }).add_systems(
-            Update,
-            dawn_dusk_sound_system
-                .run_if(in_state(GameState::Game))
-                .run_if(crate::game::ui::is_world_mode)
-                .run_if(is_outdoor),
-        );
+        app.init_resource::<DawnDuskState>()
+            .add_systems(OnEnter(GameState::Game), |mut state: ResMut<DawnDuskState>| {
+                state.0 = None
+            })
+            .add_systems(
+                PostUpdate,
+                dawn_dusk_sound_system
+                    .after(crate::game::events::scripting::decorations::apply)
+                    .run_if(in_state(GameState::Game))
+                    .run_if(is_world_mode)
+                    .run_if(is_outdoor),
+            );
     }
 }
 
 fn dawn_dusk_sound_system(
     game_time: Res<GameTime>,
     mut state: ResMut<DawnDuskState>,
-    prepared: Res<PreparedWorld>,
-    mut sound_events: bevy::ecs::message::MessageWriter<PlaySoundEvent>,
+    emitters: Query<&DecorationCue, Without<Hidden>>,
+    mut sound_events: MessageWriter<PlaySoundEvent>,
 ) {
-    let tod = game_time.time_of_day();
-    let is_day = tod > DAWN_TOD && tod < DUSK_TOD;
-
-    let was_day = state.was_day;
-    state.was_day = is_day;
-
+    let is_day = (6..18).contains(&game_time.hour());
+    // Entering an outdoor map at midday is not a sunrise.
+    let Some(was_day) = state.0.replace(is_day) else { return };
     if is_day == was_day {
-        return; // No transition this frame
+        return;
     }
-
-    // Transitioning: night→day = dawn, day→night = dusk
-    let is_dawn = is_day && !was_day;
-    let is_dusk = !is_day && was_day;
-
-    for dec in prepared.decorations.iter() {
-        let should_play = (is_dawn && dec.sound_on_dawn) || (is_dusk && dec.sound_on_dusk);
-        if should_play && dec.sound_id > 0 {
-            let pos = mm6_position_to_bevy(dec.position[0], dec.position[1], dec.position[2]);
+    for cue in &emitters {
+        let play = if is_day { cue.dawn } else { cue.dusk };
+        if play {
             sound_events.write(PlaySoundEvent {
-                sound_id: dec.sound_id as u32,
-                position: Vec3::from(pos),
+                sound_id: u32::from(cue.id),
+                position: cue.position,
             });
         }
     }
+}
+
+#[test]
+fn time_cues_follow_visible_replacements_once_per_transition() {
+    let mut app = App::new();
+    app.insert_resource(GameTime::from_calendar(1165, 0, 0, 12, 0))
+        .init_resource::<DawnDuskState>()
+        .add_message::<PlaySoundEvent>()
+        .add_systems(Update, dawn_dusk_sound_system);
+    let cue = |id| DecorationCue {
+        id,
+        dawn: true,
+        dusk: true,
+        position: Vec3::X,
+    };
+    let old = app.world_mut().spawn(cue(10)).id();
+    app.world_mut().spawn((cue(20), Hidden));
+    let tick = |app: &mut App, hours| {
+        app.world_mut().resource_mut::<GameTime>().advance_hours(hours);
+        app.update();
+        app.world_mut()
+            .resource_mut::<Messages<PlaySoundEvent>>()
+            .drain()
+            .map(|s| s.sound_id)
+            .collect::<Vec<_>>()
+    };
+    assert!(tick(&mut app, 0.).is_empty());
+    assert_eq!(tick(&mut app, 6.), [10]);
+    assert!(tick(&mut app, 1.).is_empty());
+    app.world_mut().despawn(old);
+    app.world_mut().spawn(DecorationCue { dusk: false, ..cue(30) });
+    assert_eq!(tick(&mut app, 11.), [30]);
+    assert!(tick(&mut app, 12.).is_empty());
 }
