@@ -30,7 +30,7 @@ use crate::game::optional::OptionalWrite;
 use crate::game::player::Player;
 use crate::game::sound::effects::PlayOnceSoundEvent;
 use crate::game::sprites::{AnimationState, WorldEntity};
-use crate::game::state::tick::{GameTickConfig, GameTickSet, position_phase, should_tick_actor};
+use crate::game::state::tick::{GameTickConfig, GameTickSet, actor_steps, position_phase};
 use crate::system::config::GameConfig;
 use openmm_data::ActorSoundSlot;
 
@@ -206,9 +206,10 @@ fn monster_ai_system(
         let my_pos = transform.translation;
         let dist_sq = my_pos.distance_squared(player_pos);
         let phase = position_phase(actor.initial_position.x, actor.initial_position.z);
-        if !should_tick_actor(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) {
+        let Some(steps) = actor_steps(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) else {
             continue;
-        }
+        };
+        let dt = dt * steps as f32;
 
         if actor.move_speed < 1.0 {
             continue;

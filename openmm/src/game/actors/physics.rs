@@ -10,7 +10,7 @@ use crate::GameState;
 use crate::game::actors::Actor;
 use crate::game::map::collision::{BuildingColliders, MAX_STEP_UP, TerrainHeightMap, WaterMap, sample_terrain_height};
 use crate::game::player::Player;
-use crate::game::state::tick::{GameTickConfig, GameTickSet, position_phase, should_tick_actor};
+use crate::game::state::tick::{GameTickConfig, GameTickSet, actor_steps, position_phase};
 use crate::system::config::GameConfig;
 
 /// Gravity acceleration for actors (world units/sec²). Matches player gravity.
@@ -123,9 +123,10 @@ fn actor_gravity_system(
         // Distance-tiered ticking.
         let dist_sq = transform.translation.distance_squared(player_pos);
         let phase = position_phase(actor.initial_position.x, actor.initial_position.z);
-        if !should_tick_actor(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) {
+        let Some(steps) = actor_steps(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) else {
             continue;
-        }
+        };
+        let dt = dt * steps as f32;
 
         let feet_y = transform.translation.y - actor.sprite_half_height;
         let terrain_h = height_map

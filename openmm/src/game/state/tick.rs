@@ -68,22 +68,19 @@ impl Default for GameTickConfig {
 
 // ── Tick helper ──────────────────────────────────────────────────────────────
 
-/// Returns `true` if an actor at `distance_sq` from the player should be
-/// updated this tick. `phase` spreads actors across frames so distant ones
-/// don't all fire on the same tick.
-///
-/// Actors beyond `draw_distance_sq` are always skipped.
+/// Number of fixed steps represented by this actor update. Skip distant
+/// work without slowing movement, cooldowns or patrol timers.
 #[inline]
-pub fn should_tick_actor(
+pub fn actor_steps(
     tick: u32,
     phase: u32,
     distance_sq: f32,
     close_sq: f32,
     medium_sq: f32,
     draw_distance_sq: f32,
-) -> bool {
+) -> Option<u32> {
     if distance_sq > draw_distance_sq {
-        return false;
+        return None;
     }
     let divisor = if distance_sq < close_sq {
         CLOSE_DIVISOR
@@ -92,7 +89,7 @@ pub fn should_tick_actor(
     } else {
         FAR_DIVISOR
     };
-    (tick.wrapping_add(phase)).is_multiple_of(divisor)
+    tick.wrapping_add(phase).is_multiple_of(divisor).then_some(divisor)
 }
 
 /// Derive a stable phase from an actor's position so each actor lands on a
@@ -153,6 +150,18 @@ pub fn sync_tick_config(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn all_visible_distance_tiers_advance_the_same_amount_of_time() {
+        for phase in 0..4 {
+            for distance in [1., 4., 9.] {
+                let elapsed: u32 = (0..60)
+                    .filter_map(|t| actor_steps(t, phase, distance, 2., 5., 10.))
+                    .sum();
+                assert_eq!(elapsed, 60);
+            }
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -163,7 +172,7 @@ mod tests {
         let dist = 500.0 * 500.0; // well within close range
 
         for tick in 0..10 {
-            assert!(should_tick_actor(tick, 0, dist, close_sq, medium_sq, draw_sq));
+            assert!(actor_steps(tick, 0, dist, close_sq, medium_sq, draw_sq).is_some());
         }
     }
 
@@ -175,7 +184,7 @@ mod tests {
         let dist = 3000.0 * 3000.0; // between close and medium
 
         let ticks: Vec<bool> = (0..8)
-            .map(|t| should_tick_actor(t, 0, dist, close_sq, medium_sq, draw_sq))
+            .map(|t| actor_steps(t, 0, dist, close_sq, medium_sq, draw_sq).is_some())
             .collect();
         // Phase 0: ticks on 0, 2, 4, 6
         assert_eq!(ticks, vec![true, false, true, false, true, false, true, false]);
@@ -189,7 +198,7 @@ mod tests {
         let dist = 8000.0 * 8000.0; // beyond medium
 
         let ticks: Vec<bool> = (0..8)
-            .map(|t| should_tick_actor(t, 0, dist, close_sq, medium_sq, draw_sq))
+            .map(|t| actor_steps(t, 0, dist, close_sq, medium_sq, draw_sq).is_some())
             .collect();
         assert_eq!(ticks, vec![true, false, false, false, true, false, false, false]);
     }
@@ -202,7 +211,7 @@ mod tests {
         let dist = 20000.0 * 20000.0; // beyond draw distance
 
         for tick in 0..10 {
-            assert!(!should_tick_actor(tick, 0, dist, close_sq, medium_sq, draw_sq));
+            assert!(actor_steps(tick, 0, dist, close_sq, medium_sq, draw_sq).is_none());
         }
     }
 
@@ -214,9 +223,9 @@ mod tests {
         let dist = 3000.0 * 3000.0; // medium range, divisor=2
 
         // Phase 0 ticks on even frames, phase 1 on odd frames
-        assert!(should_tick_actor(0, 0, dist, close_sq, medium_sq, draw_sq));
-        assert!(!should_tick_actor(0, 1, dist, close_sq, medium_sq, draw_sq));
-        assert!(!should_tick_actor(1, 0, dist, close_sq, medium_sq, draw_sq));
-        assert!(should_tick_actor(1, 1, dist, close_sq, medium_sq, draw_sq));
+        assert!(actor_steps(0, 0, dist, close_sq, medium_sq, draw_sq).is_some());
+        assert!(actor_steps(0, 1, dist, close_sq, medium_sq, draw_sq).is_none());
+        assert!(actor_steps(1, 0, dist, close_sq, medium_sq, draw_sq).is_none());
+        assert!(actor_steps(1, 1, dist, close_sq, medium_sq, draw_sq).is_some());
     }
 }

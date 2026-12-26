@@ -294,3 +294,9 @@ Run `cargo run -p openmm-data --example test_npc` to inspect the installed outdo
 ### HUD exit
 
 `interaction_input` also handles exiting `Building` / `NpcDialogue` / `Chest` views when the player presses E/Enter/click while `HudView != World`.
+
+### Fixed update cadence
+
+Actor movement, gravity and combat timers account for one, two or four fixed
+steps per update depending on distance. Phases spread the work over frames.
+An actor outside the draw distance stays paused and accrues no backlog.

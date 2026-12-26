@@ -9,7 +9,7 @@ use crate::game::optional::OptionalWrite;
 use crate::game::player::Player;
 use crate::game::sound::effects::PlayOnceSoundEvent;
 use crate::game::sprites::AnimationState;
-use crate::game::state::tick::{GameTickConfig, GameTickSet, position_phase, should_tick_actor};
+use crate::game::state::tick::{GameTickConfig, GameTickSet, actor_steps, position_phase};
 use crate::system::config::GameConfig;
 use openmm_data::ActorSoundSlot;
 
@@ -93,9 +93,10 @@ fn monster_attack_system(
         // Distance-tiered ticking.
         let dist_sq = transform.translation.distance_squared(player_pos);
         let phase = position_phase(actor.initial_position.x, actor.initial_position.z);
-        if !should_tick_actor(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) {
+        let Some(steps) = actor_steps(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) else {
             continue;
-        }
+        };
+        let dt = dt * steps as f32;
 
         // Tick attack animation; revert to Idle when done.
         if actor.attack_anim_remaining > 0.0 {
