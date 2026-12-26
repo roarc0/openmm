@@ -174,7 +174,7 @@ After building, run the executable:
 
 ### World settings
 
-Open **Options → World settings** or **F1 → Settings**. Select a profile, try
+Open **Options → World settings** or **F8 → Settings**. Select a profile, try
 different skies, then use **Save settings** to write the active config.
 Both presets follow the original day/night schedule. Dawn starts at 05:00,
 daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
@@ -206,7 +206,7 @@ ssao: false
 ssao_radius: 32.0
 ```
 
-In **F1 → Settings**, toggle **Flicker** or **SSAO** live. SSAO adds contact
+In **F8 → Settings**, toggle **Flicker** or **SSAO** live. SSAO adds contact
 shading and can cost substantial frame time. It starts off and stays independent
 of the profile. Try `ssao 32` in the console and compare with `ssao off`.
 
@@ -243,11 +243,11 @@ Use `--reflective-water false` to override the config for one run.
 | **F3** | Toggle mouse look |
 | **ESC** | Release / grab mouse cursor |
 | **Tab** | Cycle through ready party members |
-| **F1** | Toggle developer console |
+| **F8** or **F1** | Toggle developer console |
 
 ## Developer Console
 
-Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
+During gameplay, press **F8** or **F1** to toggle the console. **Esc** closes it. You can also use **Options → World settings → Console**. The console requires `console = true` in `openmm.toml`.
 
 **World settings**
 
