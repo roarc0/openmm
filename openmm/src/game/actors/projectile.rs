@@ -13,7 +13,7 @@ use crate::{
             indoor::OccluderFaces,
         },
         player::{Player, PlayerSettings},
-        sound::effects::PlayUiSoundEvent,
+        sound::effects::{PlayOnceSoundEvent, PlayUiSoundEvent},
         sprites::{
             Billboard,
             material::{SpriteMaterial, unlit_billboard_material},
@@ -104,6 +104,61 @@ pub(crate) fn flash(commands: &mut Commands, id: i16, position: Vec3, age: f32) 
             age,
         },
     ));
+}
+
+/// 430BBE includes the party's 32-unit radius. 430C02 then checks
+/// visibility from eye level. Use the same rule for friendly and hostile blasts.
+pub(crate) fn blast_reaches_party(eye: Vec3, center: Vec3, radius: f32, walls: Option<&mut OccluderFaces>) -> bool {
+    radius > 0.
+        && eye.distance_squared(center) < (radius + 32.).powi(2)
+        && !walls.is_some_and(|w| w.blocked(eye, center))
+}
+
+#[test]
+fn blast_range_includes_party_extent_but_stops_at_cover() {
+    use crate::game::map::indoor::OccluderFaceInfo;
+    let eye = Vec3::Y * 64.;
+    assert!(blast_reaches_party(eye, eye + Vec3::X * 543., 512., None));
+    assert!(!blast_reaches_party(eye, eye + Vec3::X * 544., 512., None));
+    let floor = OccluderFaceInfo {
+        normal: Vec3::Y,
+        plane_dist: 0.,
+        vertices: [(-200., -200.), (200., -200.), (200., 200.), (-200., 200.)]
+            .map(|(x, z)| Vec3::new(x, 0., z))
+            .to_vec(),
+    };
+    let mut walls = OccluderFaces::new(vec![floor]);
+    assert!(!blast_reaches_party(eye, -eye, 512., Some(&mut walls)));
+    assert!(blast_reaches_party(eye, eye * 2., 512., Some(&mut walls)));
+}
+
+/// 42A7A0–42A85E shifts the object perpendicular to the shot yaw.
+/// Keep velocity parallel to the original aim, even for an untargeted shot.
+fn party_offset(direction: Vec3, member: usize) -> Vec3 {
+    let side = direction.cross(Vec3::Y).normalize_or_zero();
+    side * [-24., -8., 8., 24.].get(member).copied().unwrap_or_default()
+}
+
+pub(crate) fn launch_party(
+    commands: &mut Commands,
+    data: &GameData,
+    id: i16,
+    from: Vec3,
+    to: Vec3,
+    payload: Payload,
+    member: usize,
+) {
+    let offset = party_offset(to - from, member);
+    launch(commands, data, id, from + offset, to + offset, payload);
+}
+
+#[test]
+fn party_shots_keep_their_lane_independent_of_pitch() {
+    for (i, x) in [-24., -8., 8., 24.].into_iter().enumerate() {
+        assert_eq!(party_offset(Vec3::new(0., 20., -100.), i), Vec3::X * x);
+        assert_eq!(party_offset(Vec3::X, i), Vec3::Z * x);
+    }
+    assert_eq!(party_offset(Vec3::Y, 3), Vec3::ZERO);
 }
 
 pub(crate) fn launch(commands: &mut Commands, data: &GameData, id: i16, from: Vec3, to: Vec3, payload: Payload) {
@@ -256,6 +311,7 @@ struct FlightScene<'w, 's> {
     terrain: Option<Res<'w, TerrainHeightMap>>,
     buildings: Option<Res<'w, BuildingColliders>>,
     trails: Option<ResMut<'w, trail::Trails>>,
+    impacts: Option<MessageWriter<'w, PlayOnceSoundEvent>>,
 }
 
 // 46293D / 462FE7 halve vertical speed on floors. 462C90 and
@@ -287,6 +343,7 @@ fn advance(
         terrain,
         buildings,
         mut trails,
+        mut impacts,
     } = scene;
     let table = &assets.data().projectiles;
     for (entity, mut tf, mut visual, flight, drop_item) in &mut shots {
@@ -425,6 +482,20 @@ fn advance(
             }
             commands.entity(entity).despawn();
             continue;
+        }
+        let spell = match f.payload {
+            Payload::Spell(shot) => Some(shot.id),
+            Payload::Trap(bolt) => Some(bolt.id),
+            _ => None,
+        };
+        if let Some(spell) = spell
+            && let Some(sound_id) = assets.data().casting.impact_sound(spell, party_hit || target.is_some())
+            && let Some(writer) = impacts.as_mut()
+        {
+            writer.write(PlayOnceSoundEvent {
+                sound_id,
+                position: tf.translation,
+            });
         }
         if (party_hit || target.is_some())
             && let Some(sound_id) = obj.impact_sound()
@@ -630,6 +701,7 @@ fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
         .init_resource::<PlayerSettings>()
         .add_message::<Arrival>()
         .add_message::<Reaction>()
+        .add_message::<PlayOnceSoundEvent>()
         .init_resource::<trail::Trails>()
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<Image>>()
@@ -669,6 +741,11 @@ fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
     assert!(app.world().resource::<Party>().members.iter().all(|m| m.hp == 50));
     app.update();
     app.update();
+    let mut cues = app.world_mut().resource_mut::<Messages<PlayOnceSoundEvent>>();
+    let impacts: Vec<_> = cues.drain().collect();
+    assert_eq!(impacts.len(), 1);
+    assert_eq!(impacts[0].sound_id, 10051);
+    assert!(impacts[0].position.distance(eye) < 100.);
     let characters = &app.world().resource::<ActiveSave>().party.characters;
     assert!(characters.iter().all(|c| (32..=47).contains(&c.hp)));
     assert_eq!(characters.each_ref().map(|c| (c.sp, c.recovery_delay)), before);

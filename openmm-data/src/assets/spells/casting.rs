@@ -11,6 +11,13 @@ fn native_spell_costs_override_text_and_track_mastery() {
     c.skills[12] = 3;
     c.skills[13] = 65;
     c.initialize_spells();
+    let sounds = assets.dsounds().unwrap();
+    for spell in [4, 6, 8, 11, 13, 15, 18, 20, 44, 58, 65, 70, 76, 87, 90] {
+        let id = data.casting.impact_sound(spell, true).unwrap();
+        assert!(sounds.get_by_id(id).and_then(|d| d.name()).is_some());
+    }
+    assert_eq!(data.casting.impact_sound(90, false), None);
+    assert_eq!(data.casting.impact_sound(6, false), Some(10051));
     let torch = data.casting.prepare(&c, 1).unwrap();
     assert_eq!((torch.cost, torch.recovery, torch.sound), (1, 60, 10000));
     assert_eq!(
@@ -134,6 +141,17 @@ pub struct Cast {
     pub effect: Option<Effect>,
 }
 impl CastingTable {
+    /// 45D995 reads the casting sound and advances one entry for the hit.
+    /// 45CFFE skips Spark and Toxic Cloud impacts against scenery.
+    pub fn impact_sound(&self, id: u16, hit_actor: bool) -> Option<u32> {
+        match id {
+            4 | 6 | 8 | 11 | 13 | 18 | 20 | 44 | 58 | 65 | 70 | 76 | 87 => {}
+            15 | 90 if hit_actor => {}
+            _ => return None,
+        }
+        self.sound(id.into()).filter(|id| *id != 0).map(|id| id + 1)
+    }
+
     /// Ice Blast uses the next sound in its group when it splits (45CB42).
     pub fn ice_blast_sound(&self) -> Option<u32> {
         self.sound(32).filter(|id| *id != 0).map(|id| id + 1)

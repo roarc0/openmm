@@ -37,7 +37,7 @@ pub(crate) struct Impact<'w, 's> {
 #[derive(Clone, Copy)]
 pub(crate) struct Shot {
     attack: Attack,
-    id: u16,
+    pub(crate) id: u16,
     bonus: i32,
     conditions: u32,
 }
@@ -95,7 +95,11 @@ impl Impact<'_, '_> {
                 let count = attack.shots();
                 for i in 0..count {
                     let (from, to) = trajectory(origin, point, spell.index, i, count);
-                    projectile::launch(&mut self.commands, data, id, from, to, Payload::Spell(shot));
+                    if matches!(spell.index, 9 | 22) {
+                        projectile::launch(&mut self.commands, data, id, from, to, Payload::Spell(shot));
+                    } else {
+                        projectile::launch_party(&mut self.commands, data, id, from, to, Payload::Spell(shot), caster);
+                    }
                 }
                 return Some(spell.name.clone());
             }
@@ -185,10 +189,7 @@ impl Impact<'_, '_> {
                     .replacen("%lu", &damage.to_string(), 1);
             }
         }
-        if !attack.centered_on_party()
-            && radius > 0.
-            && center.distance(origin) < radius
-            && !walls.as_deref_mut().is_some_and(|w| w.blocked(origin, center))
+        if !attack.centered_on_party() && projectile::blast_reaches_party(origin, center, radius, walls.as_deref_mut())
         {
             for i in 0..party.members.len() {
                 if SaveCharacter::can_receive_healing(party.members[i].conditions) {

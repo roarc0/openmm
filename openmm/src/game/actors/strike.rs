@@ -179,7 +179,7 @@ pub(super) fn attack(
                     .map_or(0., |obj| f32::from(obj.speed) * obj.seconds());
                 from + forward * distance
             });
-            projectile::launch(spawn, data, id, from, aim, Payload::Arrow(blow));
+            projectile::launch_party(spawn, data, id, from, aim, Payload::Arrow(blow), i);
         }
     } else if !ranged && let Some((target, (mut actor, tf, enemy))) = victim {
         strikes.resolve(target, &mut actor, tf, enemy, blow);
