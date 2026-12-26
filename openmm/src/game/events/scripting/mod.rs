@@ -4,6 +4,7 @@ mod control_flow;
 pub(crate) mod dispatch;
 mod progress;
 mod queue;
+mod timers;
 
 pub use queue::EventQueue;
 
@@ -15,6 +16,14 @@ pub struct EventDispatchPlugin;
 impl Plugin for EventDispatchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EventQueue>()
+            .init_resource::<timers::MapTimers>()
+            .add_systems(OnEnter(GameState::Game), timers::register)
+            .add_systems(
+                Update,
+                timers::update
+                    .before(dispatch::process_events)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_message::<super::gear::Command>()
             .add_systems(
                 Update,

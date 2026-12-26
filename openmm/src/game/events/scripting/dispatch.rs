@@ -822,25 +822,7 @@ pub(crate) fn process_events(
             GameEvent::OnMapLeave => {
                 debug!("Marker: OnMapLeave");
             }
-            GameEvent::OnTimer {
-                year,
-                month,
-                week,
-                day,
-                hour,
-                minute,
-            } => {
-                stub_event!(
-                    "OnTimer trigger",
-                    "{:04}-{:02}-{:02} (week {}) {:02}:{:02}",
-                    year,
-                    month,
-                    day,
-                    week,
-                    hour,
-                    minute
-                );
-            }
+            GameEvent::OnTimer { .. } => debug!("Marker: OnTimer"),
             GameEvent::OnLongTimer { timer_data } => {
                 stub_event!("OnLongTimer trigger", "data={:02x?}", timer_data);
             }

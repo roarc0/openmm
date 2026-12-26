@@ -403,20 +403,15 @@ impl EvtFile {
                 }),
                 Some(EvtOpcode::ShowFace) => face_expression(params),
                 // ── Timer / conditional ─────────────────────────────────
-                Some(EvtOpcode::OnTimer) => {
-                    if params.len() >= 8 {
-                        Some(GameEvent::OnTimer {
-                            year: u16::from_le_bytes([params[0], params[1]]),
-                            month: params[2],
-                            week: params[3],
-                            day: u16::from_le_bytes([params[4], params[5]]),
-                            hour: params[6],
-                            minute: params[7],
-                        })
-                    } else {
-                        None
-                    }
-                }
+                Some(EvtOpcode::OnTimer) => (params.len() >= 10).then(|| GameEvent::OnTimer {
+                    yearly: params[0] != 0,
+                    monthly: params[1] != 0,
+                    weekly: params[2] != 0,
+                    hour: params[3],
+                    minute: params[4],
+                    second: params[5],
+                    half_minutes: u16::from_le_bytes([params[6], params[7]]),
+                }),
                 Some(EvtOpcode::OnLongTimer) => Some(GameEvent::OnLongTimer {
                     timer_data: params.to_vec(),
                 }),

@@ -114,12 +114,13 @@ pub enum GameEvent {
     // ── Timer / conditional ─────────────────────────────────────────────
     /// Timer-based event (fires after delay).
     OnTimer {
-        year: u16,
-        month: u8,
-        week: u8,
-        day: u16,
+        yearly: bool,
+        monthly: bool,
+        weekly: bool,
         hour: u8,
         minute: u8,
+        second: u8,
+        half_minutes: u16,
     },
     /// Long timer (date-based).
     OnLongTimer { timer_data: Vec<u8> },
@@ -352,16 +353,16 @@ impl std::fmt::Display for GameEvent {
             }
             Self::ShowFace { player, expression } => write!(f, "ShowFace(player={} expr={})", player, expression),
             Self::OnTimer {
-                year,
-                month,
-                week,
-                day,
+                yearly,
+                monthly,
+                weekly,
                 hour,
                 minute,
+                second,
+                half_minutes,
             } => write!(
                 f,
-                "OnTimer(y={} m={} w={} d={} h={} min={})",
-                year, month, week, day, hour, minute
+                "OnTimer(yearly={yearly} monthly={monthly} weekly={weekly} {hour:02}:{minute:02}:{second:02} half_minutes={half_minutes})"
             ),
             Self::OnLongTimer { timer_data } => write!(f, "OnLongTimer(data={:02x?})", timer_data),
             Self::OnMapReload => write!(f, "OnMapReload"),
