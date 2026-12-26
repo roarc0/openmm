@@ -400,3 +400,7 @@ MM6.exe reads the active player at 0x496C90 for a lesson and again at 0x49699A o
 ### Temple blessings
 
 At 0x43C445 MM6 clears four donation counters on entry. 0x49DDF7 compares the active member’s previous count to day modulo seven. Effective reputation strictly above 200, 400, 600, 800 and 1000 adds spells 50, 12, 83, 85 and 94 respectively at Master rank and level one plus the weekday. The Baa penalty follows this check. `temple_rewards_use_each_donor_and_survive_party_roundtrip` checks payment, selection, reset, duration and the saved buff records.
+
+### Tavern drinks and tips
+
+0x49F45C charges one gold, sets the MSB-first house bit at party.bin + 0x180, and rolls reactions 68 or 69 with a chance of drunkenness or a 5–10 attribute bonus. 0x49F716 requires that bit before a one-gold tip. 0x43BC20 uses the one-based Games.lod directory position for NPCNews. Reuse the byte at 0x183 plus the tavern index. OpenMM resolves wrapped indices within the region and excludes the zero sentinel. `tavern_drink_unlocks_one_regional_tip_and_survives_reload` and `tavern_flags_and_news_are_distinct_and_roundtrip` verify regional selection, payment, outcome branches and save bytes.

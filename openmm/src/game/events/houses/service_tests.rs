@@ -648,3 +648,31 @@ fn temple_rewards_use_each_donor_and_survive_party_roundtrip() {
     enter(&mut app, 69, "temple");
     assert_eq!(app.world().resource::<HouseProfile>().donations, [0; 4]);
 }
+
+#[test]
+#[ignore = "uses the installed news table and LOD directory"]
+fn tavern_drink_unlocks_one_regional_tip_and_survives_reload() {
+    use openmm_data::save::SaveParty;
+    let mut app = service_app();
+    app.world_mut().resource_mut::<ActiveSave>().party.start_campaign();
+    app.world_mut().resource_mut::<WorldState>().map.name = openmm_data::utils::MapName::try_from("oute3.odm").unwrap();
+    enter(&mut app, 92, "tavern");
+    let gold = app.world().resource::<WorldState>().game_vars.gold;
+    click(&mut app, 3);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.gold, gold);
+    assert!(app.world().resource::<HouseProfile>().reply.is_none());
+    click(&mut app, 2);
+    click(&mut app, 3);
+    let text = app.world().resource::<HouseProfile>().reply.clone().unwrap();
+    let data = app.world().resource::<GameAssets>().data();
+    assert!(data.news_table.as_ref().unwrap().for_map(40).any(|n| n.text == text));
+    let bytes = app.world().resource::<ActiveSave>().party.to_bytes();
+    let saved = SaveParty::parse(&bytes);
+    assert!(saved.had_drink(92) && !saved.had_drink(93));
+    assert_eq!(saved.gold, gold - 2);
+    app.world_mut().resource_mut::<ActiveSave>().party = saved;
+    enter(&mut app, 92, "tavern");
+    click(&mut app, 3);
+    assert_eq!(app.world().resource::<HouseProfile>().reply.as_ref(), Some(&text));
+    assert_eq!(app.world().resource::<ActiveSave>().party.gold, gold - 3);
+}

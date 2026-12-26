@@ -1,0 +1,17 @@
+(
+    id: "tavern_news",
+    elements: [
+        Image((
+            id: "dialogue_background", position: (8.0, 240.0), size: (460.0, 112.0), z: 35,
+            states: {"default": (texture: "icons/leather")},
+        )),
+        Image((
+            id: "dialogue_border", position: (8.0, 235.0), size: (460.0, 5.0), z: 35,
+            states: {"default": (texture: "icons/endcap")},
+        )),
+        Text((
+            id: "reply", position: (12.0, 0.0), size: (448.0, 19.0), z: 36,
+            source: "house.reply", font: "arrus", color: "white", align: "left",
+        )),
+    ],
+)

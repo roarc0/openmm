@@ -7,6 +7,7 @@ pub mod defeat;
 pub mod hire;
 mod quest;
 mod start;
+pub mod tavern;
 use super::character::{CHARACTER_SIZE, SaveCharacter};
 
 /// Total size of party.bin in bytes.

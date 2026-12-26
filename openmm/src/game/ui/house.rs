@@ -20,6 +20,8 @@ pub(crate) enum Service {
     Study(usize),
     Heal,
     Donate,
+    Drink,
+    Tip,
 }
 impl Service {
     fn label(self) -> Label {
@@ -33,6 +35,8 @@ impl Service {
             Self::Room(_) => Label::Room,
             Self::Study(_) => Label::Study,
             Self::Heal => Label::Heal,
+            Self::Drink => Label::Drink,
+            Self::Tip => Label::Tip,
             Self::Donate => Label::Donate,
             Self::Bank(true) => Label::Deposit,
             Self::Bank(false) => Label::Withdraw,
@@ -85,6 +89,7 @@ pub struct HouseProfile {
     pub(crate) direct_dialogue: bool,
     pub(crate) traded: bool,
     pub(crate) notice: String,
+    pub(crate) reply: Option<String>,
     pub balance: i32,
     pub(crate) page: Page,
     pub(crate) services: Vec<ServiceRow>,
@@ -205,6 +210,7 @@ impl PropertySource for HouseProfile {
             };
         }
         match path {
+            "reply" => self.reply.clone(),
             "notice" => Some(self.notice.clone()),
             "balance" if !self.balance_label.is_empty() => Some(format!("{}: {}", self.balance_label, self.balance)),
             "amount" => {

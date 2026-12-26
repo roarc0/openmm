@@ -275,6 +275,64 @@ pub(crate) fn handle(
                             ItemService::Identify => Label::SelectIdentify,
                         }));
                     }
+                    Service::Drink | Service::Tip => {
+                        use crate::game::player::party::creation::SplitMix64;
+                        use openmm_data::save::party::tavern::Drink;
+                        let i = party.active;
+                        if matches!(service, Service::Tip) && !save.party.had_drink(house_id) {
+                            status(label(Label::DrinkFirst));
+                            continue;
+                        }
+                        if state.game_vars.gold < 1 {
+                            status(label(Label::Insufficient));
+                            play(HouseCue::TavernRefusal, &mut sfx);
+                            continue;
+                        }
+                        let mut rng = SplitMix64::seeded();
+                        if matches!(service, Service::Drink) {
+                            if !save.party.buy_drink(house_id) {
+                                continue;
+                            }
+                            house.reply = None;
+                            let result = Drink::roll(|n| rng.index(n));
+                            let cue = match result {
+                                Drink::Drunk | Drink::Hiccup => Cue::Hiccup,
+                                _ => Cue::Drink,
+                            };
+                            let member = &mut party.members[i];
+                            let saved = &mut save.party.characters[i];
+                            match result {
+                                Drink::Drunk => saved.apply_evt_condition(
+                                    &mut member.conditions,
+                                    openmm_data::enums::EvtVariable::COND_DRUNK,
+                                    false,
+                                    clock.ticks(),
+                                ),
+                                Drink::Bonus(index, amount) => {
+                                    member.attr_bonuses[index] = member.attr_bonuses[index].wrapping_add(amount);
+                                    saved.stat_bonuses[index] = member.attr_bonuses[index];
+                                    member.refresh_maxima(assets.data().growth.as_ref(), saved);
+                                }
+                                _ => {}
+                            }
+                            status(label(Label::Hiccup));
+                            play(HouseCue::Food, &mut sfx);
+                            reactions.write(Reaction::house(i, cue));
+                        } else {
+                            let saved = save.party.tavern_tip(house_id);
+                            let Some((slot, news)) = assets.data().news_table.as_ref().and_then(|table| {
+                                table.regional(assets.assets(), &state.map.name.filename(), saved, |n| rng.index(n))
+                            }) else {
+                                continue;
+                            };
+                            house.reply = Some(news.text.clone());
+                            if saved.is_none() {
+                                save.party.remember_tip(house_id, slot);
+                                reactions.write(Reaction::house(i, Cue::Tip));
+                            }
+                        }
+                        state.game_vars.gold -= 1;
+                    }
                     Service::Room(price) => {
                         if state.game_vars.gold < price {
                             play(HouseCue::TavernRefusal, &mut sfx);
@@ -761,6 +819,10 @@ pub(super) fn add_services(
             );
             let room = entry.room_price(merchant);
             profile.add_service(Service::Room(room), label(Label::Room).replace("%d", &room.to_string()));
+            if (92..=112).contains(&entry.id) {
+                profile.add_service(Service::Drink, label(Label::Drink).into());
+                profile.add_service(Service::Tip, label(Label::Tip).into());
+            }
         }
         "training" => {
             let Some(limit) = db.services.training_limit(entry.id) else {

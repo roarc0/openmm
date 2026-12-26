@@ -2,7 +2,7 @@
 //!
 //! Tab-separated text file with 2 header lines, then one news entry per row.
 //! Column layout (0-indexed):
-//!   0: #, 1: Map (MapStats ID), 2: Topic, 3: News Text
+//!   0: #, 1: Map (one-based Games.lod index), 2: Topic, 3: News Text
 
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ use crate::LodSerialise;
 pub struct NpcNewsItem {
     /// 1-based entry index.
     pub index: u16,
-    /// MapStats ID of the map where this news appears.
+    /// one-based Games.lod index of the map where this news appears.
     pub map_id: u16,
     /// Topic/subject label.
     pub topic: String,
@@ -65,6 +65,37 @@ impl NpcNewsTable {
             });
         }
         Ok(NpcNewsTable { items })
+    }
+
+    /// MM6 0x43bc20 searches the Games.lod directory, with region 1 as fallback.
+    /// The saved slot is one byte. Resolve it within the original region to
+    /// disambiguate rows beyond 255, and reserve zero for an unheard tip.
+    pub fn regional<'a>(
+        &'a self,
+        assets: &Assets,
+        map: &str,
+        saved: Option<u8>,
+        pick: impl FnOnce(usize) -> usize,
+    ) -> Option<(u8, &'a NpcNewsItem)> {
+        let map_id = crate::save::travel::map_slot(assets, map)
+            .and_then(|i| i.checked_add(1))
+            .filter(|&id| self.for_map(id).next().is_some())
+            .unwrap_or(1);
+        let mut rows = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(slot, n)| n.map_id == map_id && *slot as u8 != 0 && !n.text.is_empty());
+        let (slot, item) = if let Some(value) = saved {
+            rows.find(|(slot, _)| *slot as u8 == value)?
+        } else {
+            let count = rows.clone().count();
+            if count == 0 {
+                return None;
+            }
+            rows.nth(pick(count))?
+        };
+        Some((slot as u8, item))
     }
 
     /// Get all news items for a given map ID.

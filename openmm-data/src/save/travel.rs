@@ -129,7 +129,7 @@ fn decode(row: &[u8], map: String) -> Destination {
         direction: i16::from_le_bytes([row[12], row[13]]) as i32,
     }
 }
-fn map_slot(a: &Assets, map: &str) -> Option<u16> {
+pub(crate) fn map_slot(a: &Assets, map: &str) -> Option<u16> {
     a.get_lod("games")?
         .list_files()
         .iter()

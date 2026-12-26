@@ -159,7 +159,7 @@ pub(super) fn update(
         return;
     }
     let mut choices = [Vec::new(), Vec::new()];
-    let mut panel_height = 0.;
+    let mut panel_heights = [0.; 2];
     for (entity, element, text, mut node, mut image, mut visibility) in &mut texts {
         // Hovering a topic only changes that label's ink.
         if !relayout && !text.is_changed() {
@@ -194,7 +194,8 @@ pub(super) fn update(
             {
                 block = Block::new(small, &value, w as u32);
             }
-            panel_height = (block.height() + 7).min(344) as f32;
+            let panel_height = (block.height() + 7).min(344) as f32;
+            panel_heights[usize::from(building)] = panel_height;
             height = panel_height - 4.;
             354. - panel_height
         } else if element.element_id == "name" || element.screen_id == "bank" {
@@ -231,9 +232,11 @@ pub(super) fn update(
         }
     }
     for (element, mut node, mut image, mut visibility) in &mut panels {
-        if element.screen_id != "npc_speak" {
-            continue;
-        }
+        let panel_height = match element.screen_id.as_str() {
+            "npc_speak" => panel_heights[0],
+            "tavern" => panel_heights[1],
+            _ => continue,
+        };
         match element.element_id.as_str() {
             "dialogue_background" => {
                 place(&mut node, 8., 352. - panel_height, 460., panel_height);
