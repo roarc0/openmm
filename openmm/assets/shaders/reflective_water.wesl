@@ -154,11 +154,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let bands = sin(drift.x + 0.7 * globals.time) + cos(drift.y - 0.9 * globals.time);
         let light = 0.91 + 0.54 * exp(-12.0 * bands * bands);
         body = mix(body, mix(ground, ground.rrr, 0.24) * tint * light, 0.68 * clarity * (1.0 - smoothstep(0.12, 0.95, depth)));
-        // A thin film over wet soil at the bank. Reduce glints on this
-        // strip to avoid drawing a bright outline along the waterline.
-        let wet_soil = ground * vec3(0.54, 0.63, 0.65) * mix(0.07, 1.0, daylight);
-        body = mix(body, wet_soil, shore * 0.86);
     }
+    // Fade reflections at the bank without changing the shallows' blue tint.
     let reflection = mix(0.13 + 0.19 * hit_weight, 1.0, fresnel);
     let water = mix(body, reflected, reflection * (1.0 - 0.82 * shore));
     let haze = clamp((distance_to_eye - fog.be.x) / max(fog.be.y - fog.be.x, 1.0), 0.0, 1.0);

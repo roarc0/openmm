@@ -212,7 +212,8 @@ Bottom visibility fades with depth, distance and grazing angle. This
 approximates depth because the original maps have no underwater mesh.
 
 The shared atlas mask keeps land at zero. Water stays above the 0.5 cutoff
-and the remaining range encodes a narrow wet edge inside each padded tile.
+and the remaining range fades reflections near the edge of each bank.
+The blue water tint continues to the last water pixel without a soil-colored rim.
 The reflection ray uses a smoother normal than the refracted ray. Four
 bisections refine the first depth crossing to keep reflected silhouettes
 intact. Test the tower and trees beside the New Sorpigal pier, the dirt
