@@ -566,6 +566,10 @@ fn gamepad_uses_gameplay_actions_and_respects_flight_and_modals() {
     for button in [LeftTrigger2, RightTrigger2, West, East, South] {
         assert!(press(UiMode::World, "playing", true, false, button).is_empty());
     }
+    assert_eq!(
+        press(UiMode::World, "playing", false, false, LeftThumb),
+        [r#"ShowScreen("ingame_menu_options")"#]
+    );
     assert!(press(UiMode::World, "spellbook", false, false, RightTrigger).is_empty());
     assert_eq!(
         press(UiMode::TurnBattle, "turnbattle", false, false, South),
@@ -579,4 +583,98 @@ fn gamepad_uses_gameplay_actions_and_respects_flight_and_modals() {
         press(UiMode::TurnBattle, "turnbattle", false, false, Start),
         ["CloseWindow()"]
     );
+}
+
+#[test]
+fn gamepad_follows_menu_rows_and_columns_and_wraps() {
+    use super::gamepad::navigate;
+    use bevy::prelude::*;
+    let buttons = [(127., 180.), (350., 180.), (127., 233.), (350., 233.)]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (x, y))| (Entity::from_raw_u32(i as u32).unwrap(), Vec2::new(x, y)))
+        .collect::<Vec<_>>();
+    let first = buttons[0].0;
+    assert_eq!(navigate(&buttons, None, Vec2::ZERO), Some(first));
+    assert_eq!(navigate(&buttons, Some(first), Vec2::X), Some(buttons[1].0));
+    assert_eq!(navigate(&buttons, Some(first), Vec2::Y), Some(buttons[2].0));
+    assert_eq!(navigate(&buttons, Some(first), Vec2::NEG_Y), Some(buttons[2].0));
+    assert_eq!(navigate(&[], Some(first), Vec2::Y), None);
+}
+
+#[test]
+fn gamepad_selects_visible_npc_topics_and_b_closes_only_the_top_screen() {
+    use super::{
+        ScreenButton, gamepad, interaction,
+        runtime::{RuntimeElement, ScreenActions},
+    };
+    use GamepadButton::*;
+    use bevy::{input::mouse::AccumulatedMouseMotion, prelude::*, ui::UiGlobalTransform};
+
+    let all = screens();
+    let mut app = App::new();
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AccumulatedMouseMotion>()
+        .init_resource::<crate::game::ui::UiState>()
+        .init_resource::<gamepad::Focus>()
+        .init_resource::<ScreenLayers>()
+        .add_message::<ScreenActions>()
+        .add_systems(
+            Update,
+            (
+                gamepad::update,
+                interaction::resolve_buttons,
+                interaction::screen_click,
+                interaction::screen_keys,
+            )
+                .chain(),
+        );
+    let mut layers = app.world_mut().resource_mut::<ScreenLayers>();
+    for screen in ["playing", "npc_speak"] {
+        layers.order.push(screen.into());
+        layers.screens.insert(screen.into(), all[screen].clone());
+    }
+    let id = app.world_mut().spawn(Gamepad::default()).id();
+    for (i, name) in ["topic_0", "topic_1", "topic_2"].into_iter().enumerate() {
+        let index = all["npc_speak"].elements.iter().position(|e| e.id() == name).unwrap();
+        app.world_mut().spawn((
+            ScreenButton,
+            RuntimeElement {
+                screen_id: "npc_speak".into(),
+                index,
+                element_id: name.into(),
+            },
+            ComputedNode {
+                size: Vec2::new(148., 19.),
+                ..default()
+            },
+            UiGlobalTransform::from_xy(550., 160. + 30. * i as f32),
+            if i == 1 {
+                InheritedVisibility::HIDDEN
+            } else {
+                InheritedVisibility::VISIBLE
+            },
+        ));
+    }
+    let press = |app: &mut App, button| {
+        let mut pad = app.world_mut().get_mut::<Gamepad>(id).unwrap();
+        pad.digital_mut().reset_all();
+        pad.digital_mut().press(button);
+        app.update();
+        app.world_mut()
+            .resource_mut::<Messages<ScreenActions>>()
+            .drain()
+            .flat_map(|m| m.actions)
+            .collect::<Vec<_>>()
+    };
+    app.update();
+    assert!(press(&mut app, DPadDown).is_empty());
+    assert_eq!(press(&mut app, South), [r#"NpcTopic("2")"#]);
+    assert_eq!(press(&mut app, East), ["CloseWindow()"]);
+    let mut layers = app.world_mut().resource_mut::<ScreenLayers>();
+    layers.order.push("menu_load".into());
+    layers.screens.insert("menu_load".into(), all["menu_load"].clone());
+    assert_eq!(press(&mut app, East), ["CancelLoad()"]);
+    assert!(app.world().resource::<gamepad::Focus>().target.is_none());
 }

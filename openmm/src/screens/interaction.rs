@@ -444,10 +444,11 @@ pub(super) fn screen_keys(
         return;
     }
 
+    let back = gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::East));
     for screen in layers.keyboard_targets() {
         for (key_name, action_strings) in &screen.keys {
             if let Some(code) = crate::game::controls::parse_key_code(key_name)
-                && keys.just_pressed(code)
+                && (keys.just_pressed(code) || (back && code == KeyCode::Escape))
             {
                 info!("screen key [{}]: {}", screen.id, key_name);
                 actions.try_write(ScreenActions {
@@ -465,6 +466,15 @@ pub(super) fn screen_keys(
     };
     // A targeted interaction can itself issue an attack. Never add a second, untargeted one.
     if !battle && gamepads.iter().any(crate::game::interaction::gamepad_interact) {
+        return;
+    }
+    if !battle
+        && layers.input_screen("playing").is_some()
+        && gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::LeftThumb))
+    {
+        actions.try_write(ScreenActions {
+            actions: vec![r#"ShowScreen("ingame_menu_options")"#.into()],
+        });
         return;
     }
     let flying = world.is_some_and(|w| w.player.fly_mode);
@@ -662,12 +672,19 @@ pub(super) struct ButtonState(Interaction);
 pub(super) struct InputNode(pub Entity);
 
 pub(super) fn resolve_buttons(
+    focus: Res<super::gamepad::Focus>,
     mut buttons: Query<(Entity, Option<&InputNode>, &mut ButtonState)>,
     interactions: Query<&Interaction>,
 ) {
     for (entity, input, mut state) in &mut buttons {
         let target = input.map_or(entity, |node| node.0);
-        state.set_if_neq(ButtonState(interactions.get(target).copied().unwrap_or_default()));
+        let interaction = match focus.target {
+            Some(id) if id == entity && focus.select => Interaction::Pressed,
+            Some(id) if id == entity => Interaction::Hovered,
+            Some(_) => Interaction::None,
+            None => interactions.get(target).copied().unwrap_or_default(),
+        };
+        state.set_if_neq(ButtonState(interaction));
     }
 }
 

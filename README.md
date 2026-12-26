@@ -258,7 +258,13 @@ Use `--reflective-water false` to override the config for one run.
 | A | Cross | Jump in real time or pass in turn-based combat |
 | Start | Options | Enter or leave turn-based combat |
 | Select / View | Select / Share | Toggle flight |
-| A or B | Cross or Circle | Leave a conversation, building or chest |
+| Left stick click | L3 | Open Options while exploring |
+| D-pad | D-pad | Move the gold highlight between menu buttons or dialogue choices |
+| A | Cross | Select the highlighted choice or advance a prompt |
+| B | Circle | Go back, cancel a prompt or skip a skippable video |
+
+Move the mouse to switch back to pointer control. Typing names and answers still requires a keyboard.
+Use the mouse for item grids and drag-and-drop.
 
 In flight, RT/R2 climbs and LT/L2 descends. Use RB/R1 to attack and LB/L1 to cast.
 Press once per action. Combat follows the same recovery rules as keyboard input.

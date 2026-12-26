@@ -113,6 +113,8 @@ pub(super) fn spawn_video_element(
 
 /// Advance inline video frames and dispatch on_end actions.
 pub(super) fn video_tick(
+    pads: Query<&Gamepad>,
+    console: Option<Res<super::debug::console::ConsoleState>>,
     mut commands: Commands,
     time: Res<Time>,
     mut query: Query<(Entity, &mut InlineVideo)>,
@@ -128,7 +130,12 @@ pub(super) fn video_tick(
 
         // Skip check.
         // Ignore skips in the first 100ms to prevent "leaked" inputs from previous screens.
-        if vid.skippable && vid.life_timer > 0.1 && keys.just_pressed(KeyCode::Escape) {
+        if vid.skippable
+            && vid.life_timer > 0.1
+            && (keys.just_pressed(KeyCode::Escape)
+                || (!console.as_ref().is_some_and(|c| c.open)
+                    && pads.iter().any(|p| p.just_pressed(GamepadButton::East))))
+        {
             vid.finished = true;
             if !vid.on_end.is_empty() {
                 actions.try_write(ScreenActions {

@@ -8,6 +8,7 @@ mod dialogue;
 mod elements;
 pub(crate) mod fonts;
 mod format;
+pub(crate) mod gamepad;
 mod indoor_map;
 mod interaction;
 mod inventory;

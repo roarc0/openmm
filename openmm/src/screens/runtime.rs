@@ -34,7 +34,8 @@ impl Plugin for ScreenRuntimePlugin {
             .or_else(in_state(GameState::Loading));
 
         super::reveal::register(app);
-        app.add_plugins(super::bindings::BindingsPlugin)
+        app.init_resource::<super::gamepad::Focus>()
+            .add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()
             .add_message::<crate::game::events::chest::Take>()
             .add_systems(
@@ -172,7 +173,9 @@ impl Plugin for ScreenRuntimePlugin {
             // Interaction and text systems run in Menu, Loading, and Game states.
             .add_systems(
                 PreUpdate,
-                super::interaction::resolve_buttons
+                (super::gamepad::update, super::interaction::resolve_buttons)
+                    .chain()
+                    .after(bevy::input::InputSystems)
                     .after(bevy::ui::UiSystems::Focus)
                     .run_if(screen_states.clone()),
             )

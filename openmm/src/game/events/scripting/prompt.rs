@@ -79,6 +79,8 @@ pub(super) fn layout(ui: Res<UiState>, mut nodes: Query<(&crate::screens::runtim
 }
 
 pub(super) fn input(
+    pads: Query<&Gamepad>,
+    console: Option<Res<crate::screens::debug::console::ConsoleState>>,
     mut keyboard: MessageReader<KeyboardInput>,
     mouse: Res<ButtonInput<MouseButton>>,
     mut queue: ResMut<EventQueue>,
@@ -90,7 +92,9 @@ pub(super) fn input(
         return;
     }
     let mut dismiss = mouse.just_pressed(MouseButton::Left) && ui.prompt_entry.is_none();
-    let mut cancel = false;
+    let controller = !console.is_some_and(|c| c.open);
+    dismiss |= controller && pads.iter().any(|pad| pad.just_pressed(GamepadButton::South));
+    let mut cancel = controller && pads.iter().any(|pad| pad.just_pressed(GamepadButton::East));
     for key in keyboard.read().filter(|k| k.state.is_pressed()) {
         if key.repeat && key.key_code != KeyCode::Backspace {
             continue;

@@ -48,6 +48,7 @@ impl Labels {
 }
 
 pub(crate) fn select(
+    focus: Res<crate::screens::gamepad::Focus>,
     layers: Res<ScreenLayers>,
     mut p: ResMut<Picker>,
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -74,7 +75,7 @@ pub(crate) fn select(
         w.cursor_position()
             .map(|pos| pos * Vec2::new(REF_W / w.width(), REF_H / w.height()))
     });
-    let hover = pos.and_then(|pt| {
+    let pointer = pos.and_then(|pt| {
         screen
             .elements
             .iter()
@@ -86,6 +87,11 @@ pub(crate) fn select(
             })
             .map(|e| e.id.as_str())
     });
+    let focused = focus
+        .target
+        .and_then(|id| nodes.get(id).ok())
+        .map(|(elem, _)| elem.element_id.clone());
+    let hover = focused.as_deref().or(pointer);
     for (e, mut v) in &mut nodes {
         if e.screen_id == panel
             && panel != TOWN
@@ -98,7 +104,7 @@ pub(crate) fn select(
             });
         }
     }
-    let pressed = mouse.just_pressed(MouseButton::Left);
+    let pressed = mouse.just_pressed(MouseButton::Left) || focus.select;
     if keys.just_pressed(KeyCode::Escape) {
         ui.footer.clear();
         return;

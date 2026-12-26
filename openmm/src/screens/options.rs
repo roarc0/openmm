@@ -102,6 +102,7 @@ fn selected(id: &str, cfg: &GameConfig, settings: &ControlSettings) -> bool {
 
 pub(super) fn update(
     layers: Res<ScreenLayers>,
+    focus: Res<super::gamepad::Focus>,
     mut cfg: ResMut<GameConfig>,
     mut settings: ResMut<ControlSettings>,
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -118,6 +119,10 @@ pub(super) fn update(
     let cursor = window
         .cursor_position()
         .map(|pos| pos * Vec2::new(REF_W / window.width(), REF_H / window.height()));
+    let selected_control = focus
+        .target
+        .and_then(|id| overlays.get(id).ok())
+        .map(|(elem, _, _)| elem.element_id.as_str());
     let hovered = cursor
         .and_then(|pos| {
             screen.elements.iter().filter_map(|e| e.as_image()).find(|e| {
@@ -134,9 +139,12 @@ pub(super) fn update(
             })
         })
         .map(|e| e.id.as_str());
-    if let Some(id) = hovered
-        && mouse.just_pressed(MouseButton::Left)
-    {
+    let activated = if focus.select {
+        selected_control
+    } else {
+        hovered.filter(|_| mouse.just_pressed(MouseButton::Left))
+    };
+    if let Some(id) = activated.filter(|id| !matches!(*id, "resume" | "panel")) {
         change(id, &mut cfg, &mut settings);
     }
     for (element, mut vis, mut image) in &mut overlays {

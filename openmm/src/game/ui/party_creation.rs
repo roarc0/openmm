@@ -398,6 +398,14 @@ impl CreationAction {
 }
 
 impl PartyCreationState {
+    fn finish_name(&mut self, party: &mut Party) {
+        if let Some(name) = self.editing.take()
+            && !name.trim().is_empty()
+        {
+            party.members[self.active_member].name = name.trim().to_owned();
+        }
+    }
+
     pub(crate) fn editing_name(&self) -> bool {
         self.editing.is_some()
     }
@@ -468,6 +476,8 @@ impl PartyCreationState {
 }
 
 pub(crate) fn handle_creation_actions(
+    pads: Query<&Gamepad>,
+    console: Option<Res<crate::screens::debug::console::ConsoleState>>,
     mut commands: Commands,
     mut events: MessageReader<CreationAction>,
     mut cs: ResMut<PartyCreationState>,
@@ -488,16 +498,19 @@ pub(crate) fn handle_creation_actions(
         return;
     }
     if cs.editing.is_some() {
-        let index = cs.active_member;
+        if !console.is_some_and(|c| c.open) {
+            if pads.iter().any(|pad| pad.just_pressed(GamepadButton::East)) {
+                cs.editing = None;
+            } else if pads.iter().any(|pad| pad.just_pressed(GamepadButton::South)) {
+                cs.finish_name(party.as_mut());
+            }
+        }
         for key in keyboard.read().filter(|k| k.state.is_pressed()) {
             let Some(name) = cs.editing.as_mut() else { break };
             match key.key_code {
                 KeyCode::Escape => cs.editing = None,
                 KeyCode::Enter | KeyCode::NumpadEnter => {
-                    if !name.trim().is_empty() {
-                        party.members[index].name = name.trim().to_owned();
-                    }
-                    cs.editing = None;
+                    cs.finish_name(party.as_mut());
                 }
                 KeyCode::Backspace => {
                     name.pop();

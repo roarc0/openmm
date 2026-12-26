@@ -147,15 +147,6 @@ pub(crate) fn check_interact_input(
     (key, click, gamepad)
 }
 
-fn check_exit_input(keys: &ButtonInput<KeyCode>, gamepads: &Query<&Gamepad>) -> bool {
-    keys.just_pressed(KeyCode::KeyE)
-        || keys.just_pressed(KeyCode::Enter)
-        || gamepads.iter().any(|gp| {
-            gp.just_pressed(bevy::input::gamepad::GamepadButton::East)
-                || gp.just_pressed(bevy::input::gamepad::GamepadButton::South)
-        })
-}
-
 /// Compute the Y-axis rotation that makes a billboard at `center` face `cam_origin`.
 /// Matches the logic in `billboard_face_camera` for non-SpriteSheet entities.
 pub(crate) fn facing_rotation(cam_origin: Vec3, cam_forward: Vec3, center: Vec3) -> Quat {
@@ -169,14 +160,13 @@ pub(crate) fn facing_rotation(cam_origin: Vec3, cam_forward: Vec3, center: Vec3)
 fn interaction_input(
     layers: Res<crate::screens::runtime::ScreenLayers>,
     keys: Res<ButtonInput<KeyCode>>,
-    gamepads: Query<&Gamepad>,
     console: Option<Res<crate::screens::debug::console::ConsoleState>>,
     mut actions: Option<MessageWriter<ScreenActions>>,
 ) {
     if !console.is_some_and(|c| c.open)
         && !keys.just_pressed(KeyCode::Escape)
         && !keys.get_just_pressed().any(|key| layers.binds_key(*key))
-        && check_exit_input(&keys, &gamepads)
+        && keys.any_just_pressed([KeyCode::KeyE, KeyCode::Enter])
         && let Some(ref mut actions) = actions
     {
         actions.write(ScreenActions {
