@@ -10,7 +10,7 @@ use crate::assets::enums::ActorAttributes;
 
 /// MM6 MapMonster struct size = 0x224 = 548 bytes.
 /// Layout from MMExtension: Scripts/Structs/01 common structs.lua (MapMonster).
-const ACTOR_SIZE_MM6: usize = 548;
+pub(crate) const ACTOR_SIZE_MM6: usize = 548;
 
 /// One monster attack definition (5 bytes). Used in `CommonMonsterProps`.
 ///
@@ -326,7 +326,7 @@ impl Ddm {
 
     /// Verified across all 15 games.lod outdoor deltas. Validate both variable
     /// sections before using this layout, including when there are no names to scan.
-    fn outdoor_actor_offset(data: &[u8]) -> Option<usize> {
+    pub(crate) fn outdoor_actor_offset(data: &[u8]) -> Option<usize> {
         const COUNT_OFFSET: usize = 1944;
         const FIXED_SIZE: usize = 86292; // includes both counts and all fixed map state
         const OBJECT_SIZE: usize = 100;

@@ -139,6 +139,30 @@ impl History {
         }
     }
 
+    pub(super) fn native_updates(&self) -> impl Iterator<Item = (&str, Vec<openmm_data::save::actors::ActorUpdate>)> {
+        self.0.iter().filter_map(|(map, rows)| {
+            let updates: Vec<_> = rows
+                .iter()
+                .filter_map(|(origin, row)| {
+                    let Origin::Placed(slot) = *origin else { return None };
+                    let [x, y, z] = row.position;
+                    let feet = [x, -z, y - row.half_height?];
+                    if !feet.iter().all(|v| (i16::MIN as f32..=i16::MAX as f32).contains(v)) {
+                        return None;
+                    }
+                    Some(openmm_data::save::actors::ActorUpdate {
+                        slot,
+                        hp: row.hp,
+                        position: feet.map(|v| v.round() as i16),
+                        alerted: row.alerted,
+                        removed: row.removed,
+                    })
+                })
+                .collect();
+            (!updates.is_empty()).then_some((map.as_str(), updates))
+        })
+    }
+
     pub(super) fn record(&mut self, map: &MapName, actors: &LiveActors) {
         // Keep absent slots, including defeated actors and pending lazy spawns.
         let saved = self.0.entry(map.to_string()).or_default();
@@ -177,6 +201,8 @@ pub(crate) struct Snapshot {
     hp: i16,
     max_hp: i16,
     position: [f32; 3],
+    #[serde(default)]
+    half_height: Option<f32>,
     home: [f32; 3],
     guard: [f32; 3],
     target: [f32; 3],
@@ -215,6 +241,7 @@ impl Snapshot {
             hp: actor.hp.max(0),
             max_hp: actor.max_hp,
             position: pos.to_array(),
+            half_height: Some(actor.sprite_half_height),
             home: actor.initial_position.to_array(),
             guard: actor.guarding_position.to_array(),
             target: actor.wander_target.to_array(),
@@ -246,6 +273,7 @@ impl Snapshot {
             hp,
             max_hp,
             position,
+            half_height: _,
             home,
             guard,
             target,

@@ -3,6 +3,7 @@
 //! Each sub-module owns one binary chunk from a `.mm6` LOD save archive
 //! and provides parse + round-trip serialization.
 
+pub mod actors;
 pub mod buffs;
 pub mod character;
 pub mod clock;

@@ -159,3 +159,49 @@ fn encounter_refills_use_elapsed_days_and_preserve_quest_slots() {
     assert!(!slots.contains_key(&Origin::Generated(0)));
     assert!(slots.contains_key(&Origin::Placed(0)) && slots.contains_key(&Origin::Summoned(0, 0)));
 }
+
+#[test]
+#[ignore = "installed MM6 save000 New Sorpigal roster"]
+fn imported_checkpoint_writes_only_the_native_placed_slot() {
+    use openmm_data::{assets::ddm::Ddm, save::file::SaveFile};
+    let path = std::path::PathBuf::from(openmm_data::get_data_path())
+        .parent()
+        .unwrap()
+        .join("Saves/save000.mm6");
+    let original = std::fs::read(&path).unwrap();
+    let before = SaveFile::open(&path).unwrap().get_file_ci("oute3.ddm").unwrap();
+    let mut save = ActiveSave::from_file(path.clone()).unwrap();
+    let mut actor = monster();
+    actor.hp = 0;
+    actor.alert();
+    let row = Snapshot::capture(&actor, Vec3::new(10., 130., -20.), MonsterAiMode::Wander);
+    save.session.actors.0.insert(
+        "oute3.odm".into(),
+        MapActors::from([(Origin::Placed(1), row.clone()), (Origin::Generated(0), row)]),
+    );
+    let mut world = crate::game::state::WorldState::default();
+    let mut party = crate::game::player::party::Party::default();
+    let mut clock = crate::game::state::GameTime::default();
+    super::super::load::populate_state_from_save(&save, &mut world, &mut party, &mut clock);
+    let dir = std::env::temp_dir().join(format!(
+        "openmm-native-{}-{}",
+        std::process::id(),
+        chrono::Local::now().timestamp_nanos_opt().unwrap()
+    ));
+    let file =
+        super::super::write::write_checkpoint(&dir, &save, &world, &party, &clock, &Transform::default(), 0.).unwrap();
+    let mut after = SaveFile::open(&file).unwrap().get_file_ci("oute3.ddm").unwrap();
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+    let actors = Ddm::parse_from_data(&after).unwrap();
+    assert_eq!(actors[1].position, [10, 20, 50]);
+    assert_eq!((actors[1].hp, actors[1].ai_state), (0, 5));
+    let base = 1948 + 548;
+    assert_eq!(after[base + 0x3e], 4);
+    for range in [0x28..0x2a, 0x3e..0x3f, 0x7e..0x84, 0xa0..0xa4] {
+        let span = base + range.start..base + range.end;
+        after[span.clone()].copy_from_slice(&before[span]);
+    }
+    assert!(after == before);
+    assert!(std::fs::read(path).unwrap() == original);
+}

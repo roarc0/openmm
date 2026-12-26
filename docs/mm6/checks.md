@@ -286,3 +286,7 @@ MM6.exe 0x42C71F–0x42C83B and 0x454BD0 guide the encounter rolls, placement an
 ## Stun impulse
 
 MM6.exe 0x4319BE–0x431A65 writes recovery and a scaled velocity. OpenMM applies horizontal recoil through the collision probes, stores residual velocity in the checkpoint and estimates drag using elapsed time. Run `a_stun_impulse_cannot_skip_a_thin_door` and `snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns`.
+
+## Native actor checkpoint
+
+Run `imported_checkpoint_writes_only_the_native_placed_slot` with the installed save000. It reopens a temporary archive, compares every unrelated decompressed New Sorpigal byte and checks the source file byte for byte. `indoor_slot_update_rejects_truncation_and_preserves_tail` uses a synthetic DLV. Existing native slots receive HP, foot coordinates, alert escalation, death and removal. Fresh campaigns, extra encounters and unsupported map layouts rely on the session overlay. Original-engine loading still needs a separate check.

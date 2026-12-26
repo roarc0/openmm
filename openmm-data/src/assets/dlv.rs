@@ -57,10 +57,11 @@ impl Dlv {
 
     /// MM6.exe 0x44FA2E..0x44FA76 writes the count at 8 + 0x36B, then
     /// the same packed records as outdoors. The count is unaligned.
+    pub(crate) const ACTOR_COUNT_OFFSET: usize = 8 + 0x36B;
+
     pub(crate) fn parse_actors(data: &[u8]) -> Result<Vec<DdmActor>, Box<dyn Error>> {
-        const COUNT_OFFSET: usize = 8 + 0x36B;
         let mut cursor = Cursor::new(data);
-        cursor.set_position(COUNT_OFFSET as u64);
+        cursor.set_position(Self::ACTOR_COUNT_OFFSET as u64);
         let count = cursor.read_u32::<LittleEndian>()? as usize;
         let actors = Ddm::parse_actors_at(data, cursor.position() as usize, count);
         if actors.len() != count {

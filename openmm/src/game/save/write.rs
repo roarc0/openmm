@@ -165,7 +165,12 @@ pub(super) fn write_checkpoint(
     let file = dir.join(format!("{name}.mm6"));
     let pending = dir.join(format!(".{name}.tmp"));
     // The data writer creates the staging file exclusively. Only clean up a file we own.
-    SaveFile::write_patched(&active.path, &pending, &chunks)?;
+    let maps = if session.fresh_maps {
+        Vec::new()
+    } else {
+        session.actors.native_updates().collect()
+    };
+    source.publish_checkpoint(&pending, &chunks, maps)?;
     let result = (|| -> SaveResult<()> {
         let check = SaveFile::open(&pending)?;
         if chunks
