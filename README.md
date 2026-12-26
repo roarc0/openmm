@@ -138,6 +138,20 @@ cargo build --release
 cargo run --release
 ```
 
+For a repeatable comparison, keep the same save, map, resolution and heading.
+The following example warms up for 150 frames after loading, measures 750
+frames, prints median and 95th percentile frame times, then exits. Change
+`modern` to `classic` for the other preset. Omit `OPENMM_BENCH_YAW` to
+keep the spawn heading.
+
+```bash
+OPENMM_BENCH_YAW=-172.3 cargo run --release -p openmm --example frame_times -- \
+  --map d01 --profile modern --fps-cap 0 --vsync off --ssao false --width 1920 --height 1080
+```
+
+A compositor can still limit presentation to the monitor refresh rate. Check
+for a flat frame time before attributing a performance limit to the renderer.
+
 ## Running the Game
 
 After building, run the executable:
@@ -297,7 +311,7 @@ Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
 
 | Command | Description |
 |---------|-------------|
-| `debug` | Toggle debug HUD overlay |
+| `debug` | Toggle the debug HUD. Hiding it stops CPU polling and chart updates while frame timing stays available. |
 | `clear` | Clear console output |
 | `help` | List all available commands |
 | `exit` | Quit the game |
