@@ -490,9 +490,11 @@ fn sync_player_to_world_state(
     player_query: Query<&Transform, With<Player>>,
 ) {
     if let Ok(transform) = player_query.single() {
-        world_state.player.position = transform.translation;
         let (yaw, _, _) = transform.rotation.to_euler(EulerRot::YXZ);
-        world_state.player.yaw = yaw;
+        if world_state.player.position != transform.translation || world_state.player.yaw != yaw {
+            world_state.player.position = transform.translation;
+            world_state.player.yaw = yaw;
+        }
     }
 }
 
@@ -530,5 +532,26 @@ fn water_overlay_system(
         actions.try_write(crate::screens::runtime::ScreenActions {
             actions: vec![action.to_string()],
         });
+    }
+}
+
+#[cfg(test)]
+mod sync_tests {
+    use super::*;
+    use crate::game::state::WorldState;
+
+    #[test]
+    fn idle_player_does_not_invalidate_world_bindings() {
+        let mut app = App::new();
+        app.init_resource::<WorldState>()
+            .add_systems(Update, sync_player_to_world_state);
+        let player = app.world_mut().spawn((Player, Transform::from_xyz(1.0, 2.0, 3.0))).id();
+        app.update();
+        let initial = app.world().resource_ref::<WorldState>().last_changed();
+        app.update();
+        assert_eq!(initial, app.world().resource_ref::<WorldState>().last_changed());
+        app.world_mut().get_mut::<Transform>(player).unwrap().rotate_y(1.0);
+        app.update();
+        assert!((app.world().resource::<WorldState>().player.yaw - 1.0).abs() < 1e-5);
     }
 }

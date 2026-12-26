@@ -59,7 +59,7 @@ fn attach_water(
     mut commands: Commands,
     terrain: NewTerrain,
     pools: Query<Entity, Added<MeshMaterial3d<BspWaterMaterial>>>,
-    terrain_materials: Res<Assets<TerrainMaterial>>,
+    mut terrain_materials: ResMut<Assets<TerrainMaterial>>,
     sky: Query<&MeshMaterial3d<SkyMaterial>>,
     skies: Res<Assets<SkyMaterial>>,
     mut materials: ResMut<Assets<ReflectiveWater>>,
@@ -77,9 +77,10 @@ fn attach_water(
         sky_projection: SKY_PROJECTION,
     };
     for (entity, mesh, handle) in &terrain {
-        let Some(mat) = terrain_materials.get(handle.id()) else {
+        let Some(mut mat) = terrain_materials.get_mut(handle.id()) else {
             continue;
         };
+        mat.extension.reflective_overlay = 1;
         let surface = materials.add(ReflectiveWater {
             mask: Some(mat.extension.water_mask.clone()),
             ..water.clone()
@@ -124,6 +125,7 @@ mod tests {
             base: default(),
             extension: WaterExtension {
                 water_mask: mask.clone(),
+                reflective_overlay: 0,
                 water_texture: default(),
             },
         });
@@ -133,6 +135,9 @@ mod tests {
         app.update();
 
         let world = app.world();
+        let handle = world.get::<MeshMaterial3d<TerrainMaterial>>(terrain).unwrap();
+        let base = world.resource::<Assets<TerrainMaterial>>().get(handle.id()).unwrap();
+        assert_eq!(base.extension.reflective_overlay, 1);
         let children = world.get::<Children>(terrain).unwrap();
         assert_eq!(children.len(), 1);
         let surface = children[0];

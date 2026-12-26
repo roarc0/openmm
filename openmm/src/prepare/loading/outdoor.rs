@@ -26,13 +26,30 @@ pub(super) fn step_build_terrain(progress: &mut LoadingProgress) {
     }
 }
 
+fn water_mask_image(mask: image::DynamicImage) -> Image {
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    // Image::from_dynamic expands grayscale to RGBA. Both water passes only sample red.
+    let mask = mask.into_luma8();
+    Image::new(
+        Extent3d {
+            width: mask.width(),
+            height: mask.height(),
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        mask.into_raw(),
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
 pub(super) fn step_build_atlas(progress: &mut LoadingProgress, game_assets: &GameAssets) {
     if let Some(tile_table) = &progress.tile_table {
         match tile_table.atlas_image(game_assets.assets()) {
             Ok(mut atlas) => {
                 let mask = openmm_data::image::extract_water_mask(&mut atlas);
                 progress.terrain_texture = Some(crate::assets::dynamic_to_bevy_image(atlas));
-                progress.water_mask = Some(crate::assets::dynamic_to_bevy_image(mask));
+                progress.water_mask = Some(water_mask_image(mask));
 
                 // Load water texture
                 progress.water_texture = game_assets.lod().bitmap("wtrtyl").map(|img| {
@@ -206,5 +223,21 @@ pub(super) fn step_done(
         commands.remove_resource::<LoadingProgress>();
         commands.remove_resource::<LoadRequest>();
         game_state.set(GameState::Game);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terrain_mask_keeps_one_byte_per_pixel() {
+        let mask = image::GrayImage::from_raw(2, 1, vec![0, 255]).unwrap();
+        let texture = water_mask_image(image::DynamicImage::ImageLuma8(mask));
+        assert_eq!(
+            texture.texture_descriptor.format,
+            bevy::render::render_resource::TextureFormat::R8Unorm
+        );
+        assert_eq!(texture.data.unwrap(), [0, 255]);
     }
 }

@@ -19,6 +19,9 @@ var water_mask_texture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103)
 var water_mask_sampler: sampler;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(104)
+var<uniform> reflective_overlay: u32;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
     // Get standard PBR input (includes base_color from the atlas texture)
@@ -28,6 +31,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     // The mask uses nearest filtering so water edges stay sharp.
     let mask_val = textureSample(water_mask_texture, water_mask_sampler, in.uv).r;
 
+    // Keep an opaque depth/color sample for reflection rays, without
+    // lighting and animating another water surface underneath the overlay.
+    if reflective_overlay != 0u && mask_val > 0.5 {
+        return pbr_input.material.base_color;
+    }
     if mask_val > 0.5 {
         let t = globals.time;
 

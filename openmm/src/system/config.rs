@@ -176,6 +176,10 @@ struct Cli {
     #[arg(long)]
     visible_sun: Option<bool>,
 
+    /// Hold outdoor lighting at noon without pausing gameplay time
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    fixed_sun: Option<bool>,
+
     /// Cast shadows from billboard decorations
     #[arg(long)]
     billboard_shadows: Option<bool>,
@@ -271,6 +275,7 @@ struct ConfigFile {
     reflective_water: Option<bool>,
     shadows: Option<bool>,
     visible_sun: Option<bool>,
+    fixed_sun: Option<bool>,
     billboard_shadows: Option<bool>,
     actor_shadows: Option<bool>,
     depth_of_field: Option<bool>,
@@ -369,6 +374,8 @@ pub struct GameConfig {
     pub reflective_water: bool,
     /// Draw a visible sun disc in the sky
     pub visible_sun: bool,
+    /// Keep outdoor lighting at noon while gameplay time advances.
+    pub fixed_sun: bool,
     /// Billboard decorations cast shadows
     pub billboard_shadows: bool,
     /// Actor sprites (NPCs, monsters) cast shadows
@@ -442,6 +449,7 @@ impl Default for GameConfig {
             shadows: true,
             reflective_water: false,
             visible_sun: true,
+            fixed_sun: false,
             billboard_shadows: false,
             actor_shadows: false,
             depth_of_field: false,
@@ -561,6 +569,7 @@ impl GameConfig {
             tonemapping: resolve!(cli.tonemapping, file_cfg.tonemapping, d.tonemapping),
             reflective_water: resolve!(cli.reflective_water, file_cfg.reflective_water, d.reflective_water),
             shadows: resolve!(cli.shadows, file_cfg.shadows, d.shadows),
+            fixed_sun: resolve!(cli.fixed_sun, file_cfg.fixed_sun, d.fixed_sun),
             visible_sun: resolve!(cli.visible_sun, file_cfg.visible_sun, d.visible_sun),
             billboard_shadows: resolve!(cli.billboard_shadows, file_cfg.billboard_shadows, d.billboard_shadows),
             actor_shadows: resolve!(cli.actor_shadows, file_cfg.actor_shadows, d.actor_shadows),
@@ -650,6 +659,15 @@ impl GameConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_sun_can_be_overridden_for_comparisons() {
+        assert!(!GameConfig::default().fixed_sun);
+        let file: ConfigFile = toml::from_str("fixed_sun = true").unwrap();
+        assert_eq!(file.fixed_sun, Some(true));
+        let cli = Cli::try_parse_from(["openmm", "--fixed-sun", "false"]).unwrap();
+        assert_eq!(cli.fixed_sun, Some(false));
+    }
 
     #[test]
     fn reflective_water_is_opt_in_from_file_or_cli() {

@@ -41,15 +41,28 @@ impl GameTime {
         self.paused
     }
 
-    /// Skip forward by `hours` in-game hours (console `time advance <hours>`).
+    /// Adjust by signed in-game hours (console `time add <hours>`), stopping at the epoch.
     pub fn advance_hours(&mut self, hours: f32) {
         // 1 hour = 60 game minutes = 60 real seconds (since 1 sec = 1 game minute)
-        self.elapsed_secs += hours as f64 * 60.0 * SECS_PER_GAME_MINUTE;
+        if hours.is_finite() {
+            let next = self.elapsed_secs + hours as f64 * 60.0 * SECS_PER_GAME_MINUTE;
+            self.elapsed_secs = next.max(-(self.start_minute as f64) * SECS_PER_GAME_MINUTE);
+        }
     }
 
     /// Total in-game minutes since the epoch.
     pub fn total_minutes(&self) -> u64 {
-        self.start_minute + (self.elapsed_secs / SECS_PER_GAME_MINUTE) as u64
+        self.fractional_minutes() as u64
+    }
+
+    fn fractional_minutes(&self) -> f64 {
+        self.start_minute as f64 + self.elapsed_secs / SECS_PER_GAME_MINUTE
+    }
+
+    /// Ten lighting samples per game minute (one real second at normal speed).
+    pub(crate) fn lighting_time(&self) -> f32 {
+        let minutes = self.fractional_minutes() % time::MINS_PER_DAY as f64;
+        ((minutes * 10.0).floor() / (10 * time::MINS_PER_DAY) as f64) as f32
     }
 
     /// Minute within the current hour (0–59).
@@ -78,7 +91,7 @@ impl GameTime {
     /// Computed from fractional seconds (not integer minutes) so the sun and
     /// shadows move smoothly between game-minute ticks.
     pub fn time_of_day(&self) -> f32 {
-        let total_mins_f = self.start_minute as f64 + self.elapsed_secs / SECS_PER_GAME_MINUTE;
+        let total_mins_f = self.fractional_minutes();
         let mins_per_day = time::MINS_PER_DAY as f64;
         ((total_mins_f % mins_per_day) / mins_per_day) as f32
     }
@@ -206,7 +219,7 @@ fn update_time_registry(
 /// Advance the game clock. 1 real second = 1 in-game minute.
 /// Does not run when `UiMode` is not `World` (menus, dialogue, etc.) or when
 /// the clock is explicitly paused via `GameTime::set_paused`.
-fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>) {
+pub(crate) fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>) {
     if !game_time.paused {
         game_time.elapsed_secs += time.delta_secs_f64();
     }
@@ -215,6 +228,34 @@ fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lighting_updates_ten_times_per_second_and_tracks_clock_jumps() {
+        let mut clock = GameTime::default();
+        let mut samples = Vec::new();
+        for frame in 0..120 {
+            clock.elapsed_secs = frame as f64 / 120.0;
+            samples.push(clock.lighting_time());
+        }
+        samples.dedup();
+        assert_eq!(samples.len(), 10);
+        clock.elapsed_secs = 0.0;
+        clock.advance_hours(15.0);
+        assert_eq!(clock.lighting_time(), 0.0);
+    }
+
+    #[test]
+    fn rewinding_keeps_the_calendar_and_sun_in_sync() {
+        let mut clock = GameTime::from_calendar(1000, 0, 1, 1, 0);
+        clock.advance_hours(-2.0);
+        assert_eq!(clock.to_calendar(), (1000, 0, 0, 23, 0));
+        assert_eq!(clock.time_of_day(), 23.0 / 24.0);
+        clock.advance_hours(-24.0);
+        assert_eq!(clock.total_minutes(), 0);
+        assert_eq!(clock.time_of_day(), 0.0);
+        clock.advance_hours(f32::NAN);
+        assert_eq!(clock.time_of_day(), 0.0);
+    }
 
     #[test]
     fn hud_clock_only_changes_on_a_new_minute() {

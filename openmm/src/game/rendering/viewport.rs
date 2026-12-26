@@ -175,7 +175,7 @@ pub(crate) fn update_viewport(
     cfg: Res<GameConfig>,
     ui_assets: Res<UiAssets>,
     mut images: ResMut<Assets<Image>>,
-    mut player_cameras: Query<(Entity, &mut Camera), With<PlayerCamera>>,
+    mut player_cameras: Query<(Entity, &mut Camera, Option<&RenderTarget>), With<PlayerCamera>>,
     scale_state: Option<ResMut<RenderScaleState>>,
 ) {
     let Ok(window) = windows.single() else {
@@ -206,7 +206,7 @@ pub(crate) fn update_viewport(
         if let Some(state) = scale_state {
             commands.entity(state.display_node).despawn();
             // Restore camera to render to the primary window.
-            for (cam_entity, _) in player_cameras.iter() {
+            for (cam_entity, _, _) in player_cameras.iter() {
                 commands.entity(cam_entity).insert(RenderTarget::default());
             }
             commands.remove_resource::<RenderScaleState>();
@@ -214,7 +214,7 @@ pub(crate) fn update_viewport(
 
         let pos = UVec2::new(vp_x, vp_y);
         let size = UVec2::new(vp_w, vp_h);
-        for (_, mut camera) in player_cameras.iter_mut() {
+        for (_, mut camera, _) in player_cameras.iter_mut() {
             let changed = camera
                 .viewport
                 .as_ref()
@@ -273,11 +273,14 @@ pub(crate) fn update_viewport(
                 });
             }
         }
-        // Camera targets the existing render texture (no viewport — fills the image).
-        let handle = state.image.clone();
-        for (cam_entity, mut camera) in player_cameras.iter_mut() {
-            commands.entity(cam_entity).insert(image_target(handle.clone()));
-            camera.viewport = None;
+        // A camera can be replaced while the scaled texture is still alive.
+        for (entity, mut camera, target) in &mut player_cameras {
+            if !matches!(target, Some(RenderTarget::Image(image)) if image.handle == state.image) {
+                commands.entity(entity).insert(image_target(state.image.clone()));
+            }
+            if camera.viewport.is_some() {
+                camera.viewport = None;
+            }
         }
     } else {
         // First time at this scale — create render target and display node.
@@ -313,7 +316,7 @@ pub(crate) fn update_viewport(
             ))
             .id();
 
-        for (cam_entity, mut camera) in player_cameras.iter_mut() {
+        for (cam_entity, mut camera, _) in player_cameras.iter_mut() {
             commands.entity(cam_entity).insert(image_target(image_handle.clone()));
             camera.viewport = None;
         }
@@ -323,5 +326,41 @@ pub(crate) fn update_viewport(
             display_node,
             cached_key: key,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scaled_view_reuses_target_and_rebinds_new_camera() {
+        let mut app = App::new();
+        app.insert_resource(GameConfig {
+            render_scale: 0.5,
+            ..default()
+        })
+        .init_resource::<UiAssets>()
+        .init_resource::<Assets<Image>>()
+        .add_systems(Update, update_viewport);
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        let cam = app.world_mut().spawn((Camera::default(), PlayerCamera)).id();
+        app.update();
+        let ticks = |app: &App| {
+            let entity = app.world().entity(cam);
+            (
+                entity.get_ref::<RenderTarget>().unwrap().last_changed(),
+                entity.get_ref::<Camera>().unwrap().last_changed(),
+            )
+        };
+        let initial = ticks(&app);
+        app.update();
+        assert_eq!(initial, ticks(&app));
+        let other = app.world_mut().spawn((Camera::default(), PlayerCamera)).id();
+        app.update();
+        let image = &app.world().resource::<RenderScaleState>().image;
+        assert!(
+            matches!(app.world().get::<RenderTarget>(other), Some(RenderTarget::Image(target)) if target.handle == *image)
+        );
     }
 }

@@ -458,7 +458,7 @@ pub(super) fn player_look(
 
     for mut transform in player_query.iter_mut() {
         // Mouse yaw
-        if mouse_active {
+        if mouse_active && delta.x != 0.0 {
             let yaw = -(sens_x * delta.x * window_scale).to_radians();
             transform.rotate_y(yaw);
         }
@@ -470,6 +470,12 @@ pub(super) fn player_look(
 
     const PITCH_STEP: f32 = 10.0 * std::f32::consts::PI / 180.0;
 
+    if (!mouse_active || delta.y == 0.0)
+        && gp_look.y == 0.0
+        && !keys.any_just_pressed([KeyCode::PageDown, KeyCode::Delete, KeyCode::End])
+    {
+        return;
+    }
     for mut transform in camera_query.iter_mut() {
         let (_, mut pitch, _) = transform.rotation.to_euler(EulerRot::YXZ);
         // Mouse pitch

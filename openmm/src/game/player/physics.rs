@@ -43,7 +43,9 @@ fn gravity_system(
 
     let dt = time.delta_secs();
 
-    for (mut transform, mut physics) in query.iter_mut() {
+    for (mut player_transform, mut physics) in query.iter_mut() {
+        // Gravity and floor clamping cancel at rest. Only propagate the final pose.
+        let mut transform = *player_transform;
         let feet_y = transform.translation.y - settings.eye_height;
 
         let terrain_h = height_map
@@ -132,5 +134,35 @@ fn gravity_system(
                 }
             }
         }
+        player_transform.set_if_neq(transform);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gravity_leaves_grounded_transforms_clean() {
+        let mut app = App::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+        app.insert_resource(time)
+            .init_resource::<crate::game::state::WorldState>()
+            .init_resource::<PlayerSettings>()
+            .insert_resource(TerrainHeightMap {
+                heights: vec![0; 128 * 128],
+            })
+            .add_systems(Update, gravity_system);
+        let id = app
+            .world_mut()
+            .spawn((Player, PlayerPhysics::default(), Transform::default()))
+            .id();
+        app.update();
+        let pose = |app: &App| app.world().entity(id).get_ref::<Transform>().unwrap().last_changed();
+        let settled = pose(&app);
+        assert!(app.world().get::<PlayerPhysics>(id).unwrap().on_ground);
+        app.update();
+        assert_eq!(settled, pose(&app));
     }
 }

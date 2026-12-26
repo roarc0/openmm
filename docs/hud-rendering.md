@@ -7,6 +7,8 @@
 - All asset positions scale by `scale_x = window_w / 640` and `scale_y = window_h / 480` independently (non-uniform scaling for widescreen)
 - Runtime screen images use `NodeImageMode::Stretch` so textures fill their scaled bounds. At 1920×1080, a 40×12 reference image or bitmap label occupies 120×27 pixels.
 
+At reduced render scales, the camera reuses its GPU image across frames. A replacement camera binds the same image. Player motion and camera pitch updates avoid marking an unchanged pose dirty. Stationary billboards reuse their facing until the camera, sprite transform or visibility changes.
+
 ## HUD Elements
 
 - Six border pieces (border1–6)
@@ -63,7 +65,9 @@
 
 ## Lighting and Day/Night Cycle
 
-- `GameTime::time_of_day()` drives the sun and sky over 24 real minutes per day. See [Game state](game-state.md).
+- `fixed_sun = true` in `openmm.toml` holds the outdoor sun, ambient light, fog, sky color and sprite tints at noon. The game clock, cloud scroll and waves keep running. Shadow maps still render when enabled. The default is false.
+- Compare the same scene with `just run map=oute3 --fixed-sun true` and `just run map=oute3 --fixed-sun false`. Use `--shadows false` to test the cost of shadow rendering separately.
+- `GameTime::lighting_time()` samples the clock ten times per game minute for outdoor light, sky and sprite tints. See [Game state](game-state.md).
 - The CPU updates Bevy’s directional light roughly ten times per second while time advances. The sky and water shaders use the same light direction and sun visibility as the renderer. The shadow camera uses a fixed Z up vector so it stays stable through noon.
 - The player camera owns the ambient light. In enhanced outdoor mode its brightness ranges from 56 at midnight to 140 at noon, keeping tinted noon light close to the original white ambient level. Indoors it follows the current sector.
 - Classic mode and zero-illuminance nights skip directional shadow maps.
@@ -99,6 +103,8 @@ With `reflective_water = true` in `openmm.toml` or `--reflective-water` at start
 `game/rendering/water.rs` adds a masked surface sharing the outdoor terrain mesh
 and replaces the animated material on whole `WtrTyl` faces. The original terrain
 stays in the opaque pass so its depth and color are available for reflections.
+The opaque shader skips legacy waves and PBR lighting on covered water pixels.
+The two passes share one single-channel R8 mask.
 The outdoor camera enables a depth prepass and one scene color copy through
 Bevy’s screen-space transmission pass.
 

@@ -76,6 +76,7 @@ impl Plugin for LightingPlugin {
             .add_systems(
                 Update,
                 animate_day_cycle
+                    .after(crate::game::state::time::advance_game_time)
                     .run_if(in_state(GameState::Game))
                     .run_if(crate::game::ui::is_world_mode),
             );
@@ -87,12 +88,16 @@ fn reset_lighting(mut state: ResMut<LightingState>) {
     *state = LightingState::default();
 }
 
+pub(super) fn outdoor_lighting_time(clock: &GameTime, fixed_sun: bool) -> f32 {
+    if fixed_sun { 0.5 } else { clock.lighting_time() }
+}
+
 /// Spawn the directional sun light. Outdoor only — gated by a `run_if` on
 /// `PreparedIndoorWorld` absence. Indoor dungeons are lit entirely by the
 /// party torch and decoration point lights, so skipping the sun entity avoids
 /// running the shadow cascade pass on a light with 0 illuminance.
 fn sun_setup(mut commands: Commands, cfg: Res<GameConfig>, game_time: Res<GameTime>) {
-    let tod = game_time.time_of_day();
+    let tod = outdoor_lighting_time(&game_time, cfg.fixed_sun);
     let (dir_transform, color, illuminance) = sun_from_time(tod);
 
     let illuminance = sun_illuminance(&cfg, illuminance);
@@ -239,11 +244,7 @@ pub fn sprite_tint_from_time(tod: f32) -> Color {
 /// Drive all frame-to-frame lighting state: sun direction/ambient, lit/unlit
 /// mode toggle for terrain and models, and the two global sprite tint vec4s.
 ///
-/// Sprite tints are pushed into [`SpriteTintBuffers`] every frame; the
-/// render-world plugin in `sprites::tint_buffer` extracts that resource and
-/// uploads it into a single shared uniform buffer via `queue.write_buffer`,
-/// which every sprite material already binds. No per-material iteration
-/// happens here — day/night transitions are continuous and free.
+/// Upload shared sprite tints on lighting ticks. Indoor tints stay constant.
 #[allow(clippy::too_many_arguments)]
 fn animate_day_cycle(
     game_time: Res<GameTime>,
@@ -261,16 +262,30 @@ fn animate_day_cycle(
     player_query: Query<&Transform, With<Player>>,
 ) {
     let is_indoor = map.is_indoor();
-    let tod = game_time.time_of_day();
+    let tod = if is_indoor {
+        0.0
+    } else {
+        outdoor_lighting_time(&game_time, cfg.fixed_sun)
+    };
 
-    apply_lighting_mode_switch(
-        &cfg,
-        &mut lighting_state,
-        &mut std_materials,
-        terrain_materials.as_deref_mut(),
-        &model_query,
-        is_indoor,
-    );
+    if cfg.lighting != lighting_state.last_mode {
+        apply_lighting_mode_switch(
+            &cfg,
+            &mut lighting_state,
+            &mut std_materials,
+            terrain_materials.as_deref_mut(),
+            &model_query,
+            is_indoor,
+        );
+    }
+
+    if lighting_state.last_lighting_time != Some(tod) {
+        let (regular, selflit, _) = compute_sprite_tints(tod, is_indoor);
+        tint_buffers.set_if_neq(SpriteTintBuffers { regular, selflit });
+        lighting_state.last_lighting_time = Some(tod);
+    } else if !is_indoor {
+        return;
+    }
 
     update_sun_and_ambient(
         tod,
@@ -282,10 +297,6 @@ fn animate_day_cycle(
         &mut ambient_query,
         &player_query,
     );
-
-    // Avoid re-extracting identical tint data indoors or while the clock is stopped.
-    let (regular, selflit, _) = compute_sprite_tints(tod, is_indoor);
-    tint_buffers.set_if_neq(SpriteTintBuffers { regular, selflit });
 }
 
 /// Toggle model/terrain materials between lit (enhanced) and unlit (flat) on mode change.
@@ -299,11 +310,8 @@ fn apply_lighting_mode_switch(
     model_query: &Query<&MeshMaterial3d<StandardMaterial>, Without<Billboard>>,
     is_indoor: bool,
 ) {
-    if cfg.lighting == lighting_state.last_mode {
-        return;
-    }
     lighting_state.last_mode.clone_from(&cfg.lighting);
-    lighting_state.last_sun_tod = None;
+    lighting_state.last_lighting_time = None;
     let unlit = cfg.lighting != "enhanced";
 
     if !is_indoor {
@@ -346,21 +354,14 @@ fn update_sun_and_ambient(
     ambient_query: &mut Query<&mut AmbientLight, With<PlayerCamera>>,
     player_query: &Query<&Transform, With<Player>>,
 ) {
-    // Limit changes to about ten updates per real second. The GPU uses this
-    // same light for the disc and reflections, including when shadows are off.
-    let sun_needs_update = !is_indoor
-        && lighting_state
-            .last_sun_tod
-            .is_none_or(|last| (tod - last).abs() > 0.00007);
-    if sun_needs_update {
+    if !is_indoor {
         let (new_transform, sun_color, lux) = sun_from_time(tod);
         for (mut transform, mut light) in sun_query.iter_mut() {
-            *transform = new_transform;
+            transform.set_if_neq(new_transform);
             light.color = sun_color;
             light.illuminance = sun_illuminance(cfg, lux);
             light.shadow_maps_enabled = cfg.shadows && light.illuminance > 0.0;
         }
-        lighting_state.last_sun_tod = Some(tod);
     }
 
     if is_indoor {
@@ -372,18 +373,17 @@ fn update_sun_and_ambient(
                 ambient.brightness = ambient_brightness;
             }
         }
-    } else if cfg.lighting == "enhanced" {
-        if sun_needs_update {
-            let (ambient_color, ambient_brightness) = ambient_from_time(tod);
-            for mut ambient in ambient_query.iter_mut() {
-                ambient.color = ambient_color;
-                ambient.brightness = ambient_brightness;
-            }
-        }
-    } else if sun_needs_update {
+    } else {
+        let (color, brightness) = if cfg.lighting == "enhanced" {
+            ambient_from_time(tod)
+        } else {
+            (Color::WHITE, 3000.0)
+        };
         for mut ambient in ambient_query.iter_mut() {
-            ambient.color = Color::WHITE;
-            ambient.brightness = 3000.0;
+            if ambient.color != color || ambient.brightness != brightness {
+                ambient.color = color;
+                ambient.brightness = brightness;
+            }
         }
     }
 }
@@ -454,8 +454,8 @@ fn indoor_sector_ambient_brightness(
 #[derive(Resource, Default)]
 struct LightingState {
     last_mode: String,
-    /// Last tod at which sun/ambient were updated. Skip update below this threshold.
-    last_sun_tod: Option<f32>,
+    /// Last shared lighting sample, reset on map and mode changes.
+    last_lighting_time: Option<f32>,
     /// Index into `PreparedIndoorWorld::sector_ambients` of the sector the
     /// player was last known to be inside. Used to short-circuit the linear
     /// scan in `indoor_sector_ambient_brightness` — the cached sector is
@@ -472,6 +472,16 @@ mod tests {
         let mut world = World::new();
         let camera = world.spawn((Camera3d::default(), PlayerCamera));
         assert!(camera.contains::<AmbientLight>());
+    }
+
+    #[test]
+    fn fixed_sun_stays_overhead_while_the_clock_advances() {
+        let mut clock = GameTime::default();
+        for _ in 0..24 {
+            assert_eq!(outdoor_lighting_time(&clock, true), 0.5);
+            assert_eq!(outdoor_lighting_time(&clock, false), clock.time_of_day());
+            clock.advance_hours(1.0);
+        }
     }
 
     #[test]

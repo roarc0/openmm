@@ -26,18 +26,14 @@ fn vertex(vertex: VertexInput) -> VertexOutput {
     var out: VertexOutput;
     let world_position = view.world_position.xyz + vertex.position;
     out.clip_position = view_transformations::position_world_to_clip(world_position);
-    out.uv = vertex.uv;
+    out.uv = vertex.uv + globals.time * vec2(0.003, 0.001);
     out.world_position = world_position;
     return out;
 }
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
-    var uv = in.uv;
-    let t = globals.time;
-    uv.x += t * 0.003;
-    uv.y += t * 0.001;
-    var color = textureSample(sky_texture, sky_sampler, uv);
+    var color = textureSample(sky_texture, sky_sampler, in.uv);
 
     // Fade sky to transparent near the horizon.
     // Use the viewing angle: steeper = overhead (full opacity),
@@ -62,7 +58,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let disc = smoothstep(0.9995, 0.9999, d);
         let halo = smoothstep(0.985, 1.0, d) * 0.35;
         // Warm at horizon, white at zenith.
-        let warmth = 1.0 - sun.y;
         let sun_color = vec3<f32>(1.0, 0.85 + 0.15 * sun.y, 0.65 + 0.35 * sun.y);
         let sun_rgb = sun_color * (disc + halo);
         color = vec4<f32>(max(color.rgb, sun_rgb), max(color.a, (disc + halo) * fade));

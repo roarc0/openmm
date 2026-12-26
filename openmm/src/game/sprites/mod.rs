@@ -135,18 +135,16 @@ fn angle_lerp_shortest(from: f32, to: f32, t: f32) -> f32 {
 /// Near the camera this stays parallel to view direction; farther away it faces the
 /// camera position to keep panning behavior closer to MM6 feel.
 pub(crate) fn billboard_face_yaw(cam_pos: Vec3, cam_forward: Vec3, center: Vec3) -> f32 {
-    let parallel = camera_parallel_yaw(cam_forward);
     let to_cam = cam_pos - center;
-    let to_cam_yaw = to_cam.x.atan2(to_cam.z);
     let dist_sq = to_cam.x * to_cam.x + to_cam.z * to_cam.z;
 
     if dist_sq <= CLOSE_BLEND_START_DIST_SQ {
-        parallel
+        camera_parallel_yaw(cam_forward)
     } else if dist_sq >= CLOSE_BLEND_END_DIST_SQ {
-        to_cam_yaw
+        to_cam.x.atan2(to_cam.z)
     } else {
         let t = (dist_sq - CLOSE_BLEND_START_DIST_SQ) / (CLOSE_BLEND_END_DIST_SQ - CLOSE_BLEND_START_DIST_SQ);
-        angle_lerp_shortest(parallel, to_cam_yaw, t)
+        angle_lerp_shortest(camera_parallel_yaw(cam_forward), to_cam.x.atan2(to_cam.z), t)
     }
 }
 
@@ -220,8 +218,9 @@ fn flicker_system(
 /// Skips entities with SpriteSheet (those are handled by update_sprite_sheets).
 fn billboard_face_camera(
     camera_query: Query<&GlobalTransform, With<crate::game::player::PlayerCamera>>,
+    mut last_view: Local<Option<(Vec3, Vec3)>>,
     mut billboard_query: Query<
-        (&mut Transform, &GlobalTransform, &Visibility),
+        (&mut Transform, Ref<GlobalTransform>, Ref<Visibility>),
         (With<Billboard>, Without<loading::SpriteSheet>),
     >,
     #[cfg(feature = "perf_log")] mut perf: ResMut<crate::screens::debug::perf_log::PerfCounters>,
@@ -235,12 +234,18 @@ fn billboard_face_camera(
     let cam_pos = camera_gt.translation();
     let cam_forward = camera_gt.forward().as_vec3();
 
+    let view = (cam_pos, cam_forward);
+    let view_changed = last_view.replace(view) != Some(view);
     for (mut transform, global_transform, vis) in billboard_query.iter_mut() {
         #[cfg(feature = "perf_log")]
         {
             perf.billboard_iter += 1;
         }
         if *vis == Visibility::Hidden {
+            continue;
+        }
+        // Re-evaluate newly revealed sprites even when the camera is stationary.
+        if !view_changed && !global_transform.is_changed() && !vis.is_changed() && !transform.is_changed() {
             continue;
         }
         let new_rot = billboard_face_rotation(cam_pos, cam_forward, global_transform.translation());
@@ -262,6 +267,34 @@ fn billboard_face_camera(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn revealed_billboards_face_a_stationary_camera() {
+        let mut app = App::new();
+        #[cfg(feature = "perf_log")]
+        app.init_resource::<crate::screens::debug::perf_log::PerfCounters>();
+        app.add_systems(Update, billboard_face_camera);
+        app.world_mut()
+            .spawn((crate::game::player::PlayerCamera, GlobalTransform::IDENTITY));
+        let center = Vec3::X * 500.0;
+        let sprite = app
+            .world_mut()
+            .spawn((
+                Billboard,
+                Transform::default(),
+                GlobalTransform::from_translation(center),
+                Visibility::Hidden,
+            ))
+            .id();
+        app.update();
+        app.update();
+        app.world_mut().entity_mut(sprite).insert(Visibility::Inherited);
+        app.update();
+        assert_eq!(
+            app.world().get::<Transform>(sprite).unwrap().rotation,
+            billboard_face_rotation(Vec3::ZERO, Vec3::NEG_Z, center)
+        );
+    }
 
     #[test]
     fn flicker_starts_lit_with_zero_phase() {

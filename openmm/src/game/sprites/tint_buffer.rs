@@ -3,7 +3,7 @@
 //! One `UniformBuffer<GpuSpriteGlobals>` (created in `RenderStartup`, owned
 //! by a render-world resource) holds two `vec4<f32>` values — `regular` and
 //! `selflit` — that every sprite material reads via its bind group. The
-//! buffer is updated once per frame in `Render::PrepareResources`, and
+//! buffer is updated when the tints change in `Render::PrepareResources`, and
 //! because Bevy's [`UniformBuffer`] only reallocates when its data layout
 //! changes (which never happens for us after the first write), subsequent
 //! frames just call `queue.write_buffer` under the hood. The wgpu `Buffer`
@@ -46,7 +46,7 @@ use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
 
 /// Main-world resource holding the current day/night sprite tints in linear
-/// sRGB. Written by `lighting::animate_day_cycle` every frame; extracted into
+/// sRGB. Written by `lighting::animate_day_cycle` on lighting changes and extracted into
 /// the render world by [`ExtractResourcePlugin`] and uploaded to the GPU by
 /// [`write_sprite_globals`].
 ///
@@ -92,7 +92,7 @@ pub struct SpriteGlobalsBuffer {
 
 /// Plugin: initialises the main-world [`SpriteTintBuffers`] resource, extracts
 /// it into the render world, creates the shared GPU uniform buffer on render
-/// startup, and writes the tint data into it once per frame in
+/// startup, and writes changed tint data into it in
 /// `RenderSystems::PrepareResources`.
 pub struct SpriteTintBufferPlugin;
 
@@ -130,7 +130,7 @@ fn init_sprite_globals(mut globals: ResMut<SpriteGlobalsBuffer>, device: Res<Ren
 /// every frame in `RenderSystems::PrepareResources`. Because `UniformBuffer`
 /// only reallocates its wgpu `Buffer` when either the buffer doesn't exist or
 /// the `changed` flag is set (which we never trigger — `set()` leaves it
-/// false), this hits the in-place `queue.write_buffer` path on every frame
+/// false), this hits the in-place `queue.write_buffer` path on every update
 /// after initialisation. The Buffer handle stays stable, so every sprite
 /// material's existing bind group keeps pointing at the same resource with
 /// updated contents.

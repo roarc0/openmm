@@ -40,7 +40,7 @@ pub struct SkyPlugin;
 
 impl Plugin for SkyPlugin {
     fn build(&self, app: &mut App) {
-        // ClearColor = fog/sky target. Updated each frame by update_sky_color.
+        // ClearColor = fog/sky target. Updated on the same clock as the sun.
         app.add_plugins(MaterialPlugin::<SkyMaterial>::default())
             .add_systems(OnEnter(GameState::Menu), set_black_clear_color)
             .add_systems(OnEnter(GameState::Loading), set_black_clear_color)
@@ -56,6 +56,7 @@ impl Plugin for SkyPlugin {
                 Update,
                 (update_sky_color.run_if(is_outdoor), sync_fog_to_sky)
                     .chain()
+                    .after(crate::game::state::time::advance_game_time)
                     .run_if(in_state(GameState::Game)),
             );
     }
@@ -159,8 +160,17 @@ pub(super) const SKY_PROJECTION: Vec4 = Vec4::new(
 
 /// Update the clear color (sky background) based on time of day.
 /// Outdoor only — gated by `run_if` on `PreparedIndoorWorld` absence.
-fn update_sky_color(mut clear_color: ResMut<ClearColor>, game_time: Res<crate::game::state::GameTime>) {
-    let tod = game_time.time_of_day();
+fn update_sky_color(
+    mut clear_color: ResMut<ClearColor>,
+    game_time: Res<crate::game::state::GameTime>,
+    cfg: Res<crate::system::config::GameConfig>,
+    mut last_sample: Local<Option<f32>>,
+) {
+    let tod = super::lighting::outdoor_lighting_time(&game_time, cfg.fixed_sun);
+    if *last_sample == Some(tod) && !clear_color.is_changed() {
+        return;
+    }
+    *last_sample = Some(tod);
 
     let day_amount = 1.0 - (tod * 2.0 - 1.0).abs();
     let dawn_dusk: f32 = {

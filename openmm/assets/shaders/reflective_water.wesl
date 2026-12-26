@@ -21,8 +21,11 @@ fn wave_normal(p: vec2<f32>, distance_to_eye: f32) -> vec3<f32> {
     let t = globals.time;
     let swell = sin(dot(p, vec2(0.018, 0.011)) + t * 1.17);
     let crosswind = cos(dot(p, vec2(-0.027, 0.038)) - t * 1.52);
-    let detail = vec2(sin(dot(p, vec2(0.11, 0.074)) + t * 2.8 + swell),
+    var detail = vec2(0.0);
+    if distance_to_eye < 3200.0 {
+        detail = vec2(sin(dot(p, vec2(0.11, 0.074)) + t * 2.8 + swell),
                       cos(dot(p, vec2(-0.082, 0.15)) - t * 3.2 + crosswind));
+    }
     let slope = vec2(0.041, 0.025) * swell + vec2(-0.022, 0.031) * crosswind
         + detail * 0.025 * (1.0 - smoothstep(450.0, 3200.0, distance_to_eye));
     return normalize(vec3(slope.x, 1.0, slope.y));

@@ -22,6 +22,9 @@ pub struct WaterExtension {
     #[texture(102)]
     #[sampler(103)]
     pub water_mask: Handle<Image>,
+    /// The reflective pass supplies water color when attached.
+    #[uniform(104)]
+    pub reflective_overlay: u32,
 }
 
 impl MaterialExtension for WaterExtension {
@@ -65,6 +68,7 @@ pub fn spawn_terrain(
             extension: WaterExtension {
                 water_texture: water_tex_handle,
                 water_mask: water_mask_handle,
+                reflective_overlay: 0,
             },
         });
         terrain_entity.insert(MeshMaterial3d(terrain_mat_handle));

@@ -596,7 +596,7 @@ pub(super) fn cmd_time(state: &mut ConsoleState, game_time: &mut GameTime, parts
         }
         "add" => {
             let hours: f32 = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(0.0);
-            if hours == 0.0 {
+            if !hours.is_finite() || hours == 0.0 {
                 state.push_output("Usage: time add <hours>".to_string());
             } else {
                 game_time.advance_hours(hours);
