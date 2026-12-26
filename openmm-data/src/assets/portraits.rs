@@ -159,3 +159,8 @@ fn character_voice_blocks_are_distinct_from_interface_cues() {
 pub fn is_character_voice(sound: u32) -> bool {
     (5000..6200).contains(&sound)
 }
+
+/// 0x4416c0 and 0x4417d6. These are reaction table indices.
+pub const AWARD_REACTION: u8 = 96;
+pub const QUEST_REACTION: u8 = 93;
+pub const REWARD_SOUND: u32 = 20001;

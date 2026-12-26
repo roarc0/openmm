@@ -1,10 +1,13 @@
 //! Keep Wizard Eye dots inside the minimap crop by parenting to its scrolling image.
-use super::bindings::{MinimapBinding, map_location};
+use super::{
+    bindings::MinimapBinding,
+    indoor_map::{MapCache, Projection},
+};
 use crate::game::{
     actors::{Actor, combat::ActorDead},
     interaction::DecorationInfo,
     save::ActiveSave,
-    state::{GameTime, WorldState},
+    state::GameTime,
 };
 use bevy::prelude::*;
 use openmm_data::save::buffs::PartyBuff;
@@ -14,13 +17,13 @@ pub(super) struct Dot;
 
 #[test]
 fn markers_follow_the_same_coordinates_as_the_map() {
-    let node = position(Vec3::ZERO);
+    let node = position(Projection::default(), Vec3::ZERO);
     assert_eq!(node.left, Val::Percent(50.));
     assert_eq!(node.top, Val::Percent(50.));
 }
 
-fn position(point: Vec3) -> Node {
-    let point = map_location(point) * 100.;
+fn position(view: Projection, point: Vec3) -> Node {
+    let point = view.locate(point) * 100.;
     Node {
         position_type: PositionType::Absolute,
         left: Val::Percent(point.x),
@@ -35,7 +38,7 @@ pub(super) fn update(
     mut commands: Commands,
     save: Res<ActiveSave>,
     clock: Res<GameTime>,
-    world: Res<WorldState>,
+    cache: Res<MapCache>,
     map: Query<Entity, With<MinimapBinding>>,
     actors: Query<(&Actor, &Transform, Has<ActorDead>)>,
     decorations: Query<&DecorationInfo>,
@@ -44,7 +47,7 @@ pub(super) fn update(
     let Ok(parent) = map.single() else { return };
     let mut existing = dots.iter_mut();
     let mut mark = |point, color| {
-        let node = position(point);
+        let node = position(cache.projection, point);
         if let Some((mut pos, mut tint, mut visibility)) = existing.next() {
             pos.set_if_neq(node);
             tint.set_if_neq(BackgroundColor(color));
@@ -59,7 +62,7 @@ pub(super) fn update(
             ));
         }
     };
-    if world.map.name.is_outdoor()
+    if cache.hud.is_some()
         && let Some(buff) = save.party.buff(PartyBuff::Eye, clock.total_minutes())
     {
         for (actor, tf, dead) in &actors {

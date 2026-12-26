@@ -522,3 +522,24 @@ impl SaveCharacter {
         }
     }
 }
+
+#[test]
+fn promotion_awards_are_independent_and_survive_serialization() {
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    assert!(c.update_award(54, true));
+    assert!(!c.update_award(54, true));
+    assert!(c.update_award(55, true));
+    assert!(c.update_award(54, false));
+    assert!(!c.update_award(88, true));
+    let saved = SaveCharacter::parse(&c.to_bytes());
+    assert!(!saved.has_award(54) && saved.has_award(55));
+}
+impl SaveCharacter {
+    pub fn update_award(&mut self, id: u16, on: bool) -> bool {
+        if id >= 88 || self.has_award(id) == on {
+            return false;
+        }
+        self.raw[AWARDS_OFFSET + usize::from(id / 8)] ^= 0x80 >> (id % 8);
+        true
+    }
+}

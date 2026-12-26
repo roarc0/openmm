@@ -107,7 +107,7 @@ pub enum GameEvent {
         to_z: i32,
     },
     /// Receive damage.
-    ReceiveDamage { damage_type: i32, amount: i32 },
+    ReceiveDamage { player: u8, damage_type: u8, amount: i32 },
     /// Show a character face animation.
     ShowFace { player: u8, expression: i32 },
 
@@ -339,8 +339,16 @@ impl std::fmt::Display for GameEvent {
                 "CastSpell(spell={} level={} mastery={})",
                 spell_id, skill_level, skill_mastery
             ),
-            Self::ReceiveDamage { damage_type, amount } => {
-                write!(f, "ReceiveDamage(type={} amount={})", damage_type, amount)
+            Self::ReceiveDamage {
+                player,
+                damage_type,
+                amount,
+            } => {
+                write!(
+                    f,
+                    "ReceiveDamage(player={player} type={} amount={})",
+                    damage_type, amount
+                )
             }
             Self::ShowFace { player, expression } => write!(f, "ShowFace(player={} expr={})", player, expression),
             Self::OnTimer {
@@ -470,4 +478,16 @@ impl std::fmt::Display for GameEvent {
 pub struct EvtStep {
     pub step: u8,
     pub event: GameEvent,
+}
+
+/// Map damage kind is independent of the order of the saved resistances.
+pub fn damage_school(kind: u8) -> &'static str {
+    match kind {
+        1 => "Magic",
+        2 => "Fire",
+        3 => "Elec",
+        4 => "Cold",
+        5 => "Pois",
+        _ => "Physical",
+    }
 }

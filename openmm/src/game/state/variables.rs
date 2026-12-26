@@ -37,7 +37,7 @@ pub(in crate::game) fn get_variable(
         EvtVariable::DAYS_COUNTER4 => vars.days_counters[3],
         EvtVariable::DAYS_COUNTER5 => vars.days_counters[4],
         EvtVariable::DAYS_COUNTER6 => vars.days_counters[5],
-        EvtVariable::MONTH_IS => game_time.map(|t| t.calendar_date().1 as i32).unwrap_or(1),
+        EvtVariable::MONTH_IS => game_time.map(|t| t.calendar_date().1 as i32 - 1).unwrap_or(0),
         EvtVariable::HOUR_IS => game_time.map(|t| t.hour() as i32).unwrap_or(9),
         EvtVariable::DAY_OF_WEEK_IS => game_time.map(|t| t.day_of_week() as i32).unwrap_or(0),
         EvtVariable::DAY_OF_YEAR_IS => {
@@ -142,7 +142,7 @@ pub(in crate::game) fn add_variable(vars: &mut GameVariables, party: &mut Party,
             vars.food += value;
             info!("  Food += {} ({} -> {})", value, old, vars.food);
         }
-        EvtVariable::INVENTORY => vars.give_item(value, 1),
+        EvtVariable::REPUTATION_IS => vars.reputation = vars.reputation.saturating_add(i32::from(value as u8)),
         EvtVariable::QBITS => {
             vars.set_qbit(value);
         }
@@ -190,7 +190,7 @@ pub(in crate::game) fn subtract_variable(vars: &mut GameVariables, party: &mut P
             vars.food -= value;
             info!("  Food -= {} ({} -> {})", value, old, vars.food);
         }
-        EvtVariable::INVENTORY => vars.remove_item(value, 1),
+        EvtVariable::REPUTATION_IS => vars.reputation = vars.reputation.saturating_sub(i32::from(value as u8)),
         EvtVariable::QBITS => {
             vars.clear_qbit(value);
         }

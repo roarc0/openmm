@@ -6,7 +6,7 @@ All 43 distinct opcodes found in the 67 matching map EVTs and GLOBAL.EVT. Counts
 
 Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 --- | --- | --- | --- | --- | --- | ---
-01 | Exit | 1609 | 1 | CD1 8 | pad | Stop only this invocation
+01 | Exit | 1609 | 1 | CD1 8 | pad | Stop only this invocation and preserve queued scripts
 02 | EnterHouse | 674 | 4 | HIVE 60 | house32 | Open correct service or residence and resume safely
 03 | PlaySound | 8 | 12 | D17 29 | sound32, x32, y32 | Restore position as well as sound ID
 04 | Hint | 2134 | 1 | CD1 1 | string8 | Hover metadata, preserve empty string slots
@@ -14,7 +14,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 06 | MoveToMap | 211 | 28, 33, 34, 35, 36, 37, 38 | CD1 13 | xyz, facing32, pitch32, vertical speed32, two UI bytes, name | Restore all transition parameters and same-map movement
 07 | OpenChest | 361 | 1 | CD1 30 | index8 | Bind the exact chest instance and trap
 08 | FaceExpression | 47 | 2 | D05 25 | player8, frame8 | Current five-byte minimum loses these
-09 | DamagePlayer | 123 | 6 | D04 27 | player8, type8, amount32 | Current eight-byte minimum loses these
+09 | DamagePlayer | 123 | 6 | D04 27 | player8, type8, amount32 | Decode six-byte records. Check target and resistance against D04
 0A | SetSnow | 2 | 2 | OUTC1 211 | effect8, on8 | Use second byte for the switch
 0B | SetTexture | 215 | 10, 11, 12, 13, 14 | CD2 45 | face32, name | Update all matching faces and persist
 0C | SetTextureOutdoors | 12 | 15 | OUTB2 211 | model32, face32, name | Use MM6 outdoor texture handler
@@ -26,7 +26,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 12 | Set | 940 | 5 | CD1 59 | var8, value32 | Set value or insert membership
 13 | SummonMonsters | 272 | 15 | CD1 18 | pool8, tier8, count8, xyz | Current 20-byte minimum loses these
 14 | Cmd14 | 7 | 5 | ZNWC 71 | unknown32, unknown8 | Trace ZNWC 71 before assigning meaning
-15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Current 36-byte minimum loses these
+15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Decode 27-byte records. Compare flight and area damage against CD1
 16 | SpeakNPC | 15 | 4 | D02 14 | npc32 | Resolve fixed or runtime actor and dialogue context
 17 | SetFacetBit | 32 | 9 | CD2 33 | id32, mask32, on8 | Update render, collision and interaction together
 18 | SetFacetBitOutdoors | 6 | 13 | OUTC3 220 | model32, face32, mask32, on8 | Correct erroneous actor flag interpretation

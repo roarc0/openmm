@@ -318,6 +318,7 @@ pub(super) fn step_build_models_indoor(
 
     crate::game::events::load_map_events(commands, game_assets, &map_base);
     commands.insert_resource(PreparedIndoorWorld {
+        map_edges: crate::prepare::build_indoor::map_edges(blv),
         models,
         start_points,
         collision_walls,

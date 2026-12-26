@@ -1,4 +1,5 @@
 //! EquippedItems is a second set of one-based links into the same item table as the grid.
+pub mod disarm;
 mod strike;
 mod wounds;
 use super::*;
@@ -373,5 +374,28 @@ impl SaveCharacter {
         let at = ITEMS + item.record * ITEM_SIZE;
         self.raw[at..at + ITEM_SIZE].fill(0);
         self.clear_anchor(item.cell);
+    }
+}
+
+impl SaveCharacter {
+    /// Drop a single quest object from its owner, cleaning grid or equipment links.
+    pub fn surrender(&mut self, id: u16) -> bool {
+        if let Some(item) = (0..Self::PACK_CELLS)
+            .filter_map(|cell| self.pack_item(cell))
+            .find(|p| p.id == id)
+        {
+            self.consume(item);
+            return true;
+        }
+        for s in Slot::ALL {
+            if self.equipped(s) == Some(id)
+                && let Some(record) = self.link(s)
+            {
+                self.raw[s.offset()..s.offset() + 4].fill(0);
+                self.raw[ITEMS + record * ITEM_SIZE..][..ITEM_SIZE].fill(0);
+                return true;
+            }
+        }
+        false
     }
 }

@@ -119,3 +119,23 @@ Checkpoints and map exits capture each loaded actor under the outgoing `CurrentM
 The loader rebuilds sprites, collision and combat profiles from the original assets. It restores position, patrol and guard points, facing, pursuit mode, attack recovery, HP, group, hostility and timed effects from the session. Native actor records provide the full HP separately from current HP. The fourteen MM6 spell slots retain occupied records, including unrecognized effects. The party clock controls expiration. Corpses remain available for Reanimate. Older checkpoints with only defeated IDs continue to suppress those slots. Projectiles in flight, sprite frames and transient visual effects are omitted.
 
 Paid followers use the two native hireling records. The HUD portraits link to the follower dialog. Hiring checks the profession fee and available slots. Dismissal frees the slot. The original DDM actor remains distinct from the follower record.
+
+### Hiring and dismissing followers
+
+A joinable NPC with a profession offers **Join**. The conversation shows the profession's offer from NPCPROF.TXT. Choose **More Information** for the benefit or **Hire** to confirm. The active speaker must be able to act. The two slots, fee and free Burglar exception follow MM6.exe 0x4967e3–0x496834. The HUD uses the two portrait offsets read at 0x48679a, (491, 149) and (561, 149). Select a portrait to see the benefit or dismiss the follower. Dismissal does not refund the fee.
+
+Party.bin stores the two 60-byte records at 0x5b34 and two Windows-1252 names at 0xfbfe. OpenMM preserves the source identity separately because generated NPC numbers repeat across maps. Fixed NPCs retain their original location in npcdata.bin while hired. Dismissal or party defeat restores that location. The EVT IsNPCInParty check reads the roster and fixed NPC flags.
+
+EVT gold pickups apply Factor, Banker and Pirate bonuses and subtract the follower share (0x41ef11–0x41efd6). Porter, Quarter Master and Gypsy reduce camping costs to a minimum of one ration (0x41d611). Not every profession benefit or daily ability is implemented. A hired street actor may remain visible in town, but hiring that same source slot twice is blocked.
+
+### EVT rewards and quest turn-ins
+
+The dispatcher checks the selected characters’ real backpack, worn items, award bits, class and experience. Item grants and deliveries update the character record and the aggregate inventory counter together. Random awards use RNDITEMS category weights (MM6 0x44882b). Quest and award feedback uses the original face cues 96 and 93 (0x4416c0 and 0x4417d6) and sound 20001. The installed GLOBAL.EVT event 6 fixture checks Chime of Harmony delivery from the third backpack, QBit 84 removal, 5,000 gold, reputation 50, award 54 and 10,000 XP per character. This fixture exercises the reward instructions separately from dialogue and the renderer.
+
+An Exit ends the current script. It leaves independent pending map triggers and feedback in the queue. Changing maps has separate cleanup.
+
+### Chest contents
+
+OpenChest and ToggleChestFlag use the map filename and the explicit zero-based EVT slot. The native actor count is at byte 1944 in a DDM or 883 in a DLV. After those 548-byte actors and the counted 100-byte objects come twenty 4204-byte MapChest records. Each holds a picture, flags, 140 item records and a signed grid. The executable displays nine columns and nine rows (0x4bd18c and 0x4bd1ac). The loader preserves already placed anchors and complete 28-byte item records, including charges and modifiers.
+
+Fresh campaigns read Games.lod. Other slots prefer their own map delta. Negative placeholders use the installed MAPSTATS and RNDITEMS data and the tier ranges, branch thresholds and gold amounts from 0x456353–0x45668f. OpenMM rolls these on first access using its own random sequence. Generated equipment currently uses the base item without rolling additional magical properties. A full pack leaves the chest intact. Items that do not fit the board wait for space. The session saves the resulting board, overflow, and trap flags in openmm.ron, leaving the original deltas unchanged.

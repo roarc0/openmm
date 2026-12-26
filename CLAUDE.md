@@ -6,7 +6,7 @@ Faithful open-source reimplementation of the Might and Magic VI engine in Rust. 
 
 Core systems implemented: terrain + BSP rendering, outdoor/indoor maps (ODM/BLV), collision, billboards, NPCs/monsters with wander AI, EVT event dispatch, doors, in-game clock with day/night cycle, spatial audio, loading pipeline, splash/menu/HUD scaffolding, developer console, seamless boundary transitions.
 
-Not yet implemented: combat, dialogue text rendering, chest/item system, save/load, NPC schedules. See `docs/todo.md` for the full list.
+Combat, dialogue, chests, inventory and saves are playable in part. Check the feature docs and the remaining screen checks in [HUD rendering](docs/hud-rendering.md) before assuming a feature is missing or complete.
 
 ## Goal
 

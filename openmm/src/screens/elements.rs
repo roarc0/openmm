@@ -504,6 +504,9 @@ pub(super) fn spawn_image_element(
                     entity.insert(if kind == "spell.tab" { Art::Tab(i) } else { Art::Icon(i) });
                 }
             }
+            Some("chest.board") => {
+                entity.insert(super::chest::Board);
+            }
             Some("character.held") => {
                 entity.insert(super::inventory::Held);
             }

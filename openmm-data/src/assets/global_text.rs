@@ -7,6 +7,8 @@ use std::collections::HashMap;
 pub enum Label {
     FoundGoldShared = 466,
     FoundGold = 467,
+    FoundItem = 471,
+    PackFull = 563,
     Join = 122,
     Hire = 406,
     MoreInformation = 407,

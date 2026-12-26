@@ -38,7 +38,7 @@ impl ItemMagic<'_> {
         save: &mut ActiveSave,
         assets: &GameAssets,
         close: &mut Vec<String>,
-        gold: &mut i32,
+        vars: &mut crate::game::state::state::GameVariables,
     ) -> bool {
         let Some(state) = self.state.as_deref_mut() else {
             return false;
@@ -55,7 +55,10 @@ impl ItemMagic<'_> {
         else {
             return false;
         };
-        *gold = gold.saturating_add(value);
+        vars.gold = vars.gold.saturating_add(value);
+        if save.party.characters[caster].pack_item(item.cell).is_none() {
+            vars.remove_item(item.id.into(), 1);
+        }
         close.push(r#"HideScreen("item_target")"#.into());
         true
     }

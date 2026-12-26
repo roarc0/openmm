@@ -19,7 +19,7 @@ use crate::Assets;
 use crate::assets::enums::{DoorAction, EvtOpcode, EvtVariable};
 
 mod evt_types;
-pub use evt_types::{EvtStep, GameEvent};
+pub use evt_types::{EvtStep, GameEvent, damage_school};
 
 /// Parsed events from a .evt file, keyed by event_id.
 pub struct EvtFile {
@@ -384,33 +384,23 @@ impl EvtFile {
                         None
                     }
                 }
-                Some(EvtOpcode::CastSpell) => {
-                    if params.len() >= 36 {
-                        Some(GameEvent::CastSpell {
-                            spell_id: i32_at(params, 0),
-                            skill_level: i32_at(params, 4),
-                            skill_mastery: i32_at(params, 8),
-                            from_x: i32_at(params, 12),
-                            from_y: i32_at(params, 16),
-                            from_z: i32_at(params, 20),
-                            to_x: i32_at(params, 24),
-                            to_y: i32_at(params, 28),
-                            to_z: i32_at(params, 32),
-                        })
-                    } else {
-                        None
-                    }
-                }
-                Some(EvtOpcode::ReceiveDamage) => {
-                    if params.len() >= 8 {
-                        Some(GameEvent::ReceiveDamage {
-                            damage_type: i32_at(params, 0),
-                            amount: i32_at(params, 4),
-                        })
-                    } else {
-                        None
-                    }
-                }
+                // MM6 uses three one-byte fields, then two signed XYZ triples.
+                Some(EvtOpcode::CastSpell) => (params.len() >= 27).then(|| GameEvent::CastSpell {
+                    spell_id: params[0].into(),
+                    skill_mastery: params[1].into(),
+                    skill_level: params[2].into(),
+                    from_x: i32_at(params, 3),
+                    from_y: i32_at(params, 7),
+                    from_z: i32_at(params, 11),
+                    to_x: i32_at(params, 15),
+                    to_y: i32_at(params, 19),
+                    to_z: i32_at(params, 23),
+                }),
+                Some(EvtOpcode::ReceiveDamage) => (params.len() >= 6).then(|| GameEvent::ReceiveDamage {
+                    player: params[0],
+                    damage_type: params[1],
+                    amount: i32_at(params, 2),
+                }),
                 Some(EvtOpcode::ShowFace) => face_expression(params),
                 // ── Timer / conditional ─────────────────────────────────
                 Some(EvtOpcode::OnTimer) => {
@@ -740,4 +730,38 @@ fn face_expression(params: &[u8]) -> Option<GameEvent> {
         player: *params.first()?,
         expression: i32::from(*params.get(1)?),
     })
+}
+
+#[test]
+#[ignore = "uses the installed dungeon event files"]
+fn dungeon_traps_read_packed_bytes_before_signed_coordinates() {
+    let a = crate::test_lod().unwrap();
+    let cd1 = EvtFile::parse(&a, "cd1").unwrap();
+    assert!(cd1.events[&70].iter().any(|e| matches!(
+        e.event,
+        GameEvent::CastSpell {
+            spell_id: 6,
+            skill_mastery: 0,
+            skill_level: 10,
+            from_x: 2995,
+            from_y: 9373,
+            from_z: -840,
+            to_x: 2000,
+            to_y: 9373,
+            to_z: -840
+        }
+    )));
+    let d04 = EvtFile::parse(&a, "d04").unwrap();
+    let targets: Vec<_> = d04.events[&27]
+        .iter()
+        .filter_map(|s| match s.event {
+            GameEvent::ReceiveDamage {
+                player,
+                damage_type: 0,
+                amount: 50,
+            } => Some(player),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(targets, [0, 1, 2, 3]);
 }
