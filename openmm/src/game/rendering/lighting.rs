@@ -10,6 +10,7 @@ use crate::game::sprites::Billboard;
 use crate::game::sprites::tint_buffer::SpriteTintBuffers;
 use crate::game::state::GameTime;
 use crate::system::config::GameConfig;
+use openmm_data::utils::time::{daylight, sun_progress};
 
 // ── Decoration point lights ─────────────────────────────────────────────────
 
@@ -70,15 +71,12 @@ impl Plugin for LightingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LightingState>()
             .add_systems(OnEnter(GameState::Game), (reset_lighting, sun_setup.run_if(is_outdoor)))
-            // Gate on UiMode::World so day/night/ambient advance freezes in
-            // dialogues, inventory, and overlays — otherwise GameTime pauses
-            // but this system would still tick sun/ambient from stale values.
+            // The clock pauses in overlays, but graphics changes still apply.
             .add_systems(
                 Update,
                 animate_day_cycle
                     .after(crate::game::state::time::advance_game_time)
-                    .run_if(in_state(GameState::Game))
-                    .run_if(crate::game::ui::is_world_mode),
+                    .run_if(in_state(GameState::Game)),
             );
     }
 }
@@ -127,11 +125,11 @@ fn sun_illuminance(cfg: &GameConfig, lux: f32) -> f32 {
 }
 
 /// World-space direction from origin toward the sun for a given time of day.
-/// Sun rises at tod=0.25 (6am, +X horizon), sets at tod=0.75 (6pm, -X horizon).
+/// Sun travels from the eastern horizon to the western horizon.
 /// Shared between the directional light setup and the sky shader so the
 /// visible disc stays locked to the shadow direction.
 fn sun_direction_from_time(tod: f32) -> Vec3 {
-    let sun_progress = ((tod - 0.25) / 0.5).clamp(0.0, 1.0);
+    let sun_progress = sun_progress(tod);
     let angle = sun_progress * std::f32::consts::PI;
     Vec3::new(angle.cos(), angle.sin(), 0.0)
 }
@@ -150,20 +148,19 @@ fn sun_from_time(tod: f32) -> (Transform, Color, f32) {
     let color = Color::srgb(r, g, b);
 
     // Illuminance in lux. 0 at night; peaks at noon.
-    let is_day = tod > 0.22 && tod < 0.78;
-    let illuminance = if is_day { 300.0 + 900.0 * elevation } else { 0.0 };
+    let illuminance = daylight(tod) * (300.0 + 900.0 * elevation);
 
     (transform, color, illuminance)
 }
 
+pub(super) fn twilight(daylight: f32) -> f32 {
+    4.0 * daylight * (1.0 - daylight)
+}
+
 /// Compute ambient light color and brightness from time of day [0, 1].
 fn ambient_from_time(tod: f32) -> (Color, f32) {
-    let day_amount = 1.0_f32 - (tod * 2.0 - 1.0).abs();
-    let dawn_dusk: f32 = {
-        let d1 = (tod - 0.25).abs();
-        let d2 = (tod - 0.75).abs();
-        (1.0 - (d1.min(d2) * 10.0).min(1.0)).max(0.0)
-    };
+    let day_amount = daylight(tod);
+    let dawn_dusk = twilight(day_amount);
 
     let r = 0.15 + 0.65 * day_amount + 0.20 * dawn_dusk;
     let g = 0.15 + 0.60 * day_amount + 0.10 * dawn_dusk;
@@ -223,12 +220,8 @@ pub fn compute_sprite_tints(tod: f32, is_indoor: bool) -> (Vec4, Vec4, [f32; 3])
 }
 
 pub fn sprite_tint_from_time(tod: f32) -> Color {
-    let day_amount = (1.0_f32 - (tod * 2.0 - 1.0).abs()).max(0.0);
-    let dawn_dusk: f32 = {
-        let d1 = (tod - 0.25).abs();
-        let d2 = (tod - 0.75).abs();
-        (1.0 - (d1.min(d2) * 10.0).min(1.0)).max(0.0)
-    };
+    let day_amount = daylight(tod);
+    let dawn_dusk = twilight(day_amount);
 
     // Night floor raised to roughly match the ambient light level terrain and
     // buildings receive at night — sprites are unlit so they only see this
@@ -257,7 +250,7 @@ fn animate_day_cycle(
     indoor: Option<Res<crate::prepare::loading::PreparedIndoorWorld>>,
     // Non-billboard (terrain, BSP models) — toggled between lit/unlit on mode change.
     model_query: Query<&MeshMaterial3d<StandardMaterial>, Without<Billboard>>,
-    mut sun_query: Query<(&mut Transform, &mut DirectionalLight), Without<Player>>,
+    mut sun_query: Query<(&mut Transform, &mut DirectionalLight, &mut SunDisk), Without<Player>>,
     mut ambient_query: Query<&mut AmbientLight, With<PlayerCamera>>,
     player_query: Query<&Transform, With<Player>>,
 ) {
@@ -268,7 +261,12 @@ fn animate_day_cycle(
         outdoor_lighting_time(&game_time, cfg.fixed_sun)
     };
 
-    if cfg.lighting != lighting_state.last_mode {
+    // Only re-upload flat materials during twilight, at most once per game minute.
+    let flat_light = (daylight(tod) * 60.).round() / 60.;
+    if cfg.lighting != lighting_state.last_mode
+        || (!is_indoor && cfg.lighting == "classic" && flat_light != lighting_state.flat_light)
+    {
+        lighting_state.flat_light = flat_light;
         apply_lighting_mode_switch(
             &cfg,
             &mut lighting_state,
@@ -279,7 +277,9 @@ fn animate_day_cycle(
         );
     }
 
-    if lighting_state.last_lighting_time != Some(tod) {
+    let (cloud, _) = cfg.weather.cover(game_time.total_minutes());
+    if lighting_state.last_lighting_time != Some(tod) || cfg.is_changed() || lighting_state.cloud != cloud {
+        lighting_state.cloud = cloud;
         let (regular, selflit, _) = compute_sprite_tints(tod, is_indoor);
         tint_buffers.set_if_neq(SpriteTintBuffers { regular, selflit });
         lighting_state.last_lighting_time = Some(tod);
@@ -300,7 +300,7 @@ fn animate_day_cycle(
 }
 
 /// Toggle model/terrain materials between lit (enhanced) and unlit (flat) on mode change.
-/// Runs only on the frame where the lighting mode actually flips. Indoor walls stay
+/// Also refresh flat colors when daylight changes. Indoor walls stay
 /// PBR in every mode because they rely on the party torch + decoration point lights.
 fn apply_lighting_mode_switch(
     cfg: &GameConfig,
@@ -310,7 +310,11 @@ fn apply_lighting_mode_switch(
     model_query: &Query<&MeshMaterial3d<StandardMaterial>, Without<Billboard>>,
     is_indoor: bool,
 ) {
-    lighting_state.last_mode.clone_from(&cfg.lighting);
+    if lighting_state.last_mode != cfg.lighting {
+        info!("Lighting mode: {}", cfg.lighting);
+        lighting_state.last_mode.clone_from(&cfg.lighting);
+    }
+    let flat_color = Color::srgb(0.16, 0.18, 0.26).mix(&Color::srgb(0.69, 0.69, 0.69), lighting_state.flat_light);
     lighting_state.last_lighting_time = None;
     let unlit = cfg.lighting != "enhanced";
 
@@ -321,25 +325,16 @@ fn apply_lighting_mode_switch(
                 && let Some(mut mat) = std_materials.get_mut(mat_handle.id())
             {
                 mat.unlit = unlit;
-                mat.base_color = if unlit {
-                    Color::srgb(0.69, 0.69, 0.69)
-                } else {
-                    Color::srgb(1.4, 1.4, 1.4)
-                };
+                mat.base_color = if unlit { flat_color } else { Color::srgb(1.4, 1.4, 1.4) };
             }
         }
         if let Some(tm) = terrain_materials {
             for (_, mat) in tm.iter_mut() {
                 mat.base.unlit = unlit;
-                mat.base.base_color = if unlit {
-                    Color::srgb(0.69, 0.69, 0.69)
-                } else {
-                    Color::srgb(1.2, 1.2, 1.2)
-                };
+                mat.base.base_color = if unlit { flat_color } else { Color::srgb(1.2, 1.2, 1.2) };
             }
         }
     }
-    info!("Lighting mode: {}", cfg.lighting);
 }
 
 /// Update the sun direction/colour and ambient light based on time of day and
@@ -350,16 +345,21 @@ fn update_sun_and_ambient(
     is_indoor: bool,
     indoor: Option<&crate::prepare::loading::PreparedIndoorWorld>,
     lighting_state: &mut LightingState,
-    sun_query: &mut Query<(&mut Transform, &mut DirectionalLight), Without<Player>>,
+    sun_query: &mut Query<(&mut Transform, &mut DirectionalLight, &mut SunDisk), Without<Player>>,
     ambient_query: &mut Query<&mut AmbientLight, With<PlayerCamera>>,
     player_query: &Query<&Transform, With<Player>>,
 ) {
     if !is_indoor {
         let (new_transform, sun_color, lux) = sun_from_time(tod);
-        for (mut transform, mut light) in sun_query.iter_mut() {
+        for (mut transform, mut light, mut disk) in sun_query.iter_mut() {
+            *disk = if cfg.visible_sun && lighting_state.cloud < 0.6 {
+                SunDisk::EARTH
+            } else {
+                SunDisk::OFF
+            };
             transform.set_if_neq(new_transform);
             light.color = sun_color;
-            light.illuminance = sun_illuminance(cfg, lux);
+            light.illuminance = sun_illuminance(cfg, lux) * (1.0 - 0.85 * lighting_state.cloud);
             light.shadow_maps_enabled = cfg.shadows && light.illuminance > 0.0;
         }
     }
@@ -456,6 +456,8 @@ struct LightingState {
     last_mode: String,
     /// Last shared lighting sample, reset on map and mode changes.
     last_lighting_time: Option<f32>,
+    flat_light: f32,
+    cloud: f32,
     /// Index into `PreparedIndoorWorld::sector_ambients` of the sector the
     /// player was last known to be inside. Used to short-circuit the linear
     /// scan in `indoor_sector_ambient_brightness` — the cached sector is
@@ -482,6 +484,14 @@ mod tests {
             assert_eq!(outdoor_lighting_time(&clock, false), clock.time_of_day());
             clock.advance_hours(1.0);
         }
+    }
+
+    #[test]
+    fn evening_stays_lit_until_native_dusk() {
+        assert!(sun_from_time(19. / 24.).2 > 0.);
+        assert_eq!(sun_from_time(21. / 24.).2, 0.);
+        assert_eq!(sprite_tint_from_time(19. / 24.), sprite_tint_from_time(0.5));
+        assert_eq!(sprite_tint_from_time(21. / 24.), sprite_tint_from_time(0.));
     }
 
     #[test]

@@ -5,7 +5,7 @@
 
 use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
-use bevy::pbr::FogFalloff;
+
 use bevy::pbr::wireframe::WireframeConfig;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowMode};
@@ -22,6 +22,7 @@ use crate::system::config::GameConfig;
 use openmm_data::utils::MapName;
 
 mod commands;
+mod panel;
 
 const FONT_SIZE: f32 = 14.0;
 const MAX_OUTPUT_LINES: usize = 50;
@@ -32,6 +33,10 @@ const CONSOLE_HEIGHT_FRACTION: f32 = 0.6;
 #[derive(Resource, Default)]
 pub struct ConsoleState {
     pub open: bool,
+    settings: bool,
+    request: Option<panel::Action>,
+    notice: Option<String>,
+    previous_cursor: Option<(bevy::window::CursorGrabMode, bool)>,
     pub input: String,
     history: Vec<String>,
     history_index: Option<usize>,
@@ -63,18 +68,27 @@ pub struct ConsolePlugin;
 
 impl Plugin for ConsolePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ConsoleState>().add_systems(
-            Update,
-            (
-                toggle_console,
-                console_input,
-                update_console_ui,
-                toggle_debug_hud,
-                sync_config_to_scene,
-            )
-                .chain()
-                .run_if(in_state(GameState::Game)),
-        );
+        app.init_resource::<ConsoleState>()
+            .add_systems(OnExit(GameState::Game), |mut state: ResMut<ConsoleState>| {
+                state.open = false;
+                state.previous_cursor = None;
+                state.request = None;
+            })
+            .add_systems(
+                Update,
+                (
+                    panel::interact,
+                    toggle_console,
+                    panel::shortcut,
+                    console_input,
+                    update_console_ui,
+                    panel::refresh,
+                    toggle_debug_hud,
+                    sync_config_to_scene,
+                )
+                    .chain()
+                    .run_if(in_state(GameState::Game)),
+            );
     }
 }
 
@@ -88,22 +102,37 @@ fn toggle_console(
     mut state: ResMut<ConsoleState>,
     mut commands: Commands,
     existing: Query<Entity, With<ConsoleUI>>,
+    mut cursors: Query<&mut bevy::window::CursorOptions, With<PrimaryWindow>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     cfg: Res<GameConfig>,
     ui_assets: Res<UiAssets>,
 ) {
-    let toggle = console_toggle_pressed(&keys) && cfg.console;
+    let request = state.request;
+    let toggle = (console_toggle_pressed(&keys) && cfg.console) || request.is_some();
     let escape_close = keys.just_pressed(KeyCode::Escape) && state.open;
     if !toggle && !escape_close {
         return;
     }
 
+    state.request = None;
     state.open = !state.open;
+    state.settings = request == Some(panel::Action::Open);
+    state.notice = None;
+    if let Ok(mut cursor) = cursors.single_mut() {
+        if state.open {
+            state.previous_cursor = Some((cursor.grab_mode, cursor.visible));
+            cursor.grab_mode = bevy::window::CursorGrabMode::None;
+            cursor.visible = true;
+        } else if let Some((grab, visible)) = state.previous_cursor.take() {
+            cursor.grab_mode = grab;
+            cursor.visible = visible;
+        }
+    }
 
     if state.open {
         let Ok(window) = windows.single() else { return };
         let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
-        let console_h = vp_h * CONSOLE_HEIGHT_FRACTION;
+        let console_h = (vp_h * CONSOLE_HEIGHT_FRACTION).max(204.).min(window.height() - top);
 
         commands
             .spawn((
@@ -122,10 +151,12 @@ fn toggle_console(
                 },
                 BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.88)),
                 GlobalZIndex(100),
+                bevy::ui::FocusPolicy::Block,
                 ConsoleUI,
                 InGame,
             ))
             .with_children(|parent| {
+                panel::spawn(parent, cfg.console);
                 parent.spawn((
                     Name::new("console_output"),
                     Text::new(""),
@@ -177,7 +208,8 @@ fn console_input(
     mut game_time: ResMut<crate::game::state::GameTime>,
     mut speed_mul: ResMut<crate::game::player::SpeedMultiplier>,
 ) {
-    if !state.open {
+    if !state.open || state.settings {
+        keyboard_events.clear();
         return;
     }
 
@@ -372,6 +404,14 @@ fn execute_command(
         "hud_filtering" | "hf" => commands::cmd_hud_filtering(state, cfg, arg),
         "exit" | "quit" | "q" => commands::cmd_exit(exit),
         "clear" | "cls" => commands::cmd_clear(state),
+        "profile" | "weather" | "cycle" | "sun" if parts.len() > 2 => {
+            state.push_output(format!("Usage: {command} [value]"))
+        }
+        "cycle" | "sun" => commands::cmd_sky(state, cfg, command, arg),
+        "profile" => commands::cmd_profile(state, cfg, arg),
+        "weather" => commands::cmd_weather(state, cfg, game_time, arg),
+        "settings" if arg.is_empty() => state.settings = true,
+        "settings" if parts.len() == 2 && arg == "save" => commands::cmd_save_cfg(state, cfg),
         "save_cfg" => commands::cmd_save_cfg(state, cfg),
         "time" => commands::cmd_time(state, game_time, &parts),
         "help" | "?" => commands::cmd_help(state),
@@ -415,7 +455,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  tonemap <mode>   - Tonemapping *",
     "  wireframe        - Toggle wireframe",
     "  shadows [on|off] - Toggle shadows",
-    "  bloom [on|off|N] - Bloom / intensity *",
+    "  bloom [on|off|N] - Bloom / intensity",
     "  ssao [on|off]    - Ambient occlusion *",
     "  fog <start> <end> - Set fog range",
     "  dd <distance>    - Set draw distance",
@@ -433,8 +473,14 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  speed <N>        - Set turn speed",
     "  sens <N>         - Set mouse sensitivity",
     "  time             - Show current in-game date/time",
-    "  time stop        - Pause the game clock",
-    "  time start       - Resume the game clock",
+    "  settings         - Open world settings",
+    "  profile [classic|modern|custom]",
+    "  cycle [on|off]   - Follow game time or hold noon",
+    "  sun [on|off]     - Show the sun disc in clear skies",
+    "  weather [auto|clear|overcast|fog]",
+    "  time set HH:MM   - Change the clock on this date",
+    "  time pause        - Pause the game clock",
+    "  time resume      - Resume the game clock",
     "  time add <N>     - Skip forward N in-game hours",
     "Audio:",
     "  music <0-100>    - Set music volume",
@@ -451,7 +497,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  fps_cap <N>      - Set FPS cap (0=unlimited)",
     "System:",
     "  debug [on|off]   - Toggle debug HUD",
-    "  save_cfg         - Save config to disk",
+    "  settings save    - Save config to disk",
     "  clear            - Clear console",
     "  quit             - Exit game",
 ];
@@ -500,7 +546,7 @@ fn update_console_ui(
 
     if let Ok(window) = windows.single() {
         let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
-        let console_h = vp_h * CONSOLE_HEIGHT_FRACTION;
+        let console_h = (vp_h * CONSOLE_HEIGHT_FRACTION).max(204.).min(window.height() - top);
         for mut node in console_q.iter_mut() {
             node.left = Val::Px(left);
             node.top = Val::Px(top);
@@ -545,8 +591,8 @@ fn toggle_debug_hud(
 fn sync_config_to_scene(
     cfg: Res<GameConfig>,
     mut commands: Commands,
-    mut sun_q: Query<&mut DirectionalLight>,
-    mut fog_q: Query<&mut DistanceFog>,
+    players: Query<Entity, With<crate::game::player::PlayerCamera>>,
+
     mut exposure_q: Query<&mut bevy::camera::Exposure>,
     camera_q: Query<(Entity, Option<&bevy::post_process::dof::DepthOfField>), With<Camera3d>>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
@@ -555,15 +601,15 @@ fn sync_config_to_scene(
         return;
     }
 
-    for mut light in sun_q.iter_mut() {
-        light.shadow_maps_enabled = cfg.shadows && light.illuminance > 0.0;
-    }
-
-    for mut fog in fog_q.iter_mut() {
-        fog.falloff = FogFalloff::Linear {
-            start: cfg.fog_start,
-            end: cfg.fog_end,
-        };
+    use crate::game::rendering::engine;
+    for entity in &players {
+        let mut camera = commands.entity(entity);
+        camera.insert((engine::camera_msaa(&cfg), engine::camera_tonemapping(&cfg)));
+        if let Some(bloom) = engine::camera_bloom(&cfg) {
+            camera.insert(bloom);
+        } else {
+            camera.remove::<bevy::post_process::bloom::Bloom>();
+        }
     }
 
     for mut exp in exposure_q.iter_mut() {

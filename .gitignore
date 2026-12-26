@@ -7,5 +7,7 @@
 *.bin
 *.txt
 openmm.toml
+openmm.yaml
+openmm.yml
 openmm-editor.toml
 .superpowers

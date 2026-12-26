@@ -164,6 +164,35 @@ After building, run the executable:
 ./target/release/openmm --map oute3
 ```
 
+### World settings
+
+Open **Options → World settings** or **F1 → Settings**. Select a profile, try
+different skies, then use **Save settings** to write the active config.
+Both presets follow the original day/night schedule. Dawn starts at 05:00,
+daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
+changes only the lighting. The game clock keeps its normal schedule.
+
+- **Classic** uses flat outdoor lighting, clear skies and no sun disc, sun shadows or bloom.
+- **Modern** uses dynamic lighting, a visible sun, shadows, bloom and automatic weather.
+- **Custom** keeps the current values for individual tuning. Existing configs without a profile keep their settings.
+
+The default file remains `openmm.toml`. For YAML, run
+`./target/release/openmm --config openmm.yaml`. For example, to start with a
+foggy landscape and no bloom, use the following file.
+
+```yaml
+path_mm6: ./data/mm6
+profile: custom
+weather: fog
+lighting: enhanced
+shadows: true
+bloom: false
+```
+
+A named preset supplies its managed settings, including weather. Use
+`custom` to specify those fields yourself. Command-line overrides apply last.
+Try `--profile modern --weather overcast` for one run.
+
 ### Experimental reflective water
 
 Set `reflective_water = true` in `openmm.toml`, or try it for one run with
@@ -199,6 +228,19 @@ Use `--reflective-water false` to override the config for one run.
 
 Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
 
+**World settings**
+
+| Command | Description |
+|---------|-------------|
+| `settings` / `settings save` | Open the panel or save settings to the active file |
+| `profile` / `profile modern` | Inspect or select classic, modern or custom |
+| `cycle` / `cycle on` / `cycle off` | Inspect lighting, follow the clock or hold noon |
+| `sun` / `sun on` / `sun off` | Inspect or change sun disc visibility |
+| `weather` / `weather fog` | Inspect or select auto, clear, overcast or fog |
+| `time` / `time set 18:30` | Inspect the clock or set local time on the same date |
+| `time pause` / `time resume` | Freeze or resume the game clock |
+| `time add -2` | Shift the clock by signed hours across dates |
+
 **Navigation**
 
 | Command | Description |
@@ -220,7 +262,7 @@ Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
 
 | Command | Description |
 |---------|-------------|
-| `lighting <enhanced\|flat>` | Toggle PBR / unlit rendering |
+| `lighting <enhanced\|classic>` | Toggle PBR / unlit rendering |
 | `fog <start> <end>` | Set fog distances |
 | `draw_distance <value>` | Set entity draw distance |
 | `msaa <off\|2\|4\|8>` | Set MSAA sample count |

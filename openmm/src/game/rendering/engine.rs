@@ -199,6 +199,7 @@ pub fn camera_bloom(cfg: &GameConfig) -> Option<bevy::post_process::bloom::Bloom
 pub fn camera_tonemapping(cfg: &GameConfig) -> bevy::core_pipeline::tonemapping::Tonemapping {
     use bevy::core_pipeline::tonemapping::Tonemapping;
     match cfg.tonemapping.as_str() {
+        "none" if cfg.bloom => Tonemapping::AgX,
         "none" => Tonemapping::None,
         "reinhard" => Tonemapping::Reinhard,
         "aces" => Tonemapping::AcesFitted,

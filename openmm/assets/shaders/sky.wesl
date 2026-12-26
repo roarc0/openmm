@@ -16,6 +16,8 @@ struct VertexOutput {
     @location(1) world_position: vec3<f32>,
 };
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(0)
+var<uniform> atmosphere: vec4<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1)
 var sky_texture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2)
@@ -34,6 +36,11 @@ fn vertex(vertex: VertexInput) -> VertexOutput {
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var color = textureSample(sky_texture, sky_sampler, in.uv);
+
+    let cloud = atmosphere.x;
+    let tint = mix(vec3<f32>(0.035,0.055,0.12),vec3<f32>(1.0),atmosphere.y);
+    let grey = dot(color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    color = vec4<f32>(mix(color.rgb, grey * vec3<f32>(0.48, 0.53, 0.6), cloud) * tint, color.a);
 
     // Fade sky to transparent near the horizon.
     // Use the viewing angle: steeper = overhead (full opacity),

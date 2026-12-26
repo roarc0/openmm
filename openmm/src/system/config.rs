@@ -1,3 +1,5 @@
+mod atmosphere;
+pub use atmosphere::{Profile, Weather};
 use std::path::PathBuf;
 
 use bevy::log::warn;
@@ -11,6 +13,10 @@ const CONFIG_PATH: &str = "openmm.toml";
 #[derive(Parser, Debug)]
 #[command(name = "openmm", about = "Open-source Might and Magic VI engine")]
 struct Cli {
+    #[arg(long, value_enum)]
+    profile: Option<Profile>,
+    #[arg(long, value_enum)]
+    weather: Option<Weather>,
     /// Load directly into a map (e.g. "oute3" or "outb2")
     #[arg(long)]
     map: Option<String>,
@@ -221,15 +227,16 @@ struct Cli {
     #[arg(long)]
     editor: bool,
 
-    /// Path to config file
-    /// Path to config file (default: ./openmm.toml, fallback: data/openmm.toml)
+    /// Path to TOML or YAML settings (default: ./openmm.toml)
     #[arg(long)]
     config: Option<PathBuf>,
 }
 
-/// Deserialized from openmm.toml.
+/// Partial settings from TOML or YAML.
 #[derive(Deserialize, Debug, Default)]
 struct ConfigFile {
+    profile: Option<Profile>,
+    weather: Option<Weather>,
     path_mm6: Option<String>,
     map: Option<String>,
     log_level: Option<String>,
@@ -290,6 +297,8 @@ struct ConfigFile {
 /// Resolved game configuration — available as a Bevy resource.
 #[derive(Resource, Debug, Clone, Serialize)]
 pub struct GameConfig {
+    pub profile: Profile,
+    pub weather: Weather,
     /// Path to the config file (not serialized).
     #[serde(skip)]
     pub config_path: PathBuf,
@@ -402,6 +411,8 @@ pub struct GameConfig {
 impl Default for GameConfig {
     fn default() -> Self {
         Self {
+            profile: Profile::Custom,
+            weather: Weather::Clear,
             config_path: PathBuf::from(CONFIG_PATH),
             path_mm6: "./mm6".into(),
             map: None,
@@ -476,13 +487,33 @@ impl GameConfig {
         explicit.unwrap_or_else(|| PathBuf::from(CONFIG_PATH))
     }
 
+    fn yaml(path: &std::path::Path) -> bool {
+        matches!(path.extension().and_then(|s| s.to_str()), Some("yaml" | "yml"))
+    }
+
+    fn encode(&self, path: &std::path::Path) -> Result<String, String> {
+        if Self::yaml(path) {
+            serde_yaml_ng::to_string(self).map_err(|e| e.to_string())
+        } else {
+            toml::to_string_pretty(self).map_err(|e| e.to_string())
+        }
+    }
+
+    fn decode(path: &std::path::Path, contents: &str) -> Result<ConfigFile, String> {
+        if Self::yaml(path) {
+            serde_yaml_ng::from_str(contents).map_err(|e| e.to_string())
+        } else {
+            toml::from_str(contents).map_err(|e| e.to_string())
+        }
+    }
+
     pub fn load() -> Self {
         let cli = Cli::parse();
-        let config_path = Self::resolve_config_path(cli.config);
+        let config_path = Self::resolve_config_path(cli.config.clone());
 
         if !config_path.exists() {
             let defaults = GameConfig::default();
-            match toml::to_string_pretty(&defaults) {
+            match defaults.encode(&config_path) {
                 Ok(contents) => {
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -502,15 +533,22 @@ impl GameConfig {
         let file_cfg = std::fs::read_to_string(&config_path)
             .ok()
             .and_then(|contents| {
-                toml::from_str::<ConfigFile>(&contents)
+                Self::decode(&config_path, &contents)
                     .inspect_err(|e| eprintln!("warning: failed to parse {}: {e}", config_path.display()))
                     .ok()
             })
             .unwrap_or_default();
 
+        Self::resolve(cli, file_cfg, config_path)
+    }
+
+    fn resolve(cli: Cli, file_cfg: ConfigFile, config_path: PathBuf) -> Self {
         let d = GameConfig::default();
 
-        let resolved = GameConfig {
+        let profile = cli.profile.or(file_cfg.profile).unwrap_or_default();
+        let mut resolved = GameConfig {
+            profile,
+            weather: file_cfg.weather.unwrap_or_default(),
             config_path: config_path.clone(),
             path_mm6: resolve!(None::<String>, file_cfg.path_mm6, d.path_mm6),
             map: cli.map.or(file_cfg.map).or(d.map),
@@ -561,16 +599,16 @@ impl GameConfig {
             hud_filtering: resolve!(cli.hud_filtering, file_cfg.hud_filtering, d.hud_filtering),
             terrain_filtering: resolve!(cli.terrain_filtering, file_cfg.terrain_filtering, d.terrain_filtering),
             models_filtering: resolve!(cli.models_filtering, file_cfg.models_filtering, d.models_filtering),
-            lighting: resolve!(cli.lighting, file_cfg.lighting, d.lighting),
+            lighting: file_cfg.lighting.unwrap_or(d.lighting),
             antialiasing: resolve!(cli.antialiasing, file_cfg.antialiasing, d.antialiasing),
-            bloom: resolve!(cli.bloom, file_cfg.bloom, d.bloom),
+            bloom: file_cfg.bloom.unwrap_or(d.bloom),
             bloom_intensity: resolve!(cli.bloom_intensity, file_cfg.bloom_intensity, d.bloom_intensity),
             ssao: resolve!(cli.ssao, file_cfg.ssao, d.ssao),
             tonemapping: resolve!(cli.tonemapping, file_cfg.tonemapping, d.tonemapping),
             reflective_water: resolve!(cli.reflective_water, file_cfg.reflective_water, d.reflective_water),
-            shadows: resolve!(cli.shadows, file_cfg.shadows, d.shadows),
-            fixed_sun: resolve!(cli.fixed_sun, file_cfg.fixed_sun, d.fixed_sun),
-            visible_sun: resolve!(cli.visible_sun, file_cfg.visible_sun, d.visible_sun),
+            shadows: file_cfg.shadows.unwrap_or(d.shadows),
+            fixed_sun: file_cfg.fixed_sun.unwrap_or(d.fixed_sun),
+            visible_sun: file_cfg.visible_sun.unwrap_or(d.visible_sun),
             billboard_shadows: resolve!(cli.billboard_shadows, file_cfg.billboard_shadows, d.billboard_shadows),
             actor_shadows: resolve!(cli.actor_shadows, file_cfg.actor_shadows, d.actor_shadows),
             depth_of_field: resolve!(cli.depth_of_field, file_cfg.depth_of_field, d.depth_of_field),
@@ -589,13 +627,32 @@ impl GameConfig {
             world_inspector: resolve!(cli.world_inspector, file_cfg.world_inspector, d.world_inspector),
             editor: cli.editor || file_cfg.editor.unwrap_or(d.editor),
         };
+        resolved.apply_profile(profile);
+        macro_rules! override_setting {
+            ($key:ident) => {
+                if let Some(value) = cli.$key
+                    && value != resolved.$key
+                {
+                    resolved.$key = value;
+                    resolved.profile = Profile::Custom;
+                }
+            };
+        }
+        override_setting!(lighting);
+        override_setting!(fixed_sun);
+        override_setting!(visible_sun);
+        override_setting!(shadows);
+        override_setting!(weather);
+        override_setting!(bloom);
         resolved.validate();
         resolved
     }
 
     /// Save current config to disk.
     pub fn save(&self) -> Result<(), String> {
-        let contents = toml::to_string_pretty(self).map_err(|e| format!("Failed to serialize config: {e}"))?;
+        let contents = self
+            .encode(&self.config_path)
+            .map_err(|e| format!("Failed to serialize config: {e}"))?;
         if let Some(parent) = self.config_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
@@ -683,4 +740,32 @@ mod tests {
             Some(true)
         );
     }
+}
+
+#[test]
+fn profiles_round_trip_in_both_formats() {
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Modern);
+    assert!(cfg.bloom && cfg.visible_sun && cfg.shadows);
+    for name in ["game.toml", "game.yaml", "game.yml"] {
+        let path = std::path::Path::new(name);
+        let file = GameConfig::decode(path, &cfg.encode(path).unwrap()).unwrap();
+        assert_eq!(file.profile, Some(Profile::Modern));
+        assert_eq!(file.weather, Some(Weather::Auto));
+    }
+    cfg.apply_profile(Profile::Classic);
+    assert!(!cfg.bloom && !cfg.visible_sun && !cfg.shadows);
+    assert_eq!(cfg.weather, Weather::Clear);
+}
+
+#[test]
+fn command_line_overrides_named_profile_and_preserves_unrelated_options() {
+    let path = PathBuf::from("options.yaml");
+    let file = GameConfig::decode(&path, "profile: classic\nweather: clear\nfps_cap: 90").unwrap();
+    let cli = Cli::try_parse_from(["openmm", "--profile", "modern", "--weather", "fog"]).unwrap();
+    let cfg = GameConfig::resolve(cli, file, path);
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert!(cfg.shadows && cfg.bloom);
+    assert_eq!(cfg.weather, Weather::Fog);
+    assert_eq!(cfg.fps_cap, 90);
 }

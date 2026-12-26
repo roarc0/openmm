@@ -384,13 +384,7 @@ fn spawn_player(
             cam.insert(dof);
         }
         // Always apply tonemapping + exposure for consistent physically-based rendering.
-        // Bloom requires real tonemapping (not "none") — force AgX if needed.
-        let tonemapping = if cfg.bloom && cfg.tonemapping == "none" {
-            bevy::core_pipeline::tonemapping::Tonemapping::AgX
-        } else {
-            crate::game::rendering::engine::camera_tonemapping(&cfg)
-        };
-        cam.insert(tonemapping);
+        cam.insert(crate::game::rendering::engine::camera_tonemapping(&cfg));
         cam.insert(crate::game::rendering::engine::camera_exposure(&cfg));
         if !is_indoor {
             // Outdoor: horizon haze blending into sky colour.

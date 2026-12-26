@@ -20,6 +20,8 @@ pub struct ScreenRuntimePlugin;
 impl Plugin for ScreenRuntimePlugin {
     fn build(&self, app: &mut App) {
         use super::elements::{dynamic_texture_update, text_update, update_screen_crosshair};
+        let dropdown_closed =
+            |console: Option<Res<super::debug::console::ConsoleState>>| !console.is_some_and(|state| state.open);
         use super::interaction::{
             click_flash_tick, hover_actions, hover_animate_tick, pixel_perfect_focus, process_pending_actions,
             screen_click, screen_hover, screen_keys, text_hover,
@@ -109,7 +111,12 @@ impl Plugin for ScreenRuntimePlugin {
             )
             .init_resource::<ScreenLayers>()
             .init_resource::<crate::game::controls::ControlSettings>()
-            .add_systems(Update, super::options::update.run_if(in_state(GameState::Game)))
+            .add_systems(
+                Update,
+                super::options::update
+                    .run_if(in_state(GameState::Game))
+                    .run_if(dropdown_closed),
+            )
             .init_resource::<crate::game::ui::journal::Journal>()
             .add_systems(
                 Update,
@@ -144,7 +151,13 @@ impl Plugin for ScreenRuntimePlugin {
             .add_systems(Update, screen_hover.run_if(screen_states.clone()))
             .add_systems(Update, hover_actions.run_if(screen_states.clone()))
             .add_systems(Update, hover_animate_tick.run_if(screen_states.clone()))
-            .add_systems(Update, screen_click.after(screen_hover).run_if(screen_states.clone()))
+            .add_systems(
+                Update,
+                screen_click
+                    .after(screen_hover)
+                    .run_if(screen_states.clone())
+                    .run_if(dropdown_closed),
+            )
             .add_systems(Update, screen_keys.run_if(screen_states.clone()))
             // Flush a finished movie before its on_end action tears down the layer.
             .add_systems(

@@ -132,3 +132,45 @@ pub fn format_full(total_minutes: u64) -> String {
         y
     )
 }
+
+/// MM6 0x47b910 blends night and day over one hour at either end of
+/// the outdoor sun interval (0x47bfe0). Input is a fraction of a day.
+pub fn daylight(day_fraction: f32) -> f32 {
+    let hour = day_fraction * HOURS_PER_DAY as f32;
+    (hour - DAWN).min(NIGHT - hour).clamp(0.0, 1.0)
+}
+
+const DAWN: f32 = 5.0;
+const NIGHT: f32 = 21.0;
+
+/// Normalized sun path with the zenith at midday.
+pub fn sun_progress(day_fraction: f32) -> f32 {
+    let hour = day_fraction * HOURS_PER_DAY as f32;
+    let noon = HOURS_PER_DAY as f32 / 2.0;
+    if hour < noon {
+        0.5 * ((hour - DAWN) / (noon - DAWN)).clamp(0., 1.)
+    } else {
+        0.5 + 0.5 * ((hour - noon) / (NIGHT - noon)).clamp(0., 1.)
+    }
+}
+
+#[test]
+fn outdoor_light_follows_mm6_twilight_hours() {
+    for (hour, expected) in [
+        (0., 0.),
+        (5., 0.),
+        (5.5, 0.5),
+        (6., 1.),
+        (12., 1.),
+        (18., 1.),
+        (20., 1.),
+        (20.5, 0.5),
+        (21., 0.),
+        (23., 0.),
+    ] {
+        assert!((daylight(hour / 24.) - expected).abs() < 0.00001);
+    }
+    assert_eq!(sun_progress(5. / 24.), 0.);
+    assert_eq!(sun_progress(0.5), 0.5);
+    assert_eq!(sun_progress(21. / 24.), 1.);
+}

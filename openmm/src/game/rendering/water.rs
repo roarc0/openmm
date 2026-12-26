@@ -115,9 +115,10 @@ mod tests {
             .init_resource::<Assets<SkyMaterial>>()
             .add_systems(Update, attach_water);
         let world = app.world_mut();
-        let sky = world
-            .resource_mut::<Assets<SkyMaterial>>()
-            .add(SkyMaterial { sky_texture: default() });
+        let sky = world.resource_mut::<Assets<SkyMaterial>>().add(SkyMaterial {
+            atmosphere: Vec4::Y,
+            sky_texture: default(),
+        });
         world.spawn(MeshMaterial3d(sky));
         let mut images = Assets::<Image>::default();
         let mask = images.add(Image::default());

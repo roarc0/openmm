@@ -1,5 +1,6 @@
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
+    pbr_bindings::material,
     pbr_functions::apply_pbr_lighting,
     forward_io::VertexOutput,
     mesh_view_bindings::globals,
@@ -52,6 +53,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
 
         water_uv = fract(water_uv);
         pbr_input.material.base_color = textureSample(water_texture, water_sampler, water_uv);
+        if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) != 0u {
+            pbr_input.material.base_color *= material.base_color;
+        }
     }
 
     var out_color: vec4<f32>;
