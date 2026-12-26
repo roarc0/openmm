@@ -21,6 +21,8 @@ pub(super) enum Action {
     Weather(Weather),
     Cycle(bool),
     Sun,
+    Flicker,
+    Ssao,
     Shadows,
     Bloom,
     Lighting,
@@ -144,12 +146,14 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, console: bool) {
                 button(p, Action::Lighting, "Dynamic light");
                 button(p, Action::Shadows, "Shadows");
                 button(p, Action::Bloom, "Bloom");
+                button(p, Action::Flicker, "Flicker");
             });
             p.spawn(row()).with_children(|p| {
                 p.spawn(label("Sky     "));
                 button(p, Action::Cycle(true), "Day / night");
                 button(p, Action::Cycle(false), "Fixed noon");
                 button(p, Action::Sun, "Sun disc");
+                button(p, Action::Ssao, "SSAO");
             });
             p.spawn(row()).with_children(|p| {
                 button(p, Action::Save, "Save settings");
@@ -214,6 +218,11 @@ pub(super) fn interact(
             Action::Cycle(enabled) => {
                 commands::cmd_sky(&mut state, &mut cfg, "cycle", if enabled { "on" } else { "off" })
             }
+            Action::Ssao => commands::cmd_ssao(&mut state, &mut cfg, ""),
+            Action::Flicker => {
+                let next = if cfg.flicker { "off" } else { "on" };
+                commands::cmd_sky(&mut state, &mut cfg, "flicker", next);
+            }
             Action::Sun => {
                 let next = if cfg.visible_sun { "off" } else { "on" };
                 commands::cmd_sky(&mut state, &mut cfg, "sun", next);
@@ -255,6 +264,8 @@ pub(super) fn refresh(
             Action::Weather(w) => cfg.weather == w,
             Action::Cycle(enabled) => enabled != cfg.fixed_sun,
             Action::Sun => cfg.visible_sun,
+            Action::Ssao => cfg.ssao,
+            Action::Flicker => cfg.flicker,
             Action::Bloom => cfg.bloom,
             Action::Shadows => cfg.shadows,
             Action::Lighting => cfg.lighting == "enhanced",

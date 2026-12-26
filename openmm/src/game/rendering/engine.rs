@@ -211,7 +211,12 @@ pub fn camera_tonemapping(cfg: &GameConfig) -> bevy::core_pipeline::tonemapping:
 /// Returns an optional SSAO component.
 pub fn camera_ssao(cfg: &GameConfig) -> Option<bevy::pbr::ScreenSpaceAmbientOcclusion> {
     if cfg.ssao {
-        Some(bevy::pbr::ScreenSpaceAmbientOcclusion::default())
+        Some(bevy::pbr::ScreenSpaceAmbientOcclusion {
+            quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::Low,
+            radius: cfg.ssao_radius,
+            // Scale the rejection distance with the sampled neighborhood.
+            constant_object_thickness: cfg.ssao_radius * (20. / 64.),
+        })
     } else {
         None
     }

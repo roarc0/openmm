@@ -413,10 +413,10 @@ fn execute_command(
         "hud_filtering" | "hf" => commands::cmd_hud_filtering(state, cfg, arg),
         "exit" | "quit" | "q" => commands::cmd_exit(exit),
         "clear" | "cls" => commands::cmd_clear(state),
-        "profile" | "weather" | "cycle" | "sun" if parts.len() > 2 => {
+        "profile" | "weather" | "cycle" | "sun" | "flicker" if parts.len() > 2 => {
             state.push_output(format!("Usage: {command} [value]"))
         }
-        "cycle" | "sun" => commands::cmd_sky(state, cfg, command, arg),
+        "cycle" | "sun" | "flicker" => commands::cmd_sky(state, cfg, command, arg),
         "profile" => commands::cmd_profile(state, cfg, arg),
         "weather" => commands::cmd_weather(state, cfg, game_time, arg),
         "settings" if arg.is_empty() => state.settings = true,
@@ -465,7 +465,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  wireframe        - Toggle wireframe",
     "  shadows [on|off] - Toggle shadows",
     "  bloom [on|off|N] - Bloom / intensity",
-    "  ssao [on|off]    - Ambient occlusion *",
+    "  ssao [on|off|N]  - Ambient occlusion / world radius",
     "  fog <start> <end> - Set fog range",
     "  dd <distance>    - Set draw distance",
     "  lighting <mode>  - classic or enhanced",
@@ -485,6 +485,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  settings         - Open world settings",
     "  profile [classic|modern|custom]",
     "  cycle [on|off]   - Follow game time or hold noon",
+    "  flicker [on|off] - Animate torch and flame lights",
     "  sun [on|off]     - Show the sun disc in clear skies",
     "  weather [auto|clear|overcast|fog]",
     "  time set HH:MM   - Change the clock on this date",
@@ -600,7 +601,15 @@ fn toggle_debug_hud(
 fn sync_config_to_scene(
     cfg: Res<GameConfig>,
     mut commands: Commands,
-    players: Query<Entity, With<crate::game::player::PlayerCamera>>,
+    players: Query<
+        (
+            Entity,
+            Option<&bevy::pbr::ScreenSpaceAmbientOcclusion>,
+            Has<bevy::anti_alias::taa::TemporalAntiAliasing>,
+            Has<bevy::pbr::ScreenSpaceTransmission>,
+        ),
+        With<crate::game::player::PlayerCamera>,
+    >,
 
     mut exposure_q: Query<&mut bevy::camera::Exposure>,
     camera_q: Query<(Entity, Option<&bevy::post_process::dof::DepthOfField>), With<Camera3d>>,
@@ -611,9 +620,24 @@ fn sync_config_to_scene(
     }
 
     use crate::game::rendering::engine;
-    for entity in &players {
+    for (entity, ao, taa, transmission) in &players {
         let mut camera = commands.entity(entity);
         camera.insert((engine::camera_msaa(&cfg), engine::camera_tonemapping(&cfg)));
+        let next = engine::camera_ssao(&cfg);
+        if next.as_ref() != ao {
+            if let Some(effect) = next {
+                camera.insert(effect);
+            } else {
+                // Bevy adds these prepasses when enabling SSAO, but leaves them on removal.
+                camera.remove::<(
+                    bevy::pbr::ScreenSpaceAmbientOcclusion,
+                    bevy::core_pipeline::prepass::NormalPrepass,
+                )>();
+                if !(taa || transmission || cfg.depth_of_field) {
+                    camera.remove::<bevy::core_pipeline::prepass::DepthPrepass>();
+                }
+            }
+        }
         if let Some(bloom) = engine::camera_bloom(&cfg) {
             camera.insert(bloom);
         } else {
@@ -685,5 +709,37 @@ fn disabling_bloom_restores_the_original_camera_format() {
         let camera = app.world().entity(player);
         assert_eq!(camera.contains::<Bloom>(), enabled);
         assert_eq!(camera.contains::<Hdr>(), enabled);
+    }
+}
+
+#[test]
+fn ssao_uses_world_units_and_releases_only_its_own_prepasses() {
+    use crate::game::player::PlayerCamera;
+    use bevy::{
+        core_pipeline::prepass::{DepthPrepass, NormalPrepass},
+        pbr::ScreenSpaceAmbientOcclusion,
+    };
+    let mut app = App::new();
+    app.init_resource::<GameConfig>()
+        .add_systems(Update, sync_config_to_scene);
+    let player = app.world_mut().spawn((Camera3d::default(), PlayerCamera)).id();
+    let mut state = ConsoleState::default();
+    for water in [false, true] {
+        if water {
+            app.world_mut()
+                .entity_mut(player)
+                .insert(bevy::pbr::ScreenSpaceTransmission::default());
+        }
+        commands::cmd_ssao(&mut state, &mut app.world_mut().resource_mut::<GameConfig>(), "48");
+        app.update();
+        let camera = app.world().entity(player);
+        assert_eq!(camera.get::<ScreenSpaceAmbientOcclusion>().unwrap().radius, 48.);
+        assert!(camera.contains::<DepthPrepass>() && camera.contains::<NormalPrepass>());
+        assert_eq!(camera.get::<Msaa>(), Some(&Msaa::Off));
+        commands::cmd_ssao(&mut state, &mut app.world_mut().resource_mut::<GameConfig>(), "off");
+        app.update();
+        let camera = app.world().entity(player);
+        assert!(!camera.contains::<ScreenSpaceAmbientOcclusion>() && !camera.contains::<NormalPrepass>());
+        assert_eq!(camera.contains::<DepthPrepass>(), water);
     }
 }

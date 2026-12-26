@@ -251,7 +251,6 @@ fn spawn_decorations(
         meshes,
         sprite_materials,
         sprite_cache: &mut sprite_cache,
-        shadows: cfg.shadows,
         billboard_shadows: cfg.billboard_shadows,
         actor_shadows: cfg.actor_shadows,
     };
@@ -311,7 +310,6 @@ fn spawn_indoor_monsters(
         meshes,
         sprite_materials,
         sprite_cache: &mut sprite_cache,
-        shadows: cfg.shadows,
         billboard_shadows: cfg.billboard_shadows,
         actor_shadows: cfg.actor_shadows,
     };

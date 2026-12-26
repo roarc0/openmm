@@ -42,15 +42,24 @@ the sun disc in heavy cloud. Haze compresses the configured outdoor fog
 range. The indoor camera keeps its own black fog. The fixed-sun setting
 holds lighting at noon while weather follows the actual clock.
 
-Classic and Modern reset lighting, visible sun, fixed sun, shadows, bloom
-and weather. Both release fixed noon. Custom keeps the current values.
+Classic and Modern reset lighting, visible sun, fixed sun, shadows, bloom,
+flame flicker and weather. Both release fixed noon. Custom keeps the current values.
 Both presets leave bloom off. Enabling it in Custom turns on HDR and disables
 MSAA. Disabling it restores the camera format and configured antialiasing.
 At native scale the HUD camera must match the world camera's HDR and MSAA
 settings so Bevy composites them into the same texture. With scaled rendering
 the world already has its own texture, so the HUD can skip multisampling.
 
-Enhanced lighting draws stars in the existing sky pass. They stay fixed as
+Modern varies the existing flame lights at 16 Hz on the game clock. Each
+decoration has its own phase. The party torch varies more subtly and keeps
+a steady fill light. Classic disables this intensity animation.
+
+SSAO uses Bevy's Low preset. Its default radius is 32 MM6 world units.
+Object thickness scales with the radius. Enabling SSAO suspends MSAA until
+both SSAO and bloom are off.
+
+Enhanced lighting draws a moon and stars in the existing sky pass. The moon
+cycles over 28 game days, starting full at the calendar epoch. Stars stay fixed as
 clouds pass and fade in heavy weather and daylight. The animated water tile
 uses a mip chain for distant ripples. Classic always samples level zero.
 Sun shadows use two cascades with a split at 1,600 world units and the

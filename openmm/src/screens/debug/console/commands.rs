@@ -201,8 +201,22 @@ pub(super) fn cmd_bloom(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &st
 }
 
 pub(super) fn cmd_ssao(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
-    cfg.ssao = parse_toggle(arg, cfg.ssao);
-    state.push_output(format!("SSAO: {} {NEEDS_RELOAD}", if cfg.ssao { "on" } else { "off" }));
+    match arg {
+        "" | "on" | "off" | "0" | "1" => cfg.ssao = parse_toggle(arg, cfg.ssao),
+        _ => {
+            let Some(radius) = arg.parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.) else {
+                state.push_output("Usage: ssao [on|off|radius]".into());
+                return;
+            };
+            cfg.ssao = true;
+            cfg.ssao_radius = radius;
+        }
+    }
+    state.push_output(format!(
+        "SSAO: {} (radius {} world units)",
+        if cfg.ssao { "on" } else { "off" },
+        cfg.ssao_radius
+    ));
 }
 
 pub(super) fn cmd_fog(state: &mut ConsoleState, cfg: &mut GameConfig, parts: &[&str]) {
@@ -595,10 +609,10 @@ pub(super) fn cmd_save_cfg(state: &mut ConsoleState, cfg: &GameConfig) {
 }
 
 pub(super) fn cmd_sky(state: &mut ConsoleState, cfg: &mut GameConfig, key: &str, arg: &str) {
-    let current = if key == "cycle" {
-        !cfg.fixed_sun
-    } else {
-        cfg.visible_sun
+    let current = match key {
+        "cycle" => !cfg.fixed_sun,
+        "flicker" => cfg.flicker,
+        _ => cfg.visible_sun,
     };
     let enabled = match arg {
         "" => current,
@@ -611,10 +625,10 @@ pub(super) fn cmd_sky(state: &mut ConsoleState, cfg: &mut GameConfig, key: &str,
     };
     if current != enabled {
         cfg.profile = Profile::Custom;
-        if key == "cycle" {
-            cfg.fixed_sun = !enabled;
-        } else {
-            cfg.visible_sun = enabled;
+        match key {
+            "cycle" => cfg.fixed_sun = !enabled,
+            "flicker" => cfg.flicker = enabled,
+            _ => cfg.visible_sun = enabled,
         }
     }
     state.push_output(format!("{key}: {}", if enabled { "on" } else { "off" }));

@@ -162,6 +162,14 @@ struct Cli {
     #[arg(long)]
     bloom_intensity: Option<f32>,
 
+    /// Modulate torch and flame lighting
+    #[arg(long)]
+    flicker: Option<bool>,
+
+    /// SSAO sample radius in world units (requires --ssao true)
+    #[arg(long)]
+    ssao_radius: Option<f32>,
+
     /// Enable screen-space ambient occlusion
     #[arg(long)]
     ssao: Option<bool>,
@@ -235,6 +243,8 @@ struct Cli {
 /// Partial settings from TOML or YAML.
 #[derive(Deserialize, Debug, Default)]
 struct ConfigFile {
+    ssao_radius: Option<f32>,
+    flicker: Option<bool>,
     profile: Option<Profile>,
     weather: Option<Weather>,
     path_mm6: Option<String>,
@@ -375,6 +385,8 @@ pub struct GameConfig {
     pub bloom_intensity: f32,
     /// Screen-space ambient occlusion (contact shadows)
     pub ssao: bool,
+    pub ssao_radius: f32,
+    pub flicker: bool,
     /// Tonemapping: "none", "reinhard", "aces", "agx", "blender_filmic"
     pub tonemapping: String,
     /// Sun shadow mapping
@@ -456,6 +468,8 @@ impl Default for GameConfig {
             bloom: false,
             bloom_intensity: 0.1,
             ssao: false,
+            ssao_radius: 32.,
+            flicker: false,
             tonemapping: "reinhard".into(),
             shadows: true,
             reflective_water: false,
@@ -603,6 +617,12 @@ impl GameConfig {
             antialiasing: resolve!(cli.antialiasing, file_cfg.antialiasing, d.antialiasing),
             bloom: file_cfg.bloom.unwrap_or(d.bloom),
             bloom_intensity: resolve!(cli.bloom_intensity, file_cfg.bloom_intensity, d.bloom_intensity),
+            flicker: file_cfg.flicker.unwrap_or(d.flicker),
+            ssao_radius: cli
+                .ssao_radius
+                .or(file_cfg.ssao_radius)
+                .filter(|r| r.is_finite() && *r > 0.)
+                .unwrap_or(d.ssao_radius),
             ssao: resolve!(cli.ssao, file_cfg.ssao, d.ssao),
             tonemapping: resolve!(cli.tonemapping, file_cfg.tonemapping, d.tonemapping),
             reflective_water: resolve!(cli.reflective_water, file_cfg.reflective_water, d.reflective_water),
@@ -639,6 +659,7 @@ impl GameConfig {
             };
         }
         override_setting!(lighting);
+        override_setting!(flicker);
         override_setting!(fixed_sun);
         override_setting!(visible_sun);
         override_setting!(shadows);

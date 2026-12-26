@@ -48,7 +48,7 @@ pub enum DecorationLight {
 /// cube-maps the scene 6× per frame — with dozens of torches, braziers, and
 /// campfires on a typical map, enabling them tanks frame rate from 120 to 40 fps.
 /// The directional sun handles outdoor shadows; decorations just need local glow.
-pub fn decoration_point_light(source: DecorationLight, _shadows: bool) -> impl Bundle {
+pub fn decoration_point_light(source: DecorationLight) -> PointLight {
     const RANGE_SCALE: f32 = 2.0;
     let radius = match source {
         DecorationLight::Ddeclist(lr) => lr,
@@ -70,6 +70,12 @@ pub struct LightingPlugin;
 impl Plugin for LightingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LightingState>()
+            .add_systems(
+                Update,
+                super::flame::animate
+                    .after(crate::game::state::time::advance_game_time)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_systems(OnEnter(GameState::Game), (reset_lighting, sun_setup.run_if(is_outdoor)))
             // The clock pauses in overlays, but graphics changes still apply.
             .add_systems(

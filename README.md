@@ -173,7 +173,7 @@ daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
 changes only the lighting. The game clock keeps its normal schedule.
 
 - **Classic** uses flat outdoor lighting, clear skies and no sun disc, sun shadows or bloom.
-- **Modern** uses dynamic lighting, a visible sun, shadows, stars, filtered distant water and automatic weather.
+- **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant water and automatic weather.
 - **Custom** keeps the current values for individual tuning. Existing configs without a profile keep their settings.
 
 The default file remains `openmm.toml`. For YAML, run
@@ -187,7 +187,14 @@ weather: fog
 lighting: enhanced
 shadows: true
 bloom: false
+flicker: true
+ssao: false
+ssao_radius: 32.0
 ```
+
+In **F1 → Settings**, toggle **Flicker** or **SSAO** live. SSAO adds contact
+shading and can cost substantial frame time. It starts off and stays independent
+of the profile. Try `ssao 32` in the console and compare with `ssao off`.
 
 A named preset supplies its managed settings, including weather. Use
 `custom` to specify those fields yourself. Command-line overrides apply last.
@@ -269,7 +276,8 @@ Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
 | `wireframe` | Toggle wireframe mode |
 | `shadows` | Toggle shadows |
 | `bloom on` / `bloom off` | Toggle optional HDR glow. Both presets start with it off. |
-| `ssao` | Toggle ambient occlusion |
+| `flicker on` / `flicker off` | Animate flame light intensity or hold it steady. |
+| `ssao on` / `ssao off` / `ssao 32` | Toggle ambient occlusion or enable it with a radius in world units. |
 | `filtering <nearest\|linear>` | Set global texture filtering |
 | `tonemapping <none\|aces\|agx\|…>` | Set tonemapping operator |
 | `exposure <value>` | Set camera exposure |

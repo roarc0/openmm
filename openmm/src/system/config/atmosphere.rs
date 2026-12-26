@@ -32,6 +32,7 @@ impl GameConfig {
         self.lighting = if modern { "enhanced" } else { "classic" }.into();
         self.visible_sun = modern;
         self.shadows = modern;
+        self.flicker = modern;
         self.fixed_sun = false;
         self.bloom = false;
         self.weather = if modern { Weather::Auto } else { Weather::Clear };
