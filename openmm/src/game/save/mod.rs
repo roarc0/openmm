@@ -139,3 +139,6 @@ pub fn try_load_save(commands: &mut Commands, path: PathBuf) -> bool {
         }
     }
 }
+
+#[cfg(test)]
+mod campaign_tests;

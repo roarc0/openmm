@@ -1,0 +1,177 @@
+//! Exercise the real dialogue queue, dispatcher and checkpoint path together.
+use super::{ActiveSave, load::populate_state_from_save, write::write_checkpoint};
+use crate::{
+    GameState,
+    assets::GameAssets,
+    game::{
+        actors::npc_dialogue::NpcProfile,
+        events::{EventQueue, MapEvents, load_map_events, reactions::Reaction, scripting::dispatch::process_events},
+        map::outdoor::ApplyTextureOutdoors,
+        player::{PlayerSettings, party::Party},
+        state::{GameTime, WorldState},
+        ui::{UiMode, UiState},
+    },
+    screens::fonts::GameFonts,
+};
+use bevy::prelude::*;
+
+fn boot(app: &mut App, save: ActiveSave) {
+    let mut world = WorldState::default();
+    let mut party = Party::default();
+    let mut clock = GameTime::default();
+    populate_state_from_save(&save, &mut world, &mut party, &mut clock);
+    app.insert_resource(save)
+        .insert_resource(world)
+        .insert_resource(party)
+        .insert_resource(clock);
+}
+#[derive(Resource, Default)]
+struct Checkpoints(Vec<std::path::PathBuf>);
+impl Drop for Checkpoints {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            std::fs::remove_file(path).unwrap();
+            std::fs::remove_dir(path.parent().unwrap()).unwrap();
+        }
+    }
+}
+
+fn campaign() -> App {
+    let mut app = App::new();
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    load_map_events(&mut app.world_mut().commands(), &assets, "oute3");
+    app.world_mut().flush();
+    app.init_resource::<Checkpoints>()
+        .insert_resource(GameFonts::load(&assets))
+        .insert_resource(assets)
+        .init_resource::<Time>()
+        .init_resource::<PlayerSettings>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<NextState<GameState>>()
+        .init_resource::<EventQueue>()
+        .init_resource::<UiState>()
+        .add_message::<Reaction>()
+        .add_message::<ApplyTextureOutdoors>()
+        .add_systems(Update, process_events);
+    boot(&mut app, save);
+    app
+}
+fn reload(app: &mut App) {
+    let w = app.world();
+    let dir = std::env::temp_dir().join(format!(
+        "openmm-campaign-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap()
+    ));
+    let file = write_checkpoint(
+        &dir,
+        w.resource(),
+        w.resource(),
+        w.resource(),
+        w.resource(),
+        &Transform::default(),
+        0.,
+    )
+    .unwrap();
+    let save = ActiveSave::from_file(file.clone()).unwrap();
+    app.world_mut().resource_mut::<Checkpoints>().0.push(file);
+    boot(app, save);
+}
+fn topic(app: &mut App, npc: i32, id: u16, message: u16, next: u16) {
+    let w = app.world_mut();
+    let events = w.resource::<MapEvents>();
+    let assets = w.resource::<GameAssets>();
+    let mut profile = NpcProfile { id: npc, ..default() };
+    profile.refresh_topics(events, assets, &w.resource::<WorldState>().game_vars);
+    assert_eq!(profile.topics[0].0, id);
+    let mut queue = EventQueue::default();
+    queue.select_topic(id, events.global.as_ref().unwrap());
+    w.insert_resource(profile);
+    w.insert_resource(queue);
+    w.resource_mut::<UiState>().mode = UiMode::NpcDialogue;
+    app.update();
+    let w = app.world();
+    let profile = w.resource::<NpcProfile>();
+    assert_eq!(
+        profile.greeting_text.as_deref(),
+        Some(
+            w.resource::<GameAssets>()
+                .npctext()
+                .unwrap()
+                .get(message)
+                .unwrap()
+                .text
+                .as_str()
+        )
+    );
+    assert_eq!(profile.topics[0].0, next);
+}
+#[test]
+#[ignore = "uses the installed GLOBAL.EVT and campaign template"]
+fn letter_quest_survives_two_checkpoint_loads() {
+    let mut app = campaign();
+    topic(&mut app, 1, 1, 1, 2);
+    app.world_mut().resource_mut::<GameTime>().advance_hours(8.);
+    reload(&mut app);
+    let w = app.world();
+    let v = &w.resource::<WorldState>().game_vars;
+    assert_eq!(
+        (
+            v.gold,
+            v.has_qbit(81),
+            v.has_qbit(82),
+            v.item_count(505),
+            v.npc_topics[&(1, 0)]
+        ),
+        (1200, false, true, 1, 2)
+    );
+    let xp = w.resource::<Party>().members.each_ref().map(|m| m.experience);
+    topic(&mut app, 1, 2, 2, 2);
+    topic(&mut app, 4, 9, 12, 10);
+    reload(&mut app);
+    let w = app.world();
+    let v = &w.resource::<WorldState>().game_vars;
+    assert_eq!(
+        (v.gold, v.item_count(505), v.npc_topics[&(4, 0)], v.npc_topics[&(1, 0)]),
+        (6200, 0, 10, 2)
+    );
+    assert!([81, 82, 181].iter().all(|&id| !v.has_qbit(id)));
+    assert_eq!(
+        w.resource::<Party>().members.each_ref().map(|m| m.experience),
+        xp.map(|n| n + 3000)
+    );
+    assert!(
+        w.resource::<ActiveSave>()
+            .party
+            .characters
+            .iter()
+            .all(|c| c.has_award(58))
+    );
+}
+#[test]
+#[ignore = "uses the installed GLOBAL.EVT and campaign template"]
+fn missing_letter_blocks_both_rewards() {
+    let mut app = campaign();
+    assert!(app.world_mut().resource_mut::<ActiveSave>().party.characters[0].surrender(505));
+    reload(&mut app);
+    topic(&mut app, 1, 1, 3, 1);
+    topic(&mut app, 4, 9, 199, 9);
+    let v = &app.world().resource::<WorldState>().game_vars;
+    assert_eq!((v.gold, v.has_qbit(81), v.has_qbit(82)), (200, true, false));
+}
+
+#[test]
+#[ignore = "uses the installed GLOBAL.EVT and campaign template"]
+fn direct_letter_delivery_searches_every_pack() {
+    for slot in 0..4 {
+        let mut app = campaign();
+        let mut save = app.world_mut().resource_mut::<ActiveSave>();
+        save.party.characters.swap(slot, 0);
+        reload(&mut app);
+        topic(&mut app, 4, 9, 12, 10);
+        let vars = &app.world().resource::<WorldState>().game_vars;
+        assert_eq!((vars.gold, vars.item_count(505)), (5200, 0));
+    }
+}

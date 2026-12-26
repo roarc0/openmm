@@ -67,7 +67,9 @@ The menu writer stages, verifies and publishes a separate `openmm-*.mm6` checkpo
 
 ## C07
 
-**Planned · QUEST · letter delivery.** The [campaign trace](campaign.md) supplies these script predictions. Fill the last two columns with actual observations. Use separate disposable runs for missing and present items. Record the active member, all four packs, starting flags and gold before each attempt.
+**Tested · QUEST · letter delivery through the dialogue queue.** The installed `game::save::campaign_tests` use the real dispatcher and temporary checkpoint files. G1 and G9 reject a missing letter. G1 retains it, redirects to G2 and pays once even after advancing eight hours, reloading and selecting G2. G9 also accepts direct delivery from any pack. After both deliveries and a second reload, gold is 6,200, each character gained 3,000 XP and award 58, and the letter and Q81/Q82/Q181 are gone. These tests bypass house entry and mouse input. The table below tracks live playthroughs.
+
+ The [campaign trace](campaign.md) supplies these script predictions. Fill the last two columns with actual observations. Use separate disposable runs for missing and present items. Record the active member, all four packs, starting flags and gold before each attempt.
 
 Action | Expected from GLOBAL.EVT | Original run | OpenMM run
 ---|---|---|---
