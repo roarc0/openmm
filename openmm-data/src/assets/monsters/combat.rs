@@ -40,6 +40,7 @@ pub const DAMAGED: u8 = 24;
 /// Resolved once per actor. No localized names or sprite roots are used as keys.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Combat {
+    pub treasure: super::loot::Treasure,
     pub(super) armor: i16,
     pub(super) resistances: [u8; 6],
     pub experience: i32,
@@ -81,6 +82,7 @@ impl MonsterStats {
     pub fn combat(&self) -> Combat {
         let hostile = self.hostile_type != 0;
         Combat {
+            treasure: super::loot::Treasure::parse(self),
             armor: self.armor_class,
             resistances: self.resistances(),
             experience: self.experience.max(0),

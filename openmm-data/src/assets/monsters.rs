@@ -12,6 +12,7 @@
 
 pub mod bonus;
 pub mod combat;
+pub mod loot;
 pub mod resist;
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};

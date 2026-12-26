@@ -428,6 +428,30 @@ fn goblinwatch_ambush_survives_combat_and_checkpoint() {
     assert_eq!(dead.iter(&w).count(), 1);
     assert!(dead.iter(&w).any(|origin| *origin == actors::Origin::Summoned(0, 0)));
     assert_eq!(w.resource::<Party>().members.each_ref().map(|m| m.experience), after);
+    // Search the restored body via the same system parameter as world clicks.
+    let corpse = w.query_filtered::<Entity, With<ActorDead>>().single(&w).unwrap();
+    let before = w.resource::<WorldState>().game_vars.gold;
+    w.run_system_once(
+        move |mut bodies: crate::game::actors::loot::Corpses,
+              mut commands: Commands,
+              assets: Res<GameAssets>,
+              mut save: ResMut<ActiveSave>,
+              mut world: ResMut<WorldState>,
+              party: Res<Party>| {
+            bodies
+                .search(corpse, &mut commands, &assets, &mut save, &mut world, &party)
+                .unwrap();
+        },
+    )
+    .unwrap();
+    let gold = w.resource::<WorldState>().game_vars.gold;
+    assert!(gold >= before);
+    let remaining = w.query::<&Actor>().iter(&w).count();
+    w = reload(w, &mut copies);
+    spawn_pending_groups(&mut w);
+    assert_eq!(w.query::<&Actor>().iter(&w).count(), remaining);
+    assert_eq!(w.resource::<WorldState>().game_vars.gold, gold);
+    assert_eq!(w.resource::<Party>().members.each_ref().map(|m| m.experience), after);
 }
 
 #[test]

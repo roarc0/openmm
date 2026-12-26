@@ -202,3 +202,9 @@ At 0x440FC4 and 0x441DC3 the game stamps individual conditions with the current 
 **Promotions.** Class comparison at 0x440077 and assignment at 0x440AEA use character offset 0x12. All twelve hand-ins run with mixed, eligible-only and honorary-only parties. Checkpoints verify class, award, XP and maximum HP/SP using the same growth tables as a live load. The tests supply some objectives, including proof items and temple progress. They do not establish complete dungeon routes or altar timing.
 
 **Dragon towers.** MM6.exe dispatches variable 0xDE through 0x440634 and 0x440510 to 0x43FFDA. It checks the flight flag at 0x908CE8 and Fly duration at 0x908EA4. The zero operand is not a numeric threshold. `dragon_tower_requires_live_flight_and_an_intact_tower_after_reload` dispatches OUTE3 230 and counts actual projectile spawns for a grounded party, flight after reload, Q156 and expiration. `flight_flag_is_distinct_from_the_fly_spell` checks the native flag. Flight upkeep restarts at the loaded game minute.
+
+## Corpse searches
+
+MM6.exe 0x421686–0x4216CC rolls the actor's gold dice through the found-gold path. A quest item (+0x58) takes priority over a carried item (+0xA4), then 0x4218A5–0x4218E0 checks the random item chance and passes level and type to the item generator. Only a generated item reaches the final roll at 0x42198A. Rolls 90–99 leave the corpse available for another search. Fixed items remove the body.
+
+Run the installed-data tests `corpse_gold_fixed_items_and_repeat_boundary` and `goblinwatch_ambush_survives_combat_and_checkpoint`. OpenMM keeps a full-pack item pending on the corpse instead of attaching it to the cursor. Generated equipment currently uses the existing weighted base-item generator. Enchantments, native cursor transfer and a matched playthrough remain open.

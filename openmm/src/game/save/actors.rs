@@ -45,6 +45,16 @@ pub(super) type LiveActors<'w, 's> = Query<
 >;
 
 impl ActiveSave {
+    pub(crate) fn remove_body(&mut self, map: &MapName, origin: Origin, actor: &Actor, pos: Vec3, mode: MonsterAiMode) {
+        let mut row = Snapshot::capture(actor, pos, mode);
+        row.removed = true;
+        self.session
+            .actors
+            .0
+            .entry(map.to_string())
+            .or_default()
+            .insert(origin, row);
+    }
     /// Only legacy saves need to discard defeated slots. A full record
     /// restores the corpse as a target for Reanimate.
     pub(crate) fn legacy_deaths(
@@ -98,6 +108,12 @@ pub(crate) fn snapshot_outgoing(
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Snapshot {
+    #[serde(default)]
+    pub(crate) removed: bool,
+    #[serde(default)]
+    pending_loot: Option<(u16, bool)>,
+    #[serde(default)]
+    credited: bool,
     hp: i16,
     max_hp: i16,
     position: [f32; 3],
@@ -121,6 +137,9 @@ pub(crate) struct Snapshot {
 impl Snapshot {
     fn capture(actor: &Actor, pos: Vec3, mode: MonsterAiMode) -> Self {
         Self {
+            removed: false,
+            pending_loot: actor.pending_loot,
+            credited: actor.credited,
             hp: actor.hp.max(0),
             max_hp: actor.max_hp,
             position: pos.to_array(),
@@ -143,6 +162,9 @@ impl Snapshot {
 
     pub(crate) fn restore(&self, actor: &mut Actor, pos: &mut Vec3, mode: &mut MonsterAiMode) {
         let Self {
+            removed: _,
+            pending_loot,
+            credited,
             hp,
             max_hp,
             position,
@@ -171,6 +193,8 @@ impl Snapshot {
         }
         *pos = Vec3::from_array(*position);
         actor.hp = *hp;
+        actor.pending_loot = *pending_loot;
+        actor.credited = *credited || *hp == 0;
         actor.max_hp = *max_hp;
         actor.initial_position = Vec3::from_array(*home);
         actor.guarding_position = Vec3::from_array(*guard);

@@ -43,7 +43,7 @@ pub struct ActorDead;
 
 /// Survives Reanimate even after the visible death state has been cleared.
 #[derive(Component)]
-pub(super) struct Credited;
+pub(crate) struct Credited;
 
 #[derive(Resource, Default)]
 struct AttackBudget {
@@ -235,6 +235,7 @@ pub(super) fn monster_die_system(
             reward(enemy, &mut party, &mut save);
         }
         actor.hp = 0;
+        actor.credited = true;
         info!("Actor '{}' (ddm_id={}) killed (hp→0)", actor.name, actor.ddm_id);
         *anim_state = AnimationState::Dying;
         // Play got_hit immediately (impact grunt), then die as the animation starts.

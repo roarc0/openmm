@@ -65,6 +65,9 @@ pub fn spawn_actor(
     parent: Option<Entity>,
 ) -> Option<Entity> {
     let saved = ctx.actors.and_then(|rows| rows.get(&params.origin));
+    if saved.is_some_and(|row| row.removed) {
+        return None;
+    }
 
     let (states, state_masks, raw_w, raw_h) = sprites::load_entity_sprites(
         params.standing_sprite,
@@ -124,6 +127,7 @@ pub fn spawn_actor(
         snapshot.restore(&mut actor, &mut pos, &mut mode);
     }
     let dead = actor.hp <= 0;
+    let credited = actor.credited;
 
     let ent = commands
         .spawn((
@@ -169,6 +173,9 @@ pub fn spawn_actor(
         }
     }
 
+    if credited {
+        commands.entity(ent).insert(crate::game::actors::combat::Credited);
+    }
     // Dead actors from save data need ActorDead so combat/AI systems skip them.
     if dead {
         commands.entity(ent).insert(ActorDead);

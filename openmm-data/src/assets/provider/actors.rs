@@ -178,7 +178,11 @@ impl Actors {
                     .monsters
                     .entries
                     .get(&entry.internal_name)
-                    .map(|s| s.combat())
+                    .map(|s| {
+                        let mut c = s.combat();
+                        c.treasure = c.treasure.placed(raw);
+                        c
+                    })
                     .unwrap_or_default(),
                 source_index: idx,
                 street_label: generated_npc.as_ref().map(|_| raw.name.clone()),

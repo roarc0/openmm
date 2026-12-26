@@ -43,6 +43,8 @@ impl MonsterAiType {
 /// Unified NPC/monster actor component.
 #[derive(Component)]
 pub struct Actor {
+    pub(crate) pending_loot: Option<(u16, bool)>,
+    pub(crate) credited: bool,
     pub name: String,
     pub hp: i16,
     pub max_hp: i16,
@@ -141,6 +143,8 @@ impl Actor {
         let pos = p.position;
         Self {
             name: p.name,
+            pending_loot: None,
+            credited: false,
             hp: p.hp,
             max_hp: p.hp,
             effects: Default::default(),

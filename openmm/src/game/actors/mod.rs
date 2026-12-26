@@ -15,6 +15,7 @@ pub mod ai;
 pub mod combat;
 pub(crate) mod damage;
 mod defeat;
+pub(crate) mod loot;
 pub mod npc_dialogue;
 pub mod npc_text;
 pub mod physics;

@@ -64,6 +64,7 @@ pub(crate) fn world_interact_system(
     gamepads: Query<&Gamepad>,
     cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
     mut params: WorldInteractParams,
+    mut corpses: crate::game::actors::loot::Corpses,
     drops: Query<(Entity, &crate::game::actors::projectile::DropItem, &GlobalTransform)>,
     mut commands: Commands,
     mut save: ResMut<crate::game::save::ActiveSave>,
@@ -289,7 +290,11 @@ pub(crate) fn world_interact_system(
         }
         Some((dist, Hit::Monster(entity, name))) => {
             params.ui.footer.set_status(&name, 2.0, now);
-            if dist < MAX_INTERACT_RANGE
+            if let Some(message) = corpses.search(entity, &mut commands, &assets, &mut save, &mut world, &party) {
+                if !message.is_empty() {
+                    params.ui.footer.set_status(&message, 2., now);
+                }
+            } else if dist < MAX_INTERACT_RANGE
                 && let Some(mut ke) = params.attacks
             {
                 ke.write(Turn::Attack(Some(entity)));
