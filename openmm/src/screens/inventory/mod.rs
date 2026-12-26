@@ -27,6 +27,7 @@ pub(super) struct Canvas;
 pub(super) struct Held;
 #[derive(Clone, Copy)]
 struct Drag {
+    picked: bool,
     from: Location,
     id: u16,
     start: Vec2,
@@ -167,7 +168,15 @@ pub(super) fn update(
     if targeting || layers.input_screen("chdetails_inventory").is_none() || state.member != party.active {
         dirty |= state.reading.take().is_some();
     }
-    if dirty {
+    let reset = layers.is_changed()
+        || state.hits.is_empty()
+        || state.member != party.active
+        || state.drag.is_some_and(|d| {
+            save.party.characters[party.active]
+                .inspect_item(d.from)
+                .is_none_or(|v| v.id != d.id)
+        });
+    if reset {
         state.member = party.active;
         state.drag = None;
         *ghost_vis = Visibility::Hidden;
@@ -204,7 +213,7 @@ pub(super) fn update(
             dirty = true;
         }
     } else if let Some(p) = pos
-        && !dirty
+        && !reset
     {
         let hit = state.hit(p).and_then(|loc| {
             let id = match loc {
@@ -218,6 +227,14 @@ pub(super) fn update(
                 && let Some((location, _)) = hit
                 && let Some(item) = c.inspect_item(location)
             {
+                if !targeting && mouse.just_pressed(MouseButton::Right) && (!item.identified() || item.broken()) {
+                    actions.gear.write(Command {
+                        member: state.member,
+                        from: location,
+                        id: item.id,
+                        destination: Destination::Examine,
+                    });
+                }
                 actions
                     .inspect
                     .write(super::inspection::Inspect(super::inspection::Subject::Item(item), p));
@@ -239,11 +256,57 @@ pub(super) fn update(
                 ui.footer.set(&spell.name);
             }
         } else if let Some(d) = state.drag {
-            if mouse.just_released(left) {
+            if mouse.just_pressed(MouseButton::Right) {
+                let portrait =
+                    (0..4).find(|i| rect(&layers, "ingame", &format!("member{i}")).is_some_and(|r| r.contains(p)));
+                let target = portrait.or_else(|| doll.contains(p).then_some(state.member));
+                if let Location::Pack(_) = d.from {
+                    if let Some(to) = target {
+                        if let Some(message) = scroll::Reading::open(&assets, &fonts, d.id) {
+                            state.reading = Some(message);
+                        } else {
+                            actions.gear.write(Command {
+                                member: state.member,
+                                from: d.from,
+                                id: d.id,
+                                destination: Destination::Portrait(to),
+                            });
+                        }
+                    } else if let Some((Location::Pack(i), _)) = hit
+                        && let Some(other) = c.pack_item(i)
+                    {
+                        actions.gear.write(Command {
+                            member: state.member,
+                            from: d.from,
+                            id: d.id,
+                            destination: Destination::Mix(other),
+                        });
+                    }
+                }
+                state.closing_scroll = true;
+                state.drag = None;
+                dirty = true;
+            } else if mouse.just_released(left)
+                && !d.picked
+                && d.start.distance(p) < 4.
+                && matches!(d.id, 160..=188 | 200..=298)
+            {
+                state.drag = Some(Drag { picked: true, ..d });
+            } else if (d.picked && mouse.just_pressed(left)) || (!d.picked && mouse.just_released(left)) {
                 if let Some(destination) =
                     release(d, p, grid, &Layout { toggle, doll }, &layers, state.rings, &assets, c)
                 {
                     if matches!(destination, Destination::Use(_))
+                        && matches!(d.id, 160..=188 | 200..=298)
+                        && doll.contains(p)
+                    {
+                        actions.gear.write(Command {
+                            member: state.member,
+                            from: d.from,
+                            id: d.id,
+                            destination: Destination::Portrait(state.member),
+                        });
+                    } else if matches!(destination, Destination::Use(_))
                         && matches!(d.from, Location::Pack(_))
                         && let Some(message) = scroll::Reading::open(&assets, &fonts, d.id)
                     {
@@ -286,6 +349,7 @@ pub(super) fn update(
                 node.width = Val::Percent(size.x / REF_W * 100.);
                 node.height = Val::Percent(size.y / REF_H * 100.);
                 state.drag = Some(Drag {
+                    picked: false,
                     from,
                     id: info.id,
                     start: p,
@@ -298,7 +362,7 @@ pub(super) fn update(
         }
     }
     if let (Some(d), Some(p)) = (state.drag, pos)
-        && mouse.pressed(left)
+        && (mouse.pressed(left) || d.picked)
     {
         node.left = Val::Percent((p.x - d.offset.x) / REF_W * 100.);
         node.top = Val::Percent((p.y - d.offset.y) / REF_H * 100.);

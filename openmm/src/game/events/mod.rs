@@ -12,7 +12,7 @@ pub(crate) mod item_magic;
 pub(crate) mod reactions;
 pub(crate) mod rest;
 pub mod scripting;
-mod shop;
+pub(crate) mod shop;
 pub(crate) mod skills;
 pub(crate) mod travel;
 

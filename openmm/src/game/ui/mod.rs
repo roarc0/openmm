@@ -21,6 +21,7 @@ pub fn is_world_mode(ui: Res<UiState>, layers: Option<Res<ScreenLayers>>) -> boo
 /// Run condition: game input is fully active — UiState mode is World, no modal screen
 /// open, and no console open. Use this on all player/world input systems.
 pub fn game_input_active(
+    inspecting: Option<Res<crate::screens::inspection::Inspecting>>,
     ui: Res<UiState>,
     console: Option<Res<ConsoleState>>,
     layers: Option<Res<ScreenLayers>>,
@@ -28,6 +29,7 @@ pub fn game_input_active(
     matches!(ui.mode, UiMode::World)
         && !layers.is_some_and(|l| l.has_modal())
         && !console.as_ref().is_some_and(|c| c.open)
+        && !inspecting.is_some_and(|s| s.held)
 }
 
 /// Set cursor grab mode and visibility. grab=true = locked/hidden (gameplay), false = free (UI).

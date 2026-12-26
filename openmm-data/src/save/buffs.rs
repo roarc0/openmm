@@ -330,3 +330,18 @@ impl super::character::SaveCharacter {
         roll % (30 + resist.max(0) as u64) < 30
     }
 }
+
+fn remaining(row: &[u8], now: u64) -> Option<u64> {
+    let minutes = expiry(row).div_ceil(TICKS_PER_MINUTE);
+    minutes.checked_sub(now).filter(|&v| v > 0)
+}
+impl SaveParty {
+    pub fn buff_minutes(&self, kind: PartyBuff, now: u64) -> Option<u64> {
+        remaining(&self.raw[kind.offset()..], now)
+    }
+}
+impl SaveCharacter {
+    pub fn personal_minutes(&self, kind: Personal, now: u64) -> Option<u64> {
+        remaining(&self.raw[kind.offset()..], now)
+    }
+}

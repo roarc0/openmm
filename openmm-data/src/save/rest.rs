@@ -75,6 +75,11 @@ impl SaveParty {
         self.raw[0x1c4..0x2c4].fill(0);
         self.raw[0xfc] = 0;
         for c in &mut self.characters {
+            // 0x484d83 calls 0x484520 before recalculating HP and SP.
+            c.stat_bonuses.fill(0);
+            c.resistance_bonuses.fill(0);
+            c.raw[0x30..0x32].fill(0);
+            c.raw[0x34..0x36].fill(0);
             c.raw[0x1268..0x1368].fill(0);
         }
     }

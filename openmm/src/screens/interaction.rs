@@ -425,6 +425,7 @@ fn gamepad_shortcut(pad: &Gamepad, battle: bool, flying: bool) -> Option<&'stati
 
 /// Check keyboard shortcuts first, then controller actions on the active gameplay screen.
 pub(super) fn screen_keys(
+    inspecting: Option<Res<super::inspection::Inspecting>>,
     creation: Option<Res<crate::game::ui::party_creation::PartyCreationState>>,
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
@@ -444,6 +445,9 @@ pub(super) fn screen_keys(
         return;
     }
 
+    if inspecting.is_some_and(|s| s.held) {
+        return;
+    }
     let back = gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::East));
     for screen in layers.keyboard_targets() {
         for (key_name, action_strings) in &screen.keys {

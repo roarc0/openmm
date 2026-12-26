@@ -164,6 +164,18 @@ impl CastingTable {
         }
         Self(rows)
     }
+    pub fn costs(&self, id: usize) -> Option<[i16; 3]> {
+        Some(self.0.get(id)?.cost)
+    }
+    pub fn prepare_scroll(&self, id: usize) -> Option<Cast> {
+        let row = self.0.get(id)?;
+        Some(Cast {
+            cost: 0,
+            recovery: row.recovery[2],
+            sound: row.sound,
+            effect: effect(id, 5, 2),
+        })
+    }
     pub fn prepare(&self, caster: &SaveCharacter, id: usize) -> Option<Cast> {
         if !caster.knows_spell(id) {
             return None;

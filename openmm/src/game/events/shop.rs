@@ -29,7 +29,7 @@ pub(super) fn refill(save: &mut ActiveSave, vars: &mut GameVariables, assets: &G
     }
 }
 
-pub(super) fn merchant(
+pub(crate) fn merchant(
     save: &ActiveSave,
     member: &crate::game::player::party::member::PartyMember,
 ) -> openmm_data::assets::house_services::Merchant {

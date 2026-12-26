@@ -217,7 +217,7 @@ pub(crate) fn handle(
                         }
                         state.game_vars.gold -= price;
                         save.party.gold = state.game_vars.gold;
-                        rest_at_inn(&mut party, &mut save, &mut clock);
+                        rest_at_inn(&mut party, &mut save, &mut clock, &assets);
                         play(HouseCue::Success, &mut sfx);
                         ui.footer.dismiss_status();
                         ui.mode = UiMode::World;
@@ -715,8 +715,8 @@ pub(super) fn add_services(
 #[cfg(test)]
 mod service_tests;
 
-fn rest_at_inn(party: &mut Party, save: &mut ActiveSave, clock: &mut GameTime) {
+fn rest_at_inn(party: &mut Party, save: &mut ActiveSave, clock: &mut GameTime, assets: &GameAssets) {
     let until_dawn = openmm_data::save::rest::until_dawn(clock.hour(), clock.minute());
     clock.advance_minutes(until_dawn + 4 * 60);
-    super::rest::restore(party, save, clock.total_minutes());
+    super::rest::restore(party, save, clock.total_minutes(), assets.data().growth.as_ref());
 }

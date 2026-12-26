@@ -234,7 +234,8 @@ Use `--reflective-water false` to override the config for one run.
 | **Left / Right Arrow** | Rotate left / right |
 | **Mouse** | Look around (when mouse look is active) |
 | **E / Enter / Left Click** | Interact (talk to NPC, open door, enter building) |
-| **Hold right mouse button** | Inspect the enemy under the crosshair or free cursor, or an item in the backpack or on the character |
+| **Hold right mouse button** | Pause combat and inspect enemies, portraits, equipment, inventory, shop offers, spells, stats and skills. Also shows character creation help |
+| **Left click, then right click** | Pick up an herb, potion or spell scroll. Right click a portrait to use it or another compatible ingredient to mix |
 | **Space** | Jump |
 | **Home** | Toggle fly mode |
 | **Insert / PageUp** | Fly up / fly down (in fly mode) |
@@ -252,7 +253,7 @@ Use `--reflective-water false` to override the config for one run.
 |------|-------------|--------|
 | Left / right stick | Left / right stick | Move / look |
 | X or B | Square or Circle | Interact with the target at the center of the screen |
-| Hold right stick click | Hold R3 | Inspect the enemy under the crosshair |
+| Hold right stick click | Hold R3 | Inspect the enemy under the crosshair or a focused help entry |
 | RB or RT | R1 or R2 | Attack |
 | LB or LT | L1 or L2 | Cast the ready spell |
 | Y | Triangle | Cycle through ready party members |

@@ -208,9 +208,20 @@ impl PropertySource for Panel {
         self.0.get(path).cloned()
     }
 }
-pub(super) fn restore(party: &mut Party, save: &mut ActiveSave, now: u64) {
+pub(super) fn restore(
+    party: &mut Party,
+    save: &mut ActiveSave,
+    now: u64,
+    growth: Option<&openmm_data::assets::progression::Growth>,
+) {
     save.party.end_rest_buffs();
     for (member, c) in party.members.iter_mut().zip(&mut save.party.characters) {
+        member.attr_bonuses = c.stat_bonuses;
+        member.resistance_bonuses = c.resistance_bonuses;
+        if let Some((hp, sp)) = growth.and_then(|table| table.maxima(c)) {
+            member.max_hp = hp;
+            member.max_sp = sp;
+        }
         if let Some((hp, sp, mask)) = c.rest(member.conditions, member.max_hp, member.max_sp, now) {
             member.hp = hp;
             member.sp = sp;
@@ -341,7 +352,12 @@ pub(crate) fn handle(
                 c.recovery_delay = 0;
             }
             if session.sleeping {
-                restore(&mut party, &mut save, clock.total_minutes());
+                restore(
+                    &mut party,
+                    &mut save,
+                    clock.total_minutes(),
+                    assets.data().growth.as_ref(),
+                );
                 session.sleeping = false;
             }
         }

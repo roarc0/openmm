@@ -34,6 +34,7 @@ impl Plugin for ScreenRuntimePlugin {
             .or_else(in_state(GameState::Loading));
 
         super::reveal::register(app);
+        super::inspection::register(app);
         app.init_resource::<super::gamepad::Focus>()
             .add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()
@@ -128,6 +129,7 @@ impl Plugin for ScreenRuntimePlugin {
             .add_systems(
                 Update,
                 crate::game::events::casting::handle
+                    .after(crate::game::events::gear::handle)
                     .after(super::spellbook::update)
                     .run_if(in_state(GameState::Game)),
             )
