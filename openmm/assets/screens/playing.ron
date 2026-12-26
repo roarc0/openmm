@@ -89,6 +89,13 @@
             crop_h: 9.0,
         )),
         Image((
+            id: "minimap_back",
+            position: (482.0, 25.0),
+            size: (151.0, 116.0),
+            z: 0,
+            states: {"default": (texture: "icons/MAPBACK")},
+        )),
+        Image((
             id: "minimap",
             position: (468.0, 0.0),
             size: (512.0, 512.0),
@@ -108,7 +115,7 @@
         )),
         Image((
             id: "icons/MAPDIR2",
-            position: (553.5, 87.5),
+            position: (553.0, 79.0),
             size: (7.0, 7.0),
             z: 9,
             states: {

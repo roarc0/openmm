@@ -203,7 +203,7 @@ pub(crate) fn handle(
                         &mut save,
                         &assets,
                         &mut close,
-                        &mut world.game_vars.gold,
+                        &mut world.game_vars,
                     )
                 } else {
                     effects.p2().cast(

@@ -30,6 +30,16 @@ fn defeat_keeps_bank_sp_and_inventory_and_sets_award() {
 }
 
 #[test]
+fn expired_guardian_cannot_protect_party() {
+    let mut p = SaveParty::parse(&[0; super::PARTY_BIN_SIZE]);
+    p.grant_buff(crate::save::buffs::PartyBuff::GuardianAngel, 3, 10, 0);
+    p.set_ticks(10 * crate::utils::time::TICKS_PER_MINUTE);
+    p.gold = 123;
+    p.recover_defeat([60; 4]);
+    assert_eq!((p.gold, p.characters[0].hp), (0, 1));
+}
+
+#[test]
 fn guardian_keeps_half_gold_and_uses_mastery_once() {
     for (rank, hp) in [(1, 1), (2, 30), (3, 61)] {
         let mut p = SaveParty::parse(&[0; super::PARTY_BIN_SIZE]);
@@ -72,7 +82,8 @@ impl SaveParty {
     /// Return the ordinary EVT map transition. The caller owns live state
     /// synchronization and never needs to know party.bin field offsets.
     pub fn recover_defeat(&mut self, max_hp: [i16; 4]) -> GameEvent {
-        let guardian = i64::from_le_bytes(self.raw[GUARDIAN..GUARDIAN + 8].try_into().unwrap()) > 0;
+        let expires = i64::from_le_bytes(self.raw[GUARDIAN..GUARDIAN + 8].try_into().unwrap());
+        let guardian = expires > 0 && (expires as u64) > self.ticks();
         let mastery = self.raw[GUARDIAN + 10];
         self.deaths = self.deaths.saturating_add(1);
         self.gold = if guardian { self.gold.max(0) / 2 } else { 0 };
@@ -101,6 +112,10 @@ impl SaveParty {
             y,
             z,
             direction: HEADING,
+            pitch: 0,
+            vertical_speed: 0,
+            house_id: 0,
+            icon: 0,
         }
     }
 }

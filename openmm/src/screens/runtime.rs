@@ -35,6 +35,22 @@ impl Plugin for ScreenRuntimePlugin {
 
         app.add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()
+            .add_message::<crate::game::events::chest::Take>()
+            .add_systems(
+                Update,
+                (super::chest::update, crate::game::events::chest::handle)
+                    .chain()
+                    .after(crate::game::player::party::turns::update)
+                    .before(text_update)
+                    .run_if(in_state(GameState::Game)),
+            )
+            .add_systems(
+                Update,
+                super::reference::update
+                    .after(crate::game::player::party::turns::update)
+                    .before(text_update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_systems(
                 Update,
                 super::inventory::details::update
@@ -225,9 +241,6 @@ impl RuntimeElement {
 
 #[derive(Component)]
 pub(super) struct HoverOverlay;
-
-#[derive(Component)]
-pub(super) struct ScreenMusic(pub(super) String);
 
 /// CPU-side alpha mask for pixel-perfect hit testing on a UI image.
 #[derive(Component)]

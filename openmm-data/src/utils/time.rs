@@ -174,3 +174,8 @@ fn outdoor_light_follows_mm6_twilight_hours() {
     assert_eq!(sun_progress(0.5), 0.5);
     assert_eq!(sun_progress(21. / 24.), 1.);
 }
+
+/// Whole game minutes since the start of 1165.
+pub fn save_minutes(ticks: i64) -> u64 {
+    ticks.max(0) as u64 / TICKS_PER_MINUTE
+}

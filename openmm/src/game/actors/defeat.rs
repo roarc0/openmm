@@ -87,7 +87,7 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     assert!(app.world().resource::<Party>().members.iter().all(|m| m.hp > 0));
     let mut queue = app.world_mut().resource_mut::<EventQueue>();
     assert!(
-        matches!(&queue.pop().unwrap().steps[0].event,GameEvent::MoveToMap{map_name,x:-9728,y:-11319,z:160,direction:512} if map_name=="oute3.odm")
+        matches!(&queue.pop().unwrap().steps[0].event,GameEvent::MoveToMap{map_name,x:-9728,y:-11319,z:160,direction:512,..} if map_name=="oute3.odm")
     );
     assert!(queue.pop().is_none());
 }

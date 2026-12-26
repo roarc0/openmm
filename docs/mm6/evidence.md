@@ -8,7 +8,7 @@ The installation examined was `data/mm6/MM6.exe`, 851,968 bytes, PE32 little end
 
 `b804fda03f56c38cfeecd1a620ac97c2eeebe916e3048189520b34d43688e3e6`
 
-This was a static review. It used the local executable's data, existing decompilation, extracted archive records and OpenMM code. No original-game playthrough or binary compatibility certification was performed. Other regional editions, community patches and mods may differ. The local new.lod is a template fixture whose provenance needs checking. Its state should not be assumed to match an untouched new campaign.
+See [verification records](checks.md) for direct executable observations and test results. This was a static review. It used the local executable's data, existing decompilation, extracted archive records and OpenMM code. No original-game playthrough or binary compatibility certification was performed. Other regional editions, community patches and mods may differ. The local new.lod is a template fixture whose provenance needs checking. Its state should not be assumed to match an untouched new campaign.
 
 **Evidence levels**
 
@@ -43,7 +43,7 @@ Lines 189945–189964, 190354 | Travel menu | Route selector, repeat filtering a
 ## Reproducing the catalogs
 
 1. Record the executable hash and inventory of the installation. Use the existing LOD reader in `openmm-data/src/assets/provider/archive/lod.rs`. Read decompressed members. Keep original directory order for travel. Decode English TSVs using Windows-1252, including short rows, tabs and empty columns.
-2. In this snapshot Games.lod has 134 entries, comprising 15 ODM/DDM and 52 BLV/DLV pairs. Join MapStats by case-insensitive filename, with no attempt to infer file IDs alphabetically. Icons.lod has 2,703 entries, including 83 EVT and 76 STR members. New.lod has 78 entries. See [persistence](persistence.md).
+2. In this snapshot Games.lod has 134 entries, comprising 15 ODM/DDM and 52 BLV/DLV pairs. Join MapStats by case-insensitive filename, with no attempt to infer file IDs alphabetically. Icons.lod has 2,703 entries, including 83 EVT and 76 STR members. New.lod has 79 directory entries and 78 distinct names, including two entries named header.bin. See [persistence](persistence.md).
 3. For each of the 67 matched stems plus GLOBAL, scan EVT **before** the Rust action conversion. Advance by 1 + length, require at least 5 bytes and stay inside the member. Count every record. Group by file and little-endian event ID. The observed total is **14,477 records, 2,860 event groups, 68 files**, including 2,832 records across 278 global groups. Distinct opcodes are 1 through 43 decimal.
 4. Exclude the other 15 EVT members from campaign counts. In particular OUT and DBM1–5 contain values above 43 and D4BM did not yield an ordinary instruction stream. Keep them for separate investigation. A filename match still does not prove that the engine reaches the script.
 5. For Cmp, Add, Subtract and Set, group by first payload byte. For selector 0x10, group by the following little-endian 32-bit operand and retain the operation and file/event pair. Join with the **current** text column of quests.txt. For global dialogue owners match NPCData columns 10–12, then scan SetNPCTopic and MoveNPC separately. Branches in one group may be mutually exclusive.

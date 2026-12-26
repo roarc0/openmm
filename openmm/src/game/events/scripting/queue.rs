@@ -16,6 +16,8 @@ pub(crate) struct EventSequence {
 pub struct EventQueue {
     sequences: VecDeque<EventSequence>,
     dialogue: Option<EventSequence>,
+    pub(super) waiting: Option<super::prompt::Continuation>,
+    pub(super) resumed: Option<super::prompt::Continuation>,
 }
 
 impl EventQueue {
@@ -78,6 +80,8 @@ impl EventQueue {
     /// Clear all pending sequences.
     pub fn clear(&mut self) {
         self.sequences.clear();
+        self.waiting = None;
+        self.resumed = None;
         self.dialogue = None;
     }
 
@@ -92,6 +96,7 @@ impl EventQueue {
                         event: GameEvent::Hint { .. }
                             | GameEvent::StatusText { .. }
                             | GameEvent::PlaySound { .. }
+                            | GameEvent::PlaySoundAt { .. }
                             | GameEvent::CharacterAnimation { .. }
                             | GameEvent::ShowFace { .. },
                         ..
@@ -191,7 +196,7 @@ fn sword_in_stone_reload_can_jump_back_to_the_empty_pedestal() {
     ));
     assert!(matches!(
         &seq.steps[pc].event,
-        GameEvent::SetSprite { decoration_id: 339, sprite_name } if sprite_name == "swrdstx"
+        GameEvent::SetSprite { decoration_id: 339, sprite_name, .. } if sprite_name == "swrdstx"
     ));
     assert!(matches!(seq.steps[pc + 1].event, GameEvent::Exit));
 }

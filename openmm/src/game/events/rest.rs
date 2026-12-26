@@ -261,7 +261,7 @@ pub(crate) fn handle(
             }
         };
         if cmd == Command::Open {
-            use Label::*;
+            use openmm_data::assets::global_text::Label::*;
             let mut panel = Panel(
                 [
                     ("heal", RestHeal),

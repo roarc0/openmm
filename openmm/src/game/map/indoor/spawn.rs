@@ -19,6 +19,7 @@ use super::types::{
 pub(crate) fn spawn_indoor_world(
     save: Res<crate::game::save::ActiveSave>,
     current: Res<crate::game::map::CurrentMap>,
+    world: Res<crate::game::state::WorldState>,
     prepared: Res<PreparedIndoorWorld>,
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
@@ -44,7 +45,11 @@ pub(crate) fn spawn_indoor_world(
         &game_assets,
         &cfg,
     );
-    spawn_blv_lights(&prepared, &mut commands);
+    spawn_blv_lights(
+        &prepared,
+        &mut commands,
+        world.game_vars.indoor_lights.get(&current.0.to_string()),
+    );
     spawn_indoor_monsters(
         save.actors_on(&current.0),
         &prepared,
@@ -261,22 +266,35 @@ fn spawn_decorations(
     }
 }
 
-/// Spawn BLV static point lights (designer-placed lights for campfires, cauldrons, etc.).
-/// radius field is always 0 in MM6 data — brightness alone drives the falloff.
-fn spawn_blv_lights(prepared: &PreparedIndoorWorld, commands: &mut Commands) {
+#[derive(Component)]
+pub(crate) struct IndoorLight {
+    pub slot: usize,
+    pub intensity: f32,
+}
+
+fn spawn_blv_lights(
+    prepared: &PreparedIndoorWorld,
+    commands: &mut Commands,
+    overrides: Option<&std::collections::HashMap<usize, bool>>,
+) {
     // Range and intensity are decoupled: range scales linearly so small lights don't get
     // a range boost from a high-intensity formula.
     // brightness=64 -> range~960 (small torch); brightness=640 -> range~9600 (campfire room-fill).
     const BLV_LIGHT_RANGE_SCALE: f32 = 5.0;
     const BLV_LIGHT_INTENSITY_SCALE: f32 = 300.0;
-    for &(pos, brightness) in &prepared.blv_lights {
+    for (slot, &(pos, brightness, initial)) in prepared.blv_lights.iter().enumerate() {
+        if brightness == 0 {
+            continue;
+        }
+        let enabled = overrides.and_then(|m| m.get(&slot)).copied().unwrap_or(initial);
         let b = brightness as f32;
         let range = b * BLV_LIGHT_RANGE_SCALE;
         let intensity = b * b * BLV_LIGHT_INTENSITY_SCALE;
         commands.spawn((
+            IndoorLight { slot, intensity },
             PointLight {
                 color: Color::srgb(1.0, 0.76, 0.38),
-                intensity,
+                intensity: if enabled { intensity } else { 0. },
                 range,
                 shadow_maps_enabled: false, //cfg.shadows,
                 ..default()

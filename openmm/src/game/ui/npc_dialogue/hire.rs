@@ -197,3 +197,70 @@ pub(super) fn portraits(
         }
     }
 }
+
+#[test]
+#[ignore = "uses the installed MM6 NPC profession and portrait tables"]
+fn dialogue_offer_requires_confirmation_and_dismissal_is_not_a_refund() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::from_file(crate::game::save::slots::new_game_template()).unwrap();
+    save.party.dismiss(0);
+    save.party.dismiss(1);
+    let npc = NpcProfile {
+        id: GENERATED_NPC_ID_BASE,
+        recruit: Some(openmm_data::save::party::hire::Hireling {
+            name: "Ada".into(),
+            portrait: 81,
+            profession: 1,
+        }),
+        join_text: Some("Offer".into()),
+        in_party_benefit: Some("Benefit".into()),
+        ..default()
+    };
+    let mut app = App::new();
+    let mut party = Party::default();
+    party.members[0].hp = 10;
+    party.active = 0;
+    app.insert_resource(save)
+        .insert_resource(assets)
+        .insert_resource(npc)
+        .insert_resource(party)
+        .init_resource::<WorldState>()
+        .init_resource::<GameTime>()
+        .init_resource::<Assets<Image>>()
+        .insert_resource(UiState {
+            mode: UiMode::NpcDialogue,
+            ..default()
+        })
+        .add_message::<Command>()
+        .add_systems(Update, handle);
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 199;
+    let run = |app: &mut App, command| {
+        app.world_mut().write_message(command);
+        app.update();
+    };
+    run(&mut app, Command::Join);
+    assert_eq!(
+        app.world().resource::<NpcProfile>().greeting_text.as_deref(),
+        Some("Offer")
+    );
+    run(&mut app, Command::Info);
+    assert_eq!(
+        app.world().resource::<NpcProfile>().greeting_text.as_deref(),
+        Some("Benefit")
+    );
+    run(&mut app, Command::Join);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 199);
+    assert!(app.world().resource::<ActiveSave>().party.hireling(0).is_none());
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 200;
+    run(&mut app, Command::Join);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.npcs_in_party, 1);
+    assert_eq!(
+        app.world().resource::<ActiveSave>().party.hireling(0).unwrap().name,
+        "Ada"
+    );
+    run(&mut app, Command::Follower(0));
+    run(&mut app, Command::Join);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert_eq!((vars.npcs_in_party, vars.gold), (0, 0));
+    assert!(app.world().resource::<ActiveSave>().party.hireling(0).is_none());
+}

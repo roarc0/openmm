@@ -1,18 +1,8 @@
 # OpenMM
 
-Faithful open-source reimplementation of the Might and Magic VI engine in Rust. The goal is to reproduce original MM6 gameplay — movement, combat, dialogue, quests — with clean, maintainable code. Graphical improvements are welcome where they enhance the experience without compromising accuracy. MM7/MM8 support is planned (compatible data formats).
+One Rust engine for Might and Magic VI, VII and VIII. VI is active. Preserve original gameplay and feel, with optional presentation improvements for modern screens and GPUs. See the [development guide](docs/README.md) for priorities and evidence standards.
 
-## Current State
-
-Core systems implemented: terrain + BSP rendering, outdoor/indoor maps (ODM/BLV), collision, billboards, NPCs/monsters with wander AI, EVT event dispatch, doors, in-game clock with day/night cycle, spatial audio, loading pipeline, splash/menu/HUD scaffolding, developer console, seamless boundary transitions.
-
-Not yet implemented: combat, dialogue text rendering, chest/item system, save/load, NPC schedules. See `docs/todo.md` for the full list.
-
-## Goal
-
-Reach a playable state: character movement on terrain, NPCs, monsters, combat, indoor maps (BLV), UI overlays, dialogue, and quests.
-
-Prioritize gameplay correctness over new features. When in doubt, verify against the original engine behaviour.
+When changing a compatibility claim, update [status](docs/status.md) and its [verification record](docs/mm6/checks.md) together. Record durable design choices in [decisions](docs/decisions.md).
 
 ## Build
 
@@ -272,12 +262,12 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 
 - `MapName` enum: `Outdoor(OdmName)` or `Indoor(String)`. `TryFrom<&str>` parses `"oute3"` (5 chars, starts with `"out"`) as outdoor; anything else as indoor.
 - `OdmName` supports directional navigation: `go_north/go_south/go_east/go_west` return `Option<OdmName>` (None at boundary). Valid columns `'a'–'e'`, rows `'1'–'3'`.
-- `ActiveSave` resource: current .mm6 LOD archive. Default spawn: `[-10178, 340, 11206]` yaw -38.7°. New game copies `new.lod` → `data/saves/autosave1.mm6`.
+- `ActiveSave` holds the active archive. New campaigns reset template state. See `docs/mm6/checks.md` for starting values and checkpoint coverage.
 - `GameAssets` resource: wraps `Assets` + quest bit names. `lod()` for decoded sprites, bitmaps, icons, fonts.
 
 ### Developer console
 
-- Toggle with Tab (only when `cfg.console = true`). The console occupies the top 40% (`CONSOLE_HEIGHT_FRACTION = 0.4`) of the inner viewport.
+- Toggle with F1 (only when `cfg.console = true`). The console occupies the top 40% (`CONSOLE_HEIGHT_FRACTION = 0.4`) of the inner viewport.
 - Screen editor is a separate startup mode. Launch with `--editor` (or `just run-editor`) in builds that include the `openmm/editor` feature.
 - Editor sound preview uses the sound effects handler path (`PlayUiSoundEvent`) even in dedicated editor mode.
 - Editor key binding UI accepts canonical keys up to `F11` (not `F12`).
@@ -323,7 +313,11 @@ Files in `docs/` — keep this list in sync (Rule 2):
 - `docs/game-state.md` — WorldState, GameVariables, Party, MapEvents, save system
 - `docs/hud-rendering.md` — HUD camera, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders
 - `docs/openmm-data-crate.md` — full openmm-data crate module listing
-- `docs/todo.md` — upcoming work, ordered by priority
+- `docs/README.md` — goals for VI–VIII, presentation standards and development process
+- `docs/status.md` — current scope, verification levels and next comparisons
+- `docs/decisions.md` — design choices, rationale and conditions for revisiting them
+- `docs/mm6/checks.md` — executable observations, data comparisons and regression results
+- `docs/todo.md` — engineering backlog
 - `docs/superpowers/plans/` — implementation plans for completed features (BLV, doors, HUD, events, sound, party, actors)
 - `docs/superpowers/specs/` — design specs for completed features
 

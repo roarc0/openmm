@@ -72,7 +72,7 @@ fn entries(ids: &std::collections::HashSet<i32>, label: impl Fn(u16) -> Option<S
         .collect()
 }
 
-pub(super) fn wrap(text: &str, fits: impl Fn(&str) -> bool, lines: &mut Vec<String>) {
+pub(crate) fn wrap(text: &str, fits: impl Fn(&str) -> bool, lines: &mut Vec<String>) {
     let mut line = String::new();
     for word in text.split_whitespace() {
         if !line.is_empty() && !fits(&format!("{line} {word}")) {

@@ -93,3 +93,23 @@ pub(crate) fn extract_blv_collision(
 
     (walls, floors, ceilings)
 }
+
+/// Resolve the authored BLV automap edges while the vertex table is still available.
+pub(crate) fn map_edges(blv: &Blv) -> Vec<[Vec2; 2]> {
+    let point = |index: u16| {
+        let v = blv.vertices.get(index as usize)?;
+        Some(Vec3::from(mm6_position_to_bevy(v.x as i32, v.y as i32, v.z as i32)).xz())
+    };
+    blv.map_outlines
+        .iter()
+        .filter_map(|edge| {
+            // MM6 0x43734b and 0x437362 skip edges with either face invisible.
+            let front = blv.faces.get(edge.face1_id as usize)?;
+            let back = blv.faces.get(edge.face2_id as usize)?;
+            if front.is_invisible() || back.is_invisible() {
+                return None;
+            }
+            Some([point(edge.vertex1_id)?, point(edge.vertex2_id)?])
+        })
+        .collect()
+}

@@ -16,7 +16,7 @@ Week | 2,580,480 | Travel schedule repeats
 28-day month | 10,321,920 | Monthly encounters, bounties, refresh
 336-day year | 123,863,040 | Year rollover, birthdays, festivals
 
-Dump lines 18964–19002 use a remainder of 28 days and 12 months. The reference calendar stores months 0–11, weeks 0–3 and days 0–27. Current `openmm-data/src/utils/time.rs` has Gregorian months and leap years while event day-of-year code uses 28. Choose one MM6 calendar for simulation, loading, saving, HUD, quest checks and shops. Confirm the epoch and weekday against a dated original fixture. Calendar weekdays feed Monday-first transport masks and Sunday-first ProfText through separate conversions.
+Dump lines 18964–19002 use a remainder of 28 days and 12 months. The reference calendar stores months 0–11, weeks 0–3 and days 0–27. OpenMM uses 28-day months and a 336-day year. Check consistency across simulation, saves, HUD, quests and shops. Confirm the epoch and weekday against a dated original fixture. Calendar weekdays feed Monday-first transport masks and Sunday-first ProfText through separate conversions.
 
 - [ ] Advance one integral game clock. Derive dates, moon phases, seasons, sunrise, sunset and holidays. Verify month and day numbering at EVT boundaries and resolve the two altar quests Q118/Q119 against actual timestamps.
 - [ ] Process deadlines in chronological order across waits, travel, training, prison, death and large time jumps. Define same-tick order, catch-up, one-shot events and rewinds explicitly. Validate 23:59 on day 28, month 12, then one minute later.
@@ -59,3 +59,7 @@ The [route matrix](travel.md) contains raw schedules and arrival transforms. New
 - [ ] Handle Town Portal discovery and restrictions, six target regions and Lloyd’s Beacon destination, preview, age, expiration and recall. Verify special exclusions in zArena and Hive. Dump lines 41798–41825 contain explicit map comparisons in a spell path.
 - [ ] Track last-visited, refill time and reset number. Compare a first visit with re-entry just before and after the threshold. MapStats gives 168 days for OUTE3, 672 for D01, 7 for Hive and 1 for zArena. Confirm which clocks trigger a reset. Preserve global quest progress, unique artifacts, exploration and special permanent overrides as the original does.
 - [ ] Test recovery from an absent optional asset, malformed delta or failed destination without leaving a half-loaded party. Drop stale timers, dialogues, targeted entities, audio and render objects when changing maps.
+
+### Player arrival
+
+An explicit map launch can load party data from a checkpoint on another map. Use the saved position only when its map matches the destination. Otherwise use the prepared entrance. For example, OUTC2 supplies the Oracle entry (7059, −6153, 1) and heading 128. This produces Bevy yaw −67.5°. Map arrivals and saves share the 2,048-unit heading conversion. Same-map teleports preserve each zero position component and zero heading, following MM6.exe 0x43deed–0x43df14. Pitch and vertical velocity still need hookup.

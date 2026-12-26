@@ -12,26 +12,28 @@ Record layout is size byte, little-endian u16 event ID, byte step, byte opcode, 
 
 Current implementation lives in `openmm-data/src/assets/{evt/mod.rs,event_enums.rs}` and `openmm/src/game/{events/scripting,state/variables.rs}`. The dispatcher has a program counter and a 500-iteration safety bound. Several handlers only log or manipulate UI state. An enum variant by itself gives no evidence that the game effect runs.
 
-## Exact decoder tests to add first
+## Decoder checks
 
-Opcode | Installed payload | Current failure | Required test
+The [corpus regression](checks.md#c05) compares every typed command with its original bytes. The table shows the earlier guards at `2be71d6`.
+
+Opcode | Installed payload | Parser at baseline | Required test
 --- | --- | --- | ---
-08 | 2 bytes × 47 | Requires 5 | Expression byte belongs to the selected member.
+08 | 2 bytes × 47 | Retained | Expression byte belongs to the selected member.
 09 | 6 × 123 | Requires 8 | T7 event 1 encodes active target 4, fire type 2, amount 50.
 13 | 15 × 272 | Requires 20 | CD1 event 18 selects MapStats pool 3, tier 3, count 5, XYZ −2194, 4048, 225.
 15 | 27 × 129 | Requires 36 | CD1 event 70 casts ID 6, raw mastery 0, skill 10 along a coordinate segment.
 2A | 4 × 41 | Requires 8 | Replace the originating decoration's event, including zero, and retain across reload.
 
-Together these guards reject **612 instructions** before execution. Recount after any concurrent parser change. Additional errors can survive a successful parse.
+The decoder now retains all **565 previously lost instructions**. The following gameplay checks remain separate.
 
 - [ ] **18** has 13 bytes. OUTC3 220 step 2 encodes model 4, facet −1, mask 0x2000, off. Step 5 reverses it. Verify the all-facets convention and test collision, visibility and triggers. Reject the MM7 monster-flag interpretation in MM6.
-- [ ] **2B** has seven bytes. T7 event 1 uses skill 26 (Perception), raw mastery 0, threshold 8 and jump 4. Current decoding treats the mastery byte as the level and the low byte of the threshold as the branch. Compare 7 and 8, normal and higher mastery. Reference describes zero as accepting any mastery and higher values as exact matches.
+- [ ] **2B** has seven bytes. T7 event 1 uses skill 26 (Perception), raw mastery 0, threshold 8 and jump 4. Decode the full signed threshold after the mastery byte. Compare 7 and 8, normal and higher mastery. Zero accepts any mastery. One and two test individual mastery bits.
 - [ ] **0A** has independent effect and switch bytes. OUTC1 211 is 00 01 and OUTD3 203 is 01 00. **0D** carries a visibility byte before the sprite name. Verify invisible replacements.
 - [ ] **06** retains pitch, vertical velocity and the two transition bytes before the filename. Test a literal 0 destination, a same-map teleport, fall momentum, cancelled entrance and a different map.
 - [ ] **22** carries motion, multiplicity and random-angle controls beyond position. Resolve the correct MM6 object namespace. **03** includes coordinates in addition to the sound ID.
-- [ ] **19** currently chooses by step modulo branch count. Sample actual valid destinations using a simulation RNG. Verify padding, repeated targets, branch weights and the all-zero case.
-- [ ] Preserve every NUL-separated STR position. Filtering empty or invalid UTF-8 entries before indexing shifts subsequent text. Test bytes for an empty field, an ellipsis and a final nonempty field. Use the archive decoder instead of locating an arbitrary zlib signature inside a useful payload.
-- [ ] Investigate Cmd14 in ZNWC 71 and Cmd1B/1C in D09 21 and 39. Preserve their bytes and identify whether execution reaches them.
+- [ ] **19** now samples weighted destinations. Verify padding, repeated targets, branch weights and the all-zero case.
+- [x] STR decoding preserves empty slots and Windows-1252 characters. Use the archive decoder instead of locating an arbitrary zlib signature inside a useful payload.
+- [ ] Check whether ZNWC 71 and D09 21 and 39 are reached in play. [C05](checks.md#c05) establishes that the dispatcher advances past Cmd14, Cmd1B and Cmd1C.
 
 ## Interpreter contract to implement
 
@@ -53,6 +55,20 @@ Membership | Quest, autonote, award and character bits test membership. Set/Add 
 Map variables 0x69–0xCC | 100 scoped indices. Confirm storage width, signedness and overflow against delta bytes. Isolate maps and test reset at refill.
 Calendar and special predicates | Hour, weekday, month, day of year, base-vs-effective stats, NPC profession, days elapsed and skill points. Validate equality, threshold and bit predicates independently.
 
-**Timer fixture.** OnTimer and OnRefillTimer each use ten bytes. Three recurrence flags are followed by hour, minute, second, a little-endian u16 interval in half-minutes and two reserved bytes. CD1 event 70 starts with interval 20, a ten-minute cadence. The current year/month/day decoding does not describe that record. Test one tick before and after the deadline, a full rest, several skipped cycles, map leave/re-entry and a save exactly on the deadline. Establish catch-up and refill behavior separately.
+**Timer fixture.** OnTimer uses three recurrence flags followed by hour, minute, second, a little-endian u16 interval in half-minutes and two reserved bytes. The map scheduler uses the party clock (128 ticks per half-minute). CD1 event 70 starts with interval 20 and casts a spell after ten game minutes. D04 event 56 runs at noon. Each timer queues the continuation after its marker, preserving earlier labels for jumps. Simultaneous events run in ID order. Closing a modal after a time skip queues each overdue event once and preserves its cadence.
+
+These scheduling choices still need comparison with MM6. A rewind or map entry starts relative intervals again, including after loading a save. Calendar timers use the game epoch. The three invalid hour bytes in T4 events 16–18 are logged and skipped until their semantics are known. OnRefillTimer has a separate lifecycle and remains unimplemented.
 
 **Exit criterion.** For every row of the opcode inventory, record the number of source records, decoded records, executed fixtures, persistently correct outcomes and deliberately unresolved records. Report metadata separately. Never silently turn a failed check into unconditional execution.
+
+### Questions and message windows
+
+MM6.exe dispatches 0x1A at 0x43d451. It saves the event and step at 0x43e2bc, compares both local STR answers using ASCII case folding at 0x4af370 and reads the success label at record offset 17. Spaces are significant. OUTD3 event 210 checks two pairs in succession with the same reply. Opcode 0x21 stores the following step at 0x43e35e. The runtime keeps the pending message, party selector and full step list while waiting. A map change clears the continuation. Escape cancels a typed question. The exact original cancellation behavior still needs verification.
+
+The event_prompt screen anchors its leather and border at y=352 and 347 (0x43a91e). ARRUS draws the message. LUCIDA draws the question and current response together at (13,355), using the format string at 0x4bf5cc and draw call at 0x43aa58. Six-line paging, fixed line spacing and the caret are approximations. The installed-data test checks all 19 question records. A Bevy input test covers typing, backspace, submission, cancellation and preserving the selected recipient.
+
+### Light and sound events
+
+SetLight (0x20, executable 0x43d666) reads a zero-based BLV light slot. The 12-byte record holds flags at byte six. The executable clears bit 3 to turn a light on and sets it to turn it off. Preserve the full light table through preparation so dark slots never shift later IDs. Runtime switches restore the original point light intensity and checkpoint the override per map and slot. The installed archive test resolves all 312 references across ORACLE, PYRAMID, SCI-FI, SEWER and T4. The renderer still approximates MM6 light attenuation.
+
+PlaySound (0x03, executable 0x43df77) supplies two signed map coordinates. At 0x48f40f each zero component defaults independently to the party position. Seven installed records are centered. OUTE3 event 220 emits sound 26 at (-14600, 13500). OpenMM uses the listener's height and converts map Y to negative world Z for this spatial sound.

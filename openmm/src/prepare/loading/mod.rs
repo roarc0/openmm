@@ -155,42 +155,12 @@ impl LoadingStep {
     }
 }
 
-fn initial_map(requested: Option<&str>, active_save: &mut crate::game::save::ActiveSave) -> MapName {
-    let name = requested
-        .and_then(|m| {
-            MapName::try_from(m)
-                .inspect_err(|e| eprintln!("warning: invalid map in config: {e}"))
-                .ok()
-        })
-        .unwrap_or_else(|| active_save.map_name.clone());
-    if name != active_save.map_name {
-        // Zero selects the target map's start point. Leave the source archive intact.
-        active_save.spawn_position = Vec3::ZERO;
-        active_save.spawn_yaw = 0.;
-    }
-    name
-}
-
-#[test]
-fn overriding_startup_map_does_not_reuse_another_maps_coordinates() {
-    use crate::game::save::{ActiveSave, slots};
-    let mut save = ActiveSave::from_file(slots::new_game_template()).unwrap();
-    save.map_name = MapName::try_from("oute3").unwrap();
-    save.spawn_position = Vec3::ONE;
-    save.spawn_yaw = 1.;
-    initial_map(Some("oute3"), &mut save);
-    assert_eq!(save.spawn_position, Vec3::ONE);
-    assert_eq!(initial_map(Some("d01"), &mut save), MapName::try_from("d01").unwrap());
-    assert_eq!(save.spawn_position, Vec3::ZERO);
-    assert_eq!(save.spawn_yaw, 0.);
-}
-
 fn loading_setup(
     mut started: Local<bool>,
     assets: Res<GameAssets>,
     mut commands: Commands,
     load_request: Option<Res<LoadRequest>>,
-    mut active_save: ResMut<crate::game::save::ActiveSave>,
+    active_save: Res<crate::game::save::ActiveSave>,
     cfg: Res<GameConfig>,
     mut world_state: ResMut<crate::game::state::WorldState>,
     mut party: ResMut<crate::game::player::party::Party>,
@@ -204,7 +174,6 @@ fn loading_setup(
     commands.remove_resource::<crate::game::map::indoor::DoorColliders>();
     commands.remove_resource::<crate::game::map::indoor::TouchTriggerFaces>();
     commands.remove_resource::<crate::game::map::indoor::OccluderFaces>();
-    commands.remove_resource::<crate::game::ui::MapOverviewImage>();
     commands.remove_resource::<crate::game::map::collision::BuildingColliders>();
     commands.remove_resource::<crate::game::map::collision::TerrainHeightMap>();
     commands.remove_resource::<crate::game::map::collision::WaterMap>();
@@ -226,7 +195,16 @@ fn loading_setup(
     let (map_name, spawn_position, spawn_yaw) = if let Some(r) = load_request {
         (r.map_name.clone(), r.spawn_position, r.spawn_yaw)
     } else {
-        let name = initial_map(cfg.map.as_deref().filter(|_| first_load), &mut active_save);
+        let name = cfg
+            .map
+            .as_ref()
+            .filter(|_| first_load)
+            .and_then(|m| {
+                MapName::try_from(m.as_str())
+                    .inspect_err(|e| eprintln!("warning: invalid map in config: {e}"))
+                    .ok()
+            })
+            .unwrap_or_else(|| active_save.map_name.clone());
         (name, None, None)
     };
 

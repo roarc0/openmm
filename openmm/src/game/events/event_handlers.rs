@@ -12,7 +12,7 @@ use openmm_data::utils::MapName;
 use crate::GameState;
 use crate::assets::GameAssets;
 use crate::game::actors::npc_dialogue;
-use crate::game::map::coords::{mm6_binary_angle_to_radians, mm6_position_to_bevy};
+use crate::game::map::coords::{mm6_position_to_bevy, mm6_to_bevy_yaw};
 use crate::game::optional::OptionalWrite;
 use crate::game::sound::SoundManager;
 use crate::game::sound::effects::PlayUiSoundEvent;
@@ -164,18 +164,9 @@ pub(super) fn handle_move_to_map(
         {
             audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: s.sound_id });
         }
-        let base = Vec3::from(mm6_position_to_bevy(x, y, z));
-        // Player Transform.y is at eye level (feet + eye_height), same as spawn.
-        let pos = Vec3::new(base.x, base.y + entities.player_settings.eye_height, base.z);
-        let yaw = mm6_binary_angle_to_radians(direction);
         if let Ok(mut tf) = entities.player.single_mut() {
-            tf.translation = pos;
-            tf.rotation = Quat::from_rotation_y(yaw);
-            info!(
-                "MoveToMap same-map teleport: pos={:?} yaw={:.1}deg",
-                pos,
-                yaw.to_degrees()
-            );
+            apply_teleport(&mut tf, [x, y, z], direction, entities.player_settings.eye_height);
+            info!("MoveToMap same-map teleport: pos={:?}", tf.translation);
         }
         event_queue.clear();
         return;
@@ -186,7 +177,7 @@ pub(super) fn handle_move_to_map(
     };
 
     let pos = mm6_position_to_bevy(x, y, z);
-    let yaw = mm6_binary_angle_to_radians(direction);
+    let yaw = mm6_to_bevy_yaw(direction);
 
     debug!(
         "MoveToMap: '{}' mm6=({},{},{}) dir={} -> bevy={:?} yaw={:.1}deg",
@@ -322,4 +313,33 @@ mod tests {
         assert_eq!(super::profession_day(0), 1);
         assert_eq!(super::profession_day(6), 0);
     }
+}
+
+// MM6 0x43deed..0x43df14 checks each component independently.
+fn apply_teleport(transform: &mut Transform, [x, y, z]: [i32; 3], direction: i32, eye_height: f32) {
+    let [east, up, south] = mm6_position_to_bevy(x, y, z);
+    if x != 0 {
+        transform.translation.x = east;
+    }
+    if y != 0 {
+        transform.translation.z = south;
+    }
+    if z != 0 {
+        transform.translation.y = up + eye_height;
+    }
+    if direction != 0 {
+        transform.rotation = Quat::from_rotation_y(mm6_to_bevy_yaw(direction));
+    }
+}
+
+#[test]
+fn partial_teleport_keeps_omitted_coordinates_and_facing() {
+    let mut tf = Transform::from_xyz(21., 134., 31.).with_rotation(Quat::from_rotation_y(1.));
+    let facing = tf.rotation;
+    apply_teleport(&mut tf, [0, 41, 0], 0, 120.);
+    assert_eq!(tf.translation, Vec3::new(21., 134., -41.));
+    assert_eq!(tf.rotation, facing);
+    apply_teleport(&mut tf, [-3, 0, 10], 512, 120.);
+    assert_eq!(tf.translation, Vec3::new(-3., 130., -41.));
+    assert_eq!(tf.rotation, Quat::IDENTITY);
 }

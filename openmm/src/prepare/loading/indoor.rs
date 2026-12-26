@@ -9,7 +9,7 @@ use super::{
 use crate::prepare::build_indoor::{blv_face_normal, blv_face_verts, extract_blv_collision};
 use crate::{
     assets::GameAssets,
-    game::map::coords::{mm6_binary_angle_to_radians, mm6_position_to_bevy},
+    game::map::coords::{mm6_position_to_bevy, mm6_to_bevy_yaw},
 };
 
 /// Build indoor (BLV) geometry: meshes, doors, collision, clickable/touch/occluder faces,
@@ -304,20 +304,19 @@ pub(super) fn step_build_models_indoor(
         .collect();
 
     // Collect BLV static lights (designer-placed — campfires, braziers, etc.).
-    // radius is always 0 in MM6 data; brightness drives range + intensity.
-    let blv_lights: Vec<(Vec3, u16)> = blv
+    let blv_lights = blv
         .lights
         .iter()
-        .filter(|l| l.brightness > 0)
         .map(|l| {
             let [x, y, z] = l.position;
             let pos = Vec3::from(mm6_position_to_bevy(x as i32, y as i32, z as i32));
-            (pos, l.brightness)
+            (pos, l.brightness, l.enabled())
         })
         .collect();
 
     crate::game::events::load_map_events(commands, game_assets, &map_base);
     commands.insert_resource(PreparedIndoorWorld {
+        map_edges: crate::prepare::build_indoor::map_edges(blv),
         models,
         start_points,
         collision_walls,
@@ -359,6 +358,7 @@ fn resolve_indoor_spawn(blv: &Blv, load_request: &LoadRequest, game_assets: &Gam
                         z,
                         direction,
                         map_name,
+                        ..
                     } = &s.event
                     {
                         if map_name.eq_ignore_ascii_case(&blv_name) {
@@ -374,9 +374,9 @@ fn resolve_indoor_spawn(blv: &Blv, load_request: &LoadRequest, game_assets: &Gam
     });
     if let Some((x, y, z, dir)) = evt_entry {
         let pos = Vec3::from(mm6_position_to_bevy(x, y, z));
-        let yaw = mm6_binary_angle_to_radians(dir);
+        let yaw = mm6_to_bevy_yaw(dir);
         info!(
-            "Indoor spawn from EVT self-MoveToMap: mm6=({},{},{}) dir={}",
+            "Indoor spawn from outdoor MoveToMap: mm6=({},{},{}) dir={}",
             x, y, z, dir
         );
         (pos, yaw)

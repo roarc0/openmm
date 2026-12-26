@@ -1,0 +1,47 @@
+# Compatibility status
+
+[Project goals](README.md) · [Decision log](decisions.md) · [MM6 mechanics](mm6/README.md) · [Checks and reproduction](mm6/checks.md) · [Engineering tasks](todo.md)
+
+**Gameplay review at `2111f1e` with the `76cef38` data fixes integrated.** VI has a playable subset. No whole gameplay system has a recorded matched playthrough here. The strongest evidence is for [four narrow rules](mm6/checks.md#c01). VII and VIII are planned separately. The next useful milestone is a repeatable trip from New Sorpigal through Goblinwatch and back, including quitting the process.
+
+## Reading and updating this page
+
+- **Planned** means the acceptance case is defined. **Partial** means some paths work and the listed behavior remains open. **Tested** means a named local scenario passes. **Mismatch** means a specific discrepancy is known.
+- **Verified** means basically complete for the stated scope and edition. A deterministic rule needs a direct executable observation and a regression with independent expected values. An interaction needs matching original and OpenMM runs, including failure, repeated use and reload where applicable. A system needs coverage of all its required cases and documented exceptions.
+- Keep IDs stable. Update the row, proof link and reviewed revision together. Split out a narrower result when only one case passes. Reopen on a mismatch. A mechanics checklist describes intended behavior. Its checkbox alone cannot close a row.
+
+## What to tackle first
+
+1. **EVT + SAVE + TIME** — Replay decoded effects against original behavior. Keep the menu checkpoint and year 1165 calendar. Test original-engine interchange on copies before claiming compatibility.
+2. **QUEST + NPC** — Start fresh, withhold item 505, then present it to NPC 1. Compare message, gold, Q81/Q82 and replacement topic G2. Repeat after rest and restart. Exercise G9 separately with NPC 4 and compare item removal, award 58, XP and gold. See [dialogue data](mm6/global-events.md) and the [letter run sheet](mm6/checks.md#c07).
+3. **WORLD + FIGHT** — Enter Goblinwatch, use a door, take damage, loot, leave a wounded enemy and a corpse, save and quit. Reload, exit and return. Compare objects, timers, enemy state and rewards with an uninterrupted run and the original.
+4. **Campaign** — Extend by quest dependency through promotions, Council, Oracle and ending. Include side quests and alternative orders. Use the [campaign](mm6/campaign.md), [quest index](mm6/quest-index.md) and [release criteria](mm6/release.md).
+
+## VI tracker
+
+Use the [regression index](mm6/checks.md#finding-a-regression-to-extend) to find tests by tracker ID.
+
+ID | State | Working scope or evidence | Next comparison
+---|---|---|---
+START | Verified | [C01](mm6/checks.md#c01) initial resources and time, [C02](mm6/checks.md#c02) two quest flags, [C03](mm6/checks.md#c03) spawn | Track custom party setup, inventory and shop seeding under PARTY.
+SKILL | Verified | [C04](mm6/checks.md#c04) learned skill cost, mastery preservation and rank cap | Track acquisition and promotion separately under PARTY.
+DATA | Partial | [LOD inventory and edition](mm6/evidence.md), maps, tables and sprites read from disk | Test duplicate names, truncated payloads and edition differences without losing unknown bytes.
+EVT | Tested | [C05](mm6/checks.md#c05) reproduces all 14,477 command payloads from typed fields across 43 opcodes | Repeat the corpus check on each parser change.
+SCRIPT | Partial | [Dispatch](mm6/events.md) and [map timer tests](mm6/checks.md#c08) | Compare effects separately, especially refill timers, summoning, spell damage, light and texture changes.
+SAVE | Tested | [C06](mm6/checks.md#c06) local checkpoint and source preservation | Verify native DDM/DLV deltas, doors, overlays, beacons and original-engine readback on copies. See [persistence](mm6/persistence.md).
+TIME | Partial | [Calendar](mm6/world.md), rest, waiting, training and clock jumps | Measure seconds per game minute, pause, midnight, travel, interrupted rest and respawn.
+QUEST | Partial | [Branch catalogs](mm6/events.md), journal labels and variable dispatch | Run the letter case above, including a failed condition and duplicate reward check.
+NPC | Partial | [Conversations and services](mm6/services.md), roster filtering, recruitment and overrides | Compare fixed and generated names, sex, portraits, voices, professions, topics, hire fees and schedules by source ID and seed.
+ECON | Partial | [Economy](mm6/economy.md), shops, training and bank operations | Compare rounding, insufficient funds, stock refresh, reputation and travel days.
+PARTY | Partial | [Party](mm6/party.md), creation, equipment, inventory links and progression | Compare class limits, training, resistances, conditions, promotions and death penalties.
+LOOT | Partial | Inventory moves and [map state](mm6/persistence.md) | Compare chest traps, overflow, ground pickups and corpse loot across reloads.
+WORLD | Partial | [Outdoor and indoor maps](mm6/maps.md), collision, doors, flight and [travel](mm6/travel.md) | Compare slopes, falls, obstruction, portals, boundary spawns and time charged on cancellation.
+AI | Partial | [Monster profiles](mm6/bestiary.md), pursuit and persistent enemies | Recover starting RNG state, then compare spawn, factions, sight, pathing, targeting, fleeing and recovery.
+FIGHT | Partial | [Melee, ranged attacks, damage and XP](mm6/combat.md) | Trace real-time and turn-based order, misses, projectiles, interrupted actions, party wipe and recovery.
+MAGIC | Partial | [99 spell targets and implemented effects](mm6/spells.md) | Record each mastery, target, SP cost, expiry, failure and immunity. Check monster and scripted casts too.
+UI | Partial | Menus, HUD, books, inventory, dialogue and input | Replay mouse and keyboard actions at 4:3 and 16:9. Check edge targeting, modal pause, text and portrait feedback.
+GPU | Partial | Terrain, interiors, sprites, day/night, shadows and experimental reflective water | Capture [paired views and timings](README.md#modern-presentation) on a fixed route with moving and fixed sun. Compare gameplay state.
+MEDIA | Partial | Spatial audio and movie playback paths | Check music transitions, speech, combat cues, movie interruption and return to input.
+END | Planned | [End-to-end acceptance](mm6/release.md) | Complete a clean campaign, reload milestone saves and verify ending, score and credits.
+VII | Planned | [Independent target](README.md#what-we-are-building) | Pin the executable and record the first map, dialogue and save fixtures.
+VIII | Planned | [Independent target](README.md#what-we-are-building) | Pin the executable and record the first roster, map and save fixtures.

@@ -32,7 +32,6 @@ pub const RED: [u8; 4] = [255, 60, 60, 255];
 /// Green text color (positive effects).
 pub const GREEN: [u8; 4] = [80, 255, 80, 255];
 /// Lime text color (bright green, distinct from transparency key).
-pub const LIME: [u8; 4] = [0, 255, 0, 255];
 /// Blue text color (NPC names, links).
 pub const BLUE: [u8; 4] = [100, 150, 255, 255];
 /// Cyan text color.
@@ -140,10 +139,5 @@ impl GameFonts {
         // Font text uses nearest filtering (always crisp, not affected by hud_filtering)
         image.sampler = bevy::image::ImageSampler::nearest();
         Some(images.add(image))
-    }
-
-    /// List all loaded font names.
-    pub fn names(&self) -> Vec<&str> {
-        self.fonts.keys().map(|s| s.as_str()).collect()
     }
 }

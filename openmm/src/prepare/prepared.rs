@@ -23,6 +23,7 @@ pub fn texture_emissive(name: &str) -> LinearRgba {
 /// Resource for indoor (BLV) maps — the indoor equivalent of PreparedWorld.
 #[derive(Resource)]
 pub struct PreparedIndoorWorld {
+    pub map_edges: Vec<[Vec2; 2]>,
     pub models: Vec<PreparedModel>,
     pub start_points: Vec<StartPoint>,
     /// Wall collision geometry extracted from BLV faces.
@@ -49,9 +50,9 @@ pub struct PreparedIndoorWorld {
     pub decorations: openmm_data::assets::Decorations,
     /// Resolved monsters (either from saved DLV or BLV spawn_points).
     pub resolved_actors: Option<openmm_data::assets::Actors>,
-    /// Static point lights from the BLV file (position in Bevy coords, brightness 0–65535).
+    /// Native BLV order is the EVT light index. Keep even zero-brightness slots.
     /// These are the designer-placed lights that illuminate campfires, cauldrons, etc.
-    pub blv_lights: Vec<(Vec3, u16)>,
+    pub blv_lights: Vec<(Vec3, u16, bool)>,
     /// Per-sector ambient data: (bbox_min, bbox_max in Bevy coords, min_ambient_light 0–255).
     /// Used to set global ambient based on which sector the player currently occupies.
     pub sector_ambients: Vec<SectorAmbient>,

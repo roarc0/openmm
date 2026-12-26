@@ -2,10 +2,12 @@
 //! Used by both the editor and the screen runtime.
 
 pub(crate) mod bindings;
+mod chest;
 pub mod debug;
 mod elements;
 pub(crate) mod fonts;
 mod format;
+mod indoor_map;
 mod interaction;
 mod inventory;
 mod loader;
@@ -13,6 +15,7 @@ mod options;
 mod portrait_meters;
 mod portrait_status;
 pub(crate) mod property_source;
+mod reference;
 pub(crate) mod runtime;
 pub(crate) mod scripting;
 mod setup;

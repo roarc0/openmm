@@ -1,0 +1,197 @@
+//! EVT predicates and rewards that depend on the target's actual save records.
+use crate::{
+    assets::GameAssets,
+    game::{
+        player::party::{Party, class::Class},
+        save::ActiveSave,
+        state::{GameTime, state::GameVariables, variables},
+    },
+};
+use openmm_data::{enums::EvtVariable as V, evt::GameEvent};
+
+#[test]
+#[ignore = "uses the installed GLOBAL.EVT and party records"]
+fn chime_turn_in_removes_one_item_and_awards_the_whole_party() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let global = openmm_data::evt::EvtFile::parse(assets.assets(), "global").unwrap();
+    let mut save = ActiveSave::from_file(crate::game::save::slots::new_game_template()).unwrap();
+    save.party.start_campaign();
+    let mut party = Party::default();
+    let mut vars = GameVariables::default();
+    vars.set_qbit(84);
+    party.active = 2;
+    assert!(give(&mut save, &mut vars, &party, &assets, 475));
+    party.active_target = openmm_data::enums::EvtTargetCharacter::Party;
+    let mut reward = false;
+    for step in &global.events[&6] {
+        match step.event {
+            GameEvent::Compare {
+                var: V::INVENTORY,
+                value,
+                jump_step,
+            } => {
+                assert!(compare(&vars, &party, &save, None, V::INVENTORY, value));
+                assert_eq!(jump_step, 4);
+                reward = true;
+            }
+            GameEvent::ForPartyMember { player } => {
+                party.active_target = openmm_data::enums::EvtTargetCharacter::from_u8(player).unwrap()
+            }
+            GameEvent::Add { var, value } | GameEvent::Subtract { var, value } if reward => {
+                if change(&mut vars, &mut party, &mut save, &assets, &step.event, var, value).is_none() {
+                    if matches!(step.event, GameEvent::Add { .. }) {
+                        variables::add_variable(&mut vars, &mut party, var, value)
+                    } else {
+                        variables::subtract_variable(&mut vars, &mut party, var, value)
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(vars.item_count(475), 0);
+    assert!(!vars.has_qbit(84));
+    assert_eq!(vars.reputation, 50);
+    assert_eq!(vars.gold, 5200);
+    assert!(
+        save.party
+            .characters
+            .iter()
+            .all(|c| c.has_award(54) && c.experience == 10000 && !c.item_ids().any(|id| id == 475))
+    );
+    assert!(!compare(&vars, &party, &save, None, V::INVENTORY, 475));
+    assert!(!compare(&vars, &party, &save, None, V::AWARDS, 53));
+}
+pub(super) fn compare(
+    vars: &GameVariables,
+    party: &Party,
+    save: &ActiveSave,
+    time: Option<&GameTime>,
+    var: V,
+    value: i32,
+) -> bool {
+    match var {
+        V::NPCS => save.npcs.iter().any(|n| n.id == value && n.hired),
+        V::REPUTATION_IS => save.party.effective_reputation(&save.npcs, vars.reputation) == value,
+        V::TOTAL_CIRCUS_PRIZE => save.party.circus_prize() >= value,
+        V::HAS_NPC_PROFESSION => save.party.has_profession(&save.npcs, value),
+        V::AWARDS | V::INVENTORY | V::CLASS_IS | V::SEX_IS | V::EXPERIENCE => party
+            .target_indices(party.active_target)
+            .into_iter()
+            .any(|i| match var {
+                V::AWARDS => u16::try_from(value).is_ok_and(|id| save.party.characters[i].has_award(id)),
+                V::INVENTORY => save.party.characters[i].item_ids().any(|id| i32::from(id) == value),
+                V::EXPERIENCE => party.members[i].experience >= i64::from(value),
+                _ => party.members[i].get_var(var) == value,
+            }),
+        V::HOUR_IS | V::DAY_OF_WEEK_IS | V::MONTH_IS | V::DAY_OF_YEAR_IS => {
+            variables::get_variable(vars, party, time, var) == value
+        }
+        _ => variables::evaluate_compare(vars, party, time, var, value),
+    }
+}
+pub(super) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, value: i32) -> bool {
+    let Ok(id) = u16::try_from(value) else { return false };
+    let first = match party.active_target {
+        openmm_data::enums::EvtTargetCharacter::Party => party.active,
+        _ => party.target_indices(party.active_target)[0],
+    };
+    let len = save.party.characters.len();
+    for offset in 0..len {
+        if save.party.characters[(first + offset) % len].receive_item(a.assets(), id) {
+            vars.give_item(value, 1);
+            return true;
+        }
+    }
+    false
+}
+pub(super) fn take(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, id: i32) -> bool {
+    let Ok(item) = u16::try_from(id) else { return false };
+    for i in party.target_indices(party.active_target) {
+        if save.party.characters[i].surrender(item) {
+            vars.remove_item(id, 1);
+            return true;
+        }
+    }
+    false
+}
+/// None delegates arithmetic to the shared variable handler. True requests feedback.
+pub(super) fn change(
+    vars: &mut GameVariables,
+    party: &mut Party,
+    save: &mut ActiveSave,
+    assets: &GameAssets,
+    event: &GameEvent,
+    var: V,
+    value: i32,
+) -> Option<bool> {
+    let subtract = matches!(event, GameEvent::Subtract { .. });
+    let set = matches!(event, GameEvent::Set { .. });
+    match var {
+        V::INVENTORY => Some(if subtract {
+            take(save, vars, party, value)
+        } else {
+            give(save, vars, party, assets, value)
+        }),
+        V::NPCS => {
+            let npc = save.npcs.iter_mut().find(|npc| npc.id == value)?;
+            if npc.hired == subtract {
+                if !subtract {
+                    npc.location = vars.npc_locations.get(&value).copied().unwrap_or(npc.location);
+                }
+                npc.hired = !subtract;
+                vars.npc_locations
+                    .insert(value, if npc.hired { 0 } else { npc.location });
+            }
+            vars.npcs_in_party = save.npcs.iter().filter(|n| n.hired).count() as i32;
+            Some(false)
+        }
+        V::QBITS => {
+            let changed = vars.has_qbit(value) == subtract;
+            if value > 0 {
+                if subtract {
+                    vars.clear_qbit(value)
+                } else {
+                    vars.set_qbit(value)
+                }
+            }
+            Some(value > 0 && changed && assets.quests().journal_text(value as u16).is_some())
+        }
+        V::AWARDS | V::CLASS_IS | V::EXPERIENCE => {
+            let mut changed = false;
+            for i in party.target_indices(party.active_target) {
+                let c = &mut save.party.characters[i];
+                let member = &mut party.members[i];
+                match var {
+                    V::AWARDS => {
+                        if let Ok(id) = u16::try_from(value) {
+                            changed |= c.update_award(id, !subtract)
+                        }
+                    }
+                    V::CLASS_IS => {
+                        if let Some(class) = u8::try_from(value).ok().and_then(Class::from_id) {
+                            changed |= c.class != class.id();
+                            c.class = class.id();
+                            member.class = class;
+                            member.refresh_maxima(assets.data().growth.as_ref(), c);
+                        }
+                    }
+                    _ => {
+                        let xp = i64::from(value);
+                        member.experience = if set {
+                            xp.max(0)
+                        } else if subtract {
+                            member.experience.saturating_sub(xp).max(0)
+                        } else {
+                            openmm_data::assets::monsters::combat::rewarded_experience(member.experience, xp)
+                        };
+                        c.experience = member.experience;
+                        changed |= value > 0;
+                    }
+                }
+            }
+            Some(changed && !subtract)
+        }
+        _ => None,
+    }
+}

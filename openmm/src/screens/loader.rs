@@ -17,6 +17,7 @@ pub const REF_H: f32 = 480.0;
 const SCREENS_DIR: &str = "openmm/assets/screens";
 
 /// Color key transparency options.
+#[cfg(feature = "editor")]
 pub const TRANSPARENCY_OPTIONS: &[&str] = &["", "black", "cyan", "lime", "red", "magenta", "blue"];
 
 fn screens_dir() -> PathBuf {
@@ -26,6 +27,7 @@ fn screens_dir() -> PathBuf {
         .unwrap_or_else(|| SCREENS_DIR.into())
 }
 
+#[cfg(feature = "editor")]
 pub fn screen_path(id: &str) -> PathBuf {
     screens_dir().join(format!("{}.ron", id))
 }
@@ -95,6 +97,7 @@ pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
 }
 
 /// Delete a screen's .ron file by ID.
+#[cfg(feature = "editor")]
 pub fn delete_screen(id: &str) {
     let path = screen_path(id);
     if path.exists() {
@@ -106,6 +109,7 @@ pub fn delete_screen(id: &str) {
     }
 }
 
+#[cfg(feature = "editor")]
 pub fn save_screen(screen: &Screen) -> Result<(), String> {
     fs::create_dir_all(screens_dir()).map_err(|e| format!("Create screens directory: {e}"))?;
     let path = screen_path(&screen.id);
@@ -116,6 +120,7 @@ pub fn save_screen(screen: &Screen) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(feature = "editor")]
 pub fn list_screens() -> Vec<String> {
     let dir = screens_dir();
     if !dir.exists() {

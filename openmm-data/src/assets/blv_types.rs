@@ -249,17 +249,23 @@ pub struct BlvDecoration {
 
 /// A point light source in a BLV indoor map. 12 bytes, MM6 format.
 ///
-/// Layout: 0x00: pos[3](i16), 0x06: radius(i16), 0x08: attributes(i16), 0x0A: brightness(u16)
+/// Layout: 0x00: pos[3](i16), 0x06: flags(u16), 0x08: attributes(i16), 0x0A: brightness(u16)
 #[derive(Debug, Serialize, Deserialize)]
 pub struct BlvLight {
     /// Light position in MM6 coordinates (x, y, z). Offset 0x00.
     pub position: [i16; 3],
-    /// Light falloff radius in MM6 units. Offset 0x06.
-    pub radius: i16,
+    /// MM6 0x43d6bf clears bit 3 to switch a light on.
+    pub flags: u16,
     /// Light attribute flags (type, dynamic, etc.). Offset 0x08.
     pub attributes: i16,
     /// Light brightness/intensity (higher = brighter). Offset 0x0A.
     pub brightness: u16,
+}
+
+impl BlvLight {
+    pub fn enabled(&self) -> bool {
+        self.flags & 8 == 0
+    }
 }
 
 /// A BSP tree node in a BLV indoor map. 8 bytes.

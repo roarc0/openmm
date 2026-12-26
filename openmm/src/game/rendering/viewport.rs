@@ -47,10 +47,6 @@ impl HudDimensions {
     pub fn scale_h(&self, ref_px: f32) -> f32 {
         ref_px * self.scale_y
     }
-
-    pub fn scale_w(&self, ref_px: f32) -> f32 {
-        ref_px * self.scale_x
-    }
 }
 
 /// Compute all HUD dimensions from letterboxed logical size and actual asset dimensions.

@@ -20,7 +20,7 @@ use crate::game::state::variables;
 use crate::game::ui::UiState;
 
 use super::control_flow::{execute_conditional_jump, log_tail_unreachable};
-use super::queue::EventQueue;
+use super::{progress, queue::EventQueue};
 use crate::game::events::event_handlers;
 use crate::game::events::events::MapEvents;
 
@@ -35,6 +35,7 @@ pub(crate) struct TransitionParams<'w> {
 /// Wraps the decoration sprite-swap query and actor visibility/flag query.
 #[derive(SystemParam)]
 pub(crate) struct MapEntityParams<'w, 's> {
+    pub lights: Query<'w, 's, (&'static crate::game::map::indoor::IndoorLight, &'static mut PointLight)>,
     pub decorations: Query<
         'w,
         's,
@@ -55,6 +56,7 @@ pub(crate) struct MapEntityParams<'w, 's> {
 #[derive(SystemParam)]
 pub(crate) struct AudioParams<'w> {
     pub reactions: MessageWriter<'w, Reaction>,
+    pub spatial_sound: Option<MessageWriter<'w, crate::game::sound::effects::PlayOnceSoundEvent>>,
     pub ui_sound: Option<bevy::ecs::message::MessageWriter<'w, PlayUiSoundEvent>>,
     pub texture_outdoors: bevy::ecs::message::MessageWriter<'w, ApplyTextureOutdoors>,
     pub sound_manager: Option<Res<'w, SoundManager>>,
@@ -62,16 +64,17 @@ pub(crate) struct AudioParams<'w> {
     pub house: Option<ResMut<'w, crate::game::ui::HouseProfile>>,
     pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
     pub registry: Option<Res<'w, crate::screens::PropertyRegistry>>,
+    pub fonts: Res<'w, crate::screens::fonts::GameFonts>,
     pub meshes: ResMut<'w, Assets<Mesh>>,
 }
 
 /// Macro for concise stub logging in event arms.
 macro_rules! stub_event {
     ($name:literal, $fmt:literal) => {
-        warn!(concat!("STUB ", $name, ": ", $fmt))
+        warn!("STUB {}: {}", $name, format_args!($fmt))
     };
     ($name:literal, $fmt:literal, $($arg:tt)*) => {
-        warn!(concat!("STUB ", $name, ": ", $fmt), $($arg)*)
+        warn!("STUB {}: {}", $name, format_args!($fmt, $($arg)*))
     };
 }
 
@@ -137,18 +140,30 @@ pub(crate) fn process_events(
     time: Res<Time>,
     mut entities: MapEntityParams,
 ) {
-    let dialogue = event_queue.take_dialogue();
-    let sequence = if ui.mode == crate::game::ui::UiMode::World {
-        event_queue.pop()
+    if ui.mode == crate::game::ui::UiMode::EventPrompt {
+        return;
+    }
+    let resumed = event_queue.resumed.take();
+    let mut target = openmm_data::enums::EvtTargetCharacter::Active;
+    let mut message = String::new();
+    let sequence = if let Some(cont) = resumed {
+        target = cont.target;
+        message = cont.message;
+        Some(cont.sequence)
     } else {
-        dialogue
-            .filter(|_| {
-                matches!(
-                    ui.mode,
-                    crate::game::ui::UiMode::Building | crate::game::ui::UiMode::NpcDialogue
-                )
-            })
-            .or_else(|| event_queue.pop_feedback())
+        let dialogue = event_queue.take_dialogue();
+        if ui.mode == crate::game::ui::UiMode::World {
+            event_queue.pop()
+        } else {
+            dialogue
+                .filter(|_| {
+                    matches!(
+                        ui.mode,
+                        crate::game::ui::UiMode::Building | crate::game::ui::UiMode::NpcDialogue
+                    )
+                })
+                .or_else(|| event_queue.pop_feedback())
+        }
     };
     let Some(sequence) = sequence else {
         return;
@@ -162,7 +177,8 @@ pub(crate) fn process_events(
         .unwrap_or_default();
     info!("── Event{} ({} steps) ──", id_str, steps.len());
     let qb = game_assets.quests();
-    party.active_target = openmm_data::enums::EvtTargetCharacter::Active;
+    party.active_target = target;
+    let mut reward_sound = false;
     let mut pc = sequence.entry;
     let mut iterations = 0u32;
     const MAX_ITERATIONS: u32 = 500;
@@ -182,6 +198,47 @@ pub(crate) fn process_events(
 
         info!("  ▶ [step {}] {}", step, qb.annotate(&event.to_string()));
 
+        if let GameEvent::Add { var, value } | GameEvent::Set { var, value } | GameEvent::Subtract { var, value } =
+            event
+            && let Some(changed) = progress::change(
+                &mut world_state.game_vars,
+                &mut party,
+                &mut transition.active_save,
+                &game_assets,
+                event,
+                *var,
+                *value,
+            )
+        {
+            use openmm_data::assets::portraits::{AWARD_REACTION, QUEST_REACTION, REWARD_SOUND};
+            if changed && !reward_sound {
+                audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: REWARD_SOUND });
+                reward_sound = true;
+            }
+            if changed
+                && matches!(event, GameEvent::Add { .. })
+                && matches!(*var, EvtVariable::QBITS | EvtVariable::AWARDS)
+            {
+                let cue = if *var == EvtVariable::QBITS {
+                    QUEST_REACTION
+                } else {
+                    AWARD_REACTION
+                };
+                for member in party.target_indices(party.active_target) {
+                    audio.reactions.write(Reaction {
+                        member,
+                        kind: Kind::Animation(cue),
+                    });
+                }
+            }
+            if !changed && *var == EvtVariable::INVENTORY && !matches!(event, GameEvent::Subtract { .. }) {
+                audio
+                    .reactions
+                    .write(Reaction::house(party.active, crate::game::events::reactions::Cue::Full));
+                return;
+            }
+            continue;
+        }
         match event {
             // ── UI / feedback ────────────────────────────────────────
             GameEvent::Hint { str_id, text } => {
@@ -208,12 +265,15 @@ pub(crate) fn process_events(
             }
             GameEvent::ShowMessage { str_id, text } => {
                 debug!("ShowMessage(id={}): {}", str_id, text);
+                message.clone_from(text);
                 if ui.mode == crate::game::ui::UiMode::NpcDialogue
                     && let Some(profile) = audio.npc.as_mut()
                 {
                     profile.greeting_text = Some(text.clone());
                 } else {
-                    ui.footer.set_status(text, 4.0, time.elapsed_secs_f64());
+                    if !steps[pc..].iter().any(|s| matches!(s.event, GameEvent::PressAnyKey)) {
+                        ui.footer.set_status(text, 4.0, time.elapsed_secs_f64());
+                    }
                 }
             }
             GameEvent::ShowFace { player, expression } => {
@@ -243,11 +303,31 @@ pub(crate) fn process_events(
                 warn!("PlayVideo('{}') — not yet wired to screen runtime", name);
             }
             GameEvent::PressAnyKey => {
-                debug!("Marker: PressAnyKey");
+                if !message.is_empty() && ui.mode == crate::game::ui::UiMode::World {
+                    let mut cont = super::prompt::Continuation {
+                        sequence,
+                        target: party.active_target,
+                        message,
+                    };
+                    cont.sequence.entry = pc;
+                    cont.display(&mut ui, &audio.fonts);
+                    event_queue.waiting = Some(cont);
+                    return;
+                }
             }
 
             // ── Sound ────────────────────────────────────────────────
-            GameEvent::PlaySound { sound_id } => {
+            GameEvent::PlaySoundAt { sound_id, x, y } if (*x, *y) != (0, 0) => {
+                if let Ok(player) = entities.player.single() {
+                    audio
+                        .spatial_sound
+                        .try_write(crate::game::sound::effects::PlayOnceSoundEvent {
+                            sound_id: *sound_id,
+                            position: event_sound_position(player.translation, *x, *y),
+                        });
+                }
+            }
+            GameEvent::PlaySound { sound_id } | GameEvent::PlaySoundAt { sound_id, .. } => {
                 audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: *sound_id });
             }
 
@@ -269,7 +349,24 @@ pub(crate) fn process_events(
                 );
             }
             GameEvent::OpenChest { id } => {
-                debug!("OpenChest(id={id})");
+                let now = audio.game_time.as_ref().map_or_else(
+                    || transition.active_save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+                    |clock| clock.total_minutes(),
+                );
+                if !crate::game::events::chest::open(
+                    *id,
+                    &world_state.map.name,
+                    &mut transition.active_save,
+                    &mut party,
+                    &game_assets,
+                    now,
+                    random,
+                    &mut audio.reactions,
+                    &mut audio.ui_sound,
+                    &mut commands,
+                ) {
+                    return;
+                }
                 crate::game::ui::set_ui_mode(&mut ui, &mut cursor_query, crate::game::ui::UiMode::Chest);
             }
             GameEvent::MoveToMap {
@@ -278,6 +375,7 @@ pub(crate) fn process_events(
                 z,
                 direction,
                 map_name,
+                ..
             } => {
                 event_handlers::handle_move_to_map(
                     map_name,
@@ -302,14 +400,20 @@ pub(crate) fn process_events(
             }
             GameEvent::Exit => {
                 log_tail_unreachable(steps, pc);
-                event_queue.clear();
+                // Only end this invocation. Other map triggers and UI feedback are independent.
                 return;
             }
 
             // ── Control flow ─────────────────────────────────────────
             GameEvent::Compare { var, value, jump_step } => {
-                if variables::evaluate_compare(&world_state.game_vars, &party, audio.game_time.as_deref(), *var, *value)
-                    && !execute_conditional_jump(steps, &mut pc, *jump_step, "Compare true")
+                if progress::compare(
+                    &world_state.game_vars,
+                    &party,
+                    &transition.active_save,
+                    audio.game_time.as_deref(),
+                    *var,
+                    *value,
+                ) && !execute_conditional_jump(steps, &mut pc, *jump_step, "Compare true")
                 {
                     return;
                 }
@@ -350,6 +454,18 @@ pub(crate) fn process_events(
 
             // ── Variable operations ──────────────────────────────────
             GameEvent::Add { var, value } => {
+                let (var, value) = match *var {
+                    EvtVariable::GOLD_ADD_RANDOM | EvtVariable::FOOD_ADD_RANDOM if *value > 0 => {
+                        let actual = if *var == EvtVariable::GOLD_ADD_RANDOM {
+                            EvtVariable::GOLD
+                        } else {
+                            EvtVariable::FOOD
+                        };
+                        (actual, 1 + random.index(*value as usize) as i32)
+                    }
+                    _ => (*var, *value),
+                };
+                let (var, value) = (&var, &value);
                 let show_note =
                     *var == EvtVariable::AUTONOTES_BITS && *value != 0 && !world_state.game_vars.has_autonote(*value);
                 let is_pickup = *value > 0 && matches!(*var, EvtVariable::GOLD | EvtVariable::FOOD);
@@ -375,7 +491,8 @@ pub(crate) fn process_events(
                     *value
                 };
                 variables::add_variable(&mut world_state.game_vars, &mut party, *var, credit);
-                if is_pickup {
+                if is_pickup && !reward_sound {
+                    reward_sound = true;
                     event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
                 }
                 if show_note {
@@ -395,23 +512,11 @@ pub(crate) fn process_events(
             }
 
             // ── Actor / group operations ─────────────────────────────
-            GameEvent::ToggleActorFlag { actor_id, flag, on } => {
-                let flag = *flag as u32;
-                let on = *on != 0;
-                let entry = world_state.game_vars.actor_flags.entry(*actor_id).or_insert(0);
-                if on {
-                    *entry |= flag;
-                } else {
-                    *entry &= !flag;
-                }
-                for (mut actor, mut vis) in entities.actors.iter_mut() {
-                    if actor.ddm_id != *actor_id {
-                        continue;
-                    }
-                    apply_actor_flags(&mut actor, &mut vis, flag, on);
-                    break;
-                }
-                info!("ToggleActorFlag: actor={} flag=0x{:x} on={}", actor_id, flag, on);
+            GameEvent::SetFacetBitOutdoors { model, facet, mask, on } => {
+                stub_event!(
+                    "SetFacetBitOutdoors",
+                    "model={model} facet={facet} mask={mask:#x} on={on}"
+                );
             }
             GameEvent::ToggleActorGroupFlag { group_id, flag, on } => {
                 let flag = *flag as u32;
@@ -441,7 +546,7 @@ pub(crate) fn process_events(
             }
 
             // ── World / decoration operations ────────────────────────
-            GameEvent::SetSnow { on } => {
+            GameEvent::SetSnow { on, .. } => {
                 info!("SetSnow: on={} (no weather system)", on);
             }
             GameEvent::SetFacesBit { face_id, bit, on } => {
@@ -453,6 +558,7 @@ pub(crate) fn process_events(
             GameEvent::SetSprite {
                 decoration_id,
                 sprite_name,
+                ..
             } => {
                 event_handlers::handle_set_sprite(
                     *decoration_id,
@@ -480,10 +586,29 @@ pub(crate) fn process_events(
                 });
             }
             GameEvent::ToggleIndoorLight { light_id, on } => {
-                stub_event!("ToggleIndoorLight", "light={} on={}", light_id, on);
+                if let Ok(slot) = usize::try_from(*light_id)
+                    && let Some((source, mut light)) = entities.lights.iter_mut().find(|(s, _)| s.slot == slot)
+                {
+                    let enabled = *on != 0;
+                    light.intensity = if enabled { source.intensity } else { 0. };
+                    let map = world_state.map.name.to_string();
+                    world_state
+                        .game_vars
+                        .indoor_lights
+                        .entry(map)
+                        .or_default()
+                        .insert(slot, enabled);
+                }
             }
             GameEvent::ToggleChestFlag { chest_id, flag, on } => {
-                stub_event!("ToggleChestFlag", "chest={} flag=0x{:x} on={}", chest_id, flag, on);
+                crate::game::events::chest::toggle(
+                    *chest_id,
+                    *flag,
+                    *on,
+                    &world_state.map.name,
+                    &mut transition.active_save,
+                    &game_assets,
+                );
             }
             GameEvent::StopAnimation { decoration_id } => {
                 stub_event!("StopAnimation", "deco={}", decoration_id);
@@ -542,7 +667,8 @@ pub(crate) fn process_events(
 
             // ── Combat / items ───────────────────────────────────────
             GameEvent::SummonMonsters {
-                monster_id,
+                pool,
+                tier,
                 count,
                 x,
                 y,
@@ -550,12 +676,7 @@ pub(crate) fn process_events(
             } => {
                 stub_event!(
                     "SummonMonsters",
-                    "id={} count={} at ({},{},{})",
-                    monster_id,
-                    count,
-                    x,
-                    y,
-                    z
+                    "pool={pool} tier={tier} count={count} at ({x},{y},{z})"
                 );
             }
             GameEvent::CastSpell { .. } => {
@@ -577,24 +698,81 @@ pub(crate) fn process_events(
                     audio.ui_sound.try_write(PlayUiSoundEvent { sound_id });
                 }
             }
-            GameEvent::ReceiveDamage { damage_type, amount } => {
-                stub_event!("ReceiveDamage", "type={} amount={}", damage_type, amount);
+            GameEvent::ReceiveDamage {
+                player,
+                damage_type,
+                amount,
+            } => {
+                let Some(target) = openmm_data::enums::EvtTargetCharacter::from_u8(*player) else {
+                    continue;
+                };
+                let now = audio.game_time.as_ref().map_or_else(
+                    || transition.active_save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+                    |clock| clock.total_minutes(),
+                );
+                for i in party.target_indices(target) {
+                    let damage = transition.active_save.party.resist_spell(
+                        i,
+                        now,
+                        game_assets.data().growth.as_ref(),
+                        openmm_data::evt::damage_school(*damage_type),
+                        (*amount).clamp(0, i16::MAX as i32) as i16,
+                        || random.next_u64(),
+                    );
+                    if damage > 0 {
+                        let reaction =
+                            crate::game::actors::damage::wound(&mut party, &mut transition.active_save, i, damage, now);
+                        audio.reactions.write(reaction);
+                    }
+                }
             }
             GameEvent::GiveItem {
                 strength,
                 item_type,
                 item_id,
             } => {
-                world_state.game_vars.give_item(*item_id as i32, 1);
+                let Some(id) = (if *item_id == 0 {
+                    openmm_data::save::inventory::rewards::treasure(game_assets.assets(), *strength, *item_type, |n| {
+                        random.index(n)
+                    })
+                } else {
+                    u16::try_from(*item_id).ok()
+                }) else {
+                    warn!("Missing reward for level {strength}, category {item_type}");
+                    continue;
+                };
+                if !progress::give(
+                    &mut transition.active_save,
+                    &mut world_state.game_vars,
+                    &party,
+                    &game_assets,
+                    id.into(),
+                ) {
+                    audio
+                        .reactions
+                        .write(Reaction::house(party.active, crate::game::events::reactions::Cue::Full));
+                    return;
+                }
                 event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
                 info!("GiveItem: id={} str={} type={}", item_id, strength, item_type);
             }
-            GameEvent::SummonItem { item_id, x, y, z } => {
-                stub_event!("SummonItem", "id={} at ({},{},{})", item_id, x, y, z);
+            GameEvent::SummonObject {
+                object_type, x, y, z, ..
+            } => {
+                stub_event!("SummonObject", "type={object_type} at ({x},{y},{z})");
             }
             GameEvent::RemoveItems { item_id, count } => {
                 info!("RemoveItems: id={} cnt={}", item_id, count);
-                world_state.game_vars.remove_item(*item_id, *count);
+                for _ in 0..*count {
+                    if !progress::take(
+                        &mut transition.active_save,
+                        &mut world_state.game_vars,
+                        &party,
+                        *item_id,
+                    ) {
+                        break;
+                    }
+                }
             }
             GameEvent::CheckItemsCount {
                 item_id,
@@ -630,12 +808,17 @@ pub(crate) fn process_events(
             }
             GameEvent::CheckSkill {
                 skill_id,
+                mastery,
                 skill_level,
                 jump_step,
             } => {
-                let var = openmm_data::enums::EvtVariable(EvtVariable::SKILL_STAFF.0 + *skill_id);
-                let current = party.get_member_var(party.active_target, var);
-                if current >= *skill_level as i32
+                let var = EvtVariable(EvtVariable::SKILL_STAFF.0.saturating_add(*skill_id));
+                if var.is_skill()
+                    && openmm_data::evt::check_skill(
+                        party.get_member_var(party.active_target, var) as u8,
+                        *mastery,
+                        *skill_level,
+                    )
                     && !execute_conditional_jump(steps, &mut pc, *jump_step, "CheckSkill jump")
                 {
                     return;
@@ -682,27 +865,9 @@ pub(crate) fn process_events(
             GameEvent::OnMapLeave => {
                 debug!("Marker: OnMapLeave");
             }
-            GameEvent::OnTimer {
-                year,
-                month,
-                week,
-                day,
-                hour,
-                minute,
-            } => {
-                stub_event!(
-                    "OnTimer trigger",
-                    "{:04}-{:02}-{:02} (week {}) {:02}:{:02}",
-                    year,
-                    month,
-                    day,
-                    week,
-                    hour,
-                    minute
-                );
-            }
-            GameEvent::OnLongTimer { timer_data } => {
-                stub_event!("OnLongTimer trigger", "data={:02x?}", timer_data);
+            GameEvent::OnTimer(_) => debug!("Marker: OnTimer"),
+            GameEvent::OnLongTimer(timer) => {
+                stub_event!("OnLongTimer", "{:?}", timer);
             }
             GameEvent::OnDateTimer { timer_data } => {
                 stub_event!("OnDateTimer", "data={:02x?}", timer_data);
@@ -729,12 +894,21 @@ pub(crate) fn process_events(
             }
 
             // ── Misc ─────────────────────────────────────────────────
-            GameEvent::ChangeEvent { target, new_event_id } => {
-                stub_event!("ChangeEvent", "target={} event={}", target, new_event_id);
+            GameEvent::ChangeEvent { new_event_id } => {
+                stub_event!("ChangeEvent", "event={}", new_event_id);
             }
-            GameEvent::InputString { params } => {
-                stub_event!("InputString", "params={:02x?}", params);
+            GameEvent::InputString { .. } => {
+                let mut cont = super::prompt::Continuation {
+                    sequence,
+                    target: party.active_target,
+                    message,
+                };
+                cont.sequence.entry = pc;
+                cont.display(&mut ui, &audio.fonts);
+                event_queue.waiting = Some(cont);
+                return;
             }
+            GameEvent::Cmd14 { .. } | GameEvent::Cmd1B { .. } | GameEvent::Cmd1C { .. } => {}
             GameEvent::Unhandled {
                 opcode,
                 opcode_name,
@@ -747,4 +921,24 @@ pub(crate) fn process_events(
             }
         }
     }
+}
+
+// MM6 0x48f40f fills each omitted horizontal coordinate independently.
+fn event_sound_position(listener: Vec3, x: i32, y: i32) -> Vec3 {
+    Vec3::new(
+        if x == 0 { listener.x } else { x as f32 },
+        listener.y,
+        if y == 0 { listener.z } else { -(y as f32) },
+    )
+}
+
+#[test]
+fn outdoor_event_audio_keeps_signed_axes_and_listener_height() {
+    let listener = Vec3::new(1., 2., 3.);
+    assert_eq!(
+        event_sound_position(listener, -14600, 13500),
+        Vec3::new(-14600., 2., -13500.)
+    );
+    assert_eq!(event_sound_position(listener, 0, 45), Vec3::new(1., 2., -45.));
+    assert_eq!(event_sound_position(listener, 50, 0), Vec3::new(50., 2., 3.));
 }

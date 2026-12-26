@@ -1,5 +1,6 @@
 (
     id: "jvc",
+    keys: {"Escape": ["LoadScreen(\"menu\")"]},
     elements: [
         Video((
             id: "vid_jvc",
@@ -7,10 +8,13 @@
             size: (640.0, 480.0),
             z: 1,
             video: "jvc",
-            skippable: true,
+            skippable: false,
             on_end: [
-                "SaveConfig(\"skip_intro\",\"true\")",
+                "Compare(\"config(skip_intro)\")",
                 "LoadScreen(\"menu\")",
+                "Else()",
+                "LoadScreen(\"mm6Intro\")",
+                "End()",
             ],
         )),
     ],

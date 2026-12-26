@@ -1,6 +1,7 @@
 //! Bevy-side save integration: ActiveSave resource, state sync, slot helpers.
 
 pub(crate) mod actors;
+mod chests;
 pub mod load;
 mod new_game;
 pub mod slots;
@@ -14,8 +15,7 @@ use openmm_data::utils::MapName;
 use std::error::Error;
 use std::path::PathBuf;
 
-/// MM6 direction range: 0-2047 maps to a full circle (TAU radians).
-const MM6_DIRECTION_RANGE: f32 = 2048.0;
+pub(crate) use crate::game::map::coords::{bevy_to_mm6_direction, mm6_to_bevy_yaw};
 
 /// Convert MM6 position [x, y, z] to Bevy Vec3.
 /// MM6: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6.
@@ -28,18 +28,6 @@ pub(crate) fn bevy_to_mm6_position(pos: Vec3) -> [i32; 3] {
     [pos.x as i32, -(pos.z as i32), pos.y as i32]
 }
 
-/// Convert MM6 direction (0=east, 512=north, counterclockwise) to Bevy yaw.
-/// Bevy rotation_y: 0 = -Z (north), positive = counterclockwise from above.
-fn mm6_to_bevy_yaw(mm6_dir: i32) -> f32 {
-    (mm6_dir as f32) * std::f32::consts::TAU / MM6_DIRECTION_RANGE - std::f32::consts::FRAC_PI_2
-}
-
-/// Convert Bevy yaw back to MM6 direction (0-2047).
-pub(crate) fn bevy_to_mm6_direction(yaw: f32) -> i32 {
-    let raw = ((yaw + std::f32::consts::FRAC_PI_2) * MM6_DIRECTION_RANGE / std::f32::consts::TAU).round() as i32;
-    raw.rem_euclid(MM6_DIRECTION_RANGE as i32)
-}
-
 const SESSION_ENTRY: &str = "openmm.ron";
 
 /// Fields with no native writer yet travel in one extra archive entry.
@@ -48,6 +36,7 @@ const SESSION_ENTRY: &str = "openmm.ron";
 #[serde(default)]
 struct Session {
     actors: actors::History,
+    chests: chests::History,
     fresh_maps: bool,
     active: usize,
     variables: crate::game::state::state::GameVariables,

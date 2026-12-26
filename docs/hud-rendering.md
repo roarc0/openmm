@@ -14,7 +14,7 @@ At reduced render scales, the camera reuses its GPU image across frames. A repla
 - Six border pieces (border1–6)
 - Tap frames: tap1=morning, tap2=day, tap3=evening, tap4=night
 - Compass strip
-- 8 directional arrows: mapdir1=N … mapdir8=NW
+- Eight directional arrows run counterclockwise from MAPDIR1 (northeast) to MAPDIR8 (east).
 - Footer strip
 
 ### Text Layout
@@ -72,7 +72,7 @@ The local MM6 dump shows the following construction at 640×480. Offsets in the 
 
 `QuestLog()` and `Autonotes()` select the journal section and open the modal in one batch. The journal filters the live event flags by player-facing text. The second tab-separated column of `icons/quests.txt` is the player text. The old text and notes columns remain available for event diagnostics only.
 
-The RON implementation is partial. It uses the installed book images and fonts. Text placement, pagination, pressed states and hit areas still need comparison against original frames. Category filtering, separators, moon phases, map navigation and most quick reference fields are missing. The existing reputation screen is a placeholder.
+The RON implementation is partial. It uses the installed book images and fonts. Text placement, pagination, pressed states and hit areas still need comparison against original frames. Category filtering, separators, moon phases and map navigation are missing.
 
 ### Shared building screens
 
@@ -98,7 +98,7 @@ EVT ShowFace, CharacterAnimation and service outcomes share the portrait reactio
 
 F3 or Save Game writes the live session to a [local checkpoint](game-state.md#checkpoints). In-game Load returns to Options on cancel. New Game and Quit require a second click within three seconds. A map crossing preserves session state, while opening a save initializes it again. Map teardown despawns the highest marked ancestor of each actor or decoration. Bevy removes its children recursively, including those beneath unmarked intermediate nodes. New Game reads the template in memory. Name edits accept up to 15 printable ASCII bytes. Enter confirms an edit and Escape cancels it. Confirming the party applies class, portrait, attributes and skills and clears prior character progression. Both New Game paths start on 1 January 1165 at 09:00 outside New Sorpigal with 200 gold, 7 food and quest bits 81 and 181. The first member gets item 505. Starting equipment follows skills. Initial shop stock comes from the template. Load selection uses the discovered file path and requires a timed double-click or explicit confirmation.
 
-Remaining UI work includes full equipment bonuses, spell targeting and effects, indoor mapping, tavern news, camp encounters, bounty and special building dialogs, hirelings, weekday blessings, item bonuses, restocking and special transport. Class growth comes from the executable tables used by 0x481ea0 and 0x482090. New characters start at calculated maxima. Loading and training preserve higher current totals. Equipment, age and temporary effects remain incomplete. The selected party member supplies the merchant skill for taverns and transport. Weapon racks use fixed vertical placement. Some NPC scripts still reach unimplemented EVT operations.
+Remaining UI work includes full equipment bonuses, spell targeting and effects, indoor exploration persistence, tavern news, camp encounters, bounty and special building dialogs, hirelings, weekday blessings, item bonuses, restocking and special transport. Class growth comes from the executable tables used by 0x481ea0 and 0x482090. New characters start at calculated maxima. Loading and training preserve higher current totals. Equipment, age and temporary effects remain incomplete. The selected party member supplies the merchant skill for taverns and transport. Weapon racks use fixed vertical placement. Some NPC scripts still reach unimplemented EVT operations.
 
 Run `cargo test -p openmm --lib -- --ignored` with installed game data for native service and save tests. The data tests `original_buildings_use_their_own_movies`, `npc_topics_use_full_width_text_indices` and `new_sorpigal_services` require the installed executable and archives.
 
@@ -240,7 +240,7 @@ net allocation, including reductions below base.
 
 Confirmation starts with the installed new-game template in memory, applying
 names, faces, classes, base stats and the four chosen and fixed skills per
-member before loading. Starting equipment and HP/SP still come from the template.
+member before loading. Quick and custom starts initialize gear, books, spells and vitals through `SaveParty::give_starting_equipment`.
 The MM6 class IDs follow Knight, Cleric, Sorcerer, Paladin, Archer and Druid,
 with three promotion levels per group. Character level is at byte 0x32.
 
@@ -249,3 +249,42 @@ with three promotion levels per group. Character level is at byte 0x32.
 The installed executable loads MAGNIF-B at 0x411e8c and draws at byte offset 0x5dbb6 on the 640-wide 16-bit surface (603,299). MAGNIF-A has an extra white outline. BACKHAND is drawn at (481,0) with the same masked blitter (0x40a710). Only palette index zero is transparent. Preserve the black checkerboard and draw GUY_UP at (527,300) to return.
 
 The active rim uses the 128 Hz timer at 0x420ec0 divided by eight at 0x44415b. The first frame holds through remainder one (inclusive comparison at 0x44416e). Portrait expressions have their own clock. Rest uses elapsed time for playback at a chosen 16 six-minute steps per second. The last step is capped at the requested time. The 240 TERRA pictures follow the resulting clock and the panel stays at the final time until dismissed.
+
+### Indoor automap
+
+Two installed GOG maps, CD3 (Castle Kriegspire) and D08 (Shadow Guild), have complete deflate streams followed by a mismatched Adler-32 value and unused padding. `Blv::load` corrects only the in-memory trailer for these two archive entries after matching their byte length and CRC32. The original LOD remains untouched. Standard zlib and output length checks still apply. The corrected streams consume the expected BLV sections including 1,991 and 1,120 outlines, respectively.
+
+During indoor loading, `map_edges` resolves the BLV outline vertex indices into world coordinates. It skips edges when either adjacent face is invisible, matching 0x43734b and 0x437362. The map cache fits the remaining outlines to the journal page without stretching them. It draws separate textures for the book paper and the HUD. Both share a north-up projection with the party arrow and Wizard Eye markers.
+
+MM6 loads MAPBACK at 0x4183a0 and draws it at (482,25) at 0x4178f8. The call at 0x43524c passes the rectangle (480,25) to (632,140). The integer midpoint is (556,82), and 0x4378d3 subtracts three pixels on each axis for the 7×7 MAPDIR sprite.
+
+The current implementation displays the full static outline. Native discovery at 0x43736b–0x4373ad checks outline flag 1 or adjacent face bit 0x80 and stores seen edges in a high-bit-first bitset. Recording visible faces and persisting discovery remain open. The ink colors and fit are approximations. Native height shading at 0x4374ea uses the absolute difference from the average endpoint height divided by eight and capped at 100.
+
+### Quick reference and reputation
+
+The HUD reference button and Z open the same QUIKREF layout. Its ARRUS column positions and row order follow 0x41692e–0x417379. Four character columns show current values from the party, equipment, spell effects, conditions and ready spell. The bottom row uses the signed tiers from 0x489c60, hired profession modifiers from 0x47d600 and combined experience divided by 1000 from 0x485510. The Z route reuses this native panel because there is no verified separate reputation layout.
+
+### Chest contents and disarming
+
+The chest screen receives the current EVT map and zero-based chest slot. Its board uses CHEST01 through CHEST08 and the original 460×344 panel at (8,8). MM6.exe 0x41eaad reads the item origins at 0x4bd14c and 0x4bd16c. The nine-column grid starts at (18,30) on pictures 2, 3 and 7, and (42,34) on the other five. The icon centering rule at 0x41eba1 permits up to thirteen pixels of overhang. Hover and click use the same per-pixel mask as drawing. The number keys select the backpack recipient. Clicking transfers one whole record or credits gold after follower fees. Escape closes the panel.
+
+A trapped chest checks the active member’s Disarm Trap rank, intact equipped artifacts, enchantments and hirelings (0x4853e0). The game multiplies the score by 2, 3 or 4 according to mastery. A nonzero score plus a random 0–9 must exceed five times the map lock rating (0x41e585). Success triggers portrait cue 4 and opening sound 208. Failure clears the trap, plays sound 8 and leaves the chest closed until another attempt. The damage uses the map’s d20 count and the party’s elemental defenses. The direct party damage approximates the original blast, which spawned a trap object in the world. Chest state persists through [the game save](game-state.md#chest-contents).
+
+### Remaining screen checks
+
+Static audit of the original 54 screens and seven fragments. The event prompt was added afterward. The navigation tests exercise action parsing, target names, key bindings and layering. Pixel alignment and native input behavior still require playthroughs.
+
+- [x] Restore startup order from 0x4a6b45–0x4a6b87. The logos precede MM6Intro before the menu. Each skip flag works independently and playback leaves preferences unchanged.
+- [ ] Verify the MM6TITLE transition picture and both party starts. Retire the unused `char_detail` and `member_menu` copies after checking editor references.
+- [ ] Complete the save dialog. F3 and Options currently create a timestamped checkpoint. Verify manual names, selection and overwrite confirmation against the original.
+- [x] Connect chest IDs, item transfer, trap checks, ToggleChestFlag and persistence.
+- [x] Route EVT GiveItem and RemoveItems through physical backpacks and test the Chime of Harmony hand-in.
+- [ ] Check full-backpack behavior during multi-step quest rewards and compare random equipment modifiers.
+- [ ] Persist indoor discovery and check height shading. Check panning, zoom, note categories and calendar phases.
+- [ ] Compare busy building panels with MM6. Services can occupy all visible resident rows. Check overflow, bounty and circus interactions, jail, library and throne scripts behind the shared building template.
+- [ ] Verify monster inspection, right-click item and spell details, active-effect timers and condition colors. Hover currently supplies a monster name. Check damage and reputation colors on Quick Reference.
+- [ ] Compare the two sets of inventory and combat controls with the original. Playing binds Space to the Pending sound while turn battle binds it to PassTurn. Verify the world interaction using keyboard and mouse.
+
+### Portrait and voice IDs
+
+A reaction chooses an animation group and an optional voice. DPFT resolves the group into a sequence of bitmap suffixes. A PortraitFrame identifies one such bitmap (1–53), while a VoiceLine identifies one sound family (1–44). Frame 1 is the neutral fallback. Voice 42 is the character creation selection cue. Numeric IDs remain valid even without a verified descriptive name. The runtime checks each range before use. Character creation and the reaction fallback share one DSOUNDS variant lookup.

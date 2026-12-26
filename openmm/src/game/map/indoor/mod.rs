@@ -12,7 +12,7 @@ mod types;
 pub(crate) use doors::door_animation_system;
 pub use doors::trigger_door;
 pub(crate) use interact::{indoor_interact_system, indoor_touch_trigger_system};
-pub(crate) use spawn::spawn_indoor_world;
+pub(crate) use spawn::{IndoorLight, spawn_indoor_world};
 pub use types::{BlvDoors, DoorColliders, OccluderFaceInfo, OccluderFaces, TouchTriggerFaces};
 
 pub struct BlvPlugin;

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::assets::provider::archive::Archive;
-use crate::assets::provider::archive::lod::{LodArchive, LodWriter};
+use crate::assets::provider::archive::lod::LodArchive;
 use image::DynamicImage;
 
 use crate::Assets;
@@ -21,7 +21,7 @@ use super::party::SaveParty;
 
 /// An opened MM6 save file (.mm6 LOD archive).
 pub struct SaveFile {
-    lod: LodArchive,
+    pub(super) lod: LodArchive,
     /// Filename stem (slot name), e.g. `"save000"`, `"autosave"`, `"quiksave"`.
     pub slot: String,
     pub path: PathBuf,
@@ -33,6 +33,25 @@ impl SaveFile {
         let path = path.as_ref().to_path_buf();
         let slot = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let lod = LodArchive::open(&path)?;
+        // The infallible accessors below rely on these fixed-size native chunks.
+        for (name, minimum) in [
+            ("header.bin", super::header::HEADER_SIZE),
+            ("party.bin", super::party::PARTY_BIN_SIZE),
+        ] {
+            let entry = lod
+                .list_files()
+                .iter()
+                .find(|e| e.name.eq_ignore_ascii_case(name))
+                .ok_or_else(|| format!("{} missing {name}", path.display()))?;
+            if entry.size < minimum {
+                return Err(format!(
+                    "{}: {name} has {} bytes, expected at least {minimum}",
+                    path.display(),
+                    entry.size
+                )
+                .into());
+            }
+        }
         Ok(Self { lod, slot, path })
     }
 
@@ -102,20 +121,18 @@ impl SaveFile {
         game_data: &GameData,
     ) -> Option<Actors> {
         // Strip .odm/.blv/.ddm/.dlv extension if present — callers may pass full filenames.
-        let stem = map_name
-            .strip_suffix(".odm")
-            .or_else(|| map_name.strip_suffix(".blv"))
-            .or_else(|| map_name.strip_suffix(".ddm"))
-            .or_else(|| map_name.strip_suffix(".dlv"))
-            .unwrap_or(map_name);
+        let lower = map_name.to_ascii_lowercase();
+        let stem = lower
+            .rsplit_once('.')
+            .filter(|(_, ext)| matches!(*ext, "odm" | "blv" | "ddm" | "dlv"))
+            .map_or(lower.as_str(), |(stem, _)| stem);
         let ddm_name = format!("{}.ddm", stem);
         let dlv_name = format!("{}.dlv", stem);
         let (data, is_dlv) = if let Some(d) = self.get_file_ci(&ddm_name) {
             (d, false)
-        } else if let Some(d) = self.get_file_ci(&dlv_name) {
-            (d, true)
         } else {
-            return None;
+            let d = self.get_file_ci(&dlv_name)?;
+            (d, true)
         };
 
         log::info!(
@@ -130,72 +147,41 @@ impl SaveFile {
         Actors::from_raw_actors(assets, stem, &raw_actors, state, game_data).ok()
     }
 
-    /// Detect the current map from the save archive.
-    ///
-    /// MM6 doesn't store the current map name explicitly. Instead, the LOD
-    /// directory entry for `party.bin` shares its `name_tail` bytes (12-15 of
-    /// the 16-byte name field) with the DDM/DLV of the current map — both are
-    /// written in the same save cycle. We find the map file whose name_tail
-    /// matches party.bin's.
-    ///
-    /// Returns the map filename stem (e.g. "oute3", "d01"), or None if
-    /// detection fails.
+    /// Prefer the first header's map. Only infer from directory padding when
+    /// the header is unusable and exactly one matching delta exists.
     pub fn detect_current_map(&self) -> Option<String> {
-        use crate::assets::provider::archive::Archive;
+        let map = self.header().map_name.to_ascii_lowercase();
+        if let Some((stem, "odm" | "blv")) = map.rsplit_once('.')
+            && !stem.is_empty()
+            && stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Some(stem.to_owned());
+        }
         let entries = self.lod.list_files();
-
-        // Find party.bin's name_tail
-        let party_tail = entries
+        let tail = entries
             .iter()
             .find(|e| e.name.eq_ignore_ascii_case("party.bin"))?
             .name_tail;
-
-        // Find DDM/DLV entries whose name_tail matches
-        let candidates: Vec<&str> = entries
-            .iter()
-            .filter(|e| {
-                let lower = e.name.to_lowercase();
-                (lower.ends_with(".ddm") || lower.ends_with(".dlv")) && e.name_tail == party_tail
-            })
-            .map(|e| e.name.as_str())
-            .collect();
-
-        // If exactly one match, use it. If multiple (e.g. all zeros for
-        // unvisited maps), fall back to header.bin.
-        let map_file = if candidates.len() == 1 {
-            candidates[0]
-        } else {
-            // Fallback: use header.bin map name
-            let header = self.header();
-            let stem = header.map_stem().to_string();
-            log::info!(
-                "detect_current_map: {} DDM/DLV candidates with name_tail {:?}, falling back to header '{}'",
-                candidates.len(),
-                party_tail,
-                stem
-            );
-            return Some(stem);
-        };
-
-        // Strip extension to get stem
-        let stem = map_file.rsplit_once('.').map(|(s, _)| s).unwrap_or(map_file);
-        log::info!(
-            "detect_current_map: matched '{}' via name_tail {:?}",
-            map_file,
-            party_tail
-        );
-        Some(stem.to_lowercase())
+        let mut candidates = entries.iter().filter(|e| e.name_tail == tail).filter_map(|e| {
+            let lower = e.name.to_ascii_lowercase();
+            let (stem, "ddm" | "dlv") = lower.rsplit_once('.')? else {
+                return None;
+            };
+            Some(stem.to_owned())
+        });
+        let first = candidates.next()?;
+        candidates.next().is_none().then_some(first)
     }
 
     /// Write a patched copy of `src` save to `dest`, replacing named entries.
     ///
-    /// Entries not in `overrides` are copied verbatim from `src`.
+    /// Refuses to overwrite any existing path. Entries not in `overrides` are copied verbatim from `src`.
     pub fn write_patched<P: AsRef<Path>>(
         src: &Path,
         dest: P,
         overrides: &[(&str, Vec<u8>)],
     ) -> Result<(), Box<dyn Error>> {
-        LodWriter::patch(src, dest, overrides)
+        Self::open(src)?.publish(dest.as_ref(), overrides)
     }
 }
 
@@ -228,17 +214,18 @@ pub fn list_saves<P: AsRef<Path>>(dir: P) -> Vec<SaveFile> {
         })
         .collect();
 
-    saves.sort_by_key(|a| save_slot_order(&a.0));
+    saves.sort_by(|a, b| save_slot_order(&a.0).cmp(&save_slot_order(&b.0)));
 
     saves.into_iter().filter_map(|(_, p)| SaveFile::open(&p).ok()).collect()
 }
 
-/// Ordering key: autosave(0), quiksave(1), everything else(2). Alphabetical within tier.
-fn save_slot_order(slot: &str) -> (u8, String) {
+/// Keep the latest timestamped quicksave visible above older slots.
+pub fn save_slot_order(slot: &str) -> (u8, std::cmp::Reverse<&str>, &str) {
+    use std::cmp::Reverse;
     match slot {
-        s if s.starts_with("autosave") => (0, s.to_string()),
-        s if s.starts_with("quiksave") => (1, s.to_string()),
-        s => (2, s.to_string()),
+        s if s.starts_with("autosave") => (0, Reverse(""), s),
+        s if s.starts_with("quiksave") => (1, Reverse(s), ""),
+        s => (2, Reverse(""), s),
     }
 }
 
@@ -296,4 +283,159 @@ mod tests {
         assert!(upper.is_some(), "uppercase DDM lookup should succeed");
         assert_eq!(lower.unwrap().len(), upper.unwrap().len());
     }
+}
+
+#[cfg(test)]
+mod native_tests {
+    use super::*;
+    use crate::utils::time;
+
+    #[test]
+    fn patch_only_changes_requested_native_bytes() {
+        let src = Path::new("../data/mm6/data/new.lod");
+        let save = SaveFile::open(src).unwrap();
+        let mut expected = fs::read(src).unwrap();
+        let mut p = save.party();
+        let raw = save.get_file("party.bin").unwrap();
+        assert!(p.to_bytes() == raw, "unchanged party must preserve padding");
+        let pos = expected.windows(raw.len()).position(|v| v == raw).unwrap();
+        if crate::save::is_newsorpi(&save) {
+            assert_eq!((raw[0xfd], raw[0x13d], raw[0x14c]), (0x7e, 0xe0, 0xf1));
+            assert_eq!(&p.quest_bits[..6], &[1, 2, 3, 4, 5, 6]);
+            assert_eq!(&p.autonote_bits[..3], &[1, 2, 3]);
+            assert!(p.autonote_bits.contains(&128));
+            assert_eq!(
+                save.list_files()
+                    .iter()
+                    .filter(|n| n.eq_ignore_ascii_case("header.bin"))
+                    .count(),
+                2
+            );
+        }
+        p.quest_bits.retain(|&b| b != 81);
+        p.quest_bits.push(82);
+        expected[pos + 0x107] = (expected[pos + 0x107] & !0x40) | 0x20;
+        let mut h = save.header();
+        let original = h.to_bytes();
+        let first = expected.windows(original.len()).position(|v| v == original).unwrap();
+        h.playing_time += 1;
+        expected[first + 40..first + 48].copy_from_slice(&h.playing_time.to_le_bytes());
+        let tmp = std::env::temp_dir().join(format!("openmm-native-{}.mm6", std::process::id()));
+        SaveFile::write_patched(
+            src,
+            &tmp,
+            &[("PARTY.BIN", p.to_bytes()), ("header.bin", h.to_bytes().to_vec())],
+        )
+        .unwrap();
+        let actual = fs::read(&tmp).unwrap();
+        let patched = SaveFile::open(&tmp).unwrap();
+        fs::remove_file(tmp).unwrap();
+        assert!(actual == expected, "unrelated bytes changed or update missing");
+        assert!(patched.party().quest_bits.contains(&82));
+        assert_eq!(patched.header().playing_time, h.playing_time);
+    }
+
+    #[test]
+    fn installed_saves_match_calendar_and_map() {
+        let data = PathBuf::from(crate::get_data_path());
+        let dir = data.parent().unwrap().join("Saves");
+        // Personal slots are optional. The template checks above always run.
+        if !dir.exists() {
+            return;
+        }
+        for path in fs::read_dir(dir)
+            .unwrap()
+            .map(Result::unwrap)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("mm6")))
+        {
+            let save = SaveFile::open(path).unwrap();
+            let header = save.header();
+            let party = save.party();
+            let m = time::save_minutes(header.playing_time);
+            assert_eq!(
+                time::date(m),
+                (party.year as u32, party.month as u32 + 1, party.day as u32 + 1),
+                "{}",
+                save.slot
+            );
+            assert_eq!(
+                (time::hour(m), time::minute(m)),
+                (party.hour as u32, party.minute as u32)
+            );
+            assert_eq!(
+                save.detect_current_map().unwrap(),
+                header.map_stem().to_ascii_lowercase()
+            );
+            assert!(party.to_bytes() == save.get_file("party.bin").unwrap());
+            if header.playing_time == 660225 {
+                assert!(party.quest_bits.contains(&82));
+                assert!(!party.quest_bits.contains(&81));
+                assert!(party.characters.iter().flat_map(|c| c.item_ids()).any(|id| id == 505));
+            }
+        }
+    }
+
+    #[test]
+    fn reject_missing_and_short_required_members() {
+        let path = std::env::temp_dir().join(format!("openmm-short-{}.mm6", std::process::id()));
+        let mut writer = crate::assets::LodWriter::new(crate::assets::provider::archive::lod::Version::MM6);
+        writer.add_file("header.bin", vec![0; 100]);
+        writer.save(&path).unwrap();
+        let missing = SaveFile::open(&path);
+        writer.add_file("party.bin", vec![0; 64719]);
+        writer.save(&path).unwrap();
+        let short = SaveFile::open(&path);
+        fs::remove_file(path).unwrap();
+        assert!(missing.is_err() && short.is_err());
+    }
+
+    #[test]
+    fn western_names_preserve_padding() {
+        let mut character = [0; super::super::character::CHARACTER_SIZE];
+        character[1..5].copy_from_slice(&[0x41, 0xe9, 0, 9]);
+        let parsed = super::super::character::SaveCharacter::parse(&character);
+        assert_eq!(parsed.name, "Aé");
+        assert!(parsed.to_bytes() == character);
+        let mut raw = [0; 100];
+        raw[..4].copy_from_slice(&[0x41, 0xe9, 0, 9]);
+        let mut header = SaveHeader::parse(&raw);
+        assert_eq!(header.save_name, "Aé");
+        assert_eq!(header.to_bytes(), raw);
+        header.save_name = "Léa".into();
+        assert_eq!(&header.to_bytes()[..4], b"L\xe9a\0");
+    }
+}
+
+#[test]
+fn native_patch_cannot_clobber_existing_slot() {
+    let src = Path::new("../data/mm6/data/new.lod");
+    let dest = std::env::temp_dir().join(format!("openmm-preserve-{}.mm6", std::process::id()));
+    std::fs::File::create_new(&dest).unwrap();
+    std::fs::write(&dest, b"previous save").unwrap();
+    let result = SaveFile::write_patched(src, &dest, &[]);
+    let bytes = std::fs::read(&dest).unwrap();
+    std::fs::remove_file(dest).unwrap();
+    assert!(result.is_err());
+    assert!(bytes == b"previous save");
+}
+
+#[test]
+fn newest_quicksave_is_first_after_autosave() {
+    let mut slots = ["quiksave-20261224", "save000", "quiksave-20261226", "autosave"];
+    slots.sort_by_key(|s| save_slot_order(s));
+    assert_eq!(slots, ["autosave", "quiksave-20261226", "quiksave-20261224", "save000"]);
+}
+
+#[test]
+fn invalid_patch_leaves_no_visible_or_partial_slot() {
+    let dir = std::env::temp_dir().join(format!("openmm-reject-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let result = SaveFile::write_patched(
+        Path::new("../data/mm6/data/new.lod"),
+        dir.join("slot.mm6"),
+        &[("header.bin", vec![0; 99])],
+    );
+    assert!(result.is_err());
+    std::fs::remove_dir(dir).unwrap();
 }

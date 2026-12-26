@@ -28,6 +28,7 @@ pub(crate) fn screen_for_mode(mode: UiMode) -> &'static str {
         UiMode::World => "playing",
         UiMode::NpcDialogue => "npc_speak",
         UiMode::Building => "building",
+        UiMode::EventPrompt => "event_prompt",
         UiMode::Chest => "chest",
         UiMode::Inventory | UiMode::Stats => "chdetails",
         UiMode::Rest => "ingame_menu_rest",

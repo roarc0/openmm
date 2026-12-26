@@ -38,10 +38,27 @@ pub struct Blv {
     pub face_data_size: i32,
 }
 
+/// Two GOG games.lod entries contain complete deflate streams with stale
+/// Adler-32 trailers and leftover padding. Match the entire entry before correcting its
+/// in-memory copy. All maps still undergo normal zlib and length validation.
+fn repair_gog_trailer(raw: &mut [u8]) {
+    let (entry_crc, footer, adler): (u32, usize, u32) = match raw.len() {
+        225_214 => (0x773d_5f5c, 222_710, 0x70a1_c357), // CD3, Castle Kriegspire
+        80_520 => (0xb13d_474b, 79_131, 0x9a72_b721),   // D08, Shadow Guild
+        _ => return,
+    };
+    let mut crc = flate2::Crc::new();
+    crc.update(raw);
+    if crc.sum() == entry_crc {
+        raw[footer..footer + 4].copy_from_slice(&adler.to_be_bytes());
+    }
+}
+
 impl Blv {
     /// Parse a BLV file from a LOD archive.
     pub fn load(assets: &Assets, name: &str) -> Result<Self, Box<dyn Error>> {
-        let raw = assets.get_bytes(format!("games/{}", name))?;
+        let mut raw = assets.get_bytes(format!("games/{}", name))?;
+        repair_gog_trailer(&mut raw);
         Self::try_from(raw.as_slice())
     }
 
@@ -170,7 +187,7 @@ impl Blv {
                     cursor.read_i16::<LittleEndian>()?,
                     cursor.read_i16::<LittleEndian>()?,
                 ],
-                radius: cursor.read_i16::<LittleEndian>()?,
+                flags: cursor.read_u16::<LittleEndian>()?,
                 attributes: cursor.read_i16::<LittleEndian>()?,
                 brightness: cursor.read_u16::<LittleEndian>()?,
             });
@@ -493,6 +510,21 @@ mod tests {
 
     use super::*;
     use crate::{Assets, get_data_path};
+
+    #[test]
+    #[ignore = "requires installed MM6"]
+    fn campaign_dungeons_with_stale_gog_trailers() {
+        let assets = Assets::new(get_data_path()).unwrap();
+        for (name, count) in [("cd3.blv", 1991), ("d08.blv", 1120)] {
+            let map = Blv::load(&assets, name).unwrap();
+            assert_eq!(map.map_outlines.len(), count);
+            let mut unrelated = assets.get_bytes(format!("games/{name}")).unwrap();
+            unrelated[100] ^= 1;
+            let original = unrelated.clone();
+            repair_gog_trailer(&mut unrelated);
+            assert_eq!(unrelated, original);
+        }
+    }
 
     #[test]
     fn parse_d01_blv() {
@@ -898,4 +930,27 @@ mod tests {
             bad
         );
     }
+}
+
+#[test]
+#[ignore = "uses the installed MM6 BLV and EVT archives"]
+fn indoor_light_operands_use_native_indices() {
+    use crate::evt::{EvtFile, GameEvent};
+    let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+    let mut total = 0;
+    for map in ["oracle", "pyramid", "sci-fi", "sewer", "t4"] {
+        let blv = Blv::load(&assets, &format!("{map}.blv")).unwrap();
+        let evt = EvtFile::parse(&assets, map).unwrap();
+        for step in evt.events.values().flatten() {
+            if let GameEvent::ToggleIndoorLight { light_id, .. } = step.event {
+                total += 1;
+                let light = blv
+                    .lights
+                    .get(light_id as usize)
+                    .unwrap_or_else(|| panic!("{map} {light_id} of {}", blv.lights.len()));
+                assert_eq!(light.enabled(), light.flags & 8 == 0);
+            }
+        }
+    }
+    assert_eq!(total, 312);
 }

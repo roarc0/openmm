@@ -4,7 +4,7 @@
 
 On startup, a map override such as `--map d01` keeps the saved position and
 yaw only when the requested map matches the save. For a different map the
-loader clears those values in memory so the destination supplies its own
+player ignores those values and uses the destination’s
 start point. The source save file stays unchanged.
 
 Set `LoadRequest` resource fields before transitioning to `GameState::Loading`:

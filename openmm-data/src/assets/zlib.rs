@@ -22,8 +22,10 @@ pub fn decompress(data: &[u8], compressed_size: usize, uncompressed_size: usize)
 
 fn decompress_zlib(data: &[u8], reserve_size: usize) -> Result<Vec<u8>, Box<dyn Error>> {
     let reader: BufReader<_> = BufReader::new(Cursor::new(data));
-    let mut z = ZlibDecoder::new(reader);
-    let mut buf: Vec<u8> = Vec::with_capacity(reserve_size);
+    // Both lengths come from the file. Do not preallocate an unchecked
+    // declaration or inflate beyond the first byte proving a size mismatch.
+    let mut z = ZlibDecoder::new(reader).take((reserve_size as u64).saturating_add(1));
+    let mut buf: Vec<u8> = Vec::with_capacity(reserve_size.min(64 * 1024));
     z.read_to_end(&mut buf)?;
     Ok(buf)
 }

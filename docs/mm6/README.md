@@ -21,34 +21,11 @@ Presentation and release | [UI, controls, media and verification](release.md) | 
 
 Use the [map index](maps.md) to jump directly to a map. The individual tables cover [outdoors](outdoor-events.md), [dungeons and temples](dungeon-events.md), [castles and special areas](special-events.md) and [global topics](global-events.md). Each event has a source record count and selected operands. See [the Hive](special-events.md#hive) and the [campaign walkthrough](campaign.md) for a case where script behavior depends on an executable death handler.
 
-## Fix these before expanding content
+## Implementation and proof
 
-Priority | Finding | What it breaks | Proof to require
---- | --- | --- | ---
-P0 | Quest masks run in reverse within each byte in the current save reader. Autonotes also have a different index origin. | Imported quest log and flags | Check raw masks against known quest outcomes and reload in both engines.
-P0 | Five EVT length guards alone exclude 612 records in this edition. | Damage, summoned encounters, spells, expressions, one-use decorations | Decode every record and preserve unsupported operands. Check [fixtures](events.md).
-P0 | Outdoor face opcode 0x18 currently reaches actor logic. | Switches may change an unrelated actor | OUTC3 220 changes model 4, leaves actors unchanged.
-P0 | Empty or non-UTF-8 STR entries are filtered before indexing. | Hints and messages can drift together | Decode by original slot with a Windows-1252 fixture.
-P0 | Calendar helpers mix Gregorian months with the game's 28-day months. | Training, holidays, timers, travel, respawns | One authoritative timeline, boundary tests and one-week waits.
-P0 | An event item count, party inventory and shop records can diverge. | Duplicated rewards or missing quest items | Move item 505 across members and turn it in once. Save and reopen.
-P1 | Attack animation and click-to-kill bypass full combat resolution. | Difficulty, experience, loot and death | Deterministic accuracy, damage, recovery and a persistent corpse.
+Use the [status tracker](../status.md) to choose work and the [verification records](checks.md) to see which rules have been checked directly against MM6.exe. Record lasting tradeoffs in the [decision log](../decisions.md).
 
-## Current implementation boundaries
-
-Use the paths below to find the first code to inspect. This is a working-tree review, not a passing test report. Paths are relative to the repository. The detailed guides have the acceptance cases.
-
-Area | Starting point | Existing foundation | First missing proof
---- | --- | --- | ---
-Installation | `openmm-data/src/assets/provider/` | Archives, static tables, actor and sprite resolution | Edition-specific executable tables, missing-data policy and bounds
-Saves | `openmm-data/src/save/`, `openmm/src/game/save/` | Slot discovery, template handling, parsing, hydration, partial serializers | Native cross-engine save with changed quest, NPC, party, loot and map
-World | `openmm/src/game/map/`, `openmm/src/game/player/physics.rs` | Outdoor and indoor loading, collision, doors and travel paths | Re-entry and refill with original mutable state and all trigger types
-Party | `openmm/src/game/player/party/` | Four character records, creation and variable access | Derived stats, exact skill permissions, conditions, full promotion and aging
-Battle | `openmm/src/game/actors/{ai,combat,physics}.rs` | Movement, aggro, animations, sound and death | Legal player actions, damage, AI decisions, outcome scheduling and turn mode
-Magic | `openmm-data/src/assets/spells.rs`, `openmm/src/game/events/scripting/dispatch.rs` | Spell text and event types | One shared effect resolver for party, monsters, objects and traps
-Events | `openmm-data/src/assets/evt/`, `openmm/src/game/events/scripting/` | Decoder, queue, dispatch and variable operations | Lossless MM6 instruction coverage, continuations and deterministic state
-NPCs | `openmm/src/game/actors/npc_dialogue.rs`, `openmm/src/game/ui/` | Portrait and profession resolution, topic and journal work | Hirelings, dynamic topic persistence and quest chains across reloads
-Shops | `openmm-data/src/save/inventory.rs`, `openmm/src/game/events/houses.rs` | In-progress stock, services, training, bank and transfers | Full equipment, generation, repair, selling, ownership and restock
-Presentation | `openmm/src/screens/`, `openmm/src/game/{rendering,sound}/` | Data-driven screens, world rendering, audio and media | All input paths, original action semantics and completion flow
+The catalogs describe original content and acceptance cases. Older implementation observations describe the revision inspected at the time. Recheck them against the tracker and source before treating them as current defects.
 
 ## Delivery sequence
 
