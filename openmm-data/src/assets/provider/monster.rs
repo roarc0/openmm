@@ -329,9 +329,13 @@ pub fn resolve_sprite_group(
                 }
                 // Single-frame sprite: the DSFT sprite_name IS the file name with no
                 // frame/direction suffix (e.g. "arc1diq"). Test it directly.
-                let test_root = format!("sprites/{}", root.to_lowercase());
-                if assets.get_bytes(&test_root).is_ok() {
+                if assets.lod_contains("sprites", &root.to_lowercase()) {
                     return Some((root.to_lowercase(), frame.palette_id));
+                }
+                // Numeric sequences such as the Hive reactor's ReaSta00 have
+                // no letter + direction suffix. Preserve the exact DSFT key.
+                if assets.lod_contains("sprites", &sprite_name.to_lowercase()) {
+                    return Some((sprite_name.to_lowercase(), frame.palette_id));
                 }
             }
             break;

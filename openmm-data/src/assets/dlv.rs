@@ -15,22 +15,8 @@ fn skip_slice(offset: &mut usize, count: usize) {
 
 /// Parsed DLV (indoor) delta file. The indoor equivalent of DDM.
 ///
-/// On-disk layout (sections in order — sizes presized from BLV header values):
-///   1. FaceAttributes  — face_count × u16 (mutable face flags, no count prefix)
-///   2. DecorationFlags — decoration_count × u16 (no count prefix)
-///   3. FaceExtras      — face_extras_count × u32 (no count prefix)
-///   4. FaceData        — face_data_size bytes blob (no count prefix)
-///   5. MapObjects      — u32 count + count × 0x64 bytes
-///   6. MapSprites      — u32 count + count × 0x1C bytes
-///   7. SoundSprites    — 10 × i32
-///   8. MapChests       — u32 count + count × ~4204 bytes
-///   9. MapMonsters     — u32 count + count × 548 bytes
-///  10. DoorHeaders     — door_count × 80 bytes (presized)
-///  11. DoorsData       — doors_data_size bytes blob (presized)
-///
-/// **Save support:** only actors (9) and doors (10–11) are currently parsed; sections
-/// 1–8 are skipped. Round-trip saving requires storing all sections' raw bytes and
-/// re-serialising in the exact same order with correct C struct layout.
+/// MM6 stores 8 bytes of map state and 875 bytes of explored outlines,
+/// then a counted actor table. Door metadata comes from the matching BLV.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Dlv {
     pub actors: Vec<DdmActor>,
@@ -46,73 +32,41 @@ impl Dlv {
     /// `door_count` and `doors_data_size` come from the BLV header, since
     /// the DLV door sections have NO count prefix — they are "presized"
     /// using metadata from the BLV file.
-    ///
-    /// Similarly, the faceAttributes and decorationFlags sections are presized
-    /// (no count prefix) using the BLV's face count and decoration count.
     pub fn new(assets: &Assets, map_name: &str, door_count: u32, doors_data_size: i32) -> Result<Self, Box<dyn Error>> {
         let dlv_name = map_name
             .rsplit_once('.')
             .map(|(base, _)| format!("{}.dlv", base))
             .unwrap_or_else(|| format!("{}.dlv", map_name));
 
-        let blv_name = map_name
-            .rsplit_once('.')
-            .map(|(base, _)| format!("{}.blv", base))
-            .unwrap_or_else(|| format!("{}.blv", map_name));
-
-        // We need face_count and decoration_count from BLV to know the presized
-        // section lengths. Parse the BLV to get them.
-        let blv = crate::assets::blv::Blv::load(assets, &blv_name)?;
-        let face_count = blv.faces.len();
-        let decoration_count = blv.decorations.len();
-        let face_extras_count = blv.face_extras.len();
-        let face_data_size = blv.face_data_size;
-
         let raw = assets.get_bytes(format!("games/{}", dlv_name))?;
         let data = LodData::try_from(raw.as_slice())?;
-        Self::parse(
-            &data.data,
-            door_count,
-            doors_data_size,
-            face_count,
-            decoration_count,
-            face_extras_count,
-            face_data_size,
-        )
-    }
-
-    fn parse(
-        data: &[u8],
-        door_count: u32,
-        doors_data_size: i32,
-        _face_count: usize,
-        _decoration_count: usize,
-        _face_extras_count: usize,
-        _face_data_size: i32,
-    ) -> Result<Self, Box<dyn Error>> {
-        // MM6 DLV format has additional sections compared to MM7 (face extras, face data blob)
-        // that make exact offset calculation unreliable. Instead, scan backwards from the end
-        // to locate the door and actor sections.
-        //
-        // Known end layout: ... | doors (door_count × 80) | doorsData (doors_data_size) | tail
-        // Tail = PersistentVariables (200 bytes) + LocationTime (~56-136 bytes)
-        //
-        // We locate doors by scanning for valid door headers (non-zero door_id with reasonable
-        // parameters) and verify the doorsData blob follows at the expected offset.
-        // Use heuristic actor scan (works across MM6/MM7 format differences)
-        let actors = Ddm::parse_from_data(data).unwrap_or_default();
+        let actors = Self::parse_actors(&data.data)?;
 
         // Locate doors by scanning for valid door headers.
         // A valid door header has: door_id > 0, move_length > 0, speed > 0, num_vertices > 0.
         // Door headers are contiguous (door_count × 80 bytes), followed by doorsData.
         let dc = door_count as usize;
         let doors = if dc > 0 && doors_data_size > 0 {
-            Self::scan_doors(data, dc, doors_data_size)
+            Self::scan_doors(&data.data, dc, doors_data_size)
         } else {
             Vec::new()
         };
 
         Ok(Dlv { actors, doors })
+    }
+
+    /// MM6.exe 0x44FA2E..0x44FA76 writes the count at 8 + 0x36B, then
+    /// the same packed records as outdoors. The count is unaligned.
+    pub(crate) fn parse_actors(data: &[u8]) -> Result<Vec<DdmActor>, Box<dyn Error>> {
+        const COUNT_OFFSET: usize = 8 + 0x36B;
+        let mut cursor = Cursor::new(data);
+        cursor.set_position(COUNT_OFFSET as u64);
+        let count = cursor.read_u32::<LittleEndian>()? as usize;
+        let actors = Ddm::parse_actors_at(data, cursor.position() as usize, count);
+        if actors.len() != count {
+            return Err("Invalid or truncated DLV actor table".into());
+        }
+        Ok(actors)
     }
 
     /// Scan the DLV data for door headers by finding a valid door and verifying
@@ -402,12 +356,10 @@ fn read_slice_i16(blob: &[i16], offset: &mut usize, count: usize, end: usize) ->
 impl TryFrom<&[u8]> for Dlv {
     type Error = Box<dyn Error>;
 
-    /// NOTE: DLV files are not self-contained and require BLV metadata (door count, etc.)
-    /// for a full parse. This implementation uses heuristic actor scanning but may
-    /// result in empty doors if no metadata is available.
+    /// Decode actors only. Use `Dlv::new` with BLV metadata for doors.
     fn try_from(data: &[u8]) -> Result<Self, Self::Error> {
         let data = LodData::try_from(data)?;
-        let actors = Ddm::parse_from_data(&data.data).unwrap_or_default();
+        let actors = Self::parse_actors(&data.data)?;
         // Doors cannot be reliably parsed without BLV metadata.
         Ok(Dlv {
             actors,
@@ -431,32 +383,52 @@ mod tests {
     use crate::assets::test_lod;
 
     #[test]
-    fn scan_all_dlv_actors() {
-        let Some(assets) = test_lod() else { return };
-        for name in ["d01", "d02", "d03", "d04", "d05", "cd1", "cd2", "cd3"] {
-            let blv_name = format!("{}.blv", name);
-            let Ok(blv) = Blv::load(&assets, &blv_name) else {
+    fn indoor_actor_count_distinguishes_empty_from_truncated() {
+        let mut data = vec![0; 887];
+        assert!(Dlv::parse_actors(&data).unwrap().is_empty());
+        assert!(Dlv::parse_actors(&data[..886]).is_err());
+        data[883] = 1;
+        assert!(Dlv::parse_actors(&data).is_err());
+    }
+
+    #[test]
+    #[ignore = "requires installed MM6 indoor maps and actor tables"]
+    fn native_indoor_rosters_preserve_hive_boss_slots() {
+        let assets = test_lod().unwrap();
+        let mut maps = 0;
+        let mut total = 0;
+        for file in assets.files_in("games").unwrap() {
+            if !file.to_ascii_lowercase().ends_with(".dlv") {
                 continue;
-            };
-            let Ok(dlv) = Dlv::new(&assets, &blv_name, blv.door_count, blv.doors_data_size) else {
-                continue;
-            };
-            let monsters: Vec<_> = dlv.actors.iter().filter(|a| a.npc_id == 0).collect();
-            let npcs: Vec<_> = dlv.actors.iter().filter(|a| a.npc_id != 0).collect();
-            println!(
-                "{}: {} actors ({} monsters, {} npcs)",
-                name,
-                dlv.actors.len(),
-                monsters.len(),
-                npcs.len()
-            );
-            for a in &monsters {
-                println!(
-                    "  monster: '{}' monlist_id={} pos={:?}",
-                    a.name, a.common_props.monlist_id, a.position
-                );
             }
+            let raw = assets.get_bytes(format!("games/{file}")).unwrap();
+            let dlv = Dlv::try_from(raw.as_slice()).unwrap();
+            let resolved =
+                crate::assets::Actors::from_raw_actors(&assets, &file, &dlv.actors, None, assets.data()).unwrap();
+            assert_eq!(resolved.get_actors().len(), dlv.actors.len(), "{file}");
+            maps += 1;
+            total += dlv.actors.len();
         }
+        assert_eq!((maps, total), (52, 76));
+        let map = "hive.blv";
+        let blv = Blv::load(&assets, map).unwrap();
+        let dlv = Dlv::new(&assets, map, blv.door_count, blv.doors_data_size).unwrap();
+        let roster = crate::assets::Actors::from_raw_actors(&assets, map, &dlv.actors, None, assets.data()).unwrap();
+        let [reactor, queen] = roster.get_actors() else {
+            panic!("expected reactor and queen")
+        };
+        assert_eq!(reactor.standing_sprite, "reasta00");
+        assert_eq!(reactor.dying_sprite, "reade01");
+        assert!(assets.lod().sprite(&reactor.standing_sprite).is_some());
+        assert_eq!(queen.standing_sprite, "qfi");
+        assert_eq!(
+            (reactor.source_index, reactor.monlist_id, reactor.position),
+            (0, 172, [4416, 22464, -2128])
+        );
+        assert_eq!(
+            (queen.source_index, queen.monlist_id, queen.position),
+            (1, 171, [3328, 26880, -2256])
+        );
     }
 
     #[test]
