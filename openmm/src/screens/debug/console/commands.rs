@@ -429,24 +429,26 @@ pub(super) fn cmd_vsync(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &st
 }
 
 pub(super) fn cmd_fps_cap(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
-    if arg.is_empty() {
-        let cap = if cfg.fps_cap == 0 {
-            "unlimited".to_string()
-        } else {
-            format!("{}", cfg.fps_cap)
-        };
-        state.push_output(format!("FPS cap: {}", cap));
-    } else if let Ok(v) = arg.parse::<u32>() {
-        cfg.fps_cap = v;
-        let cap = if v == 0 {
-            "unlimited".to_string()
-        } else {
-            format!("{}", v)
-        };
-        state.push_output(format!("FPS cap: {}", cap));
-    } else {
-        state.push_output("Usage: fps_cap <0=unlimited|30|60|120|...>".to_string());
+    match arg {
+        "" => {}
+        "uncapped" => {
+            cfg.fps_cap = 0;
+            cfg.vsync = "off".into();
+        }
+        value => match value.parse::<u32>() {
+            Ok(cap) => cfg.fps_cap = cap,
+            Err(_) => {
+                state.push_output("Usage: fps <uncapped|0|30|60|120|...>".into());
+                return;
+            }
+        },
     }
+    let cap = if cfg.fps_cap == 0 {
+        "off".into()
+    } else {
+        cfg.fps_cap.to_string()
+    };
+    state.push_output(format!("FPS cap: {cap}, VSync: {}", cfg.vsync));
 }
 
 pub(super) fn cmd_render_scale(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
@@ -736,4 +738,16 @@ fn atmosphere_commands_preserve_date_and_reject_invalid_values() {
     cmd_weather(&mut state, &mut cfg, &clock, "fog");
     assert_eq!(cfg.profile, Profile::Custom);
     assert_eq!(cfg.weather, Weather::Fog);
+}
+
+#[test]
+fn uncapped_disables_both_limits_without_switching_profile() {
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(crate::system::config::Profile::Modern);
+    let mut state = ConsoleState::default();
+    cmd_fps_cap(&mut state, &mut cfg, "uncapped");
+    assert_eq!((cfg.fps_cap, cfg.vsync.as_str()), (0, "off"));
+    assert_eq!(cfg.profile, crate::system::config::Profile::Modern);
+    cmd_fps_cap(&mut state, &mut cfg, "120");
+    assert_eq!((cfg.fps_cap, cfg.vsync.as_str()), (120, "off"));
 }

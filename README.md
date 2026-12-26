@@ -162,6 +162,12 @@ changes only the lighting. The game clock keeps its normal schedule.
 - **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant water and automatic weather.
 - **Custom** keeps the current values for individual tuning. Existing configs without a profile keep their settings.
 
+The dropdown shows average frame time and FPS. **FPS cap** and **VSync**
+stay independent when switching profiles. For an uncapped comparison, use
+`fps uncapped` or start with `--fps-cap 0 --vsync off`. Keep the camera and
+resolution fixed and let new shaders warm up. Use `fps 60` and `vsync auto`
+to restore the defaults.
+
 The default file remains `openmm.toml`. For YAML, run
 `./target/release/openmm --config openmm.yaml`. For example, to start with a
 foggy landscape and no bloom, use the following file.
@@ -284,6 +290,7 @@ Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
 | `fullscreen` | Switch to fullscreen |
 | `borderless` | Switch to borderless fullscreen |
 | `windowed` | Switch to windowed mode |
+| `fps` / `fps 120` / `fps uncapped` | Inspect pacing, set the frame cap or disable both the cap and VSync. The `fps_cap` alias still works. |
 | `vsync <on\|off\|fast>` | Set vsync mode |
 
 **Debug / Misc**

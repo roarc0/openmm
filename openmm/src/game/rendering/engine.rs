@@ -8,6 +8,25 @@ use crate::APP_NAME;
 use crate::system::config::GameConfig;
 use crate::system::log::{log_level, log_level_name};
 
+/// Presentation and frame pacing are independent, including after live edits.
+pub fn present_mode(cfg: &GameConfig) -> PresentMode {
+    match cfg.vsync.as_str() {
+        "fast" => PresentMode::Mailbox,
+        "off" => PresentMode::Immediate,
+        _ => PresentMode::AutoVsync,
+    }
+}
+
+#[test]
+fn disabling_the_frame_limiter_preserves_the_requested_vsync() {
+    let mut cfg = GameConfig::default();
+    cfg.fps_cap = 0;
+    assert!(matches!(limiter_from_cap(cfg.fps_cap), Limiter::Off));
+    assert_eq!(present_mode(&cfg), PresentMode::AutoVsync);
+    cfg.vsync = "off".into();
+    assert_eq!(present_mode(&cfg), PresentMode::Immediate);
+}
+
 /// Converts an `fps_cap` config value into the framepace limiter strategy.
 /// 0 disables limiting entirely.
 fn limiter_from_cap(fps_cap: u32) -> Limiter {
@@ -61,11 +80,7 @@ impl Plugin for EngineConfigPlugin {
         // `fps_cap` is enforced independently by `bevy_framepace` so it works
         // regardless of vsync mode (otherwise vsync=off + fps_cap=60 would
         // silently spin the CPU at thousands of fps).
-        let present_mode = match cfg.vsync.as_str() {
-            "fast" => PresentMode::Mailbox,
-            "off" => PresentMode::Immediate,
-            _ => PresentMode::AutoVsync,
-        };
+        let present_mode = present_mode(&cfg);
 
         let window_mode = match cfg.window_mode.as_str() {
             "borderless" => WindowMode::BorderlessFullscreen(MonitorSelection::Current),
@@ -118,10 +133,11 @@ impl Plugin for EngineConfigPlugin {
         // from the very first frame. Without this, the limit stays at 0ns until
         // `get_display_refresh_rate` runs, causing an initial burst of uncapped
         // frames that spike CPU.
-        if let Some(limit_res) = app.world().get_resource::<FrametimeLimit>()
+        if let Limiter::Manual(interval) = limiter_from_cap(cfg.fps_cap)
+            && let Some(limit_res) = app.world().get_resource::<FrametimeLimit>()
             && let Ok(mut limit) = limit_res.0.try_lock()
         {
-            *limit = Duration::from_secs_f64(1.0 / cfg.fps_cap.max(1) as f64);
+            *limit = interval;
             info!("Framepace: pre-set limit to {:?} (fps_cap={})", *limit, cfg.fps_cap);
         }
 
