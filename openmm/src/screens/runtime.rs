@@ -27,8 +27,8 @@ impl Plugin for ScreenRuntimePlugin {
         use super::video::video_tick;
 
         let screen_states = in_state(GameState::Menu)
-            .or(in_state(GameState::Game))
-            .or(in_state(GameState::Loading));
+            .or_else(in_state(GameState::Game))
+            .or_else(in_state(GameState::Loading));
 
         app.add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()

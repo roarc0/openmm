@@ -1,7 +1,9 @@
 //! User interaction: hover, click, keyboard, pulse animation, and action processing.
 
+use super::ScreenButton;
 use bevy::ecs::message::{MessageReader, MessageWriter};
 use bevy::prelude::*;
+use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy::window::{CursorOptions, PrimaryWindow};
 
 use super::runtime::{
@@ -302,7 +304,7 @@ pub(super) fn screen_click(
             Option<&ClickedTexture>,
             Option<&mut ClickedAnimation>,
         ),
-        (Changed<Interaction>, With<Button>),
+        (Changed<Interaction>, With<ScreenButton>),
     >,
     layers: Res<ScreenLayers>,
     mut ui_sound: Option<bevy::ecs::message::MessageWriter<crate::game::sound::effects::PlayUiSoundEvent>>,
@@ -495,7 +497,7 @@ pub(super) fn click_flash_tick(
                     node.image = default;
                 }
             } else if clicked_tex.is_some() || clicked_anim.is_some() {
-                **node = ImageNode::default();
+                **node = super::elements::screen_image(None);
             }
         }
         if let Some(children) = children {
@@ -527,7 +529,7 @@ pub(super) fn click_flash_tick(
                             }
                             restored = true;
                         } else if ct.is_some() || ca.is_some() {
-                            *node = ImageNode::default();
+                            *node = super::elements::screen_image(None);
                             restored = true;
                         }
                     }
@@ -902,6 +904,21 @@ fn proxy_evt_action(evt_str: &str, event_queue: &mut crate::game::events::script
 mod tests {
     use super::{CloseWindowTarget, resolve_close_window_target};
     use crate::game::ui::UiMode;
+
+    #[test]
+    fn screen_buttons_track_interaction_and_preserve_explicit_focus_policy() {
+        use super::{Interaction, ScreenButton};
+        use bevy::ui::FocusPolicy;
+
+        let mut world = bevy::prelude::World::new();
+        let button = world.spawn(ScreenButton);
+        assert_eq!(button.get::<Interaction>(), Some(&Interaction::None));
+        assert_eq!(button.get::<FocusPolicy>(), Some(&FocusPolicy::Block));
+
+        let mut transparent = world.spawn(FocusPolicy::Pass);
+        transparent.insert(ScreenButton);
+        assert_eq!(transparent.get::<FocusPolicy>(), Some(&FocusPolicy::Pass));
+    }
 
     #[test]
     fn close_window_prefers_ui_mode_when_not_world() {

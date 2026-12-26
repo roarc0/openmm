@@ -91,7 +91,7 @@ pub(super) fn spawn_video_element(
     };
 
     let _video_entity = commands.spawn((
-        ImageNode::new(image_handle.clone()),
+        ImageNode::new(image_handle.clone()).with_mode(NodeImageMode::Stretch),
         Node {
             position_type: PositionType::Absolute,
             left: Val::Percent(vid.position.0 / REF_W * 100.0),
@@ -165,7 +165,7 @@ pub(super) fn video_tick(
 
             match vid.decoder.next_frame() {
                 Some(rgba) => {
-                    if let Some(img) = images.get_mut(&vid.image_handle) {
+                    if let Some(mut img) = images.get_mut(&vid.image_handle) {
                         img.data = Some(rgba);
                     }
                 }
@@ -177,7 +177,7 @@ pub(super) fn video_tick(
                                 // Immediately fetch the first frame of the new loop to prevent
                                 // a one-frame "blank" or "last-frame" gap.
                                 if let Some(rgba) = new_dec.next_frame()
-                                    && let Some(img) = images.get_mut(&vid.image_handle)
+                                    && let Some(mut img) = images.get_mut(&vid.image_handle)
                                 {
                                     img.data = Some(rgba);
                                 }

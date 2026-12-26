@@ -7,6 +7,7 @@
 //! The runtime spawns the components; this module owns the update logic.
 
 use bevy::prelude::*;
+use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy::window::PrimaryWindow;
 
 use super::REF_H;
@@ -93,7 +94,7 @@ impl Plugin for BindingsPlugin {
                 tap_update,
                 frame_animation_tick,
             )
-                .run_if(in_state(GameState::Menu).or(in_state(GameState::Game))),
+                .run_if(in_state(GameState::Menu).or_else(in_state(GameState::Game))),
         )
         .add_systems(Update, loading_anim_update.run_if(in_state(GameState::Loading)));
     }

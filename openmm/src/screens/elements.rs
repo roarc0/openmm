@@ -1,6 +1,8 @@
 //! Element spawning: images, text, crosshair, and music.
 
+use super::ScreenButton;
 use bevy::prelude::*;
+use bevy::ui::DeprecatedInteraction as Interaction;
 
 use super::PropertySource;
 use super::bindings::{ArrowBinding, CompassBinding, CroppedImage, MinimapBinding, SkyScrollBinding, TapBinding};
@@ -19,6 +21,15 @@ use crate::screens::ui_assets::UiAssets;
 use crate::system::config::GameConfig;
 
 // ── Element spawning ────────────────────────────────────────────────────────
+
+// The reference layout scales independently on each axis. Auto would
+// preserve the texture aspect ratio inside the stretched hit box.
+pub(super) fn screen_image(handle: Option<Handle<Image>>) -> ImageNode {
+    handle
+        .map(ImageNode::new)
+        .unwrap_or_default()
+        .with_mode(NodeImageMode::Stretch)
+}
 
 pub(super) fn spawn_runtime_element(
     commands: &mut Commands,
@@ -222,7 +233,7 @@ pub(super) fn spawn_image_element(
         ));
 
         if has_interaction {
-            clip_node_entity.insert((Button, BackgroundColor(Color::NONE)));
+            clip_node_entity.insert((ScreenButton, BackgroundColor(Color::NONE)));
         }
         if let Some(mask) = ui_assets.mask(&default_tex) {
             clip_node_entity.insert(super::runtime::ElementAlphaMask(mask));
@@ -272,14 +283,14 @@ pub(super) fn spawn_image_element(
                                 left: Val::Percent(0.0),
                                 ..tile_node.clone()
                             },
-                            ImageNode::new(handle.clone()),
+                            screen_image(Some(handle.clone())),
                         ));
                         parent.spawn((
                             Node {
                                 left: Val::Percent(50.0),
                                 ..tile_node
                             },
-                            ImageNode::new(handle),
+                            screen_image(Some(handle)),
                         ));
                     });
                 }
@@ -297,10 +308,10 @@ pub(super) fn spawn_image_element(
                 ));
 
                 if let Some(handle) = image_handle {
-                    inner.insert(ImageNode::new(handle));
+                    inner.insert(screen_image(Some(handle)));
                 } else if binding == Some("minimap") {
                     // Minimap gets a default ImageNode — texture set by minimap_scroll.
-                    inner.insert(ImageNode::default());
+                    inner.insert(screen_image(None));
                 }
 
                 match binding {
@@ -335,7 +346,7 @@ pub(super) fn spawn_image_element(
             bevy::ui::FocusPolicy::Pass,
         ));
         if has_interaction {
-            entity.insert((Button, BackgroundColor(Color::NONE)));
+            entity.insert((ScreenButton, BackgroundColor(Color::NONE)));
         }
         if img.hidden {
             entity.insert(HiddenByDefault);
@@ -345,7 +356,7 @@ pub(super) fn spawn_image_element(
         }
         entity.with_children(|parent| {
             let mut inner = parent.spawn((
-                ImageNode::new(handle.clone()),
+                screen_image(Some(handle.clone())),
                 Node {
                     width: Val::Percent(tw / w * 100.0),
                     height: Val::Percent(th / h * 100.0),
@@ -406,11 +417,7 @@ pub(super) fn spawn_image_element(
             _ => {}
         }
     } else {
-        let img_node = if let Some(h) = default_handle.clone() {
-            ImageNode::new(h)
-        } else {
-            ImageNode::default()
-        };
+        let img_node = screen_image(default_handle.clone());
         let mut entity = commands.spawn((
             img_node,
             node,
@@ -429,7 +436,7 @@ pub(super) fn spawn_image_element(
             });
         }
         if has_interaction {
-            entity.insert((Button, BackgroundColor(Color::NONE)));
+            entity.insert((ScreenButton, BackgroundColor(Color::NONE)));
         }
         if let Some(mask) = ui_assets.mask(&default_tex) {
             entity.insert(super::runtime::ElementAlphaMask(mask));
@@ -570,7 +577,7 @@ pub(super) fn spawn_text_element(
     };
 
     let mut entity = commands.spawn((
-        ImageNode::new(Handle::default()),
+        screen_image(Some(Handle::default())),
         node,
         ZIndex(txt.z),
         Visibility::Hidden,
@@ -594,7 +601,7 @@ pub(super) fn spawn_text_element(
     ));
 
     if !txt.on_click.is_empty() || !txt.on_hover.is_empty() || txt.hover_color.is_some() {
-        entity.insert((Button, Interaction::None, BackgroundColor(Color::NONE)));
+        entity.insert((ScreenButton, Interaction::None, BackgroundColor(Color::NONE)));
     }
 }
 
@@ -721,6 +728,11 @@ pub(super) fn text_update(
     }
 }
 
+fn scaled_text_size(width: f32, font_h: f32, glyph_h: f32, sx: f32, sy: f32) -> Vec2 {
+    let font_scale = if font_h > 0.0 { glyph_h / font_h } else { 1.0 };
+    Vec2::new(width * font_scale * sx, glyph_h * sy)
+}
+
 /// Reposition text using cached measurement — avoids per-frame `measure()` calls.
 fn reposition_text(rt: &RuntimeText, game_fonts: &GameFonts, sx: f32, sy: f32, node: &mut Node) {
     let (bx, by, bw, bh) = rt.bounds;
@@ -729,15 +741,11 @@ fn reposition_text(rt: &RuntimeText, game_fonts: &GameFonts, sx: f32, sy: f32, n
     let box_w = bw * sx;
     let box_h = bh * sy;
     let glyph_h_ref = if rt.font_size > 0.0 { rt.font_size } else { bh };
-    let display_h = glyph_h_ref * sy;
-
-    // Use cached measurement instead of calling measure() every frame.
-    let text_px_w = rt.cached_measure_px;
-    let display_w = if let Some(font) = game_fonts.get(&rt.font) {
-        text_px_w * (display_h / font.height as f32)
-    } else {
-        text_px_w * sx
-    };
+    let font_h = game_fonts.get(&rt.font).map_or(glyph_h_ref, |font| font.height as f32);
+    let Vec2 {
+        x: display_w,
+        y: display_h,
+    } = scaled_text_size(rt.cached_measure_px, font_h, glyph_h_ref, sx, sy);
 
     let target_left = match rt.align.as_str() {
         "right" => {
@@ -755,8 +763,8 @@ fn reposition_text(rt: &RuntimeText, game_fonts: &GameFonts, sx: f32, sy: f32, n
     let target_top = Val::Px(box_y + ((box_h - display_h).max(0.0) * 0.5));
     let target_h = Val::Px(display_h);
 
-    if node.width != Val::Auto {
-        node.width = Val::Auto;
+    if node.width != Val::Px(display_w) {
+        node.width = Val::Px(display_w);
     }
     if node.height != target_h {
         node.height = target_h;
@@ -923,4 +931,24 @@ pub(super) fn spawn_screen_music(
         ScreenLayer(screen_id.to_string()),
     ));
     info!("screen music: playing track '{}'", track);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hud_images_fill_their_bounds_even_when_the_texture_changes() {
+        for handle in [None, Some(Handle::default())] {
+            assert_eq!(screen_image(handle).image_mode, NodeImageMode::Stretch);
+        }
+    }
+
+    #[test]
+    fn bitmap_text_tracks_horizontal_hud_scale() {
+        for (width, height, expected) in [(1920.0, 1080.0, 120.0), (1440.0, 1080.0, 90.0)] {
+            let size = scaled_text_size(40.0, 12.0, 12.0, width / REF_W, height / REF_H);
+            assert_eq!(size, Vec2::new(expected, 27.0));
+        }
+    }
 }

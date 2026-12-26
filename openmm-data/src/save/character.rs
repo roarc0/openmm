@@ -207,40 +207,32 @@ mod tests {
     }
 
     #[test]
-    fn parse_roderick() {
-        let party = load_party_bin();
-        let rod = SaveCharacter::parse(char_slice(&party, 0));
-        assert_eq!(rod.name, "Roderick");
-        assert_eq!(rod.sex, 0, "Roderick is male");
-        assert_eq!(rod.class, 9, "Roderick is Paladin (class 9)");
-        assert_eq!(rod.hp, 31, "Roderick starts with 31 HP");
-    }
-
-    #[test]
-    fn parse_alexis() {
-        let party = load_party_bin();
-        let alex = SaveCharacter::parse(char_slice(&party, 1));
-        assert_eq!(alex.name, "Alexis");
-        assert_eq!(alex.sex, 1, "Alexis is female");
-        assert_eq!(alex.class, 12);
-    }
-
-    #[test]
-    fn parse_serena() {
-        let party = load_party_bin();
-        let serena = SaveCharacter::parse(char_slice(&party, 2));
-        assert_eq!(serena.name, "Serena");
-        assert_eq!(serena.sex, 1, "Serena is female");
-        assert_eq!(serena.class, 3);
-    }
-
-    #[test]
-    fn parse_zoltan() {
-        let party = load_party_bin();
-        let zoltan = SaveCharacter::parse(char_slice(&party, 3));
-        assert_eq!(zoltan.name, "Zoltan");
-        assert_eq!(zoltan.sex, 0, "Zoltan is male");
-        assert_eq!(zoltan.class, 6, "Zoltan is Knight (class 6)");
+    fn parse_starting_characters() {
+        let save = crate::save::SaveFile::open("../data/mm6/data/new.lod").unwrap();
+        let party = save.get_file("party.bin").unwrap();
+        let (members, first_hp) = if crate::save::is_newsorpi(&save) {
+            (
+                [("Alec", 0, 2), ("Joann", 0, 14), ("Drako", 0, 17), ("Jay", 0, 8)],
+                1030,
+            )
+        } else {
+            (
+                [
+                    ("Roderick", 0, 9),
+                    ("Alexis", 1, 12),
+                    ("Serena", 1, 3),
+                    ("Zoltan", 0, 6),
+                ],
+                31,
+            )
+        };
+        for (index, expected) in members.into_iter().enumerate() {
+            let member = SaveCharacter::parse(char_slice(&party, index));
+            assert_eq!((member.name.as_str(), member.sex, member.class), expected);
+            if index == 0 {
+                assert_eq!(member.hp, first_hp);
+            }
+        }
     }
 
     #[test]

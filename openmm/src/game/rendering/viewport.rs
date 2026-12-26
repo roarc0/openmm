@@ -253,7 +253,7 @@ pub(crate) fn update_viewport(
     if let Some(mut state) = scale_state {
         if state.cached_key != key {
             // Resolution or scale changed — resize the render target.
-            if let Some(img) = images.get_mut(&state.image) {
+            if let Some(mut img) = images.get_mut(&state.image) {
                 img.resize(Extent3d {
                     width: scaled_w,
                     height: scaled_h,
@@ -306,7 +306,7 @@ pub(crate) fn update_viewport(
                     height: Val::Px(logical_h),
                     ..default()
                 },
-                ImageNode::new(image_handle.clone()),
+                ImageNode::new(image_handle.clone()).with_mode(NodeImageMode::Stretch),
                 // Low z-index so HUD renders on top.
                 ZIndex(-100),
                 crate::game::InGame,

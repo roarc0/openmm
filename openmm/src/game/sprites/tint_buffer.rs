@@ -54,7 +54,8 @@ use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
 /// `selflit` is a much lighter tint applied to torches, campfires, braziers,
 /// and other light sources so they feel grounded in the scene without being
 /// dimmed when the sun goes down.
-#[derive(Resource, ExtractResource, Clone, Copy, Debug)]
+#[derive(Resource, ExtractResource, Clone, Copy, Debug, PartialEq)]
+#[extract_app(RenderApp)]
 pub struct SpriteTintBuffers {
     pub regular: Vec4,
     pub selflit: Vec4,
@@ -70,7 +71,7 @@ impl Default for SpriteTintBuffers {
 }
 
 /// GPU representation of the two tints. Layout matches the WGSL
-/// `SpriteGlobals` struct in `sprite_tint.wgsl` — two `vec4<f32>` fields, no
+/// `SpriteGlobals` struct in `sprite_tint.wesl` — two `vec4<f32>` fields, no
 /// padding required (16-byte aligned naturally).
 #[derive(Clone, Copy, ShaderType, Default)]
 pub struct GpuSpriteGlobals {
@@ -139,6 +140,9 @@ fn write_sprite_globals(
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
 ) {
+    if !tints.is_changed() {
+        return;
+    }
     globals.buffer.set(GpuSpriteGlobals {
         regular: tints.regular,
         selflit: tints.selflit,

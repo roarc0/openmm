@@ -31,7 +31,7 @@ Demo video: [YouTube](https://www.youtube.com/watch?v=xBLvt3cBPcw)
 - **Might and Magic VI game data files** (you must own a copy of the original game)
 - Rust toolchain (see Build section)
 - System dependencies:
-  - **All platforms**: Rust toolchain [rustup](https://rustup.rs/)
+  - **All platforms**: Rust 1.101.0 via [rustup](https://rustup.rs/)
   - **Linux**: libasound2-dev, libudev-dev, pkg-config, libwayland-dev, libxkbcommon-dev
   - **macOS / Windows**: No additional system dependencies
 
@@ -123,23 +123,26 @@ sudo apt install mold
 
 ### Build Commands
 
+Install `just` with `cargo install just --locked` and use `just help` to list recipes.
+
 ```bash
-make build               # Debug build
-make release             # Optimized release build (portable)
-make release-native      # Optimized release build (native CPU, faster)
-make run                 # Run debug build
-make run map=oute3       # Run with specific map
-make editor              # Run with internal map editor
-make test                # Run tests
-make lint                # Check formatting and linting
-make fmt                 # Auto-format code
-make clippy              # Run clippy linter
+just build               # Debug build
+just release             # Optimized release build (portable)
+just release-native      # Optimized release build (native CPU, faster)
+just run                 # Run debug build
+just run map=oute3       # Run with specific map
+just run save=autosave   # Load a save
+just editor              # Run with internal map editor
+just test                # Run tests
+just lint                # Check formatting and linting
+just fmt                 # Auto-format code
+just clippy              # Run clippy linter
 
 # Profiling and Tools
-make profile             # Run with per-system performance logging
-make profile-chrome      # Generate Chrome tracing profile (ui.perfetto.dev)
-make dump_assets         # Extract Bitmaps and Icons from LODs to disk
-make dump_vid            # Extract SMK videos from VID archives
+just profile             # Run with per-system performance logging
+just profile-chrome      # Generate Chrome tracing profile (ui.perfetto.dev)
+just dump_assets         # Extract Bitmaps and Icons from LODs to disk
+just dump_vid            # Extract SMK videos from VID archives
 ```
 
 Or use cargo directly:
@@ -160,6 +163,15 @@ After building, run the executable:
 # Start on a specific map
 ./target/release/openmm --map oute3
 ```
+
+### Experimental reflective water
+
+Set `reflective_water = true` in `openmm.toml`, or try it for one run with
+`./target/release/openmm --map oute3 --reflective-water`.
+
+Outdoor water, pools and fountains reflect the sky, sun and visible scenery.
+Reflections fade to sky near screen edges. This adds GPU work and is off by default.
+Use `--reflective-water false` to override the config for one run.
 
 ## Controls
 
@@ -262,8 +274,8 @@ See [CLAUDE.md](CLAUDE.md) for detailed development documentation, architecture,
 ### Contributing
 
 Contributions are welcome! Please ensure:
-- Code passes `make lint` (formatting and clippy checks)
-- Tests pass with `make test`
+- Code passes `just lint` (formatting and clippy checks)
+- Tests pass with `just test`
 - Follow the conventions documented in CLAUDE.md
 
 See [COVERAGE.md](COVERAGE.md) for information about code coverage setup.

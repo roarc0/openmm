@@ -1,11 +1,11 @@
-use bevy::light::CascadeShadowConfigBuilder;
+use bevy::light::{CascadeShadowConfigBuilder, SunDisk};
 use bevy::prelude::*;
 
 use crate::GameState;
 use crate::game::InGame;
 use crate::game::map::outdoor::TerrainMaterial;
 use crate::game::map::{CurrentMap, is_outdoor};
-use crate::game::player::Player;
+use crate::game::player::{Player, PlayerCamera};
 use crate::game::sprites::Billboard;
 use crate::game::sprites::tint_buffer::SpriteTintBuffers;
 use crate::game::state::GameTime;
@@ -59,7 +59,7 @@ pub fn decoration_point_light(source: DecorationLight, _shadows: bool) -> impl B
         color: Color::srgb(1.0, 0.78, 0.40),
         intensity: lr * lr * 200.0,
         range: lr * RANGE_SCALE,
-        shadows_enabled: false,
+        shadow_maps_enabled: false,
         ..default()
     }
 }
@@ -69,7 +69,7 @@ pub struct LightingPlugin;
 impl Plugin for LightingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LightingState>()
-            .add_systems(OnEnter(GameState::Game), (ambient_setup, sun_setup.run_if(is_outdoor)))
+            .add_systems(OnEnter(GameState::Game), (reset_lighting, sun_setup.run_if(is_outdoor)))
             // Gate on UiMode::World so day/night/ambient advance freezes in
             // dialogues, inventory, and overlays — otherwise GameTime pauses
             // but this system would still tick sun/ambient from stale values.
@@ -82,22 +82,9 @@ impl Plugin for LightingPlugin {
     }
 }
 
-#[derive(Component)]
-struct AmbientMarker;
-
-/// Spawn the AmbientLight entity. Reused by both indoor and outdoor maps —
-/// `animate_day_cycle` sets its colour and brightness from sector data (indoor)
-/// or time of day (outdoor) each frame.
-fn ambient_setup(mut commands: Commands) {
-    commands.spawn((
-        AmbientLight {
-            color: Color::srgb(0.85, 0.85, 0.95),
-            brightness: 2500.0,
-            ..default()
-        },
-        AmbientMarker,
-        InGame,
-    ));
+// A fresh map has new materials and lights even if time and mode stayed fixed.
+fn reset_lighting(mut state: ResMut<LightingState>) {
+    *state = LightingState::default();
 }
 
 /// Spawn the directional sun light. Outdoor only — gated by a `run_if` on
@@ -108,35 +95,37 @@ fn sun_setup(mut commands: Commands, cfg: Res<GameConfig>, game_time: Res<GameTi
     let tod = game_time.time_of_day();
     let (dir_transform, color, illuminance) = sun_from_time(tod);
 
-    let mut sun = commands.spawn((
+    let illuminance = sun_illuminance(&cfg, illuminance);
+    commands.spawn((
         Name::new("sun"),
         DirectionalLight {
-            shadows_enabled: cfg.shadows,
+            shadow_maps_enabled: cfg.shadows && illuminance > 0.0,
             illuminance,
             color,
             ..default()
         },
+        if cfg.visible_sun { SunDisk::EARTH } else { SunDisk::OFF },
+        CascadeShadowConfigBuilder {
+            maximum_distance: 10000.0,
+            first_cascade_far_bound: 50.0,
+            overlap_proportion: 0.2,
+            ..default()
+        }
+        .build(),
         dir_transform,
         InGame,
     ));
-    if cfg.shadows {
-        sun.insert(
-            CascadeShadowConfigBuilder {
-                maximum_distance: 10000.0,
-                first_cascade_far_bound: 50.0,
-                overlap_proportion: 0.2,
-                ..default()
-            }
-            .build(),
-        );
-    }
+}
+
+fn sun_illuminance(cfg: &GameConfig, lux: f32) -> f32 {
+    if cfg.lighting == "enhanced" { lux * 1.06 } else { 0.0 }
 }
 
 /// World-space direction from origin toward the sun for a given time of day.
 /// Sun rises at tod=0.25 (6am, +X horizon), sets at tod=0.75 (6pm, -X horizon).
 /// Shared between the directional light setup and the sky shader so the
 /// visible disc stays locked to the shadow direction.
-pub fn sun_direction_from_time(tod: f32) -> Vec3 {
+fn sun_direction_from_time(tod: f32) -> Vec3 {
     let sun_progress = ((tod - 0.25) / 0.5).clamp(0.0, 1.0);
     let angle = sun_progress * std::f32::consts::PI;
     Vec3::new(angle.cos(), angle.sin(), 0.0)
@@ -145,13 +134,9 @@ pub fn sun_direction_from_time(tod: f32) -> Vec3 {
 /// Compute sun transform, color, and illuminance from time of day [0, 1].
 fn sun_from_time(tod: f32) -> (Transform, Color, f32) {
     let dir = sun_direction_from_time(tod);
-    let radius = 50000.0;
-    let transform = Transform::from_translation(dir * radius).looking_at(Vec3::ZERO, Vec3::Y);
-    // Elevation echoes the unit-vector y component for the colour/illuminance ramp below.
-    let angle = dir.y.asin();
-
-    // Elevation: 0 at horizon, 1 at zenith
-    let elevation = angle.sin().max(0.0);
+    // The sun travels in XY. A fixed Z up vector avoids a singularity at noon.
+    let transform = Transform::default().looking_to(-dir, Vec3::Z);
+    let elevation = dir.y.max(0.0);
 
     // Warm orange at horizon → white at noon
     let r = 1.0_f32;
@@ -178,7 +163,9 @@ fn ambient_from_time(tod: f32) -> (Color, f32) {
     let r = 0.15 + 0.65 * day_amount + 0.20 * dawn_dusk;
     let g = 0.15 + 0.60 * day_amount + 0.10 * dawn_dusk;
     let b = 0.25 + 0.55 * day_amount - 0.10 * dawn_dusk;
-    let brightness = 2000.0 + 3000.0 * day_amount;
+    // At noon the sky tint is about 0.55 in linear RGB. Compensate for
+    // that tint to stay near Bevy's original white ambient level of 80.
+    let brightness = 56.0 + 84.0 * day_amount;
 
     (
         Color::srgb(r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0)),
@@ -270,7 +257,7 @@ fn animate_day_cycle(
     // Non-billboard (terrain, BSP models) — toggled between lit/unlit on mode change.
     model_query: Query<&MeshMaterial3d<StandardMaterial>, Without<Billboard>>,
     mut sun_query: Query<(&mut Transform, &mut DirectionalLight), Without<Player>>,
-    mut ambient_query: Query<&mut AmbientLight, With<AmbientMarker>>,
+    mut ambient_query: Query<&mut AmbientLight, With<PlayerCamera>>,
     player_query: Query<&Transform, With<Player>>,
 ) {
     let is_indoor = map.is_indoor();
@@ -296,13 +283,9 @@ fn animate_day_cycle(
         &player_query,
     );
 
-    // One CPU write per frame, propagated to every sprite via the shared
-    // uniform buffer. `compute_sprite_tints` is cheap — a handful of float
-    // ops — so running it unconditionally is fine and removes the threshold
-    // gate that used to fragment day/night into discrete steps.
+    // Avoid re-extracting identical tint data indoors or while the clock is stopped.
     let (regular, selflit, _) = compute_sprite_tints(tod, is_indoor);
-    tint_buffers.regular = regular;
-    tint_buffers.selflit = selflit;
+    tint_buffers.set_if_neq(SpriteTintBuffers { regular, selflit });
 }
 
 /// Toggle model/terrain materials between lit (enhanced) and unlit (flat) on mode change.
@@ -319,14 +302,15 @@ fn apply_lighting_mode_switch(
     if cfg.lighting == lighting_state.last_mode {
         return;
     }
-    lighting_state.last_mode = cfg.lighting.clone();
+    lighting_state.last_mode.clone_from(&cfg.lighting);
+    lighting_state.last_sun_tod = None;
     let unlit = cfg.lighting != "enhanced";
 
     if !is_indoor {
         let mut toggled = std::collections::HashSet::new();
         for mat_handle in model_query.iter() {
             if toggled.insert(mat_handle.id())
-                && let Some(mat) = std_materials.get_mut(mat_handle.id())
+                && let Some(mut mat) = std_materials.get_mut(mat_handle.id())
             {
                 mat.unlit = unlit;
                 mat.base_color = if unlit {
@@ -351,8 +335,7 @@ fn apply_lighting_mode_switch(
 }
 
 /// Update the sun direction/colour and ambient light based on time of day and
-/// (indoor) current sector. Throttles sun updates — per-frame writes only when
-/// shadows are on so cascades sweep smoothly.
+/// (indoor) current sector. The sky and water read the same light from Bevy’s view bindings.
 fn update_sun_and_ambient(
     tod: f32,
     cfg: &GameConfig,
@@ -360,46 +343,44 @@ fn update_sun_and_ambient(
     indoor: Option<&crate::prepare::loading::PreparedIndoorWorld>,
     lighting_state: &mut LightingState,
     sun_query: &mut Query<(&mut Transform, &mut DirectionalLight), Without<Player>>,
-    ambient_query: &mut Query<&mut AmbientLight, With<AmbientMarker>>,
+    ambient_query: &mut Query<&mut AmbientLight, With<PlayerCamera>>,
     player_query: &Query<&Transform, With<Player>>,
 ) {
-    let sun_tod_threshold: f32 = if cfg.shadows { 0.00007 } else { 0.0014 };
-    let sun_needs_update =
-        (tod - lighting_state.last_sun_tod).abs() > sun_tod_threshold || lighting_state.last_sun_tod == 0.0;
-
+    // Limit changes to about ten updates per real second. The GPU uses this
+    // same light for the disc and reflections, including when shadows are off.
+    let sun_needs_update = !is_indoor
+        && lighting_state
+            .last_sun_tod
+            .is_none_or(|last| (tod - last).abs() > 0.00007);
     if sun_needs_update {
-        let (new_transform, sun_color, sun_illuminance) = sun_from_time(tod);
+        let (new_transform, sun_color, lux) = sun_from_time(tod);
         for (mut transform, mut light) in sun_query.iter_mut() {
             *transform = new_transform;
             light.color = sun_color;
-            // Indoors: the directional sun is fully off — dungeon lighting comes
-            // from the party torch and decoration point lights.
-            light.illuminance = if is_indoor {
-                0.0
-            } else if cfg.lighting == "enhanced" {
-                sun_illuminance * 1.06
-            } else {
-                0.0
-            };
+            light.illuminance = sun_illuminance(cfg, lux);
+            light.shadow_maps_enabled = cfg.shadows && light.illuminance > 0.0;
         }
-        lighting_state.last_sun_tod = tod;
+        lighting_state.last_sun_tod = Some(tod);
     }
 
     if is_indoor {
         let ambient_brightness = indoor_sector_ambient_brightness(indoor, player_query, lighting_state);
         for mut ambient in ambient_query.iter_mut() {
-            ambient.color = Color::srgb(0.85, 0.80, 0.70); // warm stone
-            ambient.brightness = ambient_brightness;
+            let color = Color::srgb(0.85, 0.80, 0.70);
+            if ambient.color != color || ambient.brightness != ambient_brightness {
+                ambient.color = color;
+                ambient.brightness = ambient_brightness;
+            }
         }
     } else if cfg.lighting == "enhanced" {
         if sun_needs_update {
             let (ambient_color, ambient_brightness) = ambient_from_time(tod);
             for mut ambient in ambient_query.iter_mut() {
                 ambient.color = ambient_color;
-                ambient.brightness = ambient_brightness * 3.3;
+                ambient.brightness = ambient_brightness;
             }
         }
-    } else {
+    } else if sun_needs_update {
         for mut ambient in ambient_query.iter_mut() {
             ambient.color = Color::WHITE;
             ambient.brightness = 3000.0;
@@ -474,10 +455,56 @@ fn indoor_sector_ambient_brightness(
 struct LightingState {
     last_mode: String,
     /// Last tod at which sun/ambient were updated. Skip update below this threshold.
-    last_sun_tod: f32,
+    last_sun_tod: Option<f32>,
     /// Index into `PreparedIndoorWorld::sector_ambients` of the sector the
     /// player was last known to be inside. Used to short-circuit the linear
     /// scan in `indoor_sector_ambient_brightness` — the cached sector is
     /// rechecked first and the scan only runs when the player leaves its bbox.
     last_sector_index: Option<usize>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn player_view_owns_the_ambient_light() {
+        let mut world = World::new();
+        let camera = world.spawn((Camera3d::default(), PlayerCamera));
+        assert!(camera.contains::<AmbientLight>());
+    }
+
+    #[test]
+    fn noon_does_not_flip_the_shadow_camera() {
+        let before = sun_from_time(0.49999).0;
+        let after = sun_from_time(0.50001).0;
+        assert!(before.right().dot(*after.right()) > 0.999);
+    }
+
+    #[test]
+    fn daylight_fill_stays_near_the_original_camera_level() {
+        let (color, brightness) = ambient_from_time(0.5);
+        let noon_fill = color.to_linear().green * brightness;
+        let baseline = AmbientLight::default().brightness;
+        assert!((0.8 * baseline..=1.2 * baseline).contains(&noon_fill));
+        let (night, brightness) = ambient_from_time(0.0);
+        assert!(night.to_linear().green * brightness < noon_fill);
+    }
+
+    #[test]
+    fn classic_mode_starts_without_shadow_work() {
+        let mut app = App::new();
+        app.insert_resource(GameConfig {
+            lighting: "classic".into(),
+            shadows: true,
+            ..default()
+        })
+        .init_resource::<GameTime>()
+        .add_systems(Startup, sun_setup);
+        app.update();
+        let world = app.world_mut();
+        let sun = world.query::<&DirectionalLight>().single(world).unwrap();
+        assert_eq!(sun.illuminance, 0.0);
+        assert!(!sun.shadow_maps_enabled);
+    }
 }

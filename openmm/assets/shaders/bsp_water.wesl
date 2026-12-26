@@ -6,17 +6,17 @@
 // pbr_input_from_standard_material so the rest of the PBR pipeline (fog,
 // lighting, tonemapping) behaves exactly the same as every other BSP face.
 //
-// The scroll/wave constants match assets/shaders/water.wgsl (terrain water)
+// The scroll/wave constants match assets/shaders/water.wesl (terrain water)
 // so fountains and the surrounding lakes ripple at the same tempo.
 
-#import bevy_pbr::{
+import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, alpha_discard},
     forward_io::VertexOutput,
     mesh_view_bindings::globals,
     pbr_types::STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
-}
-#import bevy_pbr::pbr_functions::main_pass_post_lighting_processing
+};
+import bevy_pbr::render::pbr_functions::main_pass_post_lighting_processing;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {

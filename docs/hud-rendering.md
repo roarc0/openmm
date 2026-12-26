@@ -5,6 +5,7 @@
 - HUD uses a 2D camera (order=1, no clear color, `IsDefaultUiCamera`) that renders on top of the 3D camera (order=0)
 - Reference dimensions: `REF_W=640`, `REF_H=480`
 - All asset positions scale by `scale_x = window_w / 640` and `scale_y = window_h / 480` independently (non-uniform scaling for widescreen)
+- Runtime screen images use `NodeImageMode::Stretch` so textures fill their scaled bounds. At 1920×1080, a 40×12 reference image or bitmap label occupies 120×27 pixels.
 
 ## HUD Elements
 
@@ -62,9 +63,10 @@
 
 ## Lighting and Day/Night Cycle
 
-- `WorldState.time_of_day` drives sun position, ambient light, and sky color (see `docs/game-state.md`)
-- Full day cycle: `DAY_CYCLE_SECS = 1800` (30 minutes real time)
-- Sun color: warm (reddish-orange) at horizon → white at noon. Illuminance: 300–1200 lux during day, 0 at night
+- `GameTime::time_of_day()` drives the sun and sky over 24 real minutes per day. See [Game state](game-state.md).
+- The CPU updates Bevy’s directional light roughly ten times per second while time advances. The sky and water shaders use the same light direction and sun visibility as the renderer. The shadow camera uses a fixed Z up vector so it stays stable through noon.
+- The player camera owns the ambient light. In enhanced outdoor mode its brightness ranges from 56 at midnight to 140 at noon, keeping tinted noon light close to the original white ambient level. Indoors it follows the current sector.
+- Classic mode and zero-illuminance nights skip directional shadow maps.
 
 ### Lighting modes
 
@@ -76,19 +78,31 @@ The mode toggle updates both `StandardMaterial` (models) and `TerrainMaterial` (
 
 ## Sky
 
-- Large flat quad above the camera rendered with custom `SkyMaterial` (WGSL shader `shaders/sky.wgsl`) with time-scrolling UVs
-- The quad follows the camera each frame
+- Large flat quad above the camera rendered with custom `SkyMaterial` (WESL shader `shaders/sky.wesl`) with time-scrolling UVs
+- The vertex shader centers the quad on the camera. The CPU leaves the mesh transform unchanged.
 - Indoor maps skip the sky dome and set `ClearColor = BLACK`
 - Sky texture name from `Odm.sky_texture`; falls back to `"plansky1"` if empty or missing
 
 ## Terrain Material
 
-`TerrainMaterial = ExtendedMaterial<StandardMaterial, WaterExtension>` (defined in `terrain_material.rs`).
+`TerrainMaterial = ExtendedMaterial<StandardMaterial, WaterExtension>` (defined in `game/map/outdoor/spawn_terrain.rs`).
 
 `WaterExtension` adds two extra textures:
 - `water_texture` — animated water
 - `water_mask` — R8 image, white = water pixel
 
-The WGSL shader (`shaders/terrain_water.wgsl`) replaces cyan marker pixels in the terrain atlas with animated water.
+The WESL shader (`shaders/water.wesl`) replaces cyan marker pixels in the terrain atlas with animated water.
 
 Water mask uses **nearest** filtering to keep cell boundaries sharp even when the terrain atlas uses linear filtering.
+
+With `reflective_water = true` in `openmm.toml` or `--reflective-water` at startup,
+`game/rendering/water.rs` adds a masked surface sharing the outdoor terrain mesh
+and replaces the animated material on whole `WtrTyl` faces. The original terrain
+stays in the opaque pass so its depth and color are available for reflections.
+The outdoor camera enables a depth prepass and one scene color copy through
+Bevy’s screen-space transmission pass.
+
+`shaders/reflective_water.wesl` traces rippled reflection rays through the depth
+buffer and blends hits with the moving sky plane and sun. Only visible opaque
+geometry can appear in the scene reflection. Misses and screen edges fade to
+the sky. Indoor maps, collision and water movement rules are unchanged.

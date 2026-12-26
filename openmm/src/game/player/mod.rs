@@ -44,7 +44,9 @@ pub struct PartyTorch;
 #[derive(Component)]
 pub struct PartyTorchFill;
 
+// Bevy reads the ambient override from the view that renders the scene.
 #[derive(Component)]
+#[require(AmbientLight)]
 pub struct PlayerCamera;
 
 #[derive(Component, Default)]
@@ -348,9 +350,14 @@ fn spawn_player(
         if let Some(bloom) = crate::game::rendering::engine::camera_bloom(&cfg) {
             cam.insert(bloom);
         }
-        // Depth prepass is required by SSAO and DoF (both sample the depth buffer).
+        let reflective_water = cfg.reflective_water && !is_indoor;
+        if reflective_water {
+            // Copy opaque scene color once, before the water pass.
+            cam.insert(bevy::pbr::ScreenSpaceTransmission::default());
+        }
+        // Water traces reflection rays against the same depth buffer as SSAO and DoF.
         // Normal prepass is only needed by SSAO.
-        if cfg.ssao || cfg.depth_of_field {
+        if cfg.ssao || cfg.depth_of_field || reflective_water {
             cam.insert(bevy::core_pipeline::prepass::DepthPrepass);
         }
         if cfg.ssao {
@@ -415,7 +422,7 @@ fn spawn_player(
                 color: Color::srgb(1.0, 0.82, 0.45),
                 intensity: 0.0,
                 range: torch_range,
-                shadows_enabled: false,
+                shadow_maps_enabled: false,
                 ..default()
             },
             Transform::from_xyz(0.0, -60.0, 0.0),
@@ -427,7 +434,7 @@ fn spawn_player(
                 color: Color::srgb(0.85, 0.65, 0.30),
                 intensity: 0.0,
                 range: fill_range,
-                shadows_enabled: false,
+                shadow_maps_enabled: false,
                 ..default()
             },
             Transform::from_xyz(0.0, -60.0, 0.0),

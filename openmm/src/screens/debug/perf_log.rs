@@ -1,6 +1,6 @@
 //! Lightweight resource stability monitor and per-system timing.
 //!
-//! Enabled via `--features perf_log` or `make profile`.
+//! Enabled via `--features perf_log` or `just profile`.
 //! Logs entity counts and resource stats every 2 seconds.
 //! Detects entity leaks by comparing current counts against a baseline
 //! captured after lazy spawn completes. Warns on unexpected growth.
@@ -18,7 +18,6 @@ use crate::GameState;
 use crate::game::interaction::clickable;
 use crate::game::map::indoor::OccluderFaces;
 use crate::game::sprites::WorldEntity;
-use crate::game::ui::{UiMode, UiState};
 
 const REPORT_INTERVAL_SECS: f32 = 2.0;
 

@@ -33,7 +33,6 @@ pub(crate) fn spawn_indoor_world(
     commands.insert_resource(build_clickable_faces(&prepared));
     commands.insert_resource(build_occluder_faces(&prepared));
     commands.insert_resource(build_touch_triggers(&prepared));
-    spawn_ambient_light(&mut commands);
     spawn_decorations(
         &prepared,
         &mut commands,
@@ -229,19 +228,6 @@ fn build_touch_triggers(prepared: &PreparedIndoorWorld) -> TouchTriggerFaces {
     }
 }
 
-/// Spawn near-zero ambient light so dungeons are dark by default.
-/// The party torch (point light on the player) provides local illumination.
-fn spawn_ambient_light(commands: &mut Commands) {
-    commands.spawn((
-        AmbientLight {
-            color: Color::srgb(0.05, 0.04, 0.03),
-            brightness: 0.5,
-            ..default()
-        },
-        InGame,
-    ));
-}
-
 /// Spawn decorations from BLV decoration list using the shared spawn_decoration helper.
 fn spawn_decorations(
     prepared: &PreparedIndoorWorld,
@@ -289,7 +275,7 @@ fn spawn_blv_lights(prepared: &PreparedIndoorWorld, commands: &mut Commands) {
                 color: Color::srgb(1.0, 0.76, 0.38),
                 intensity,
                 range,
-                shadows_enabled: false, //cfg.shadows,
+                shadow_maps_enabled: false, //cfg.shadows,
                 ..default()
             },
             Transform::from_translation(pos),

@@ -134,7 +134,7 @@ fn toggle_console(
                     Name::new("console_output"),
                     Text::new(""),
                     TextFont {
-                        font_size: FONT_SIZE,
+                        font_size: FontSize::Px(FONT_SIZE),
                         ..default()
                     },
                     TextColor(Color::srgba(0.7, 0.9, 0.7, 0.9)),
@@ -149,7 +149,7 @@ fn toggle_console(
                     Name::new("console_prompt"),
                     Text::new("> _"),
                     TextFont {
-                        font_size: FONT_SIZE,
+                        font_size: FontSize::Px(FONT_SIZE),
                         ..default()
                     },
                     TextColor(Color::WHITE),
@@ -560,7 +560,7 @@ fn sync_config_to_scene(
     }
 
     for mut light in sun_q.iter_mut() {
-        light.shadows_enabled = cfg.shadows;
+        light.shadow_maps_enabled = cfg.shadows && light.illuminance > 0.0;
     }
 
     for mut fog in fog_q.iter_mut() {

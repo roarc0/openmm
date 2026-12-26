@@ -20,7 +20,7 @@
 //! behaviour — the buffer lives in `SpriteGlobalsBuffer` (render world) and
 //! every material should reference the same `Buffer` — so the impl below
 //! sets `type Param = SRes<SpriteGlobalsBuffer>` and pulls the buffer from
-//! the param inside `unprepared_bind_group`. Bevy only calls
+//! the param inside `build_bind_group`. Bevy only calls
 //! `as_bind_group` when a material is created or changed, and we never
 //! mark sprite materials dirty for tint updates, so each bind group is built
 //! exactly once and keeps a stable reference to the shared buffer for its
@@ -41,9 +41,9 @@ use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    AsBindGroup, AsBindGroupError, BindGroupLayout, BindGroupLayoutEntry, BindingResources, BindingType,
-    BufferBindingType, OwnedBindingResource, RenderPipelineDescriptor, ShaderStages, ShaderType,
-    SpecializedMeshPipelineError, UnpreparedBindGroup,
+    AsBindGroup, AsBindGroupError, BindGroupBuilder, BindGroupLayout, BindGroupLayoutEntry, BindingType,
+    BufferBindingType, RenderPipelineDescriptor, ShaderStages, ShaderType, SpecializedMeshPipelineError,
+    UnpreparedBindingResource,
 };
 use bevy::render::renderer::RenderDevice;
 use bevy::shader::{ShaderDefVal, ShaderRef};
@@ -85,13 +85,14 @@ impl AsBindGroup for SpriteExtension {
         self.selflit as u32
     }
 
-    fn unprepared_bind_group(
+    fn build_bind_group(
         &self,
         _layout: &BindGroupLayout,
         _render_device: &RenderDevice,
         globals: &mut SystemParamItem<'_, '_, Self::Param>,
         _force_no_bindless: bool,
-    ) -> Result<UnpreparedBindGroup, AsBindGroupError> {
+        output: &mut BindGroupBuilder,
+    ) -> Result<(), AsBindGroupError> {
         // `init_sprite_globals` (sprites::tint_buffer) runs in `RenderStartup`
         // and guarantees the buffer exists before any material asset prepare
         // pass. If it's somehow missing (e.g. headless test without the
@@ -99,12 +100,11 @@ impl AsBindGroup for SpriteExtension {
         let Some(buffer) = globals.buffer.buffer() else {
             return Err(AsBindGroupError::RetryNextUpdate);
         };
-        Ok(UnpreparedBindGroup {
-            bindings: BindingResources(vec![(
-                SPRITE_GLOBALS_BINDING,
-                OwnedBindingResource::Buffer(buffer.clone()),
-            )]),
-        })
+        output.binding_resources.push((
+            SPRITE_GLOBALS_BINDING,
+            UnpreparedBindingResource::Buffer(buffer.clone()),
+        ));
+        Ok(())
     }
 
     fn bind_group_layout_entries(_render_device: &RenderDevice, _force_no_bindless: bool) -> Vec<BindGroupLayoutEntry> {
@@ -123,11 +123,11 @@ impl AsBindGroup for SpriteExtension {
 
 impl MaterialExtension for SpriteExtension {
     fn fragment_shader() -> ShaderRef {
-        "shaders/sprite_tint.wgsl".into()
+        "shaders/sprite_tint.wesl".into()
     }
 
     /// Add the `SPRITE_SELFLIT` shader def for materials whose `selflit`
-    /// flag was true. The shader uses `#ifdef SPRITE_SELFLIT` to pick
+    /// flag was true. The shader uses `@if(SPRITE_SELFLIT)` to pick
     /// `sprite_globals.selflit` instead of `sprite_globals.regular`. Two
     /// pipeline variants total — cheap and static.
     fn specialize(

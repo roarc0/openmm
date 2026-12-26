@@ -180,17 +180,26 @@ impl Plugin for GameTimePlugin {
                 advance_game_time
                     .run_if(crate::game::ui::is_world_mode)
                     .run_if(in_state(GameState::Game)),
-                update_time_registry.run_if(in_state(GameState::Game)),
+                update_time_registry
+                    .after(advance_game_time)
+                    .run_if(in_state(GameState::Game)),
             ),
         );
     }
 }
 
 /// System to sync GameTime into the global PropertyRegistry.
-pub fn update_time_registry(game_time: Res<GameTime>, mut registry: ResMut<crate::screens::PropertyRegistry>) {
-    if !game_time.is_changed() {
+fn update_time_registry(
+    game_time: Res<GameTime>,
+    mut registry: ResMut<crate::screens::PropertyRegistry>,
+    mut last_minute: Local<Option<u64>>,
+) {
+    // All public clock bindings have at most minute precision.
+    let minute = game_time.total_minutes();
+    if *last_minute == Some(minute) && !registry.is_added() {
         return;
     }
+    *last_minute = Some(minute);
     registry.register(Box::new(game_time.clone()));
 }
 
@@ -206,6 +215,29 @@ fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hud_clock_only_changes_on_a_new_minute() {
+        use crate::screens::PropertyRegistry;
+        let mut app = App::new();
+        app.init_resource::<GameTime>()
+            .init_resource::<PropertyRegistry>()
+            .add_systems(Update, update_time_registry);
+        app.update();
+        let initial = app.world().resource_ref::<PropertyRegistry>().last_changed();
+        app.world_mut().resource_mut::<GameTime>().elapsed_secs += 0.5;
+        app.update();
+        assert_eq!(app.world().resource_ref::<PropertyRegistry>().last_changed(), initial);
+        app.world_mut().resource_mut::<GameTime>().advance_hours(2.0);
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<PropertyRegistry>()
+                .resolve("time.hour")
+                .as_deref(),
+            Some("11")
+        );
+    }
 
     #[test]
     fn from_calendar_default_matches() {

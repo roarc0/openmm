@@ -1,10 +1,10 @@
-#import bevy_pbr::{
+import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, alpha_discard},
     forward_io::VertexOutput,
     pbr_types::STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
-}
-#import bevy_pbr::pbr_functions::main_pass_post_lighting_processing
+};
+import bevy_pbr::render::pbr_functions::main_pass_post_lighting_processing;
 
 // Globally-shared day/night tint, updated once per frame on the CPU via
 // `sprites::tint_buffer::write_sprite_globals` (render world) and uploaded
@@ -27,24 +27,23 @@ struct SpriteGlobals {
     selflit: vec4<f32>,
 }
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(100)
+@group(constants::MATERIAL_BIND_GROUP) @binding(100)
 var<uniform> sprite_globals: SpriteGlobals;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
 
-#ifdef SPRITE_SELFLIT
+@if(SPRITE_SELFLIT)
     let tint = sprite_globals.selflit;
-#else
+@else
     let tint = sprite_globals.regular;
-#endif
 
     // Sprites are unlit (billboard normals always face the camera, making directional
     // lighting flicker with camera rotation). Tint simulates ambient day/night variation.
     pbr_input.material.base_color *= tint;
     // Discard transparent pixels (AlphaMode::Mask) before any output.
-    pbr_input.material.base_color = alpha_discard(pbr_input.material, pbr_input.material.base_color);
+    pbr_input.material.base_color = alpha_discard(pbr_input.material.flags, pbr_input.material.alpha_cutoff, pbr_input.material.base_color);
 
     var out_color: vec4<f32>;
     if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) != 0u {

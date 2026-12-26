@@ -26,7 +26,7 @@ Default values from `PlayerSettings`:
 - `PlayerInputSet` system set label — all systems that read player position or react to player input must run `.after(PlayerInputSet)`
 - Walk speed is half of `settings.speed`; `cfg.always_run` skips the halving
 - Jump key default is `X` (not Space)
-- Fly mode: toggle with F2 or gamepad Select; stored in `WorldState.player.fly_mode`
+- Fly mode: toggle with Home or gamepad Select, climb with Insert and descend with Page Up; stored in `WorldState.player.fly_mode`
 - `MouseLookEnabled` resource: initialized from `cfg.mouse_look`, toggled at runtime with CapsLock (if `cfg.capslock_toggle_mouse_look`)
 - `MouseSensitivity` resource: adjusted with Home (increase) / End (decrease) in 5-unit steps
 - Gamepad: left stick moves, right stick looks. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback

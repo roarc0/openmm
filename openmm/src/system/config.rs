@@ -164,6 +164,10 @@ struct Cli {
     #[arg(long)]
     tonemapping: Option<String>,
 
+    /// Experimental outdoor water with ripples and screen-space reflections
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    reflective_water: Option<bool>,
+
     /// Enable sun shadows
     #[arg(long)]
     shadows: Option<bool>,
@@ -264,6 +268,7 @@ struct ConfigFile {
     bloom_intensity: Option<f32>,
     ssao: Option<bool>,
     tonemapping: Option<String>,
+    reflective_water: Option<bool>,
     shadows: Option<bool>,
     visible_sun: Option<bool>,
     billboard_shadows: Option<bool>,
@@ -360,6 +365,8 @@ pub struct GameConfig {
     pub tonemapping: String,
     /// Sun shadow mapping
     pub shadows: bool,
+    /// Replace animated outdoor water with reflective water at startup.
+    pub reflective_water: bool,
     /// Draw a visible sun disc in the sky
     pub visible_sun: bool,
     /// Billboard decorations cast shadows
@@ -433,6 +440,7 @@ impl Default for GameConfig {
             ssao: false,
             tonemapping: "reinhard".into(),
             shadows: true,
+            reflective_water: false,
             visible_sun: true,
             billboard_shadows: false,
             actor_shadows: false,
@@ -551,6 +559,7 @@ impl GameConfig {
             bloom_intensity: resolve!(cli.bloom_intensity, file_cfg.bloom_intensity, d.bloom_intensity),
             ssao: resolve!(cli.ssao, file_cfg.ssao, d.ssao),
             tonemapping: resolve!(cli.tonemapping, file_cfg.tonemapping, d.tonemapping),
+            reflective_water: resolve!(cli.reflective_water, file_cfg.reflective_water, d.reflective_water),
             shadows: resolve!(cli.shadows, file_cfg.shadows, d.shadows),
             visible_sun: resolve!(cli.visible_sun, file_cfg.visible_sun, d.visible_sun),
             billboard_shadows: resolve!(cli.billboard_shadows, file_cfg.billboard_shadows, d.billboard_shadows),
@@ -635,5 +644,25 @@ impl GameConfig {
         if self.ssao && matches!(self.antialiasing.as_str(), "msaa2" | "msaa4" | "msaa8") {
             warn!("SSAO requires Msaa::Off — MSAA will be disabled (use fxaa/smaa/taa instead)");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reflective_water_is_opt_in_from_file_or_cli() {
+        assert!(!GameConfig::default().reflective_water);
+        let file: ConfigFile = toml::from_str("reflective_water = true").unwrap();
+        assert_eq!(file.reflective_water, Some(true));
+        let cli = Cli::try_parse_from(["openmm", "--reflective-water", "false"]).unwrap();
+        assert_eq!(cli.reflective_water, Some(false));
+        assert_eq!(
+            Cli::try_parse_from(["openmm", "--reflective-water"])
+                .unwrap()
+                .reflective_water,
+            Some(true)
+        );
     }
 }

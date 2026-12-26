@@ -237,42 +237,26 @@ mod tests {
     }
 
     #[test]
-    fn parse_party_position() {
-        let data = load_party_bin();
-        let party = SaveParty::parse(&data);
-        assert_eq!(party.position, [-9507, -8711, 161]);
-        assert_eq!(party.direction, 1536);
-        assert_eq!(party.look_angle, 0);
-    }
-
-    #[test]
-    fn parse_party_calendar() {
-        let data = load_party_bin();
-        let party = SaveParty::parse(&data);
-        assert_eq!(party.year, 1165);
-        assert_eq!(party.month, 0);
-        assert!(party.day <= 27, "day in 0-27 range");
-        assert!(party.hour <= 23, "hour in 0-23 range");
-        assert!(party.minute <= 59, "minute in 0-59 range");
-    }
-
-    #[test]
-    fn parse_party_resources() {
-        let data = load_party_bin();
-        let party = SaveParty::parse(&data);
-        assert_eq!(party.gold, 1067);
-        assert_eq!(party.food, 16);
-        assert_eq!(party.bank_gold, 0);
-    }
-
-    #[test]
-    fn parse_party_characters() {
-        let data = load_party_bin();
-        let party = SaveParty::parse(&data);
-        assert_eq!(party.characters[0].name, "Roderick");
-        assert_eq!(party.characters[1].name, "Alexis");
-        assert_eq!(party.characters[2].name, "Serena");
-        assert_eq!(party.characters[3].name, "Zoltan");
+    fn parse_starting_party() {
+        let save = crate::save::SaveFile::open("../data/mm6/data/new.lod").unwrap();
+        let party = save.party();
+        let names = party.characters.each_ref().map(|member| member.name.as_str());
+        if crate::save::is_newsorpi(&save) {
+            assert_eq!(party.position, [-20066, -10396, 257]);
+            assert_eq!((party.direction, party.look_angle), (1995, 20));
+            assert_eq!((party.year, party.month), (1173, 11));
+            assert_eq!((party.gold, party.food, party.bank_gold), (126211, 9, 300000));
+            assert_eq!(names, ["Alec", "Joann", "Drako", "Jay"]);
+        } else {
+            assert_eq!(party.position, [-9507, -8711, 161]);
+            assert_eq!((party.direction, party.look_angle), (1536, 0));
+            assert_eq!((party.year, party.month), (1165, 0));
+            assert_eq!((party.gold, party.food, party.bank_gold), (1067, 16, 0));
+            assert_eq!(names, ["Roderick", "Alexis", "Serena", "Zoltan"]);
+        }
+        assert!((0..=27).contains(&party.day));
+        assert!((0..=23).contains(&party.hour));
+        assert!((0..=59).contains(&party.minute));
     }
 
     #[test]

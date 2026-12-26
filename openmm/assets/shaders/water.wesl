@@ -1,22 +1,22 @@
-#import bevy_pbr::{
+import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::apply_pbr_lighting,
     forward_io::VertexOutput,
     mesh_view_bindings::globals,
     pbr_types::{PbrInput, STANDARD_MATERIAL_FLAGS_UNLIT_BIT},
-}
-#import bevy_pbr::pbr_functions::main_pass_post_lighting_processing
+};
+import bevy_pbr::render::pbr_functions::main_pass_post_lighting_processing;
 
 // Water texture bound at slots 100-101 (extension bind group)
-@group(#{MATERIAL_BIND_GROUP}) @binding(100)
+@group(constants::MATERIAL_BIND_GROUP) @binding(100)
 var water_texture: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(101)
+@group(constants::MATERIAL_BIND_GROUP) @binding(101)
 var water_sampler: sampler;
 
 // Water mask (R8): white = water, black = terrain. Nearest-filtered.
-@group(#{MATERIAL_BIND_GROUP}) @binding(102)
+@group(constants::MATERIAL_BIND_GROUP) @binding(102)
 var water_mask_texture: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(103)
+@group(constants::MATERIAL_BIND_GROUP) @binding(103)
 var water_mask_sampler: sampler;
 
 @fragment

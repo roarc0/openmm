@@ -84,8 +84,10 @@ pub(super) fn toggle_fly_mode(
 ) {
     let gamepad_toggle = gamepads.iter().any(|gp| gp.just_pressed(GamepadButton::Select));
     if keys.just_pressed(key_bindings.toggle_fly) || gamepad_toggle {
-        world_state.player.fly_mode = false;
-        info!("Fly mode: OFF");
+        world_state.player.fly_mode = !world_state.player.fly_mode;
+        info!("Fly mode: {}", if world_state.player.fly_mode { "ON" } else { "OFF" });
+        // The ground flag still describes the frame before takeoff.
+        return;
     }
     // Disengage fly when touching ground or a BSP floor surface
     if world_state.player.fly_mode
@@ -529,5 +531,45 @@ pub(super) fn cursor_grab(
                 actions: vec!["ShowScreen(\"ingame_menu_options\")".to_string()],
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::state::WorldState;
+
+    #[test]
+    fn home_enables_flight_from_ground_and_disables_it_in_air() {
+        let mut app = App::new();
+        app.init_resource::<WorldState>()
+            .init_resource::<PlayerKeyBindings>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, toggle_fly_mode);
+        let player = app
+            .world_mut()
+            .spawn((
+                Player,
+                PlayerPhysics {
+                    on_ground: true,
+                    ..default()
+                },
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Home);
+        app.update();
+        assert!(app.world().resource::<WorldState>().player.fly_mode);
+
+        app.world_mut().get_mut::<PlayerPhysics>(player).unwrap().on_ground = false;
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        app.update();
+        assert!(app.world().resource::<WorldState>().player.fly_mode);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Home);
+        app.update();
+        assert!(!app.world().resource::<WorldState>().player.fly_mode);
     }
 }

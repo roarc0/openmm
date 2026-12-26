@@ -1,0 +1,106 @@
+set positional-arguments
+
+# Preserve the map= and save= shortcuts and pass other arguments directly to OpenMM.
+launch := '''
+    case "${1-}" in
+      map=*)  target=${1#map=};  shift; set -- --map "$target" --skip-intro true "$@" ;;
+      save=*) target=${1#save=}; shift; set -- --save "$target" --skip-intro true "$@" ;;
+    esac;
+    '''
+
+# Build the development executable
+build:
+    cargo build -p openmm --features openmm/dev
+
+release:
+    cargo build --release -p openmm
+
+# Optimize for this CPU only
+release-native:
+    RUSTFLAGS="-C target-cpu=native ${RUSTFLAGS:-}" cargo build --release -p openmm
+
+# Run the game, optionally with map=oute3, save=autosave, or CLI flags
+run *args:
+    {{ launch }} cargo run -p openmm --features openmm/dev -- "$@"
+
+alias editor := run-editor
+
+run-editor *args:
+    cargo run -p openmm --features openmm/dev,openmm/editor -- --editor --skip-intro true "$@"
+
+run-release *args:
+    {{ launch }} cargo run --release -p openmm -- "$@"
+
+run-release-native *args:
+    {{ launch }} RUSTFLAGS="-C target-cpu=native ${RUSTFLAGS:-}" cargo run --release -p openmm -- "$@"
+
+run-og:
+    ./scripts/run_og.sh
+
+# Log system timings every two seconds
+profile *args:
+    {{ launch }} cargo run -p openmm --features openmm/dev,openmm/perf_log -- "$@"
+
+profile-chrome-dev *args:
+    {{ launch }} cargo run -p openmm --features openmm/dev,bevy/trace_chrome -- "$@"
+
+# Open the resulting trace in Perfetto
+profile-chrome *args:
+    {{ launch }} cargo run --profile profiling -p openmm --features bevy/trace_chrome -- "$@"
+
+# Start the Tracy profiler before running
+profile-tracy *args:
+    {{ launch }} cargo run --profile profiling -p openmm --features bevy/trace_tracy -- "$@"
+
+check:
+    cargo check --workspace
+
+clippy:
+    cargo clippy --workspace -- -W clippy::all
+
+fix:
+    cargo clippy --fix --allow-dirty --workspace -- -W clippy::all
+    cargo fmt --all
+    cargo clippy --workspace -- -W clippy::all
+
+fmt:
+    cargo fmt --all
+
+fmt-check:
+    cargo fmt --all -- --check
+
+test:
+    cargo test --workspace
+
+lint: fmt-check clippy
+
+test-ci:
+    bash scripts/test_ci.sh
+
+dump: dump_assets dump_sounds dump_saves dump_vid
+
+dump_assets:
+    cargo run --release -p openmm-data --bin dump_assets
+
+dump_sounds:
+    cargo run --release -p openmm-data --bin dump_sounds
+
+dump_saves:
+    cargo run --release -p openmm-data --bin dump_saves
+
+dump_vid:
+    cargo run --release -p openmm-data --bin dump_vid
+
+alias patch-sounds := patch_sounds
+
+patch_sounds:
+    cargo run --release -p openmm-data --bin patch_snd
+
+clean:
+    cargo clean
+
+check-data:
+    cargo run --release -p openmm-data --example data_roundtrip
+
+help:
+    @just --list

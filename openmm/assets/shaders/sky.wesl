@@ -1,12 +1,10 @@
-#import bevy_pbr::{
-    mesh_functions,
+import bevy_pbr::render::{
     view_transformations,
-    mesh_view_bindings::globals,
+    mesh_view_bindings::{globals, lights},
     mesh_view_bindings::view,
-}
+};
 
 struct VertexInput {
-    @builtin(instance_index) instance_index: u32,
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
@@ -18,20 +16,18 @@ struct VertexOutput {
     @location(1) world_position: vec3<f32>,
 };
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(0)
-var<uniform> sun_dir: vec4<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(1)
+@group(constants::MATERIAL_BIND_GROUP) @binding(1)
 var sky_texture: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(2)
+@group(constants::MATERIAL_BIND_GROUP) @binding(2)
 var sky_sampler: sampler;
 
 @vertex
 fn vertex(vertex: VertexInput) -> VertexOutput {
     var out: VertexOutput;
-    let world_position = mesh_functions::get_world_from_local(vertex.instance_index) * vec4<f32>(vertex.position, 1.0);
-    out.clip_position = view_transformations::position_world_to_clip(world_position.xyz);
+    let world_position = view.world_position.xyz + vertex.position;
+    out.clip_position = view_transformations::position_world_to_clip(world_position);
     out.uv = vertex.uv;
-    out.world_position = world_position.xyz;
+    out.world_position = world_position;
     return out;
 }
 
@@ -58,9 +54,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // so the disc on screen matches where shadows say the sun is.
     // Only draw when the sun is above the horizon and the fragment is on the
     // upper hemisphere of the sky plane (dir.y > 0).
-    // sun_dir.w is the visibility flag from `cfg.visible_sun` (0.0 hides the disc).
-    let sun = normalize(sun_dir.xyz);
-    if (sun_dir.w > 0.5 && sun.y > 0.0 && dir.y > 0.0) {
+    if lights.n_directional_lights == 0u { return color; }
+    let sun = lights.directional_lights[0].direction_to_light;
+    if lights.directional_lights[0].sun_disk_intensity > 0.0 && sun.y > 0.0 && dir.y > 0.0 {
         let d = dot(dir, sun);
         // Tight disc + soft halo. Tuned for a small MM6-ish sun.
         let disc = smoothstep(0.9995, 0.9999, d);

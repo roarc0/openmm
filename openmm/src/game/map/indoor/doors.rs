@@ -172,7 +172,7 @@ pub(crate) fn door_animation_system(
         // Convert MM6 direction to Bevy coords: mm6(x,y,z) -> bevy(x,z,-y)
         let dir = [door.direction[0], door.direction[2], -door.direction[1]];
 
-        let Some(mesh) = meshes.get_mut(&mesh_handle.0) else {
+        let Some(mut mesh) = meshes.get_mut(&mesh_handle.0) else {
             continue;
         };
 

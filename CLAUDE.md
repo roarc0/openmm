@@ -17,13 +17,13 @@ Prioritize gameplay correctness over new features. When in doubt, verify against
 ## Build
 
 ```
-make build        # debug build
-make run          # run (or: make run map=oute3)
-make release      # optimized build
-make lint         # fmt check + clippy
-make clippy       # clippy warnings
-make fmt          # auto-format
-make test         # run tests
+just build        # debug build
+just run          # run (or: just run map=oute3)
+just release      # optimized build
+just lint         # fmt check + clippy
+just clippy       # clippy warnings
+just fmt          # auto-format
+just test         # run tests
 ```
 
 Requires MM6 game data files. Set `OPENMM_PATH_MM6` env var to the game data directory (defaults to `./data/mm6/data` for LOD files).
@@ -35,7 +35,7 @@ Uses mold linker for fast linking (`.cargo/config.toml`). Install: `pacman -S mo
 Cargo workspace with two crates:
 
 - **`openmm-data`** — Library for reading MM6 data formats: LOD archives, ODM (outdoor maps), BSP models, tile tables, palettes, sprites/billboards, images. we should not include openmm here.
-- **`openmm`** — Bevy 0.18 game engine application
+- **`openmm`** — Bevy 0.20 game engine application
   - `game/map/` — indoor (BLV), outdoor (ODM), collision, coords, spatial index
   - `game/state/` — WorldState, GameVariables, GameTime
   - `game/events/` — EVT scripting, event dispatch, event handlers
@@ -132,7 +132,7 @@ The test: if you can describe the new file in one sentence with a clear noun —
 
 ### Rule 10: Review before you ship
 
-- Run `make fix` (auto-applies clippy + fmt). Then `make lint` must pass cleanly.
+- Run `just fix` (auto-applies clippy + fmt). Then `just lint` must pass cleanly.
 - Re-read the diff: clear names? dead code? unused imports? leftover `todo!()`?
 - Add meaningful comments that explain complex stuff or the objective of functions that might not be completely clear or confused.
 
@@ -273,7 +273,7 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 ### Developer console
 
 - Toggle with Tab (only when `cfg.console = true`). The console occupies the top 40% (`CONSOLE_HEIGHT_FRACTION = 0.4`) of the inner viewport.
-- Screen editor is a separate startup mode. Launch with `--editor` (or `make run-editor`) in builds that include the `openmm/editor` feature.
+- Screen editor is a separate startup mode. Launch with `--editor` (or `just run-editor`) in builds that include the `openmm/editor` feature.
 - Editor sound preview uses the sound effects handler path (`PlayUiSoundEvent`) even in dedicated editor mode.
 - Editor key binding UI accepts canonical keys up to `F11` (not `F12`).
 - Command history: up/down arrow keys navigate; `saved_input` preserves the draft while browsing.
@@ -308,8 +308,8 @@ Files in `docs/` — keep this list in sync (Rule 2):
 
 Dump commands:
 ```
-make dump_assets   # runs openmm_data::bin::dump_assets — writes maps, actors, decorations, etc. to data/dump/
-make dump_sounds   # extracts audio to data/dump/sounds/; logs RIFF size/form, warns if form is not WAVE, scans for MIDI signatures only past the 12-byte RIFF header when present
+just dump_assets   # runs openmm_data::bin::dump_assets — writes maps, actors, decorations, etc. to data/dump/
+just dump_sounds   # extracts audio to data/dump/sounds/; logs RIFF size/form, warns if form is not WAVE, scans for MIDI signatures only past the 12-byte RIFF header when present
 cargo run --example dump_events -- oute3   # EVT / billboard events for a specific map
 cargo run --example dump_npc_json          # NPC table → data/dump/npc.json, data/dump/npc2.json
 ```
@@ -343,7 +343,7 @@ Known pitfalls that have caused bugs or wasted time — read before starting any
 ## Conventions
 
 - Rust 2024 edition
-- Bevy 0.18 ECS patterns: plugins, systems, components, resources
+- Bevy 0.20 ECS patterns: plugins, systems, components, resources
 - MM6 coordinate system: X right, Y forward, Z up -> Bevy: X right, Z = -Y, Y = Z. Use `openmm_data::odm::mm6_to_bevy()` for conversions.
 - Terrain is a 128x128 heightmap grid with 512-unit tile scale (u8 height values, multiplied by ODM_HEIGHT_SCALE=32)
 - Per-state entity markers (InGame, InLoading, etc.) for automatic cleanup on state exit

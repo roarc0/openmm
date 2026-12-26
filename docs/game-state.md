@@ -12,7 +12,7 @@
 
 ### Time of Day
 
-`WorldState.time_of_day` drives lighting, sky color, and HUD tap frame:
+`GameTime::time_of_day()` drives lighting, sky color, and the HUD tap frame.
 
 | Value | Meaning |
 |-------|---------|
@@ -22,7 +22,7 @@
 | 0.5 | Noon |
 | 0.75 | Sunset |
 
-Advances each frame while `HudView::World`. Full day cycle = `DAY_CYCLE_SECS = 1800` (30 min real time).
+The CPU clock advances one game minute per real second in world mode. A full day takes 24 real minutes. Menus and `time stop` pause it. The HUD property registry updates once per game minute, including after clock jumps. Lighting uses fractional minutes.
 
 ## GameVariables
 
@@ -88,6 +88,7 @@ Event loading order (entries from later files extend, not override, per event_id
 - State flow: .mm6 → SaveParty/SaveHeader → WorldState + Party + GameTime (via `populate_state_from_save()`)
 - DDM/DLV loaded from save file first, falling back to games.lod for unvisited maps
 - Old JSON GameSave has been removed
+- Unchanged header names retain the original bytes following their null terminators. Renaming a save or changing maps clears the rest of the edited field.
 - New game: copies `new.lod` template → `data/saves/autosave1.mm6`
 
 ## Map Names and Save

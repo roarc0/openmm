@@ -39,7 +39,7 @@ pub struct BspWaterExtension {}
 
 impl MaterialExtension for BspWaterExtension {
     fn fragment_shader() -> ShaderRef {
-        "shaders/bsp_water.wgsl".into()
+        "shaders/bsp_water.wesl".into()
     }
 }
 

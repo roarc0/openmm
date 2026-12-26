@@ -13,3 +13,10 @@ pub mod party;
 pub use file::{SaveFile, list_saves};
 pub use header::SaveHeader;
 pub use party::SaveParty;
+
+/// Two known new.lod templates ship with different parties. Identify the
+/// template using raw header bytes, independently of the parser under test.
+#[cfg(test)]
+fn is_newsorpi(save: &SaveFile) -> bool {
+    save.get_file("header.bin").unwrap().starts_with(b"NEWSORPI\0")
+}

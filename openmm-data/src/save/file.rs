@@ -252,7 +252,14 @@ mod tests {
     fn open_new_lod() {
         let save = SaveFile::open(NEW_LOD).expect("failed to open new.lod");
         let header = save.header();
-        assert_eq!(header.map_name, "oute3.odm");
+        assert_eq!(
+            header.map_name,
+            if crate::save::is_newsorpi(&save) {
+                "outE3.odm"
+            } else {
+                "oute3.odm"
+            }
+        );
     }
 
     #[test]

@@ -99,6 +99,11 @@ fn read_fixed_str(buf: &[u8]) -> String {
 
 /// Write a string into a fixed-size buffer, null-padding the remainder.
 fn write_fixed_str(buf: &mut [u8], s: &str) {
+    // Some saves retain nonzero bytes after the terminator. Preserve the
+    // entire original field unless the caller actually changed its value.
+    if read_fixed_str(buf) == s {
+        return;
+    }
     let bytes = s.as_bytes();
     let len = bytes.len().min(buf.len());
     buf[..len].copy_from_slice(&bytes[..len]);
@@ -113,15 +118,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unchanged_names_preserve_bytes_after_terminator() {
+        let mut raw = [0; HEADER_SIZE];
+        raw[..4].copy_from_slice(b"A\0xy");
+        let mut header = SaveHeader::parse(&raw);
+        header.playing_time = 1;
+        assert_eq!(&header.to_bytes()[..4], &raw[..4]);
+        header.save_name = "B".into();
+        assert_eq!(&header.to_bytes()[..4], b"B\0\0\0");
+    }
+
+    #[test]
     fn parse_new_lod_header() {
         let save = crate::save::file::SaveFile::open("../data/mm6/data/new.lod").expect("failed to open new.lod");
         let data = save.get_file("header.bin").expect("header.bin missing");
         assert_eq!(data.len(), HEADER_SIZE);
 
         let header = SaveHeader::parse(&data);
-        assert_eq!(header.save_name, "");
-        assert_eq!(header.map_name, "oute3.odm");
-        assert_eq!(header.map_stem(), "oute3");
+        let (name, stem) = if crate::save::is_newsorpi(&save) {
+            ("NEWSORPI", "outE3")
+        } else {
+            ("", "oute3")
+        };
+        assert_eq!(header.save_name, name);
+        assert_eq!(header.map_name, format!("{stem}.odm"));
+        assert_eq!(header.map_stem(), stem);
     }
 
     #[test]
