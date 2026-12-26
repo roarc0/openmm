@@ -34,16 +34,6 @@ impl Party {
         }
     }
 
-    /// Returns the highest skill level for `var` across all members matching `target`.
-    /// Returns 0 if the variable is not a skill or no members match.
-    pub fn max_skill(&self, target: EvtTargetCharacter, var: EvtVariable) -> u8 {
-        self.target_indices(target)
-            .iter()
-            .map(|&i| self.members[i].get_skill(var))
-            .max()
-            .unwrap_or(0)
-    }
-
     /// Read a per-character EvtVariable from the targeted member(s).
     /// For multi-target (Party), returns the value for member 0 (representative).
     pub fn get_member_var(&self, target: EvtTargetCharacter, var: EvtVariable) -> i32 {

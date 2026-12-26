@@ -107,11 +107,6 @@ pub struct BuildingScreen(pub String);
 pub(crate) mod house;
 pub use house::HouseProfile;
 
-/// Handle to the current map's overview image for the M-key fullscreen overlay.
-/// `None` for indoor maps (no overview icon exists).
-#[derive(Resource)]
-pub struct MapOverviewImage(pub Option<Handle<Image>>);
-
 /// Text displayed in the footer bar. Write to this resource via `UiState.footer`
 /// to update the footer message (e.g. building names, hints, status text).
 #[derive(Default)]

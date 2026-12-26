@@ -8,9 +8,7 @@ use super::PropertySource;
 use super::bindings::{ArrowBinding, CompassBinding, CroppedImage, MinimapBinding, SkyScrollBinding, TapBinding};
 use super::fonts::GameFonts;
 use super::property_source::DynamicTexture;
-use super::runtime::{
-    FrameAnimation, HiddenByDefault, RuntimeElement, RuntimeText, ScreenCrosshair, ScreenLayer, ScreenMusic,
-};
+use super::runtime::{FrameAnimation, HiddenByDefault, RuntimeElement, RuntimeText, ScreenCrosshair, ScreenLayer};
 use super::video::spawn_video_element;
 use super::{
     ImageElement, REF_H, REF_W, ScreenElement, TextElement, load_texture_with_transparency, resolve_image_size,
@@ -1039,7 +1037,6 @@ pub(super) fn spawn_screen_music(
             },
             ..default()
         },
-        ScreenMusic(screen_id.to_string()),
         ScreenLayer(screen_id.to_string()),
     ));
     info!("screen music: playing track '{}'", track);

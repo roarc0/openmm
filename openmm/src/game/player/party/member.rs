@@ -7,9 +7,6 @@ pub use super::class::Class;
 pub const ATTR_COUNT: usize = 7;
 /// Index mapping for resistance arrays: [Fire, Elec, Cold, Poison, Magic]
 pub const RESIST_COUNT: usize = 5;
-/// Number of condition bits (CondCursed=0 .. CondMain=17), matching EvtVariable::COND_CURSED..=EvtVariable::COND_MAIN.
-pub const COND_COUNT: usize = 18;
-
 pub use super::attributes::Attribute;
 pub use super::skills::Skill;
 

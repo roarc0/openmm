@@ -25,8 +25,6 @@ pub enum EntityKind {
     Npc,
     /// Monster: directional sprites, multiple animation states, can be killed and looted.
     Monster,
-    /// Item on the ground: can be picked up.
-    Loot,
 }
 
 /// Billboard rendering: entity always faces the camera.
@@ -40,22 +38,15 @@ pub struct Billboard;
 pub struct FacingYaw(pub f32);
 
 /// Animation state for entities that have multiple frames.
-/// Not implemented yet — placeholder for the animation system.
 #[derive(Component, Debug, Clone, PartialEq, Eq, Default)]
 pub enum AnimationState {
     #[default]
     Idle,
     Walking,
     Attacking,
-    GettingHit,
     Dying,
     Dead,
 }
-
-/// Loot container: when a monster dies, this component is added so it can be looted.
-/// Not implemented yet.
-#[derive(Component)]
-pub struct Lootable;
 
 /// Marks a billboard sprite that is itself a light source (torch, campfire, brazier, etc.).
 /// The lighting tint system skips these entities so the fire/flame texture stays at full

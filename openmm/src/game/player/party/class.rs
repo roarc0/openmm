@@ -10,19 +10,6 @@ pub enum BaseClass {
     Druid,
 }
 
-impl BaseClass {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Knight => "Knight",
-            Self::Paladin => "Paladin",
-            Self::Archer => "Archer",
-            Self::Cleric => "Cleric",
-            Self::Sorcerer => "Sorcerer",
-            Self::Druid => "Druid",
-        }
-    }
-}
-
 /// MM6 character classes with their two promotion tiers (tier 0, 1, or 2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Class {
