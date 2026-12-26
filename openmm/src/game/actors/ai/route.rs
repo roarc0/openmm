@@ -113,23 +113,29 @@ impl Navigation<'_> {
         let root = (0, 0, 0);
         let mut open = BinaryHeap::from([Reverse((estimate(start), 0, root))]);
         let mut nodes = HashMap::from([(root, (0, start, root))]);
+        // On equal total cost expand the closer node first. A broad
+        // diagonal corridor otherwise spends the search budget on ties.
+        let mut closest = root;
+        let mut remaining = estimate(start);
         for _ in 0..SEARCH_LIMIT {
-            let Some(Reverse((_, cost, key))) = open.pop() else {
+            let Some(Reverse((_, negative_cost, key))) = open.pop() else {
                 break;
             };
+            let cost = -negative_cost;
             let (best, at, _) = nodes[&key];
             if cost != best {
                 continue;
             }
             if (goal - at).xz().length_squared() <= PITCH * PITCH && self.reaches(actor, at, goal) {
-                let mut path = Vec::new();
-                let mut cursor = key;
-                while cursor != root {
-                    let (_, point, prev) = nodes[&cursor];
-                    path.push(point);
-                    cursor = prev;
-                }
-                return path;
+                closest = key;
+                break;
+            }
+            // Keep a useful prefix when the party is beyond this search.
+            // Avoid oscillating for sub-cell gains at a closed door.
+            let distance = estimate(at);
+            if distance < remaining && distance + 20 <= estimate(start) {
+                closest = key;
+                remaining = distance;
             }
             for dx in -1..=1 {
                 for dz in -1..=1 {
@@ -150,10 +156,16 @@ impl Navigation<'_> {
                         continue;
                     }
                     nodes.insert(next, (new_cost, point, key));
-                    open.push(Reverse((new_cost + estimate(point), new_cost, next)));
+                    open.push(Reverse((new_cost + estimate(point), -new_cost, next)));
                 }
             }
         }
-        Vec::new()
+        let mut path = Vec::new();
+        while closest != root {
+            let (_, point, prev) = nodes[&closest];
+            path.push(point);
+            closest = prev;
+        }
+        path
     }
 }

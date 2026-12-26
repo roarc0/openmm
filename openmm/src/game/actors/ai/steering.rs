@@ -57,14 +57,26 @@ impl Navigation<'_> {
         while budget > 0. {
             let step = budget.min(actor.collision_radius);
             let target = actor.route.waypoint(*pos, target);
-            let step = step.min((target - *pos).xz().length());
+            let delta = target - *pos;
+            let stride = if actor.can_fly { delta } else { delta.with_y(0.) }.clamp_length_max(step);
+            let step = stride.length();
+            if step < 0.001 {
+                break;
+            }
             let mut offset = actor.cached_steer_offset;
-            let (next, yaw) = steer(*pos, target, step, &mut offset, |dest| self.probe(actor, *pos, dest));
+            let (mut next, yaw) = steer(*pos, target, stride.xz().length(), &mut offset, |dest| {
+                self.probe(actor, *pos, dest)
+            });
+            if stride.y != 0. {
+                next = self.probe(actor, next, next + Vec3::Y * stride.y);
+            }
             actor.cached_steer_offset = offset;
             if next == *pos {
                 break;
             }
-            actor.facing_yaw = yaw;
+            if next.xz() != pos.xz() {
+                actor.facing_yaw = yaw;
+            }
             *pos = next;
             budget -= step;
         }
@@ -85,7 +97,27 @@ impl Navigation<'_> {
         }
         // A missing indoor floor is a ledge, not a continuation of the
         // previous platform. Use the same step limit going down as going up.
-        let y = if let Some(floors) = self.indoor_floors(actor) {
+        let y = if actor.can_fly {
+            // MM6.exe 460A6B computes vertical velocity from pitch. Keep
+            // altitude over gaps and limit travel to the current room.
+            let feet = from.y - height;
+            let mut low = self.terrain.as_ref().map_or(f32::MIN, |terrain| {
+                crate::game::map::collision::sample_terrain_height(&terrain.heights, dest.x, dest.z) + height
+            });
+            let mut high = f32::MAX;
+            if let Some(room) = &self.buildings {
+                if let Some(floor) = room.floor_height_at(dest.x, dest.z, feet, 0.) {
+                    low = low.max(floor + height);
+                }
+                if let Some(ceiling) = room.ceiling_height_at(dest.x, dest.z, from.y + height - 0.01, feet) {
+                    high = ceiling - height;
+                }
+            }
+            if low > high || low > from.y + (dest - from).xz().length() + 0.01 {
+                return from;
+            }
+            dest.y.clamp(low, high)
+        } else if let Some(floors) = self.indoor_floors(actor) {
             let feet = from.y - height;
             let climb = super::super::physics::ACTOR_MAX_CLIMB;
             let Some(floor) = floors.floor_height_at(dest.x, dest.z, feet, climb) else {
@@ -96,13 +128,7 @@ impl Navigation<'_> {
             }
             floor + height
         } else {
-            snap_actor_y(
-                dest,
-                height,
-                actor.can_fly,
-                self.terrain.as_deref(),
-                self.buildings.as_deref(),
-            )
+            snap_actor_y(dest, height, self.terrain.as_deref(), self.buildings.as_deref())
         };
         if is_passable(actor, from.y, dest, y, self.water.as_deref()) {
             dest.with_y(y)

@@ -528,3 +528,51 @@ fn a_stun_impulse_cannot_skip_a_thin_door() {
     assert!(at.x >= 432. && at.x < 480., "{at:?}");
     assert_eq!(w.get::<Actor>(id).unwrap().knockback, Vec3::ZERO);
 }
+
+#[test]
+#[ignore = "installed MM6 monster profiles"]
+fn flying_pursuit_changes_height_over_water_and_respects_ceilings() {
+    use crate::game::map::collision::{BuildingColliders, CollisionTriangle, WaterMap};
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 0.);
+    let height = {
+        let mut actor = w.get_mut::<Actor>(id).unwrap();
+        actor.can_fly = true;
+        actor.move_speed = 320.;
+        actor.sprite_half_height
+    };
+    *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
+    w.get_mut::<Transform>(id).unwrap().translation.y = -600.;
+    w.insert_resource(WaterMap {
+        cells: vec![true; 128 * 128],
+    });
+    let y = -585. + height;
+    let mut room = BuildingColliders::default();
+    room.ceilings.push(CollisionTriangle::new(
+        Vec3::new(-200., y, -200.),
+        Vec3::new(0., y, 200.),
+        Vec3::new(200., y, -200.),
+    ));
+    room.build_grid();
+    w.insert_resource(room);
+    for expected in [-590., -585., -585.] {
+        w.run_schedule(FixedUpdate);
+        assert!((w.get::<Transform>(id).unwrap().translation.y - expected).abs() < 0.01);
+    }
+}
+
+#[test]
+#[ignore = "installed MM6 monster profiles"]
+fn pursuit_escapes_a_dead_end_for_a_distant_party() {
+    let (mut w, id) = dead_end();
+    let mut player = w.query_filtered::<&mut Transform, With<Player>>();
+    player.single_mut(&mut w).unwrap().translation.x = -3000.;
+    w.resource_mut::<GameTickConfig>().close_range_sq = 5000_f32.powi(2);
+    for _ in 0..500 {
+        w.run_schedule(FixedUpdate);
+        if w.get::<Transform>(id).unwrap().translation.x < 300. {
+            return;
+        }
+    }
+    panic!("failed to escape: {:?}", w.get::<Transform>(id).unwrap().translation);
+}

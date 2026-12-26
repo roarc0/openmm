@@ -290,3 +290,7 @@ MM6.exe 0x4319BE–0x431A65 writes recovery and a scaled velocity. OpenMM applie
 ## Native actor checkpoint
 
 Run `imported_checkpoint_writes_only_the_native_placed_slot` with the installed save000. It reopens a temporary archive, compares every unrelated decompressed New Sorpigal byte and checks the source file byte for byte. `indoor_slot_update_rejects_truncation_and_preserves_tail` uses a synthetic DLV. Existing native slots receive HP, foot coordinates, alert escalation, death and removal. Fresh campaigns, extra encounters and unsupported map layouts rely on the session overlay. Original-engine loading still needs a separate check.
+
+## Vertical pursuit and longer detours
+
+0x460A6B–0x460A74 computes vertical velocity and 0x460B6F includes it for flyers. Test `flying_pursuit_changes_height_over_water_and_respects_ceilings`. The engine approximates steering with a shared speed budget and floor and ceiling probes. `pursuit_escapes_a_dead_end_for_a_distant_party` covers pursuit beyond a local search. Test in real dungeons before claiming path parity.

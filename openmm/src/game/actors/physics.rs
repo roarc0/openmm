@@ -36,9 +36,7 @@ impl Plugin for ActorPhysicsPlugin {
 
 /// Snap actor Y to the terrain/BSP floor surface after XZ movement.
 ///
-/// Flying actors hover at `ground + sprite_half_height * 4`. Grounded actors
-/// stand at `ground + sprite_half_height`.
-///
+/// Grounded actors stand at the ground plus half their sprite height.
 /// Key invariant: if an actor is elevated on a BSP floor (balcony, rooftop) and
 /// moves to an XZ position with no BSP floor, we keep their current Y instead of
 /// dropping them to terrain. They only fall to terrain when already near ground level
@@ -46,7 +44,6 @@ impl Plugin for ActorPhysicsPlugin {
 pub fn snap_actor_y(
     pos: Vec3,
     sprite_half_height: f32,
-    can_fly: bool,
     hm: Option<&TerrainHeightMap>,
     c: Option<&BuildingColliders>,
 ) -> f32 {
@@ -70,18 +67,14 @@ pub fn snap_actor_y(
         return pos.y; // indoor, no BSP hit — keep current Y
     };
 
-    if can_fly {
-        ground + sprite_half_height * 4.0
-    } else {
-        ground + sprite_half_height
-    }
+    ground + sprite_half_height
 }
 
 /// Check whether an actor can move from `from_y` to `dest` at height `dest_y`.
 /// Rejects water tiles and terrain climbs too steep for grounded actors.
-/// Flying actors are exempt from the slope check.
+/// Flying actors can cross water and use vertical clearance instead.
 pub fn is_passable(actor: &Actor, from_y: f32, dest: Vec3, dest_y: f32, wm: Option<&WaterMap>) -> bool {
-    if wm.is_some_and(|w| w.is_water_at(dest.x, dest.z)) {
+    if !actor.can_fly && wm.is_some_and(|w| w.is_water_at(dest.x, dest.z)) {
         return false;
     }
     if !actor.can_fly && dest_y - from_y > ACTOR_MAX_CLIMB {
