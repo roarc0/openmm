@@ -93,25 +93,9 @@ pub(super) fn step_build_models_outdoor(progress: &mut LoadingProgress, game_ass
                     }
                 })
                 .collect();
-            let pos = mm6_position_to_bevy(b.header.position[0], b.header.position[1], b.header.position[2]);
-            let mut event_ids: Vec<u16> = b
-                .faces
-                .iter()
-                .filter_map(|f| {
-                    if f.cog_trigger_id > 0 {
-                        Some(f.cog_trigger_id)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            event_ids.sort_unstable();
-            event_ids.dedup();
             PreparedModel {
                 sub_meshes,
                 name: b.header.name.clone(),
-                position: Vec3::from(pos),
-                event_ids,
             }
         })
         .collect();
@@ -186,9 +170,7 @@ pub(super) fn step_done(
             heights: map.height_map.to_vec(),
         });
         commands.insert_resource(crate::game::map::collision::build_outdoor_colliders(&map.bsp_models));
-        commands.insert_resource(crate::game::map::collision::WaterMap {
-            cells: water_cells.clone(),
-        });
+        commands.insert_resource(crate::game::map::collision::WaterMap { cells: water_cells });
         commands.init_resource::<crate::game::map::collision::WaterWalking>();
 
         crate::game::events::load_map_events(commands, game_assets, &map_base);
@@ -198,7 +180,6 @@ pub(super) fn step_done(
             terrain_texture: texture,
             water_mask: progress.water_mask.take(),
             water_texture,
-            water_cells,
             models,
             decorations: progress
                 .decorations

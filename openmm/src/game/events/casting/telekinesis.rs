@@ -17,7 +17,6 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 #[test]
 fn distant_switch_respects_line_of_sight() {
     let face = FaceInfo {
-        face_index: 0,
         event_id: 43,
         normal: Vec3::Z,
         plane_dist: -1200.,

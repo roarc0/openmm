@@ -23,17 +23,15 @@ pub struct CollisionTriangle {
     pub v0: Vec3,
     pub v1: Vec3,
     pub v2: Vec3,
-    pub normal: Vec3,
     pub min_x: f32,
     pub max_x: f32,
     pub min_z: f32,
     pub max_z: f32,
     pub min_y: f32,
-    pub max_y: f32,
 }
 
 impl CollisionTriangle {
-    pub fn new(v0: Vec3, v1: Vec3, v2: Vec3, normal: Vec3) -> Self {
+    pub fn new(v0: Vec3, v1: Vec3, v2: Vec3) -> Self {
         Self {
             blv_face: None,
             min_x: v0.x.min(v1.x).min(v2.x),
@@ -41,11 +39,9 @@ impl CollisionTriangle {
             min_z: v0.z.min(v1.z).min(v2.z),
             max_z: v0.z.max(v1.z).max(v2.z),
             min_y: v0.y.min(v1.y).min(v2.y),
-            max_y: v0.y.max(v1.y).max(v2.y),
             v0,
             v1,
             v2,
-            normal,
         }
     }
 
@@ -699,7 +695,7 @@ pub fn build_outdoor_colliders(bsp_models: &[BSPModel]) -> BuildingColliders {
 
             if is_floor || is_ceiling {
                 for i in 0..verts.len().saturating_sub(2) {
-                    let tri = CollisionTriangle::new(verts[0], verts[i + 1], verts[i + 2], normal);
+                    let tri = CollisionTriangle::new(verts[0], verts[i + 1], verts[i + 2]);
                     if is_floor {
                         floors.push(tri.clone());
                     }
@@ -813,12 +809,10 @@ mod tests {
         // One large horizontal triangle elevated above the terrain, centred
         // at the origin and spanning ±500 units on X/Z. Big enough that a
         // point at (0, 0) is well inside it.
-        let n = Vec3::Y;
         let floor = CollisionTriangle::new(
             Vec3::new(-500.0, height, -500.0),
             Vec3::new(500.0, height, -500.0),
             Vec3::new(0.0, height, 500.0),
-            n,
         );
         let mut c = BuildingColliders::default();
         c.floors.push(floor);

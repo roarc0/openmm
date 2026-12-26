@@ -206,7 +206,6 @@ mod tests {
             Vec3::new(-256.0, 900.0, -256.0),
             Vec3::new(256.0, 900.0, -256.0),
             Vec3::new(-256.0, 900.0, 256.0),
-            Vec3::Y,
         ));
         colliders.build_grid();
 

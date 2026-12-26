@@ -8,7 +8,6 @@ fn monster() -> Actor {
         move_speed: 0.,
         position: Vec3::ZERO,
         hostile: true,
-        variant: 1,
         sound_ids: [0; 4],
         tether_distance: 0.,
         attack_range: 1.,

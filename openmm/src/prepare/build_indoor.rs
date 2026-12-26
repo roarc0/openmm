@@ -82,7 +82,7 @@ pub(crate) fn extract_blv_collision(
 
         if is_floor || is_ceiling {
             for i in 0..verts.len().saturating_sub(2) {
-                let mut tri = CollisionTriangle::new(verts[0], verts[i + 1], verts[i + 2], normal);
+                let mut tri = CollisionTriangle::new(verts[0], verts[i + 1], verts[i + 2]);
                 tri.blv_face = Some(face_idx);
                 if is_floor {
                     floors.push(tri.clone());

@@ -3,7 +3,6 @@ use bevy::prelude::*;
 
 /// Info about a single clickable indoor face.
 pub struct FaceInfo {
-    pub face_index: usize,
     pub event_id: u16,
     pub normal: Vec3,
     pub plane_dist: f32,

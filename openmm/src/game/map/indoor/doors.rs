@@ -312,9 +312,7 @@ pub(crate) fn door_animation_system(
                         }
                     })
                     .collect();
-                new_ceilings.push(crate::game::map::collision::CollisionTriangle::new(
-                    v[0], v[1], v[2], cf.normal,
-                ));
+                new_ceilings.push(crate::game::map::collision::CollisionTriangle::new(v[0], v[1], v[2]));
             }
         }
         colliders.dynamic_ceilings = new_ceilings;

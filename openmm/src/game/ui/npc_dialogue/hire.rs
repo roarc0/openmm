@@ -68,8 +68,7 @@ pub(super) fn handle(
             let image = assets
                 .load_icon(&format!("NPC{:03}", npc.portrait), &mut images)
                 .unwrap_or_default();
-            let size = images.get(&image).map_or(Vec2::ZERO, |img| img.size().as_vec2());
-            commands.insert_resource(NpcPortrait { image, size });
+            commands.insert_resource(NpcPortrait { image });
             commands.insert_resource(NpcProfile {
                 follower: Some(slot),
                 hire_label: Some(label(Label::Dismiss).replace("%s", &npc.name)),

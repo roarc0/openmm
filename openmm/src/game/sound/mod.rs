@@ -25,6 +25,7 @@ pub struct SoundManager {
 impl SoundManager {
     /// Build a SoundManager from already-loaded game assets.
     /// Returns None if dsounds or Audio.snd are missing.
+    #[cfg(any(test, feature = "editor"))]
     pub fn from_game_assets(game_assets: &GameAssets) -> Option<Self> {
         let dsounds = game_assets.dsounds()?.clone();
         let snd_archive = game_assets.get_snd("audio")?.clone();
@@ -108,39 +109,6 @@ impl SoundManager {
         let handle = audio_sources.add(source);
         self.cache.insert(sound_id, handle.clone());
         Some(handle)
-    }
-
-    /// Look up a sound by name in dsounds, then load it.
-    /// Returns None (silently) if the name isn't registered in dsounds.
-    pub fn load_sound_by_name(
-        &mut self,
-        name: &str,
-        audio_sources: &mut Assets<AudioSource>,
-    ) -> Option<Handle<AudioSource>> {
-        let id = self.dsounds.get_by_name(name)?.sound_id;
-        self.load_sound(id, audio_sources)
-    }
-
-    /// Retrieve or extract audio bytes for an SMK video, caching the Bevy handle.
-    pub fn get_video_audio(
-        &mut self,
-        video: &str,
-        game_assets: &GameAssets,
-        audio_sources: &mut Assets<AudioSource>,
-    ) -> Option<Handle<AudioSource>> {
-        let key = format!("video/{}", video);
-        if let Some(handle) = self.track_cache.get(&key) {
-            return Some(handle.clone());
-        }
-
-        if let Some(wav) = game_assets.smk_audio(video)
-            && !wav.is_empty()
-        {
-            let handle = audio_sources.add(AudioSource { bytes: wav.into() });
-            self.track_cache.insert(key, handle.clone());
-            return Some(handle);
-        }
-        None
     }
 
     /// Retrieve or read music bytes for a track, caching the Bevy handle.

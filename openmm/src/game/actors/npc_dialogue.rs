@@ -8,8 +8,6 @@ use crate::screens::PropertySource;
 #[derive(Resource)]
 pub struct NpcPortrait {
     pub image: Handle<Image>,
-    /// Natural pixel size of the portrait.
-    pub size: Vec2,
 }
 
 /// Resource holding the NPC name and all profession data for display under the portrait.
@@ -75,8 +73,7 @@ pub fn prepare_npc_dialogue(
         .then(|| game_assets.load_icon(&format!("NPC{portrait_id:03}"), images))
         .flatten()
         .unwrap_or_default();
-    let size = images.get(&image).map_or(Vec2::ZERO, |img| img.size().as_vec2());
-    let portrait = NpcPortrait { image, size };
+    let portrait = NpcPortrait { image };
 
     // Greeting text from npcbtb: look up greeting_id, match personality code to NPC type column.
     // Default to greeting 1 (generic peasant greeting) when no EVT override exists.

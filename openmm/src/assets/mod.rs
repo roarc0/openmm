@@ -51,22 +51,6 @@ impl GameAssets {
         self.assets.data().proftext_table.as_ref()
     }
 
-    pub fn scroll(&self) -> Option<&openmm_data::scroll::ScrollTable> {
-        self.assets.data().scroll_table.as_ref()
-    }
-
-    pub fn trans(&self) -> Option<&openmm_data::trans::TransTable> {
-        self.assets.data().trans_table.as_ref()
-    }
-
-    pub fn passwords(&self) -> Option<&openmm_data::passwords::PasswordsTable> {
-        self.assets.data().passwords_table.as_ref()
-    }
-
-    pub fn merchant(&self) -> Option<&openmm_data::merchant::MerchantTable> {
-        self.assets.data().merchant_table.as_ref()
-    }
-
     /// Game-engine API: decoded, game-ready assets (sprites, bitmaps, icons, fonts, NPC tables).
     pub fn lod(&self) -> openmm_data::assets::LodDecoder<'_> {
         self.assets.lod()

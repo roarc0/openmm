@@ -102,7 +102,6 @@ pub struct PreparedDoorFace {
 
 /// Data for a clickable indoor face.
 pub struct ClickableFaceData {
-    pub face_index: usize,
     pub event_id: u16,
     pub normal: Vec3,
     pub plane_dist: f32,
@@ -119,7 +118,6 @@ pub struct OccluderFaceData {
 /// Data for a touch-triggered indoor face (EVENT_BY_TOUCH flag).
 /// These fire events when the player walks near/over them.
 pub struct TouchTriggerFaceData {
-    pub face_index: usize,
     pub event_id: u16,
     /// Center of the face in Bevy coordinates (for distance check).
     pub center: Vec3,
@@ -132,10 +130,6 @@ pub struct PreparedModel {
     pub sub_meshes: Vec<PreparedSubMesh>,
     /// BSP model name (e.g. "TavFrntW", "ArmoryW", "GenStorE").
     pub name: String,
-    /// Model center position in Bevy coordinates.
-    pub position: Vec3,
-    /// Unique event IDs from this model's faces (cog_trigger_id values > 0).
-    pub event_ids: Vec<u16>,
 }
 
 pub struct PreparedSubMesh {
@@ -179,7 +173,6 @@ pub struct PreparedWorld {
             std::sync::Arc<crate::game::sprites::loading::AlphaMask>,
         ),
     >,
-    pub water_cells: Vec<bool>,
     pub terrain_lookup: openmm_data::terrain::TerrainLookup,
     /// Music track ID from mapstats.txt (maps to Music/{track}.mp3). 0 = no music.
     pub music_track: u8,

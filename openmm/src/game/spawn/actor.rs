@@ -103,7 +103,6 @@ pub fn spawn_actor(
         move_speed: params.move_speed,
         position: pos,
         hostile: params.hostile,
-        variant: params.variant,
         sound_ids: params.sound_ids,
         tether_distance: params.tether_distance,
         attack_range: params.attack_range,

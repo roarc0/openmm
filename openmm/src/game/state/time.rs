@@ -146,6 +146,7 @@ impl GameTime {
     /// Create GameTime from MM6 calendar fields.
     /// `month_0` is 0-indexed (0=Jan), `day_0` is 0-indexed (from party.bin).
     /// Epoch: midnight Jan 1, Year 1165.
+    #[cfg(test)]
     pub fn from_calendar(year: u32, month_0: u32, day_0: u32, hour: u32, minute: u32) -> Self {
         let total_minutes = time::from_calendar(year, month_0, day_0, hour, minute);
         Self {
@@ -157,6 +158,7 @@ impl GameTime {
 
     /// Export calendar fields (0-indexed month/day) for saving back to party.bin.
     /// Returns `(year, month_0, day_0, hour, minute)`.
+    #[cfg(test)]
     pub fn to_calendar(&self) -> (u32, u32, u32, u32, u32) {
         let total = self.total_minutes();
         let day_minutes = (total % 1440) as u32;

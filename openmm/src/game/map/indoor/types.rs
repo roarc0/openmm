@@ -12,7 +12,6 @@ use crate::game::interaction::raycast::{point_in_polygon, ray_plane_intersect};
 #[derive(Component)]
 pub struct DoorFace {
     pub door_index: usize,
-    pub face_index: usize,
     /// Per triangle-vertex: whether it moves with the door.
     pub is_moving_vertex: Vec<bool>,
     /// Base vertex positions (Bevy coords) at door distance=0.

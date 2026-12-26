@@ -113,7 +113,6 @@ fn spawn_door_faces(
             super::effects::Facet(df.face_index),
             DoorFace {
                 door_index: df.door_index,
-                face_index: df.face_index,
                 is_moving_vertex: df.is_moving_vertex.clone(),
                 base_positions: df.base_positions.clone(),
                 uv_rate: df.uv_rate,
@@ -196,7 +195,6 @@ fn build_clickable_faces(prepared: &PreparedIndoorWorld) -> crate::game::interac
         .clickable_faces
         .iter()
         .map(|cf| crate::game::interaction::clickable::FaceInfo {
-            face_index: cf.face_index,
             event_id: cf.event_id,
             normal: cf.normal,
             plane_dist: cf.plane_dist,

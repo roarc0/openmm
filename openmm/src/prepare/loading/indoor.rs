@@ -162,9 +162,8 @@ pub(super) fn step_build_models_indoor(
     let clickable_faces: Vec<ClickableFaceData> = blv
         .faces
         .iter()
-        .enumerate()
-        .filter(|(_, f)| f.is_clickable() && f.event_id != 0 && f.num_vertices >= 3)
-        .filter_map(|(i, face)| {
+        .filter(|f| f.is_clickable() && f.event_id != 0 && f.num_vertices >= 3)
+        .filter_map(|face| {
             let verts = blv_face_verts(face, blv);
             if verts.len() < 3 {
                 return None;
@@ -172,7 +171,6 @@ pub(super) fn step_build_models_indoor(
             let normal = blv_face_normal(face);
             let plane_dist = normal.dot(verts[0]);
             Some(ClickableFaceData {
-                face_index: i,
                 event_id: face.event_id,
                 normal,
                 plane_dist,
@@ -185,9 +183,8 @@ pub(super) fn step_build_models_indoor(
     let touch_trigger_faces: Vec<TouchTriggerFaceData> = blv
         .faces
         .iter()
-        .enumerate()
-        .filter(|(_, f)| f.is_touch_trigger() && f.event_id != 0 && f.num_vertices >= 3)
-        .filter_map(|(i, face)| {
+        .filter(|f| f.is_touch_trigger() && f.event_id != 0 && f.num_vertices >= 3)
+        .filter_map(|face| {
             let verts = blv_face_verts(face, blv);
             if verts.len() < 3 {
                 return None;
@@ -198,7 +195,6 @@ pub(super) fn step_build_models_indoor(
             let max = verts.iter().copied().reduce(|a, b| a.max(b))?;
             let radius = (max - min).length() * 0.5;
             Some(TouchTriggerFaceData {
-                face_index: i,
                 event_id: face.event_id,
                 center,
                 radius: radius.max(128.0), // minimum trigger radius
@@ -247,8 +243,6 @@ pub(super) fn step_build_models_indoor(
             })
             .collect(),
         name: "blv_faces".to_string(),
-        position: Vec3::ZERO,
-        event_ids: vec![],
     }];
     // Spawn position: prefer LoadRequest.spawn_position (set by MoveToMap),
     // then try the map's own EVT for a self-referencing MoveToMap (entry point),

@@ -89,7 +89,6 @@ pub fn spawn_bsp_clickable_faces(commands: &mut Commands, prepared: &PreparedWor
             let plane_dist = normal.dot(verts[0]);
             // All visible faces are clickable — faces without events show "Nothing here".
             outdoor_clickable.push(crate::game::interaction::clickable::FaceInfo {
-                face_index: 0,
                 event_id: face.cog_trigger_id,
                 normal,
                 plane_dist,

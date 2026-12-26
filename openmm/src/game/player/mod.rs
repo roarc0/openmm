@@ -8,8 +8,6 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
-use openmm_data::odm::{ODM_PLAY_SIZE, ODM_TILE_SCALE};
-
 use crate::GameState;
 use crate::game::InGame;
 use crate::game::map::collision::{BuildingColliders, probe_ground_height};
@@ -28,7 +26,6 @@ const FLY_SPEED: f32 = 1920.0;
 const ROTATION_SPEED: f32 = 1.8;
 const EYE_HEIGHT: f32 = 140.0;
 const GRAVITY: f32 = 9800.0;
-const MAX_SLOPE_HEIGHT: f32 = 200.0;
 const JUMP_VELOCITY: f32 = 1300.0;
 const COLLISION_RADIUS: f32 = 24.0;
 
@@ -93,10 +90,8 @@ pub struct PlayerSettings {
     pub rotation_speed: f32,
     pub eye_height: f32,
     pub gravity: f32,
-    pub max_slope_height: f32,
     pub jump_velocity: f32,
     pub collision_radius: f32,
-    pub max_xz: f32,
 }
 
 impl Default for PlayerSettings {
@@ -109,10 +104,8 @@ impl Default for PlayerSettings {
             rotation_speed: ROTATION_SPEED,
             eye_height: EYE_HEIGHT,
             gravity: GRAVITY,
-            max_slope_height: MAX_SLOPE_HEIGHT,
             jump_velocity: JUMP_VELOCITY,
             collision_radius: COLLISION_RADIUS,
-            max_xz: ODM_TILE_SCALE * ODM_PLAY_SIZE as f32 / 2.0,
         }
     }
 }

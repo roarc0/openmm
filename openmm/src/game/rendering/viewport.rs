@@ -26,21 +26,11 @@ pub(super) const REF_W: f32 = 640.0;
 pub(super) const FOOTER_EXPOSED_H: f32 = 19.0; // FOOTER_H(24) - FOOTER_OVERLAP(10) + FOOTER_LIFT(5)
 
 pub(super) struct HudDimensions {
-    pub scale_x: f32,
     pub scale_y: f32,
     pub border1_w: f32,
-    pub border1_h: f32,
-    pub border2_w: f32,
     pub border2_h: f32,
-    pub border3_w: f32,
     pub border3_h: f32,
     pub border4_w: f32,
-    pub tap_w: f32,
-    pub tap_h: f32,
-    pub footer_w: f32,
-    pub footer_h: f32,
-    pub compass_w: f32,
-    pub compass_h: f32,
 }
 
 impl HudDimensions {
@@ -59,36 +49,17 @@ pub(super) fn hud_dimensions(width: f32, height: f32, ui: &UiAssets) -> HudDimen
             .map(|(w, h)| (w as f32, h as f32))
             .unwrap_or((fw, fh))
     };
-    let dim = |name: &str| -> (f32, f32) {
-        ui.dimensions(name)
-            .map(|(w, h)| (w as f32, h as f32))
-            .unwrap_or((0.0, 0.0))
-    };
-
     let border1 = dim_or("border1.pcx", 172.0, 339.0);
     let border2 = dim_or("border2.pcx", 469.0, 109.0);
     let border3 = dim_or("border3", 468.0, 8.0);
     let border4 = dim_or("border4", 8.0, 344.0);
-    let tap1 = dim_or("tap1", 172.0, 142.0);
-    let footer = dim_or("footer", 483.0, 24.0);
-    let compass = dim("compass");
 
     HudDimensions {
-        scale_x,
         scale_y,
         border1_w: border1.0 * scale_x,
-        border1_h: (border1.1 - 1.0) * scale_y,
-        border2_w: border2.0 * scale_x,
         border2_h: border2.1 * scale_y,
-        border3_w: border3.0 * scale_x,
         border3_h: border3.1 * scale_y,
         border4_w: border4.0 * scale_x,
-        tap_w: tap1.0 * scale_x,
-        tap_h: tap1.1 * scale_y,
-        footer_w: footer.0 * scale_x,
-        footer_h: footer.1 * scale_y,
-        compass_w: compass.0 * scale_x,
-        compass_h: compass.1 * scale_y,
     }
 }
 

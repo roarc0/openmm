@@ -55,8 +55,6 @@ pub struct Actor {
     pub wander_target: Vec3,
     pub facing_yaw: f32,
     pub hostile: bool,
-    /// A/B/C difficulty variant: 1=A (base), 2=B, 3=C.
-    pub variant: u8,
     /// Sound IDs: [attack, die, got_hit, fidget]. Use `ActorSoundSlot` for indexing.
     pub sound_ids: [u16; 4],
     /// Seconds until next fidget sound attempt.
@@ -105,7 +103,6 @@ pub struct ActorParams {
     pub move_speed: f32,
     pub position: Vec3,
     pub hostile: bool,
-    pub variant: u8,
     pub sound_ids: [u16; 4],
     pub tether_distance: f32,
     pub attack_range: f32,
@@ -155,7 +152,6 @@ impl Actor {
             wander_target: pos,
             facing_yaw: 0.0,
             hostile: p.hostile,
-            variant: p.variant,
             sound_ids: p.sound_ids,
             fidget_timer: (pos.x * 0.013 + pos.z * 0.019).abs().fract() * 15.0 + 5.0,
             attack_range: p.attack_range,
