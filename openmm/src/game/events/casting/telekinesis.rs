@@ -55,9 +55,9 @@ pub(crate) struct Reach<'w, 's> {
 }
 
 impl Reach<'_, '_> {
-    pub(super) fn activate(&mut self, world: &WorldState) -> Option<()> {
+    pub(super) fn activate(&mut self, _world: &WorldState) -> Option<()> {
         let cam = self.camera.single().ok()?;
-        let evt = self.map.as_ref()?.evt.as_ref()?;
+        let map = self.map.as_ref()?;
         let origin = cam.translation();
         let dir = *cam.forward();
         let mut limit = self.config.draw_distance;
@@ -69,11 +69,14 @@ impl Reach<'_, '_> {
             for face in &faces.faces {
                 if let Some(t) = intersect(face, origin, dir, limit) {
                     limit = t;
-                    selected = Some(face.event_id);
+                    selected = Some((face.event_id, None));
                 }
             }
         }
         for (info, tf, sheet) in &self.objects {
+            if info.hidden {
+                continue;
+            }
             let center = tf.translation();
             let (w, h, mask) = if let Some(sheet) = sheet {
                 let Some(&(w, h)) = sheet.state_dimensions.get(sheet.current_state) else {
@@ -90,18 +93,26 @@ impl Reach<'_, '_> {
                 && t < limit
             {
                 limit = t;
-                selected = Some(
-                    world
-                        .game_vars
-                        .event_overrides
-                        .get(&info.billboard_index)
-                        .copied()
-                        .unwrap_or(info.event_id),
-                );
+                selected = Some((
+                    info.global_event.unwrap_or(info.event_id),
+                    info.global_event.map(|_| info.billboard_index),
+                ));
             }
         }
-        let id = selected.filter(|&id| id != 0 && evt.events.get(&id).is_some_and(|steps| !steps.is_empty()))?;
-        self.queue.as_mut()?.push_all(id, evt);
+        let (id, source) = selected?;
+        let evt = if source.is_some() {
+            map.global.as_ref()?
+        } else {
+            map.evt.as_ref()?
+        };
+        if id == 0 || evt.events.get(&id)?.is_empty() {
+            return None;
+        }
+        if let Some(index) = source {
+            self.queue.as_mut()?.push_decoration(id, index, evt);
+        } else {
+            self.queue.as_mut()?.push_all(id, evt);
+        }
         Some(())
     }
 }

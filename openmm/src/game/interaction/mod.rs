@@ -25,6 +25,8 @@ const MAX_INTERACT_RANGE: f32 = 512.0;
 /// Component on billboard/decoration entities that have EVT events.
 #[derive(Component)]
 pub struct DecorationInfo {
+    pub global_event: Option<u16>,
+    pub hidden: bool,
     pub event_id: u16,
     pub position: Vec3,
     /// Index into the map's billboard array (for SetSprite targeting).
@@ -55,6 +57,8 @@ impl DecorationInfo {
         mask: Option<Arc<AlphaMask>>,
     ) -> Self {
         Self {
+            global_event: None,
+            hidden: dec.hidden,
             event_id: dec.event_id as u16,
             position,
             billboard_index: dec.billboard_index,

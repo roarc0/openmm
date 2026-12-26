@@ -158,6 +158,7 @@ fn campaign_question_targets_and_alternate_answers() {
                 assert!(!strings[0].is_empty(), "{map} {id}");
                 let mut pending = Continuation {
                     sequence: EventSequence {
+                        decoration: None,
                         event_id: Some(id),
                         steps: steps.clone(),
                         entry: index + 1,
@@ -238,6 +239,7 @@ fn modal_keyboard_resumes_exactly_once_and_cancellation_drops_the_script() {
         ];
         app.world_mut().resource_mut::<EventQueue>().waiting = Some(Continuation {
             sequence: EventSequence {
+                decoration: None,
                 event_id: Some(9),
                 steps,
                 entry: 1,

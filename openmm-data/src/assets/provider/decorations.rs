@@ -6,6 +6,7 @@ use crate::assets::{billboard::Billboard, blv::BlvDecoration};
 /// A single resolved decoration (billboard/spawn point) from an outdoor map.
 #[derive(Clone)]
 pub struct DecorationEntry {
+    pub hidden: bool,
     /// MM6 world coordinates [x, y, z].
     pub position: [i32; 3],
     /// Resolved sprite root name (e.g. "shp" for a directional tree, "fount1" for a fountain).
@@ -68,7 +69,7 @@ impl Decorations {
 
     /// Build a decoration roster from the ODM billboard list.
     ///
-    /// Filters out invisible, marker, and no-draw decorations.
+    /// Filters out marker, and no-draw decorations.
     /// Resolves sprite names, detects directional sprites, pre-extracts DSFT scale,
     /// and pre-computes world dimensions for non-directional sprites.
     pub fn load(assets: &Assets, odm_billboards: &[Billboard]) -> Result<Self, Box<dyn Error>> {
@@ -76,11 +77,6 @@ impl Decorations {
         let mut entries = Vec::new();
 
         for (billboard_index, bb) in odm_billboards.iter().enumerate() {
-            // Skip invisible billboards
-            if bb.data.is_original_invisible() {
-                continue;
-            }
-
             // Resolve declist item; skip if not found
             let Some(declist_item) = lod.billboard_item(bb.data.declist_id) else {
                 log::warn!(
@@ -138,6 +134,7 @@ impl Decorations {
             };
 
             entries.push(DecorationEntry {
+                hidden: bb.data.is_original_invisible(),
                 position,
                 sprite_name,
                 is_directional,
@@ -171,7 +168,7 @@ impl Decorations {
     ///
     /// BLV decorations use a string name (e.g. "Torch01") rather than a reliable
     /// declist_id (pristine files always store 0). We resolve via name-based lookup.
-    /// Markers ("Party Start"), invisible, and no-draw entries are filtered out.
+    /// Markers ("Party Start") and no-draw entries are filtered out.
     pub fn from_blv(assets: &Assets, blv_decorations: &[BlvDecoration]) -> Result<Self, Box<dyn Error>> {
         let lod = assets.lod();
         let mut entries = Vec::new();
@@ -234,6 +231,7 @@ impl Decorations {
             };
 
             entries.push(DecorationEntry {
+                hidden: dec.flags & 0x20 != 0,
                 position: dec.position,
                 sprite_name,
                 is_directional,
@@ -303,3 +301,126 @@ fn find_directional_root(name: &str, assets: &Assets) -> Option<String> {
 #[cfg(test)]
 #[path = "decorations_tests.rs"]
 mod tests;
+
+/// Dispatch tables 0x455298 (eligible IDs) and 0x4551D0 (roll handlers).
+/// Keep the installation's data-driven selection separate from local EVT ids.
+#[derive(Default)]
+pub struct GlobalDecorations(Vec<u8>);
+impl GlobalDecorations {
+    pub(super) fn read(exe: &[u8]) -> Self {
+        let Some(table) = exe.get(0x551d0..0x55211) else {
+            return Self::default();
+        };
+        let Some(eligible) = exe.get(0x55298..0x552d9) else {
+            return Self::default();
+        };
+        if !exe
+            .get(0x551a4..0x551a8)
+            .is_some_and(|p| p == 0x45507fu32.to_le_bytes())
+        {
+            return Self::default();
+        }
+        Self(
+            table
+                .iter()
+                .zip(eligible)
+                .map(|(&branch, &skip)| if skip == 0 { branch } else { u8::MAX })
+                .collect(),
+        )
+    }
+
+    pub fn roll(&self, id: u16, mut random: impl FnMut(usize) -> usize) -> Option<u16> {
+        let kind = *self.0.get(usize::from(id.checked_sub(118)?))?;
+        if kind >= 10 {
+            return None;
+        }
+        let r = random(100);
+        // MM6.exe 0x455050. The selector byte indexes GLOBAL.EVT from 400.
+        let selector = match kind {
+            0 => {
+                if r < 50 {
+                    47
+                } else {
+                    48 + random(10)
+                }
+            }
+            1 => {
+                if r < 20 {
+                    37
+                } else {
+                    36
+                }
+            }
+            2 => 31 + [40, 70, 90].partition_point(|&v| v <= r),
+            3 => 43 + r / 25,
+            4 => 29 + r / 50,
+            5 => 35,
+            6 => 10 + (r / 10).saturating_sub(2),
+            7 => 39 + [40, 70, 90].partition_point(|&v| v <= r),
+            8 => 25 + [80, 90, 97].partition_point(|&v| v <= r),
+            9 => {
+                if r < 20 {
+                    19
+                } else {
+                    23
+                }
+            }
+            _ => return None,
+        };
+        Some(400 + selector as u16)
+    }
+}
+
+#[test]
+#[ignore = "requires installed MM6 archives and executable"]
+fn original_decoration_rolls_select_global_scripts() {
+    let assets = crate::test_lod().unwrap();
+    let table = &assets.data().decoration_events;
+    let global = crate::EvtFile::parse(&assets, "global").unwrap();
+    let mut ids = Vec::new();
+    for id in 0..=200 {
+        if table.roll(id, |_| 0).is_none() {
+            continue;
+        }
+        ids.push(id);
+        for r in 0..100 {
+            let event = table.roll(id, |n| r % n).unwrap();
+            assert!(global.events.contains_key(&event), "{id} {r} {event}");
+        }
+    }
+    assert_eq!(
+        ids,
+        [118, 119, 120, 121, 146, 154, 155, 158, 162, 163, 164, 166, 167, 182]
+    );
+    assert_eq!(table.roll(163, |_| 29), Some(410));
+    assert_eq!(table.roll(163, |_| 30), Some(411));
+    assert_eq!(table.roll(182, |_| 20), Some(423));
+}
+
+#[test]
+#[ignore = "requires installed MM6 archives"]
+fn original_sprite_replacements_resolve() {
+    let assets = crate::test_lod().unwrap();
+    let lod = assets.lod();
+    let mut total = 0;
+    for file in assets.files_in("games").unwrap() {
+        let name = file.to_lowercase();
+        let Some((stem, "odm" | "blv")) = name.rsplit_once('.') else {
+            continue;
+        };
+        let evt = crate::EvtFile::parse(&assets, stem).unwrap();
+        for step in evt.events.values().flatten() {
+            if let crate::evt::GameEvent::SetSprite { sprite_name, .. } = &step.event {
+                total += 1;
+                if sprite_name == "0" {
+                    continue;
+                }
+                let (id, _) = lod
+                    .billboard_item_by_name(sprite_name)
+                    .unwrap_or_else(|| panic!("{stem} {sprite_name}"));
+                assert!(lod.billboard(sprite_name, id).is_some(), "{stem} {sprite_name}");
+            }
+        }
+    }
+    assert_eq!(total, 97);
+}

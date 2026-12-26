@@ -82,3 +82,7 @@ SetFacesBit can remove and restore static collision through DONT_BLOCK. Fluid an
 SetLight (0x20, executable 0x43d666) reads a zero-based BLV light slot. The 12-byte record holds flags at byte six. The executable clears bit 3 to turn a light on and sets it to turn it off. Preserve the full light table through preparation so dark slots never shift later IDs. Runtime switches restore the original point light intensity and checkpoint the override per map and slot. The installed archive test resolves all 312 references across ORACLE, PYRAMID, SCI-FI, SEWER and T4. The renderer still approximates MM6 light attenuation.
 
 PlaySound (0x03, executable 0x43df77) supplies two signed map coordinates. At 0x48f40f each zero component defaults independently to the party position. Seven installed records are centered. OUTE3 event 220 emits sound 26 at (-14600, 13500). OpenMM uses the listener's height and converts map Y to negative world Z for this spatial sound.
+
+### Decoration scripts
+
+Clicks and Telekinesis carry the source billboard index through the global script and prompt continuation. All 41 ChangeEvent commands occur in GLOBAL.EVT. A zero replacement hides the source. Nonzero replacements change its next script. OpenMM saves selectors and SetSprite overrides per map and source slot, so outdoor lazy spawning and checkpoint reloads can restore them. A named replacement uses its first resolved frame, scale and alpha mask. The 22 visibility-only commands preserve the previous image. See [C11](checks.md#c11) for executable addresses and limits.

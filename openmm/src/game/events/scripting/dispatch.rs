@@ -15,7 +15,6 @@ use crate::game::optional::OptionalWrite;
 use crate::game::player::party::Party;
 use crate::game::sound::SoundManager;
 use crate::game::sound::effects::PlayUiSoundEvent;
-use crate::game::sprites::material::SpriteMaterial;
 use crate::game::state::variables;
 use crate::game::ui::UiState;
 
@@ -36,17 +35,7 @@ pub(crate) struct TransitionParams<'w> {
 #[derive(SystemParam)]
 pub(crate) struct MapEntityParams<'w, 's> {
     pub lights: Query<'w, 's, (&'static crate::game::map::indoor::IndoorLight, &'static mut PointLight)>,
-    pub decorations: Query<
-        'w,
-        's,
-        (
-            &'static DecorationInfo,
-            &'static mut MeshMaterial3d<SpriteMaterial>,
-            &'static mut Mesh3d,
-            &'static mut Transform,
-        ),
-        Without<crate::game::player::Player>,
-    >,
+    pub decorations: Query<'w, 's, (Entity, &'static DecorationInfo)>,
     pub actors: Query<'w, 's, (&'static mut Actor, &'static mut Visibility)>,
     pub player: Query<'w, 's, &'static mut Transform, With<crate::game::player::Player>>,
     pub player_settings: Res<'w, crate::game::player::PlayerSettings>,
@@ -65,7 +54,6 @@ pub(crate) struct AudioParams<'w> {
     pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
     pub registry: Option<Res<'w, crate::screens::PropertyRegistry>>,
     pub fonts: Res<'w, crate::screens::fonts::GameFonts>,
-    pub meshes: ResMut<'w, Assets<Mesh>>,
 }
 
 /// Macro for concise stub logging in event arms.
@@ -128,7 +116,6 @@ pub(crate) fn process_events(
     map_events: Option<Res<MapEvents>>,
     game_assets: Res<GameAssets>,
     mut images: ResMut<Assets<Image>>,
-    mut sprite_materials: Option<ResMut<Assets<SpriteMaterial>>>,
     mut commands: Commands,
     mut ui: ResMut<UiState>,
     mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>,
@@ -550,18 +537,18 @@ pub(crate) fn process_events(
             }
             GameEvent::SetSprite {
                 decoration_id,
+                visibility,
                 sprite_name,
-                ..
             } => {
-                event_handlers::handle_set_sprite(
-                    *decoration_id,
-                    sprite_name,
-                    &game_assets,
-                    &mut images,
-                    sprite_materials.as_deref_mut(),
-                    &mut audio.meshes,
-                    &mut entities,
-                );
+                if let Ok(index) = usize::try_from(*decoration_id) {
+                    super::decorations::update(
+                        &mut world_state,
+                        &entities.decorations,
+                        &mut commands,
+                        index,
+                        |change| change.swap(*visibility, sprite_name),
+                    );
+                }
             }
             GameEvent::SetTextureOutdoors {
                 model,
@@ -893,7 +880,15 @@ pub(crate) fn process_events(
 
             // ── Misc ─────────────────────────────────────────────────
             GameEvent::ChangeEvent { new_event_id } => {
-                stub_event!("ChangeEvent", "event={}", new_event_id);
+                if let Some(index) = sequence.decoration {
+                    super::decorations::update(
+                        &mut world_state,
+                        &entities.decorations,
+                        &mut commands,
+                        index,
+                        |change| change.redirect(*new_event_id),
+                    );
+                }
             }
             GameEvent::InputString { .. } => {
                 let mut cont = super::prompt::Continuation {

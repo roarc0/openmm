@@ -8,7 +8,6 @@ use crate::game::map::spatial_index::EntitySpatialIndex;
 use crate::game::player::PlayerCamera;
 use crate::game::player::party::turns::Command as Turn;
 use crate::game::sprites::loading::SpriteSheet;
-use crate::game::state::WorldState;
 
 use super::clickable;
 use super::raycast::{billboard_hit_test, point_in_polygon, ray_plane_intersect, resolve_event_name};
@@ -51,7 +50,6 @@ pub(crate) struct WorldInteractParams<'w, 's> {
     pub spatial: Res<'w, EntitySpatialIndex>,
     pub event_queue: ResMut<'w, EventQueue>,
     pub attacks: Option<bevy::ecs::message::MessageWriter<'w, Turn>>,
-    pub world_state: Option<Res<'w, WorldState>>,
     pub ui: ResMut<'w, UiState>,
     pub cfg: Res<'w, GameConfig>,
     pub time: Res<'w, Time>,
@@ -94,7 +92,7 @@ pub(crate) fn world_interact_system(
     enum Hit {
         Face(u16, Option<String>),
         /// Carries (event_id, billboard_index, display_name)
-        Decoration(u16, usize, Option<String>),
+        Decoration(u16, Option<u16>, usize, Option<String>),
         Npc(i16, String),
         Monster(Entity, String),
     }
@@ -125,6 +123,9 @@ pub(crate) fn world_interact_system(
         .query_radius(origin.x, origin.z, params.cfg.draw_distance)
     {
         if let Ok((info, g_tf, sheet_opt)) = params.decorations.get(entity) {
+            if info.hidden {
+                continue;
+            }
             let center = g_tf.translation();
             if origin.distance_squared(center) > params.cfg.draw_distance * params.cfg.draw_distance {
                 continue;
@@ -153,7 +154,10 @@ pub(crate) fn world_interact_system(
                 && nearest.as_ref().is_none_or(|n| t < n.0)
             {
                 let name = resolve_event_name(info.event_id, &params.map_events).or_else(|| info.display_name.clone());
-                nearest = Some((t, Hit::Decoration(info.event_id, info.billboard_index, name)));
+                nearest = Some((
+                    t,
+                    Hit::Decoration(info.event_id, info.global_event, info.billboard_index, name),
+                ));
             }
             continue;
         }
@@ -227,22 +231,19 @@ pub(crate) fn world_interact_system(
                 }
             }
         }
-        Some((dist, Hit::Decoration(event_id, billboard_idx, name))) => {
+        Some((dist, Hit::Decoration(event_id, global, billboard_idx, name))) => {
             if let Some(name) = name {
                 params.ui.footer.set_status(&name, 2.0, now);
             }
             if dist < MAX_INTERACT_RANGE {
-                // ChangeEvent can redirect this decoration to a different script at runtime.
-                let effective_id = params
-                    .world_state
-                    .as_ref()
-                    .and_then(|ws| ws.game_vars.event_overrides.get(&billboard_idx))
-                    .copied()
-                    .unwrap_or(event_id);
-                if let Some(me) = params.map_events.as_ref()
-                    && let Some(evt) = me.evt.as_ref()
-                {
-                    params.event_queue.push_all(effective_id, evt);
+                if let Some(me) = params.map_events.as_ref() {
+                    if let Some(id) = global {
+                        if let Some(evt) = &me.global {
+                            params.event_queue.push_decoration(id, billboard_idx, evt);
+                        }
+                    } else if let Some(evt) = &me.evt {
+                        params.event_queue.push_all(event_id, evt);
+                    }
                 }
             }
         }
@@ -271,7 +272,10 @@ pub(crate) fn world_interact_system(
 /// Only fires on the rising edge (entering range), not while staying in range.
 pub(crate) fn decoration_proximity_system(
     player_query: Query<&Transform, With<Player>>,
-    mut triggers: Query<(&GlobalTransform, &mut DecorationTrigger)>,
+    mut triggers: Query<
+        (&GlobalTransform, &mut DecorationTrigger),
+        Without<crate::game::events::scripting::decorations::Hidden>,
+    >,
     map_events: Option<Res<MapEvents>>,
     mut event_queue: ResMut<EventQueue>,
 ) {

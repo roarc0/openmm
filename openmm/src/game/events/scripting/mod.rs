@@ -1,6 +1,7 @@
 //! EVT scripting engine: event queue, control flow, and event dispatch.
 
 mod control_flow;
+pub(crate) mod decorations;
 pub(crate) mod dispatch;
 mod progress;
 mod prompt;
@@ -18,6 +19,8 @@ pub struct EventDispatchPlugin;
 impl Plugin for EventDispatchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EventQueue>()
+            .add_systems(OnEnter(GameState::Game), decorations::initialize)
+            .add_systems(PostUpdate, decorations::apply.run_if(in_state(GameState::Game)))
             .init_resource::<summons::Cursor>()
             .add_systems(OnEnter(GameState::Game), summons::reset)
             .add_systems(

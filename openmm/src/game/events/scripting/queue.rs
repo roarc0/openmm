@@ -5,6 +5,7 @@ use openmm_data::evt::{EvtFile, EvtStep, GameEvent};
 /// An event sequence — a list of steps from one event_id, executed as a script.
 #[derive(Clone)]
 pub(crate) struct EventSequence {
+    pub decoration: Option<usize>,
     pub event_id: Option<u16>,
     pub steps: Vec<EvtStep>,
     pub entry: usize,
@@ -26,6 +27,17 @@ impl EventQueue {
         self.push_from(event_id, evt, 0);
     }
 
+    pub(crate) fn push_decoration(&mut self, id: u16, index: usize, global: &EvtFile) {
+        if let Some(steps) = global.events.get(&id).filter(|s| !s.is_empty()) {
+            self.sequences.push_back(EventSequence {
+                event_id: Some(id),
+                decoration: Some(index),
+                steps: steps.clone(),
+                entry: 0,
+            });
+        }
+    }
+
     /// Pop the next sequence from the front.
     pub(crate) fn pop(&mut self) -> Option<EventSequence> {
         self.sequences.pop_front()
@@ -34,6 +46,7 @@ impl EventQueue {
     /// Enqueue a single synthesized event (not from an EvtFile).
     pub fn push_single(&mut self, event: GameEvent) {
         self.sequences.push_back(EventSequence {
+            decoration: None,
             entry: 0,
             event_id: None,
             steps: vec![EvtStep { step: 0, event }],
@@ -46,6 +59,7 @@ impl EventQueue {
             && entry < steps.len()
         {
             self.sequences.push_back(EventSequence {
+                decoration: None,
                 event_id: Some(event_id),
                 steps: steps.clone(),
                 entry,
@@ -56,6 +70,7 @@ impl EventQueue {
     // A modal click may run one explicit dialogue sequence while map triggers stay paused.
     pub fn speak_to(&mut self, npc_id: i32) {
         self.dialogue = Some(EventSequence {
+            decoration: None,
             entry: 0,
             event_id: None,
             steps: vec![EvtStep {
@@ -67,6 +82,7 @@ impl EventQueue {
 
     pub fn select_topic(&mut self, id: u16, global: &EvtFile) {
         self.dialogue = global.events.get(&id).map(|steps| EventSequence {
+            decoration: None,
             entry: 0,
             event_id: Some(id),
             steps: steps.clone(),
@@ -115,6 +131,7 @@ mod tests {
     fn overlay_feedback_does_not_consume_map_script_steps() {
         let mut queue = EventQueue::default();
         queue.sequences.push_back(EventSequence {
+            decoration: None,
             entry: 0,
             event_id: Some(7),
             steps: vec![EvtStep {

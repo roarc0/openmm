@@ -28,6 +28,7 @@ pub use lod_decoder::LodDecoder;
 pub struct StaticGameData {
     pub projectiles: crate::assets::dobjlist::projectile::Projectiles,
     pub interface: crate::assets::interface::Interface,
+    pub decoration_events: decorations::GlobalDecorations,
     pub text: crate::assets::global_text::GlobalText,
     pub growth: Option<crate::assets::progression::Growth>,
     pub houses: Option<std::sync::Arc<crate::TwoDEvents>>,
@@ -122,6 +123,7 @@ impl StaticGameData {
         Ok(Self {
             text: crate::assets::global_text::GlobalText::load(assets).unwrap_or_default(),
             projectiles: crate::assets::dobjlist::projectile::Projectiles::load(assets, &exe),
+            decoration_events: decorations::GlobalDecorations::read(&exe),
             portals: crate::save::travel::Portals::read(&exe, assets),
             casting: crate::assets::spells::casting::CastingTable::read(&exe),
             interface: crate::assets::interface::Interface::load(assets, &exe),

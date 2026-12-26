@@ -126,3 +126,9 @@ Run `mutable_faces_are_isolated_and_oracle_lights_resolve` with ignored tests en
 **SummonMonsters · static and archive checks.** At 0x43DCE3–0x43DCF7 MM6.exe passes count on the stack, pool in ECX and tier in EDX. At 0x43EA10–0x43EA75 it builds a type 3 spawn point with radius 32 and monster index pool + 3 × tier, resolves the current map and calls 0x455910 with the count.
 
 `original_campaign_summons_resolve` exercises all 272 records using MapStats, monster tables, DSFT and the installed sprite archive. CD1 event 18 selects pool 3 tier 3. Its Air Elemental uses DSFT group aie3fla, sharing undirected frame aie1flA. Exact placement and RNG still require an original run.
+
+## C11
+
+**Decoration events and visibility.** Static inspection of MM6.exe at 0x455220–0x45527F shows a cap of 124 selectors for decorations without local events. The eligibility table at 0x455298 and roll dispatch at 0x4551D0 select 14 descriptor IDs. At 0x427D3B and 0x45BC20 the script number is the selector plus 400. ChangeEvent at 0x43CB48 stores the replacement byte or hides the source for zero. SetSprite at 0x43DBE3 uses flag 0x20 and treats the name "0" as a visibility-only operation.
+
+Run the installed tests original_decoration_rolls_select_global_scripts and original_sprite_replacements_resolve. They cover all percentage inputs, global script existence and the 97 SetSprite operands. The checkpoint unit test covers hiding, revealing and redirecting. A live comparison of initial RNG, animated replacements, child lights and native save slots remains open.

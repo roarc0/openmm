@@ -27,7 +27,7 @@ START | Verified | [C01](mm6/checks.md#c01) initial resources and time, [C02](mm
 SKILL | Verified | [C04](mm6/checks.md#c04) learned skill cost, mastery preservation and rank cap | Track acquisition and promotion separately under PARTY.
 DATA | Partial | [LOD inventory and edition](mm6/evidence.md), maps, tables and sprites read from disk | Test duplicate names, truncated payloads and edition differences without losing unknown bytes.
 EVT | Tested | [C05](mm6/checks.md#c05) reproduces all 14,477 command payloads from typed fields across 43 opcodes | Repeat the corpus check on each parser change.
-SCRIPT | Partial | [Dispatch](mm6/events.md) and [map timer tests](mm6/checks.md#c08) | Compare effects separately, including refill timers, summoning, spell damage and [map effects](mm6/checks.md#c09).
+SCRIPT | Partial | [Dispatch](mm6/events.md) and [map timer tests](mm6/checks.md#c08) | Compare effects separately, including refill timers and spell damage. Verify [map effects](mm6/checks.md#c09), [summons](mm6/checks.md#c10) and [decorations](mm6/checks.md#c11) in play.
 SAVE | Tested | [C06](mm6/checks.md#c06) local checkpoint and source preservation | Verify native DDM/DLV deltas, doors, overlays, beacons and original-engine readback on copies. See [persistence](mm6/persistence.md).
 TIME | Partial | [Calendar](mm6/world.md), rest, waiting, training and clock jumps | Measure seconds per game minute, pause, midnight, travel, interrupted rest and respawn.
 QUEST | Partial | [Branch catalogs](mm6/events.md), journal labels and variable dispatch | Run the letter case above, including a failed condition and duplicate reward check.

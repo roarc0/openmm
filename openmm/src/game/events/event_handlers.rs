@@ -16,7 +16,6 @@ use crate::game::map::coords::{mm6_position_to_bevy, mm6_to_bevy_yaw};
 use crate::game::optional::OptionalWrite;
 use crate::game::sound::SoundManager;
 use crate::game::sound::effects::PlayUiSoundEvent;
-use crate::game::sprites::material::SpriteMaterial;
 use crate::game::state::WorldState;
 use crate::game::ui::{self, HouseProfile, UiMode, UiState};
 use crate::prepare::loading::LoadRequest;
@@ -210,57 +209,6 @@ pub(super) fn handle_move_to_map(
     // Reset map vars on map transition
     world_state.game_vars.map_vars = [0; 100];
     event_queue.clear();
-}
-
-/// Handle SetSprite: replace a decoration's sprite mesh and material.
-pub(super) fn handle_set_sprite(
-    decoration_id: i32,
-    sprite_name: &str,
-    game_assets: &GameAssets,
-    images: &mut Assets<Image>,
-    sprite_materials: Option<&mut Assets<SpriteMaterial>>,
-    meshes: &mut Assets<Mesh>,
-    entities: &mut MapEntityParams,
-) {
-    info!("SetSprite: deco={} sprite='{}'", decoration_id, sprite_name);
-    let target_idx = decoration_id as usize;
-    // Find the target entity first to get declist_id and ground_y.
-    let target = entities
-        .decorations
-        .iter()
-        .find(|(d, ..)| d.billboard_index == target_idx)
-        .map(|(d, ..)| (d.declist_id, d.ground_y));
-    let Some((declist_id, ground_y)) = target else {
-        debug!("SetSprite: decoration {} not found", target_idx);
-        return;
-    };
-    let _declist_id = declist_id; // needed for future directional sprite swap
-    let Some(sprite_materials) = sprite_materials else {
-        return;
-    };
-    // New materials reference the shared tint storage buffer, so
-    // they pick up the current day/night tint automatically without
-    // any per-material write here. Default to regular; selflit sprite
-    // swaps aren't handled by the current SetSprite opcode.
-    let Some((new_mat, new_mesh, _new_w, new_h)) = crate::game::sprites::loading::load_static_decoration_sprite(
-        sprite_name,
-        game_assets.assets(),
-        images,
-        sprite_materials,
-        meshes,
-        false,
-    ) else {
-        warn!("SetSprite: sprite '{}' not found in LOD", sprite_name);
-        return;
-    };
-    for (deco_info, mut mat_handle, mut mesh_handle, mut transform) in entities.decorations.iter_mut() {
-        if deco_info.billboard_index == target_idx {
-            transform.translation.y = ground_y + new_h / 2.0;
-            mesh_handle.0 = new_mesh.clone();
-            mat_handle.0 = new_mat.clone();
-            break;
-        }
-    }
 }
 
 fn profession_day(monday_first: u32) -> u32 {

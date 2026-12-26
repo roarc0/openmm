@@ -102,7 +102,13 @@ pub fn rebuild_and_cull(
     player_query: Query<&GlobalTransform, With<Player>>,
     camera_query: Query<&GlobalTransform, With<crate::game::player::PlayerCamera>>,
     mut index: ResMut<EntitySpatialIndex>,
-    mut entities: Query<(Entity, &GlobalTransform, &mut Visibility), With<WorldEntity>>,
+    mut entities: Query<
+        (Entity, &GlobalTransform, &mut Visibility),
+        (
+            With<WorldEntity>,
+            Without<crate::game::events::scripting::decorations::Hidden>,
+        ),
+    >,
     #[cfg(feature = "perf_log")] mut perf: ResMut<crate::screens::debug::perf_log::PerfCounters>,
 ) {
     #[cfg(feature = "perf_log")]

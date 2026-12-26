@@ -797,31 +797,6 @@ pub fn load_decoration_directions(
     (dirs, dir_masks, max_w as f32, max_h as f32)
 }
 
-/// Load a static (single-frame, non-directional) decoration sprite by name and return the
-/// material, mesh, and world-space dimensions — ready to swap onto an existing entity.
-///
-/// Applies the DSFT group scale factor so the size matches what the spawn code produces.
-/// Returns `None` if the sprite is not found in the LOD.
-pub fn load_static_decoration_sprite(
-    sprite_name: &str,
-    assets: &DataAssets,
-    images: &mut Assets<Image>,
-    materials: &mut Assets<SpriteMaterial>,
-    meshes: &mut Assets<Mesh>,
-    selflit: bool,
-) -> Option<(Handle<SpriteMaterial>, Handle<Mesh>, f32, f32)> {
-    let name_lower = sprite_name.to_lowercase();
-    let img = assets.lod().sprite(&name_lower)?;
-    let dsft_scale = assets.lod().dsft_scale_for_group(&name_lower);
-    let w = img.width() as f32 * dsft_scale;
-    let h = img.height() as f32 * dsft_scale;
-    let bevy_img = crate::assets::dynamic_to_bevy_image(img);
-    let tex = images.add(bevy_img);
-    let mat = materials.add(unlit_billboard_material(tex, selflit));
-    let mesh = meshes.add(Rectangle::new(w, h));
-    Some((mat, mesh, w, h))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
