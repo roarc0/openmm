@@ -55,6 +55,11 @@ Cargo workspace with two crates:
 - OpenEnroth (C++ MM7 decompilation) when investigating MM6 formats but be careful because mm7 are different. Use it as a last resort because if we take the wrong path here we might introduce very nasty bugs. mm7 is different in many ways. Only look at this resource if you are desperate.
 
 ## Rules
+### Milestones and continuous improvement
+
+Commit tested, coherent features and useful milestones periodically during longer tasks. Review the diff, include the related documentation, and keep unrelated work separate. Respect explicit instructions about when to commit or push.
+
+Keep this guide and AGENTS.md aligned. Update them when verified game behavior, recurring mistakes or better testing practices reveal a durable improvement. Keep rules short, remove stale advice, and leave detailed evidence in the relevant feature docs.
 
 ### Keeping Documentation Updated
 
