@@ -47,7 +47,8 @@ pub enum Temperament {
     Suicidal,
 }
 impl Temperament {
-    pub fn from_str(name: &str) -> Self {
+    /// Decode the AI Type column of MONSTERS.TXT, including abbreviated values.
+    pub fn from_table(name: &str) -> Self {
         match name.as_bytes().first().map(u8::to_ascii_lowercase) {
             Some(b'w') => Self::Wimp,
             Some(b's') => Self::Suicidal,

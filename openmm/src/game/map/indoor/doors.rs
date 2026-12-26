@@ -244,7 +244,7 @@ pub(super) fn rebuild_geometry(doors: &BlvDoors, colliders: &mut DoorColliders, 
         let offset = Vec3::new(x, z, -y) * distance;
         let horizontal = face.normal.y.abs() > 0.7;
         let mut vertices = Vec::new();
-        for (i, base) in face.base_positions.chunks_exact(3).enumerate() {
+        for (i, base) in face.base_positions.as_chunks::<3>().0.iter().enumerate() {
             let tri: [Vec3; 3] = std::array::from_fn(|k| {
                 if face.is_moving.get(3 * i + k).copied().unwrap_or(false) {
                     base[k] + offset

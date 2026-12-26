@@ -89,7 +89,7 @@ pub(super) fn add(w: &mut World, name: &str, x: f32) -> Entity {
         sprite_half_height: w.resource::<PlayerSettings>().eye_height,
         collision_radius: 32.,
         can_fly: false,
-        ai_type: MonsterAiType::from_str(&stats.ai_type),
+        ai_type: MonsterAiType::from_table(&stats.ai_type),
     });
     actor.missile_user = profile.primary_missile();
     w.spawn((

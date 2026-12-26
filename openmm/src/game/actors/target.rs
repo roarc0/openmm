@@ -7,11 +7,13 @@ use crate::game::{map::indoor::OccluderFaces, player::PlayerCamera};
 use crate::system::config::GameConfig;
 use bevy::{ecs::system::SystemParam, prelude::*};
 
+type VisibleActors<'w, 's> =
+    Query<'w, 's, (Entity, &'static Actor, &'static GlobalTransform), (Without<DyingTimer>, Without<ActorDead>)>;
+
 #[derive(SystemParam)]
 pub(crate) struct CombatTargets<'w, 's> {
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<PlayerCamera>>,
-    actors:
-        Query<'w, 's, (Entity, &'static Actor, &'static GlobalTransform), (Without<DyingTimer>, Without<ActorDead>)>,
+    actors: VisibleActors<'w, 's>,
     walls: Option<ResMut<'w, OccluderFaces>>,
     cfg: Res<'w, GameConfig>,
 }

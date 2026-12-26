@@ -83,8 +83,6 @@ type Attackers<'w, 's> = Query<
 fn monster_attack_system(
     timing: ActorClock,
     mut incoming: Incoming,
-    mut commands: Commands,
-    clock: Res<crate::game::state::GameTime>,
     mut actors: Attackers,
     player: Query<&Transform, With<Player>>,
     settings: Res<PlayerSettings>,
@@ -114,9 +112,9 @@ fn monster_attack_system(
         }
         if !actor.hostile
             || actor.hp <= 0
-            || actor.effects.incapacitated(clock.ticks())
-            || actor.effects.afraid(clock.ticks())
-            || actor.effects.charmed(clock.ticks())
+            || actor.effects.incapacitated(timing.ticks())
+            || actor.effects.afraid(timing.ticks())
+            || actor.effects.charmed(timing.ticks())
         {
             if actor.winding.is_some() {
                 actor.winding = None;
@@ -147,15 +145,7 @@ fn monster_attack_system(
             let melee = actor.party_distance(transform.translation, player_pos, settings.eye_height)
                 < openmm_data::assets::monsters::behavior::MELEE;
             if *mode == MonsterAiMode::Aggro {
-                incoming.release(
-                    enemy,
-                    &actor,
-                    transform.translation,
-                    player_pos,
-                    melee,
-                    &mut commands,
-                    choice,
-                );
+                incoming.release(enemy, &actor, transform.translation, player_pos, melee, choice);
             }
             continue;
         }
@@ -181,7 +171,7 @@ fn monster_attack_system(
             actor.decision_delay = 0.25;
             continue;
         };
-        let slow = actor.effects.slowed(clock.ticks());
+        let slow = actor.effects.slowed(timing.ticks());
         actor.attack_timer = if !turn_based && !slow {
             actor.recovery_secs
         } else {
@@ -190,15 +180,7 @@ fn monster_attack_system(
         *anim_state = AnimationState::Attacking;
         let windup = enemy.0.windup(choice);
         if turn_based {
-            incoming.release(
-                enemy,
-                &actor,
-                transform.translation,
-                player_pos,
-                melee,
-                &mut commands,
-                choice,
-            );
+            incoming.release(enemy, &actor, transform.translation, player_pos, melee, choice);
             actor.attack_anim_remaining = windup.min(actor.attack_timer);
         } else {
             actor.winding = Some(choice);

@@ -69,7 +69,6 @@ type Movers<'w, 's> = Query<
 pub(super) fn monster_ai_system(
     timing: ActorClock,
     mut walls: Option<ResMut<crate::game::map::indoor::OccluderFaces>>,
-    clock: Res<crate::game::state::GameTime>,
     navigation: Navigation,
     player: Query<&Transform, With<Player>>,
     settings: Res<PlayerSettings>,
@@ -101,7 +100,7 @@ pub(super) fn monster_ai_system(
         if actor.hit_remaining > 0. {
             continue;
         }
-        if actor.effects.incapacitated(clock.ticks()) {
+        if actor.effects.incapacitated(timing.ticks()) {
             *anim_state = AnimationState::Idle;
             continue;
         }
@@ -109,12 +108,12 @@ pub(super) fn monster_ai_system(
         let Some(elapsed) = timing.elapsed(&actor, my_pos.distance_squared(player_pos)) else {
             continue;
         };
-        let dt = elapsed.seconds * if actor.effects.slowed(clock.ticks()) { 0.5 } else { 1. };
+        let dt = elapsed.seconds * if actor.effects.slowed(timing.ticks()) { 0.5 } else { 1. };
 
         let distance = actor.party_distance(my_pos, player_pos, settings.eye_height);
-        let afraid = actor.effects.afraid(clock.ticks())
+        let afraid = actor.effects.afraid(timing.ticks())
             || (actor.hostile && actor.ai_type.flees(actor.hp, actor.max_hp, distance, actor.attributes));
-        let charmed = actor.effects.charmed(clock.ticks()) || afraid;
+        let charmed = actor.effects.charmed(timing.ticks()) || afraid;
         if charmed || !actor.hostile {
             *ai_mode = MonsterAiMode::Wander;
         }

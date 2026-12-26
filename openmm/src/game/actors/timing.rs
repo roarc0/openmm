@@ -14,6 +14,7 @@ use openmm_data::save::character::RECOVERY_PER_SECOND;
 #[derive(SystemParam)]
 pub(super) struct ActorClock<'w> {
     time: Res<'w, Time>,
+    game_time: Res<'w, crate::game::state::GameTime>,
     schedule: Res<'w, GameTickConfig>,
     config: Res<'w, GameConfig>,
     round: Option<Res<'w, Round>>,
@@ -24,6 +25,9 @@ pub(super) struct Elapsed {
 }
 
 impl ActorClock<'_> {
+    pub fn ticks(&self) -> u64 {
+        self.game_time.ticks()
+    }
     pub fn phase(&self) -> Step {
         self.round.as_deref().map_or(Step::Waiting, |r| r.step)
     }

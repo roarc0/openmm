@@ -121,7 +121,7 @@ pub fn spawn_actor(
         sprite_half_height: sh / 2.0,
         collision_radius: collision_radius_from_sprite_width(sw),
         can_fly: params.can_fly,
-        ai_type: MonsterAiType::from_str(params.ai_type),
+        ai_type: MonsterAiType::from_table(params.ai_type),
     });
     if let Some(native) = params.native {
         actor.attributes = native.attributes;

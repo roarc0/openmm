@@ -62,27 +62,46 @@ pub(crate) struct Blow {
     origin: Option<Vec3>,
 }
 
+type Victims<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Actor,
+        &'static GlobalTransform,
+        Option<&'static CombatProfile>,
+    ),
+>;
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct AttackInput<'w, 's> {
+    commands: MessageReader<'w, 's, Command>,
+    flights: Query<'w, 's, &'static projectile::Flight>,
+    player: Query<'w, 's, &'static Transform, With<Player>>,
+    settings: Res<'w, PlayerSettings>,
+    layers: Res<'w, ScreenLayers>,
+}
+
 pub(super) fn attack(
-    mut spawn: Commands,
-    flights: Query<&projectile::Flight>,
+    input: AttackInput,
     mut swings: Option<MessageWriter<PlayUiSoundEvent>>,
-    mut commands: MessageReader<Command>,
-    mut targets: ParamSet<(
-        CombatTargets,
-        Query<(&mut Actor, &GlobalTransform, Option<&CombatProfile>)>,
-    )>,
-    player: Query<&Transform, With<Player>>,
-    settings: Res<PlayerSettings>,
+    mut targets: ParamSet<(CombatTargets, Victims)>,
     mut save: ResMut<ActiveSave>,
-    layers: Res<ScreenLayers>,
     mut strikes: Strikes,
 ) {
+    let AttackInput {
+        mut commands,
+        flights,
+        player,
+        settings,
+        layers,
+    } = input;
     let Strikes {
         party,
         assets,
         ui,
         clock,
         random,
+        commands: spawn,
         ..
     } = &mut strikes;
     let Some(clicked) = commands
@@ -160,7 +179,7 @@ pub(super) fn attack(
                     .map_or(0., |obj| f32::from(obj.speed) * obj.seconds());
                 from + forward * distance
             });
-            projectile::launch(&mut spawn, data, id, from, aim, Payload::Arrow(blow));
+            projectile::launch(spawn, data, id, from, aim, Payload::Arrow(blow));
         }
     } else if !ranged && let Some((target, (mut actor, tf, enemy))) = victim {
         strikes.resolve(target, &mut actor, tf, enemy, blow);

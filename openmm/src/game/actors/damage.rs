@@ -127,6 +127,7 @@ pub(crate) fn wound(party: &mut Party, save: &mut ActiveSave, i: usize, amount: 
 
 #[derive(SystemParam)]
 pub(super) struct Incoming<'w, 's> {
+    commands: Commands<'w, 's>,
     party: ResMut<'w, Party>,
     save: ResMut<'w, ActiveSave>,
     assets: Res<'w, GameAssets>,
@@ -179,7 +180,6 @@ impl Incoming<'_, '_> {
         from: Vec3,
         to: Vec3,
         melee: bool,
-        commands: &mut Commands,
         choice: openmm_data::assets::monsters::combat::Choice,
     ) -> bool {
         if !self.visible(from, to) {
@@ -225,10 +225,17 @@ impl Incoming<'_, '_> {
                                 Vec3::new(rng.index(1000) as f32 - 500., 0., rng.index(1000) as f32 - 500.)
                             };
                             let start = to + offset + Vec3::Y * 2500.;
-                            projectile::launch(commands, data, object, start, to + offset, Payload::Trap(bolt));
+                            projectile::launch(
+                                &mut self.commands,
+                                data,
+                                object,
+                                start,
+                                to + offset,
+                                Payload::Trap(bolt),
+                            );
                         }
                     } else {
-                        projectile::launch(commands, data, object, from, to, Payload::Trap(bolt));
+                        projectile::launch(&mut self.commands, data, object, from, to, Payload::Trap(bolt));
                     }
                 }
             }
@@ -246,7 +253,7 @@ impl Incoming<'_, '_> {
         }
         if let Attack::Projectile(missile) = attack {
             projectile::launch(
-                commands,
+                &mut self.commands,
                 self.assets.data(),
                 missile.id,
                 from,

@@ -194,20 +194,45 @@ fn contact(start: Vec3, dir: Vec3, center: Vec3, radius: f32) -> Option<f32> {
     (along + half >= 0.).then_some((along - half).max(0.))
 }
 
+type MovingShots<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut Transform,
+        &'static mut Visual,
+        Option<&'static mut Flight>,
+        Has<DropItem>,
+    ),
+>;
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct FlightScene<'w, 's> {
+    settings: Res<'w, PlayerSettings>,
+    actors: Query<'w, 's, (Entity, &'static Actor, &'static GlobalTransform)>,
+    player: Query<'w, 's, &'static Transform, (With<Player>, Without<Visual>)>,
+    walls: Option<ResMut<'w, OccluderFaces>>,
+    terrain: Option<Res<'w, TerrainHeightMap>>,
+    buildings: Option<Res<'w, BuildingColliders>>,
+}
+
 fn advance(
     mut commands: Commands,
     time: Res<Time>,
     assets: Res<GameAssets>,
-    settings: Res<PlayerSettings>,
-    mut shots: Query<(Entity, &mut Transform, &mut Visual, Option<&mut Flight>, Has<DropItem>)>,
-    actors: Query<(Entity, &Actor, &GlobalTransform)>,
-    player: Query<&Transform, (With<Player>, Without<Visual>)>,
-    mut walls: Option<ResMut<OccluderFaces>>,
-    terrain: Option<Res<TerrainHeightMap>>,
-    buildings: Option<Res<BuildingColliders>>,
+    mut shots: MovingShots,
+    scene: FlightScene,
     mut arrived: MessageWriter<Arrival>,
     mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
 ) {
+    let FlightScene {
+        settings,
+        actors,
+        player,
+        mut walls,
+        terrain,
+        buildings,
+    } = scene;
     let table = &assets.data().projectiles;
     for (entity, mut tf, mut visual, flight, drop_item) in &mut shots {
         let Some(obj) = table.get(visual.id) else {

@@ -267,11 +267,10 @@ pub(crate) fn update(
             party.active = i;
         }
     }
-    if !inspecting {
-        if (!party.capable(party.active) || delays[party.active] > 0)
-            && let Some(i) = party.ready_in_order(&delays, paused)
-        {
-            party.active = i;
-        }
+    if !inspecting
+        && (!party.capable(party.active) || delays[party.active] > 0)
+        && let Some(i) = party.ready_in_order(&delays, paused)
+    {
+        party.active = i;
     }
 }
