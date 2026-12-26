@@ -8,8 +8,10 @@ use crate::{
             npc_text::{SubstitutionContext, substitute_npc_text},
         },
         events::GENERATED_NPC_ID_BASE,
-        player::party::Party,
+        optional::OptionalWrite,
+        player::{air::AirMagic, party::Party},
         save::ActiveSave,
+        sound::effects::PlayUiSoundEvent,
         state::{GameTime, WorldState},
         ui::set_ui_mode,
     },
@@ -20,7 +22,7 @@ use bevy::{
 };
 use openmm_data::{
     assets::global_text::Label,
-    save::party::hire::HireAction,
+    save::party::hire::{HireAction, HireSpell},
     utils::time::{MINS_PER_DAY, MINS_PER_HOUR},
 };
 
@@ -54,6 +56,9 @@ pub(super) fn reset_daily(mut day: ResMut<HireDay>, clock: Res<GameTime>, mut sa
 
 pub(super) fn handle(
     mut requests: MessageReader<Command>,
+    mut air: Option<ResMut<AirMagic>>,
+    mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
+    time: Option<Res<Time>>,
     mut commands: Commands,
     mut profile: Option<ResMut<NpcProfile>>,
     mut save: ResMut<ActiveSave>,
@@ -130,6 +135,23 @@ pub(super) fn handle(
                 }
                 Ok(None) => continue,
                 Ok(Some(HireAction::PrepareFood(_))) => world.game_vars.food = save.party.food,
+                Ok(Some(HireAction::Cast(spell))) => {
+                    let now = clock.total_minutes();
+                    let indoor = save.map_name.is_indoor();
+                    let sound_id = spell.apply(&mut save.party, now, indoor);
+                    sounds.try_write(PlayUiSoundEvent { sound_id });
+                    if spell == HireSpell::Fly {
+                        if indoor {
+                            ui.footer.set_status(
+                                &label(Label::FlyIndoors),
+                                2.,
+                                time.as_ref().map_or(0., |t| t.elapsed_secs_f64()),
+                            );
+                        } else if let Some(air) = air.as_mut() {
+                            air.takeoff(now);
+                        }
+                    }
+                }
                 Ok(Some(HireAction::Heal { keep_conditions })) => {
                     for (member, saved) in party.members.iter_mut().zip(&mut save.party.characters) {
                         member.conditions &= keep_conditions;

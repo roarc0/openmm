@@ -72,6 +72,12 @@ impl SaveParty {
         let source = matches!(kind, PartyBuff::WaterWalk | PartyBuff::Fly).then_some(caster);
         grant(&mut self.raw[kind.offset()..][..16], power, mastery, expires, source);
     }
+    pub(super) fn grant_hire_movement(&mut self, kind: PartyBuff, power: u16, expires: u64) {
+        let row = &mut self.raw[kind.offset()..][..16];
+        grant(row, power, 3, expires, None);
+        // MM6 explicitly sets the no-upkeep bit after applying the buff.
+        row[15] |= 1;
+    }
     pub fn grant_protection(&mut self, kind: PartyBuff, power: u16, mastery: u16, expires: u64) {
         grant(&mut self.raw[kind.offset()..][..16], power, mastery, expires, None);
     }

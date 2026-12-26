@@ -48,6 +48,7 @@ pub enum Label {
     QuickSpell = 172,
     SelectTarget = 39,
     SpellFailed = 428,
+    FlyIndoors = 494,
     NoTarget = 496,
     SpellHit = 134,
     MeleeHit = 164,

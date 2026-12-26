@@ -169,6 +169,7 @@ fn divide_gold(amount: i32, professions: [u16; 2], costs: i64) -> (i32, i32) {
 pub enum HireAction {
     Heal { keep_conditions: u32 },
     PrepareFood(i32),
+    Cast(HireSpell),
 }
 
 const USED: usize = 0x34;
@@ -192,6 +193,10 @@ impl SaveParty {
             12 => HireAction::Heal { keep_conditions: 0 },
             33 => HireAction::PrepareFood(1),
             34 => HireAction::PrepareFood(2),
+            39 => HireAction::Cast(HireSpell::Fly),
+            40 => HireAction::Cast(HireSpell::WaterWalk),
+            42 => HireAction::Cast(HireSpell::Bless),
+            43 => HireAction::Cast(HireSpell::Heroism),
             _ => return None,
         })
     }
@@ -284,4 +289,72 @@ fn transport_uses_matching_jobs_and_takes_at_least_one_day() {
     party.recruit(&npc, 200, &mut gold).unwrap();
     assert_eq!(party.transport_days(&[], 57, 6), 2);
     assert_eq!(party.transport_days(&[], 57, 3), 1);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HireSpell {
+    Fly,
+    WaterWalk,
+    Bless,
+    Heroism,
+}
+
+impl HireSpell {
+    /// 0x4A2C04–0x4A2ECB. These buffs have no player caster and no mana upkeep.
+    /// The indoor Fly branch still consumes the daily action at 0x4A4021.
+    pub fn apply(self, party: &mut SaveParty, now: u64, indoor: bool) -> u32 {
+        use crate::save::buffs::{PartyBuff, Personal};
+        match self {
+            Self::Fly if indoor => 203,
+            Self::Fly => {
+                party.grant_hire_movement(PartyBuff::Fly, 1, now + 120);
+                0x2b52
+            }
+            Self::WaterWalk => {
+                party.grant_hire_movement(PartyBuff::WaterWalk, 0, now + 180);
+                0x2f08
+            }
+            Self::Bless | Self::Heroism => {
+                let (kind, sound) = if self == Self::Bless {
+                    (Personal::Bless, 0x36ba)
+                } else {
+                    (Personal::Heroism, 0x36ec)
+                };
+                for member in &mut party.characters {
+                    member.grant_personal(kind, 5, 3, now + 120);
+                }
+                sound
+            }
+        }
+    }
+}
+
+#[test]
+fn hire_spells_preserve_cost_free_flight_and_party_blessings() {
+    use crate::save::buffs::{PartyBuff, Personal};
+    let mut party = SaveParty::parse(&[0; super::PARTY_BIN_SIZE]);
+    assert_eq!(HireSpell::Fly.apply(&mut party, 20, true), 203);
+    assert!(party.buff(PartyBuff::Fly, 20).is_none());
+    for spell in [
+        HireSpell::Fly,
+        HireSpell::WaterWalk,
+        HireSpell::Bless,
+        HireSpell::Heroism,
+    ] {
+        spell.apply(&mut party, 20, false);
+    }
+    let bytes = party.to_bytes();
+    assert_eq!(bytes[0x234 + 15] & 1, 1);
+    assert_eq!(bytes[0x224 + 15] & 1, 1);
+    let loaded = SaveParty::parse(&bytes);
+    let flight = loaded.buff(PartyBuff::Fly, 139).unwrap();
+    assert_eq!((flight.power, flight.mastery, flight.caster), (1, 3, None));
+    assert!(loaded.buff(PartyBuff::Fly, 140).is_none());
+    assert!(loaded.buff(PartyBuff::WaterWalk, 199).is_some());
+    assert!(loaded.buff(PartyBuff::WaterWalk, 200).is_none());
+    for c in &loaded.characters {
+        assert_eq!(c.personal(Personal::Heroism, 139), Some(5));
+        assert_eq!(c.personal(Personal::Bless, 139), Some(5));
+        assert_eq!(c.personal(Personal::Bless, 140), None);
+    }
 }
