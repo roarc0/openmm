@@ -20,6 +20,8 @@ use crate::game::state::tick::GameTickSet;
 use openmm_data::ActorSoundSlot;
 use openmm_data::assets::monsters::behavior::{MELEE, MISSILE_HOLD, PURSUIT};
 
+mod route;
+pub(super) use route::Route;
 mod steering;
 use steering::Navigation;
 
@@ -90,6 +92,7 @@ pub(super) fn monster_ai_system(
     #[cfg(feature = "perf_log")]
     let mut steer_count: u32 = 0;
 
+    let mut searches = route::SEARCHES_PER_TICK;
     for (mut transform, mut actor, mut anim_state, mut ai_mode) in query.iter_mut() {
         if actor.hp <= 0 {
             continue;
@@ -182,7 +185,11 @@ pub(super) fn monster_ai_system(
         // ── Aggro: chase the player with obstacle steering ───────────────────
         if *ai_mode == MonsterAiMode::Aggro {
             let hold = if actor.missile_user { MISSILE_HOLD } else { MELEE };
+            if distance < hold && elapsed.check_sight {
+                actor.sight_blocked = walls.as_deref_mut().is_some_and(|w| w.blocked(my_pos, player_pos));
+            }
             if distance < hold && !actor.sight_blocked {
+                actor.route.clear();
                 let facing = player_pos - my_pos;
                 actor.facing_yaw = facing.x.atan2(facing.z);
                 if *anim_state == AnimationState::Walking {
@@ -194,7 +201,7 @@ pub(super) fn monster_ai_system(
                 {
                     steer_count += 1;
                 }
-                if !navigation.advance(&mut actor, &mut transform.translation, player_pos, dt) {
+                if !navigation.pursue(&mut actor, &mut transform.translation, player_pos, dt, &mut searches) {
                     *anim_state = AnimationState::Idle;
                 }
             }
@@ -202,6 +209,7 @@ pub(super) fn monster_ai_system(
         }
 
         // ── Wander: patrol near guard position ──────────────────────────────
+        actor.route.clear();
         actor.wander_timer -= dt;
 
         if actor.wander_timer <= 0.0 {

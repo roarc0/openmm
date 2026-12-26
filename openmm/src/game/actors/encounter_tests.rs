@@ -301,3 +301,73 @@ fn faction_alert_hit_and_death_do_not_chain_or_charge_for_witnesses() {
     assert!(!alerted(&w, unrelated) && !alerted(&w, frozen));
     assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);
 }
+
+fn dead_end() -> (World, Entity) {
+    use crate::game::map::{collision::CollisionWall, indoor::DoorColliders};
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 700.);
+    *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
+    let wall = |normal: Vec3, a: Vec3, b: Vec3| {
+        CollisionWall::new(
+            normal,
+            normal.dot(a),
+            &[a - 500. * Vec3::Y, b + 500. * Vec3::Y, b - 500. * Vec3::Y],
+        )
+    };
+    let a = Vec3::new(500., 0., -150.);
+    let b = Vec3::new(500., 0., 150.);
+    w.insert_resource(DoorColliders {
+        walls: vec![
+            wall(Vec3::X, a, b),
+            wall(Vec3::Z, a, a + 400. * Vec3::X),
+            wall(Vec3::Z, b, b + 400. * Vec3::X),
+        ],
+        ..default()
+    });
+    (w, id)
+}
+
+#[test]
+#[ignore = "uses the installed MM6 goblin profile"]
+fn opening_a_door_shortens_an_active_detour() {
+    use crate::game::map::indoor::DoorColliders;
+    let (mut w, id) = dead_end();
+    let x = |w: &World| w.get::<Transform>(id).unwrap().translation.x;
+    let mut reached_wall = false;
+    for _ in 0..100 {
+        w.run_schedule(FixedUpdate);
+        reached_wall |= x(&w) < 550.;
+        if reached_wall && x(&w) > 610. {
+            break;
+        }
+    }
+    assert!(reached_wall && x(&w) > 610.);
+    w.resource_mut::<DoorColliders>().walls.remove(0);
+    for _ in 0..48 {
+        w.run_schedule(FixedUpdate);
+    }
+    assert!(x(&w) < 500., "still following the detour at {}", x(&w));
+}
+
+#[test]
+#[ignore = "uses the installed MM6 goblin profile"]
+fn pursuit_backs_out_of_a_dead_end_before_closing_to_melee() {
+    let (mut w, id) = dead_end();
+    let mut escaped = false;
+    for _ in 0..500 {
+        w.run_schedule(FixedUpdate);
+        let at = w.get::<Transform>(id).unwrap().translation;
+        escaped |= at.x >= 932.;
+        if !escaped {
+            assert!(at.x >= 532. && at.z.abs() <= 118.01, "cut through wall at {at:?}");
+        }
+        if at.xz().length() < 340. {
+            assert!(escaped);
+            return;
+        }
+    }
+    panic!(
+        "failed to reach party, last position {:?}",
+        w.get::<Transform>(id).unwrap().translation
+    );
+}

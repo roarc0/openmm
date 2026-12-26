@@ -27,6 +27,8 @@ impl Navigation<'_> {
         // turn or a throttled actor must never jump across the whole wall.
         while budget > 0. {
             let step = budget.min(actor.collision_radius);
+            let target = actor.route.waypoint(*pos, target);
+            let step = step.min((target - *pos).xz().length());
             let mut offset = actor.cached_steer_offset;
             let (next, yaw) = steer(*pos, target, step, &mut offset, |dest| self.probe(actor, *pos, dest));
             actor.cached_steer_offset = offset;
@@ -40,7 +42,7 @@ impl Navigation<'_> {
         *pos != start
     }
 
-    fn probe(&self, actor: &Actor, from: Vec3, mut dest: Vec3) -> Vec3 {
+    pub(super) fn probe(&self, actor: &Actor, from: Vec3, mut dest: Vec3) -> Vec3 {
         let radius = actor.collision_radius;
         let height = actor.sprite_half_height;
         if let Some(walls) = &self.buildings {
