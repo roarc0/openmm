@@ -223,7 +223,9 @@ Run `cargo test -p openmm --lib encounter_tests -- --ignored` for occlusion, sim
 
 MM6.exe 0x42A019 asks for an actor within 0x1400 units. If no actor is selected, the weapon branches at 0x42A276 include a bow at 0x42A32C. That branch queues spell 100 with a zero target. The melee fallback at 0x42A22F applies a 30-tick minimum. The damage paths at 0x43183B and 0x431942 reach 0x403730. At 0x403761 a change to hostility type 4 subtracts 50 from the party reputation register at 0x908D48.
 
-OpenMM uses the camera direction for a free shot. Neutral actors never enter the automatic hostile list. A direct physical or spell hit can change their allegiance. The first damaging hit on a peaceful actor emits a reputation event. Comparing the exact aim volume, miss behavior, splash damage to bystanders and responses by nearby factions with the original remains open.
+OpenMM uses the camera direction for a free shot. Neutral actors never enter the automatic hostile list. A direct physical or spell hit can change their allegiance. The first damaging hit on a peaceful actor emits a reputation event. Comparing the exact aim volume, miss behavior, splash damage to bystanders and attack interruption timing with the original remains open.
+
+MM6.exe calls 0x432550 on hits (0x4038D9) and deaths (0x40318B). Actor families use three consecutive one-based monster IDs each. Families 40, 41 and 44 share alerts. The routine checks eligibility at 0x409170 and uses the integer XYZ estimate at 0x445360 with a strict limit of 4096. It does not read EVT groups or trace a sight ray. OpenMM saves the resulting full hostility and checks sight during acquisition. The faction_alert tests cover the radius, family exceptions, paralysis, deaths and reputation.
 
 Run these library tests with installed data and ignored tests enabled.
 

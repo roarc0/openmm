@@ -11,6 +11,7 @@
 use bevy::prelude::*;
 
 pub mod actor;
+mod aggression;
 pub mod ai;
 pub mod combat;
 pub(crate) mod damage;

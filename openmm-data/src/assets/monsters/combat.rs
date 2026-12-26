@@ -47,6 +47,7 @@ pub struct Combat {
     pub(super) resistances: [u8; 6],
     pub experience: i32,
     pub hostile: bool,
+    pub faction: Option<super::behavior::Faction>,
     level: u8,
     pub undead: bool,
     bonus: Option<super::bonus::Bonus>,
@@ -102,6 +103,7 @@ impl MonsterStats {
             resistances: self.resistances(),
             experience: self.experience.max(0),
             hostile,
+            faction: super::behavior::Faction::from_id(self.id),
             level: self.level,
             // MM6.exe 0x45cf5c, monster families susceptible to Destroy Undead.
             undead: matches!(self.id.saturating_sub(1) / 3, 24 | 31 | 51),

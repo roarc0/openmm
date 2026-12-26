@@ -27,17 +27,21 @@ pub(super) fn penalize_aggression(_: On<Provoked>, world: Option<ResMut<crate::g
 }
 
 impl super::Actor {
-    pub(crate) fn take_party_hit(&mut self, damage: i16, commands: &mut Commands) {
+    pub(crate) fn take_party_hit(&mut self, victim: Entity, damage: i16, commands: &mut Commands) {
         if damage <= 0 || self.hp <= 0 {
             return;
         }
         self.effects.break_charm();
         // 0x403761 sets hostility 4 and subtracts reputation on the transition.
         if !self.hostile {
-            self.set_hostile(true);
             commands.trigger(Provoked);
         }
+        self.alert();
         self.hp = self.hp.saturating_sub(damage).max(0);
+        // Death alerts are issued by the common kill handler.
+        if self.hp > 0 && self.winding.is_none() && self.attack_anim_remaining <= 0. {
+            commands.trigger(super::aggression::Alert(victim));
+        }
     }
 }
 

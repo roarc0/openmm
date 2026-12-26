@@ -270,3 +270,34 @@ fn a_long_chase_step_cannot_skip_a_thin_door() {
     assert!(at.x >= 432. && at.x < 600., "{at:?}");
     assert!(at.z.abs() > 1., "blocked actor should sidestep");
 }
+
+#[test]
+#[ignore = "uses the installed MM6 peasant profiles"]
+fn faction_alert_hit_and_death_do_not_chain_or_charge_for_witnesses() {
+    use crate::game::state::WorldState;
+    use bevy::ecs::system::RunSystemOnce;
+    let mut w = setup();
+    w.init_resource::<WorldState>();
+    let victim = add(&mut w, "PeasantF1", 0.);
+    let neighbor = add(&mut w, "PeasantM1", 4095.);
+    let outside = add(&mut w, "PeasantF2", 4096.);
+    let unrelated = add(&mut w, "Goblin", 20.);
+    let frozen = add(&mut w, "PeasantF2", 100.);
+    w.get_mut::<Actor>(frozen).unwrap().effects.paralyze_until(u64::MAX);
+    for id in [victim, neighbor, outside, unrelated, frozen] {
+        w.get_mut::<Actor>(id).unwrap().set_hostile(false);
+    }
+    w.get_mut::<Actor>(neighbor).unwrap().group_id = 71;
+    w.run_system_once(move |mut commands: Commands, mut actors: Query<&mut Actor>| {
+        actors.get_mut(victim).unwrap().take_party_hit(victim, 1, &mut commands);
+    })
+    .unwrap();
+    let alerted = |w: &World, id| w.get::<Actor>(id).unwrap().at_full_hostility();
+    assert!(alerted(&w, victim) && alerted(&w, neighbor));
+    assert!(!alerted(&w, outside) && !alerted(&w, unrelated));
+    w.write_message(KillActorEvent(neighbor));
+    w.run_schedule(PostUpdate);
+    assert!(alerted(&w, outside));
+    assert!(!alerted(&w, unrelated) && !alerted(&w, frozen));
+    assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);
+}

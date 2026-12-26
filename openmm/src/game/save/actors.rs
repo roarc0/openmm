@@ -141,6 +141,8 @@ pub(crate) struct Snapshot {
     target: [f32; 3],
     yaw: f32,
     hostile: bool,
+    #[serde(default)]
+    alerted: bool,
     group: i32,
     aggro: bool,
     wander: f32,
@@ -169,6 +171,7 @@ impl Snapshot {
             target: actor.wander_target.to_array(),
             yaw: actor.facing_yaw,
             hostile: actor.hostile,
+            alerted: actor.at_full_hostility(),
             group: actor.group_id,
             aggro: mode == MonsterAiMode::Aggro,
             wander: actor.wander_timer,
@@ -195,6 +198,7 @@ impl Snapshot {
             target,
             yaw,
             hostile,
+            alerted,
             group,
             aggro,
             wander,
@@ -223,7 +227,11 @@ impl Snapshot {
         actor.guarding_position = Vec3::from_array(*guard);
         actor.wander_target = Vec3::from_array(*target);
         actor.facing_yaw = *yaw;
-        actor.set_hostile(*hostile);
+        if *alerted && *hostile {
+            actor.alert();
+        } else {
+            actor.set_hostile(*hostile);
+        }
         actor.group_id = *group;
         *mode = if *aggro {
             MonsterAiMode::Aggro

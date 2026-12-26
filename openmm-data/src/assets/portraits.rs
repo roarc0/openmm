@@ -54,10 +54,8 @@ pub enum Threat {
     Red,
 }
 impl Threat {
-    pub fn distance(mut distances: [u32; 3]) -> u64 {
-        distances.sort_unstable();
-        let [z, y, x] = distances.map(u64::from);
-        x + (z >> 2) + ((11 * y) >> 5)
+    pub fn distance(distances: [u32; 3]) -> u64 {
+        crate::utils::approximate_distance(distances)
     }
     /// 0x40113b and 0x4013bd compare the approximate 3D distance (0x445420)
     /// to the edge of a hostile actor, using strict bounds.

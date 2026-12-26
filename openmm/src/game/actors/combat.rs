@@ -46,6 +46,7 @@ pub struct ActorCombatPlugin;
 impl Plugin for ActorCombatPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(super::damage::penalize_aggression)
+            .add_observer(super::aggression::rally)
             .add_message::<KillActorEvent>()
             .add_systems(
                 Update,
@@ -242,6 +243,7 @@ pub(crate) fn monster_die_system(
         }
         // The EVT group override takes priority over the source DDM group.
         // Reanimated corpses retain their original death and cannot pay twice.
+        commands.trigger(super::aggression::Alert(*entity));
         let mut first_death = !credited;
         if let Some(ws) = world_state.as_deref_mut() {
             if actor.ddm_id >= 0 {

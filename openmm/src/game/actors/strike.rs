@@ -228,7 +228,7 @@ impl Strikes<'_, '_> {
         } else {
             damage
         };
-        actor.take_party_hit(damage, commands);
+        actor.take_party_hit(target, damage, commands);
         if let Some(id) = attack_cue(ranged, damage, actor.hp == 0, actor.max_hp, rng.next_u64()) {
             reactions.write(Reaction {
                 member: i,

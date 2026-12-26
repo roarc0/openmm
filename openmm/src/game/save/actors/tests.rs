@@ -40,6 +40,7 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
         .add_systems(Update, snapshot_outgoing);
     let mut actor = monster();
     actor.hp = 31;
+    actor.alert();
     actor.attack_timer = 2.5;
     actor.effects.paralyze_until(99);
     actor.group_id = 6;
@@ -79,12 +80,12 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     assert_eq!(snapshots[&Origin::Generated(5)].hp, 0);
     let mut restored = monster();
     restored.hostile = false;
-    restored.aggro_range = 0.;
+    restored.aggro_range = 1024.;
     let mut pos = Vec3::ZERO;
     let mut mode = MonsterAiMode::Wander;
     snapshots[&Origin::Placed(5)].restore(&mut restored, &mut pos, &mut mode);
     assert_eq!((restored.hp, restored.max_hp, restored.group_id), (31, 1000, 6));
-    assert!(restored.hostile && restored.aggro_range > 0.);
+    assert!(restored.at_full_hostility());
     assert_eq!(restored.attack_timer, 2.5);
     assert!(restored.effects.incapacitated(98));
     assert_eq!(pos, position);

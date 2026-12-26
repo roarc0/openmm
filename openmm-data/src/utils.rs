@@ -72,3 +72,10 @@ pub mod time;
 #[cfg(test)]
 #[path = "utils_tests.rs"]
 mod tests;
+
+/// MM6 0x445360 and 0x445420 estimate distance from absolute axis deltas.
+pub fn approximate_distance(mut distances: [u32; 3]) -> u64 {
+    distances.sort_unstable();
+    let [z, y, x] = distances.map(u64::from);
+    x + (z >> 2) + ((11 * y) >> 5)
+}

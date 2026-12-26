@@ -1,5 +1,36 @@
 //! Decisions common to MM6's real-time and turn-mode monster loops.
 use super::combat::Combat;
+/// 0x432550 groups the three variants of a monster together. Three
+/// peaceful peasant families also respond to one another across EVT groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Faction(u16);
+impl Faction {
+    pub(super) fn from_id(id: u16) -> Option<Self> {
+        Some(Self(match id.checked_sub(1)? / 3 {
+            40 | 41 | 44 => 40,
+            family => family,
+        }))
+    }
+    pub fn responds_to(self, victim: Self, delta: [u32; 3]) -> bool {
+        self == victim && crate::utils::approximate_distance(delta) < 4096
+    }
+}
+
+#[test]
+fn faction_alert_boundaries() {
+    let family = |id| Faction::from_id(id).unwrap();
+    assert_eq!(Faction::from_id(0), None);
+    for id in [121, 123, 124, 126, 133, 135] {
+        assert!(family(id).responds_to(family(121), [4095, 0, 0]));
+        assert!(!family(id).responds_to(family(121), [4096, 0, 0]));
+        assert!(!family(id).responds_to(family(121), [3072, 3072, 0]));
+    }
+    for id in [120, 127, 132, 136] {
+        assert_ne!(family(id), family(121));
+    }
+    assert_eq!(family(1), family(3));
+    assert_ne!(family(3), family(4));
+}
 pub const MELEE: f32 = 307.2;
 pub const PURSUIT: f32 = 5120.;
 pub const FLEE_RANGE: f32 = 10240.;

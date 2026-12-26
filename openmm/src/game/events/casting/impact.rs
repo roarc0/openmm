@@ -149,7 +149,7 @@ impl Impact<'_, '_> {
                 conditions,
                 || rng.next_u64(),
             );
-            actor.take_party_hit(damage, &mut self.commands);
+            actor.take_party_hit(entity, damage, &mut self.commands);
             if actor.hp == 0 {
                 self.kills.write(KillActorEvent(entity));
             } else if damage > 0
