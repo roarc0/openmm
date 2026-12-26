@@ -18,7 +18,7 @@ pub use super::skills::Skill;
 pub struct PartyMember {
     pub name: String,
     pub class: Class,
-    pub expression: super::portrait::Expression,
+    pub expression: super::portrait::PortraitFrame,
     pub portrait: super::portrait::PortraitId,
     pub level: u8,
     /// Raw skill levels, indexed by `EvtVariable::skill_index()`.
@@ -73,7 +73,7 @@ impl PartyMember {
             name: name.into(),
             class,
             portrait,
-            expression: super::portrait::Expression::Unk1,
+            expression: super::portrait::PortraitFrame::NEUTRAL,
             level,
             skills: [0; SKILL_COUNT],
             hp: 50,

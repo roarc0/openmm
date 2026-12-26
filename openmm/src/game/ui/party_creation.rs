@@ -626,23 +626,18 @@ fn play_portrait_sound(
     sound_manager: &Option<Res<crate::game::sound::SoundManager>>,
     sound_writer: &mut Option<bevy::ecs::message::MessageWriter<crate::game::sound::effects::PlayUiSoundEvent>>,
 ) {
-    use crate::game::player::party::portrait::Speech;
+    use crate::game::player::party::portrait::VoiceLine;
 
     let portrait = party.members[index].portrait;
     let Some(sm) = sound_manager.as_deref() else { return };
-    let variants = portrait.available_variants(Speech::PickMe, sm);
-    if variants.is_empty() {
-        return;
-    }
-    let mut rng = creation::SplitMix64::seeded();
-    let pick = rng.index(variants.len());
-    let sound_name = portrait.voice_name(Speech::PickMe, variants[pick]);
-    if let Some(entry) = sm.dsounds.get_by_name(&sound_name)
-        && let Some(w) = sound_writer
+    if let Some(w) = sound_writer
+        && let Some(sound_id) = portrait.voice_by_name(
+            VoiceLine::PICK_ME,
+            sm,
+            creation::SplitMix64::seeded().next_u64() as usize,
+        )
     {
-        w.write(crate::game::sound::effects::PlayUiSoundEvent {
-            sound_id: entry.sound_id,
-        });
+        w.write(crate::game::sound::effects::PlayUiSoundEvent { sound_id });
     }
 }
 

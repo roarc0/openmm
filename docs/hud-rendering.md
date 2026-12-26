@@ -284,3 +284,7 @@ Static audit of the original 54 screens and seven fragments. The event prompt wa
 - [ ] Compare busy building panels with MM6. Services can occupy all visible resident rows. Check overflow, bounty and circus interactions, jail, library and throne scripts behind the shared building template.
 - [ ] Verify monster inspection, right-click item and spell details, active-effect timers and condition colors. Hover currently supplies a monster name. Check damage and reputation colors on Quick Reference.
 - [ ] Compare the two sets of inventory and combat controls with the original. Playing binds Space to the Pending sound while turn battle binds it to PassTurn. Verify the world interaction using keyboard and mouse.
+
+### Portrait and voice IDs
+
+A reaction chooses an animation group and an optional voice. DPFT resolves the group into a sequence of bitmap suffixes. A PortraitFrame identifies one such bitmap (1–53), while a VoiceLine identifies one sound family (1–44). Frame 1 is the neutral fallback. Voice 42 is the character creation selection cue. Numeric IDs remain valid even without a verified descriptive name. The runtime checks each range before use. Character creation and the reaction fallback share one DSOUNDS variant lookup.
