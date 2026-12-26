@@ -1,4 +1,5 @@
 import bevy_pbr::render::{
+    pbr_bindings::{base_color_texture, base_color_sampler, material},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, alpha_discard},
     forward_io::VertexOutput,
@@ -25,6 +26,7 @@ import bevy_pbr::render::pbr_functions::main_pass_post_lighting_processing;
 struct SpriteGlobals {
     regular: vec4<f32>,
     selflit: vec4<f32>,
+    smooth_edges: u32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
@@ -39,11 +41,46 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
 @else
     let tint = sprite_globals.regular;
 
+    var smooth_edges = false;
+    var distant = 0.0;
+@if(SPRITE_COVERAGE) {
+    smooth_edges = sprite_globals.smooth_edges != 0u;
+    if smooth_edges {
+        // Average four quadrants of a screen pixel only when the sprite shrinks.
+        let dx = dpdx(in.uv);
+        let dy = dpdy(in.uv);
+        let size = vec2<f32>(textureDimensions(base_color_texture));
+        distant = smoothstep(1.0, 2.0, max(length(dx * size), length(dy * size)));
+        if distant > 0.0 {
+            let a = (dx + dy) * 0.25;
+            let b = (dx - dy) * 0.25;
+            let filtered = 0.25 * (
+                textureSampleLevel(base_color_texture, base_color_sampler, in.uv + a, 0.0) +
+                textureSampleLevel(base_color_texture, base_color_sampler, in.uv - a, 0.0) +
+                textureSampleLevel(base_color_texture, base_color_sampler, in.uv + b, 0.0) +
+                textureSampleLevel(base_color_texture, base_color_sampler, in.uv - b, 0.0));
+            pbr_input.material.base_color = mix(pbr_input.material.base_color, filtered * material.base_color, distant);
+        }
+    }
+}
+
     // Sprites are unlit (billboard normals always face the camera, making directional
     // lighting flicker with camera rotation). Tint simulates ambient day/night variation.
     pbr_input.material.base_color *= tint;
-    // Discard transparent pixels (AlphaMode::Mask) before any output.
-    pbr_input.material.base_color = alpha_discard(pbr_input.material.flags, pbr_input.material.alpha_cutoff, pbr_input.material.base_color);
+    // Retain the original mask for Classic and for passes without MSAA.
+    if smooth_edges {
+        // Keep the 0.5 silhouette, narrowing the transition on magnified sprites.
+        let alpha = pbr_input.material.base_color.a;
+        let width = mix(clamp(fwidth(alpha), 0.2, 1.0), 1.0, distant);
+        let coverage = clamp((alpha - 0.5) / width + 0.5, 0.0, 1.0);
+        if coverage <= 0.0 {
+            discard;
+        }
+        pbr_input.material.base_color.a = coverage;
+    } else {
+        pbr_input.material.base_color = alpha_discard(
+            pbr_input.material.flags, pbr_input.material.alpha_cutoff, pbr_input.material.base_color);
+    }
 
     var out_color: vec4<f32>;
     if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) != 0u {
@@ -53,5 +90,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     }
 
     out_color = main_pass_post_lighting_processing(pbr_input, out_color);
+    if smooth_edges {
+        out_color.a = pbr_input.material.base_color.a;
+    }
     return out_color;
 }

@@ -1,7 +1,7 @@
 //! Globally-shared sprite tint uniform buffer.
 //!
 //! One `UniformBuffer<GpuSpriteGlobals>` (created in `RenderStartup`, owned
-//! by a render-world resource) holds two `vec4<f32>` values — `regular` and
+//! by a render-world resource) holds an edge smoothing flag and two tints — `regular` and
 //! `selflit` — that every sprite material reads via its bind group. The
 //! buffer is updated when the tints change in `Render::PrepareResources`, and
 //! because Bevy's [`UniformBuffer`] only reallocates when its data layout
@@ -59,6 +59,7 @@ use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
 pub struct SpriteTintBuffers {
     pub regular: Vec4,
     pub selflit: Vec4,
+    pub smooth_edges: bool,
 }
 
 impl Default for SpriteTintBuffers {
@@ -66,17 +67,18 @@ impl Default for SpriteTintBuffers {
         Self {
             regular: Vec4::ONE,
             selflit: Vec4::ONE,
+            smooth_edges: false,
         }
     }
 }
 
 /// GPU representation of the two tints. Layout matches the WGSL
-/// `SpriteGlobals` struct in `sprite_tint.wesl` — two `vec4<f32>` fields, no
-/// padding required (16-byte aligned naturally).
+/// `SpriteGlobals` struct in `sprite_tint.wesl`.
 #[derive(Clone, Copy, ShaderType, Default)]
 pub struct GpuSpriteGlobals {
     pub regular: Vec4,
     pub selflit: Vec4,
+    pub smooth_edges: u32,
 }
 
 /// Render-world resource wrapping the one `UniformBuffer` that every sprite
@@ -146,6 +148,7 @@ fn write_sprite_globals(
     globals.buffer.set(GpuSpriteGlobals {
         regular: tints.regular,
         selflit: tints.selflit,
+        smooth_edges: u32::from(tints.smooth_edges),
     });
     globals.buffer.write_buffer(&device, &queue);
 }

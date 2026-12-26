@@ -38,7 +38,9 @@
 
 use bevy::ecs::system::{SystemParamItem, lifetimeless::SRes};
 use bevy::mesh::MeshVertexBufferLayoutRef;
-use bevy::pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline};
+use bevy::pbr::{
+    ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline, MeshPipelineKey,
+};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     AsBindGroup, AsBindGroupError, BindGroupBuilder, BindGroupLayout, BindGroupLayoutEntry, BindingType,
@@ -138,6 +140,17 @@ impl MaterialExtension for SpriteExtension {
             && let Some(fragment) = descriptor.fragment.as_mut()
         {
             fragment.shader_defs.push(ShaderDefVal::from("SPRITE_SELFLIT"));
+        }
+        // Keep depth prepasses and emissive or blended effects on their original path.
+        // Classic writes binary alpha, so coverage still selects all surviving samples.
+        if key.bind_group_data == 0
+            && descriptor.multisample.count > 1
+            && key.mesh_key.contains(MeshPipelineKey::MAY_DISCARD)
+            && !key.mesh_key.contains(MeshPipelineKey::DEPTH_PREPASS)
+            && let Some(fragment) = descriptor.fragment.as_mut()
+        {
+            descriptor.multisample.alpha_to_coverage_enabled = true;
+            fragment.shader_defs.push(ShaderDefVal::from("SPRITE_COVERAGE"));
         }
         Ok(())
     }
