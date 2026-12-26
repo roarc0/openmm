@@ -37,6 +37,18 @@ impl Blast {
     }
 }
 
+// 48688B–486902 checks the original opener at playback time.
+fn warn_if_able(party: &Party, member: usize, reactions: &mut MessageWriter<Reaction>) {
+    if let Some(m) = party.members.get(member)
+        && openmm_data::save::character::can_act(m.conditions)
+    {
+        reactions.write(Reaction {
+            member,
+            kind: Kind::Animation(5),
+        });
+    }
+}
+
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct Targets<'w, 's> {
     clock: Option<Res<'w, GameTime>>,
@@ -58,10 +70,10 @@ pub(crate) fn advance(
     mut reactions: MessageWriter<Reaction>,
     mut random: Local<Option<SplitMix64>>,
 ) {
-    if save.blasts().is_empty() {
+    let Ok(tf) = player.single() else { return };
+    if !save.has_trap_warning() && save.blasts().is_empty() {
         return;
     }
-    let Ok(tf) = player.single() else { return };
     let data = assets.data();
     let now = clock.as_ref().map_or_else(
         || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
@@ -95,6 +107,9 @@ pub(crate) fn advance(
         false
     });
     *save.blasts_mut() = pending;
+    if let Some(member) = save.advance_trap_warning(time.delta()) {
+        warn_if_able(&party, member, &mut reactions);
+    }
 }
 
 #[test]
@@ -120,7 +135,7 @@ fn saved_blast_resumes_and_hits_only_once() {
     blast.age = 0.5;
     let restored: Blast = ron::from_str(&ron::to_string(&blast).unwrap()).unwrap();
     assert!(!restored.visible);
-    save.blasts_mut().push(restored);
+    save.trigger_trap(restored, 2);
     let mut party = Party::default();
     for m in &mut party.members {
         m.hp = 500;
@@ -147,4 +162,21 @@ fn saved_blast_resumes_and_hits_only_once() {
     assert!(app.world().resource::<ActiveSave>().blasts().is_empty());
     app.update();
     assert_eq!(hp(&app), after);
+    app.world_mut().resource_mut::<Party>().active = 1;
+    let warnings = |app: &App| {
+        app.world()
+            .resource::<Messages<Reaction>>()
+            .iter_current_update_messages()
+            .filter(|r| matches!(r.kind, Kind::Animation(5)))
+            .map(|r| r.member)
+            .collect::<Vec<_>>()
+    };
+    for _ in 3..15 {
+        app.update();
+        assert!(warnings(&app).is_empty());
+    }
+    app.update();
+    assert_eq!(warnings(&app), [2]);
+    app.update();
+    assert!(warnings(&app).is_empty());
 }

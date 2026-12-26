@@ -7,7 +7,35 @@ use std::collections::BTreeMap;
 
 pub(super) type History = BTreeMap<(String, u8), Chest>;
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(super) struct TrapWarning {
+    member: usize,
+    remaining: std::time::Duration,
+}
+
 impl ActiveSave {
+    pub(crate) fn trigger_trap(&mut self, blast: super::Blast, member: usize) {
+        self.session.blasts.push(blast);
+        // 41E928 preserves the original speaker if a warning is already pending.
+        self.session.trap_warning.get_or_insert(TrapWarning {
+            member,
+            remaining: std::time::Duration::from_secs(2),
+        });
+    }
+
+    pub(crate) fn has_trap_warning(&self) -> bool {
+        self.session.trap_warning.is_some()
+    }
+
+    pub(crate) fn advance_trap_warning(&mut self, delta: std::time::Duration) -> Option<usize> {
+        let pending = self.session.trap_warning.as_mut()?;
+        pending.remaining = pending.remaining.saturating_sub(delta);
+        if pending.remaining.is_zero() {
+            return self.session.trap_warning.take().map(|w| w.member);
+        }
+        None
+    }
+
     pub(crate) fn chest(&mut self, assets: &Assets, map: &MapName, id: u8) -> Option<(&mut Chest, &mut SaveParty)> {
         use std::collections::btree_map::Entry;
         let row = match self.session.chests.entry((map.filename(), id)) {

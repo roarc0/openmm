@@ -72,8 +72,7 @@ pub(crate) fn open(
     {
         chest.flags &= !1;
         if !disarm::passes(score, stats.lock, rng.next_u64()) {
-            save.blasts_mut()
-                .push(blast::Blast::new(eye, source, stats.trap_d20_count, rng));
+            save.trigger_trap(blast::Blast::new(eye, source, stats.trap_d20_count, rng), party.active);
             sounds.try_write(PlayUiSoundEvent { sound_id: 8 });
             return false;
         }

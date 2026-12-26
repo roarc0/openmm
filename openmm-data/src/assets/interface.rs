@@ -7,6 +7,8 @@ fn installed_reactions_and_spell_layout() {
     let assets = crate::assets::test_lod().unwrap();
     let ui = &assets.data().interface;
     assert_eq!(ui.reaction(3, 0), (Some(9), Some(25)));
+    assert_eq!(ui.reaction(5, 0), (Some(12), Some(41)));
+    assert_eq!(ui.reaction(5, 3), (Some(43), Some(42)));
     assert_eq!(ui.frame(25, 0), Some(25));
     assert_eq!(ui.frame(25, 4), Some(26));
     assert_eq!(ui.frame(25, 16), None);

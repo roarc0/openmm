@@ -44,6 +44,7 @@ struct Session {
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
     blasts: Vec<Blast>,
+    trap_warning: Option<chests::TrapWarning>,
     fresh_maps: bool,
     spawn_seed: Option<u32>,
     pub(crate) ambushes: std::collections::BTreeMap<String, Vec<openmm_data::assets::provider::monster::Ambush>>,
@@ -180,6 +181,7 @@ impl ActiveSave {
         if &self.map_name != map_name {
             self.session.armageddon = None;
             self.session.blasts.clear();
+            self.session.trap_warning = None;
         }
         self.map_name = map_name.clone();
         self.header.map_name = map_name.filename();
