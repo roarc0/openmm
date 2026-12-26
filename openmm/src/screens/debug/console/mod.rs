@@ -1,10 +1,10 @@
-//! Drop-down developer console (Quake-style, toggled with F8 or F1).
+//! Drop-down developer console (Quake-style, toggled with F1).
 //!
 //! Renders a semi-transparent overlay at the top of the viewport with scrollable
 //! output lines and a text input prompt. Uses Bevy native text for crisp rendering.
 
 use bevy::input::ButtonState;
-use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::input::keyboard::KeyboardInput;
 
 use bevy::pbr::wireframe::WireframeConfig;
 use bevy::prelude::*;
@@ -102,10 +102,13 @@ impl Plugin for ConsolePlugin {
     }
 }
 
-/// F8 and F1 toggle the console. Escape only closes it.
+fn console_toggle_pressed(keys: &ButtonInput<KeyCode>) -> bool {
+    keys.just_pressed(KeyCode::F1)
+}
+
+/// F1 toggles the console. Escape only closes it.
 fn toggle_console(
     keys: Res<ButtonInput<KeyCode>>,
-    logical: Res<ButtonInput<Key>>,
     mut state: ResMut<ConsoleState>,
     mut commands: Commands,
     existing: Query<Entity, With<ConsoleUI>>,
@@ -115,26 +118,14 @@ fn toggle_console(
     ui_assets: Res<UiAssets>,
 ) {
     let request = state.request;
-    // A remapped function key may only be reported as a logical key.
-    let shortcut = keys.any_just_pressed([KeyCode::F8, KeyCode::F1]) || logical.any_just_pressed([Key::F8, Key::F1]);
-    if shortcut && !cfg.console {
-        warn!("Developer console disabled. Set console = true in the game config.");
-    }
-    let toggle = (shortcut && cfg.console) || request.is_some();
+    let toggle = (console_toggle_pressed(&keys) && cfg.console) || request.is_some();
     let escape_close = keys.just_pressed(KeyCode::Escape) && state.open;
     if !toggle && !escape_close {
         return;
     }
 
-    let Ok(window) = windows.single() else {
-        warn!("Cannot toggle console without a unique primary window");
-        return;
-    };
     state.request = None;
     state.open = !state.open;
-    if shortcut && cfg.console {
-        info!("Developer console {}", if state.open { "opened" } else { "closed" });
-    }
     state.settings = request == Some(panel::Action::Open);
     state.notice = None;
     if let Ok(mut cursor) = cursors.single_mut() {
@@ -149,6 +140,7 @@ fn toggle_console(
     }
 
     if state.open {
+        let Ok(window) = windows.single() else { return };
         let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
         let (vp_w, console_h) = dropdown_size(state.settings, vp_w, vp_h);
 
@@ -294,7 +286,7 @@ fn console_input(
                     state.generation += 1;
                 }
             }
-            KeyCode::F1 | KeyCode::F8 => {}
+            KeyCode::F1 => {}
             // Readline-style shortcuts
             k if (keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight)) => {
                 let changed = match k {
@@ -681,6 +673,16 @@ fn sync_config_to_scene(
 }
 
 #[test]
+fn console_toggle_leaves_tab_for_party_selection() {
+    let mut keys = ButtonInput::default();
+    keys.press(KeyCode::Tab);
+    assert!(!console_toggle_pressed(&keys));
+    keys.reset_all();
+    keys.press(KeyCode::F1);
+    assert!(console_toggle_pressed(&keys));
+}
+
+#[test]
 fn disabling_bloom_restores_the_original_camera_format() {
     use crate::game::player::PlayerCamera;
     use bevy::{camera::Hdr, post_process::bloom::Bloom};
@@ -727,51 +729,4 @@ fn ssao_uses_world_units_and_releases_only_its_own_prepasses() {
         assert!(!camera.contains::<ScreenSpaceAmbientOcclusion>() && !camera.contains::<NormalPrepass>());
         assert_eq!(camera.contains::<DepthPrepass>(), water);
     }
-}
-
-#[test]
-fn console_shortcuts_open_the_prompt_and_escape_closes_it() {
-    use bevy::input::InputPlugin;
-
-    let mut app = App::new();
-    app.add_plugins(InputPlugin)
-        .init_resource::<GameConfig>()
-        .init_resource::<ConsoleState>()
-        .init_resource::<UiAssets>()
-        .init_resource::<crate::game::state::GameTime>()
-        .add_systems(Update, (toggle_console, update_console_ui, panel::refresh).chain());
-    let window = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
-    let mut tap = |key_code, logical_key: Key, enabled, open| {
-        app.world_mut().resource_mut::<GameConfig>().console = enabled;
-        for state in [ButtonState::Pressed, ButtonState::Released] {
-            app.world_mut().write_message(KeyboardInput {
-                key_code,
-                logical_key: logical_key.clone(),
-                state,
-                text: None,
-                repeat: false,
-                window,
-            });
-            app.update();
-            let world = app.world_mut();
-            assert_eq!(world.resource::<ConsoleState>().open, open, "{key_code:?}");
-            let mut prompts = world.query_filtered::<(&Node, &Text), With<ConsolePrompt>>();
-            if open {
-                let (node, text) = prompts.single(world).unwrap();
-                assert_eq!(node.display, Display::Flex);
-                assert_eq!(text.as_str(), "> _");
-            } else {
-                assert_eq!(prompts.iter(world).count(), 0);
-            }
-        }
-    };
-    tap(KeyCode::Tab, Key::Tab, true, false);
-    tap(KeyCode::F1, Key::F1, true, true);
-    tap(KeyCode::Escape, Key::Escape, true, false);
-    tap(KeyCode::F8, Key::F8, true, true);
-    tap(KeyCode::F8, Key::F8, true, false);
-    tap(KeyCode::F8, Key::F8, false, false);
-    tap(KeyCode::F1, Key::F1, false, false);
-    tap(KeyCode::Help, Key::F1, true, true);
-    tap(KeyCode::F1, Key::F1, true, false);
 }

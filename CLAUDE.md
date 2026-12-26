@@ -267,7 +267,7 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 
 ### Developer console
 
-- Toggle with F8 or F1 during gameplay (only when `cfg.console = true`). The console occupies the top 60% (`CONSOLE_HEIGHT_FRACTION = 0.6`) of the inner viewport.
+- Toggle with F1 (only when `cfg.console = true`). The console occupies the top 40% (`CONSOLE_HEIGHT_FRACTION = 0.4`) of the inner viewport.
 - Screen editor is a separate startup mode. Launch with `--editor` (or `just run-editor`) in builds that include the `openmm/editor` feature.
 - Editor sound preview uses the sound effects handler path (`PlayUiSoundEvent`) even in dedicated editor mode.
 - Editor key binding UI accepts canonical keys up to `F11` (not `F12`).
