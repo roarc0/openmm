@@ -531,7 +531,9 @@ fn read_bsp_model_header(cursor: &mut Cursor<&[u8]>) -> Result<BSPModelHeader, B
 
 fn decode_vertices(input: Vec<f32>) -> Vec<[f32; 3]> {
     input
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|chunk| [chunk[0], chunk[2], -chunk[1]])
         .collect()
 }

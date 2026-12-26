@@ -53,11 +53,13 @@ pub fn make_box_bsp(pos: [i32; 3], half: [i32; 3], texture: &str) -> BSPModel {
     let mut texture_names: Vec<String> = Vec::new();
 
     for &(v0, v1, v2, v3, normal) in face_defs {
-        let mut face = BSPModelFace::default();
-        face.vertices_count = 4;
-        face.polygon_type = 4; // flat poly
-        face.shade_type = 1;
-        face.visible = 1;
+        let mut face = BSPModelFace {
+            vertices_count: 4,
+            polygon_type: 4, // flat polygon
+            shade_type: 1,
+            visible: 1,
+            ..Default::default()
+        };
         face.plane = Plane {
             normal,
             distance: dot_i32(normal, [cx, cy, cz]),

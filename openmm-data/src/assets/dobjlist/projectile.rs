@@ -55,7 +55,9 @@ impl Projectiles {
         let spells = exe
             .get(START..START + 101 * 4)
             .unwrap_or_default()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| i16::from_le_bytes([p[0], p[1]]))
             .collect();
         Self {

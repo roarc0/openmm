@@ -33,9 +33,9 @@ fn main() {
         let name_end = actor_data[..32].iter().position(|&b| b == 0).unwrap_or(32);
         let name = String::from_utf8_lossy(&actor_data[..name_end]);
         print!("Actor {} '{}': ", i, name);
-        for off in 0x2C..0x80 {
-            if actor_data[off] >= 115 && actor_data[off] <= 170 {
-                print!("@0x{:02x}={} ", off, actor_data[off]);
+        for (off, &value) in actor_data.iter().enumerate().take(0x80).skip(0x2C) {
+            if (115..=170).contains(&value) {
+                print!("@0x{off:02x}={value} ");
             }
         }
         println!();

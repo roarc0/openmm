@@ -43,7 +43,7 @@ impl PropertyRegistry {
         if let Some(i) = split_pos {
             let (name, path) = (&spec[..i], &spec[i..]);
             // If we split on '.', strip it from the path. If we split on '[', keep it.
-            let clean_path = if path.starts_with('.') { &path[1..] } else { path };
+            let clean_path = path.strip_prefix('.').unwrap_or(path);
             self.sources.get(name).and_then(|s| s.resolve(clean_path))
         } else {
             // Bare object name — resolve with empty path (default property).

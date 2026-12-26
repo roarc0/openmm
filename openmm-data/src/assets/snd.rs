@@ -246,7 +246,9 @@ fn pcm_samples_from_wav(wav: &[u8]) -> Option<(Vec<i16>, u16, u32)> {
     ]) as usize;
     let pcm_data = &wav[data_offset + 8..data_offset + 8 + data_size];
     let samples: Vec<i16> = pcm_data
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|c| i16::from_le_bytes([c[0], c[1]]))
         .collect();
     Some((samples, channels, sample_rate))

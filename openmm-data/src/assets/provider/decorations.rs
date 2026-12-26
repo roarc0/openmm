@@ -398,9 +398,7 @@ impl DecorationSource {
             hidden,
         } = self;
         let lod = assets.lod();
-        let Some((declist_id, declist_item)) = lod.billboard_item_by_name(name) else {
-            return None;
-        };
+        let (declist_id, declist_item) = lod.billboard_item_by_name(name)?;
         if declist_item.is_marker() || declist_item.is_no_draw() {
             return None;
         }

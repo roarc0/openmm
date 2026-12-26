@@ -209,11 +209,11 @@ impl LodSerialise for MapStats {
                 m.lock, m.trap_d20_count, m.treasure_level, m.encounter_chance,
                 m.encounter_chances[0], m.encounter_chances[1], m.encounter_chances[2],
                 m.monster_names[0], m.monster_display_names[0], m.difficulty[0],
-                format!("{}-{}", m.encounter_min[0], m.encounter_max[0]),
+                format_args!("{}-{}", m.encounter_min[0], m.encounter_max[0]),
                 m.monster_names[1], m.monster_display_names[1], m.difficulty[1],
-                format!("{}-{}", m.encounter_min[1], m.encounter_max[1]),
+                format_args!("{}-{}", m.encounter_min[1], m.encounter_max[1]),
                 m.monster_names[2], m.monster_display_names[2], m.difficulty[2],
-                format!("{}-{}", m.encounter_min[2], m.encounter_max[2]),
+                format_args!("{}-{}", m.encounter_min[2], m.encounter_max[2]),
                 m.music_track, "Developer"
             ));
         }

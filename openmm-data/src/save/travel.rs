@@ -148,7 +148,7 @@ impl SaveCharacter {
         let row = &mut self.raw[START + slot * STRIDE..][..STRIDE];
         row.fill(0);
         row[..8].copy_from_slice(&expires.saturating_mul(TICKS_PER_MINUTE).to_le_bytes());
-        for (chunk, value) in row[8..20].chunks_exact_mut(4).zip(d.position) {
+        for (chunk, value) in row[8..20].as_chunks_mut::<4>().0.iter_mut().zip(d.position) {
             chunk.copy_from_slice(&value.to_le_bytes());
         }
         row[20..22].copy_from_slice(&(d.direction as i16).to_le_bytes());

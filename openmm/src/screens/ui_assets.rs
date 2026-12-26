@@ -159,7 +159,7 @@ pub fn make_black_transparent(img: &mut DynamicImage) {
 pub fn make_transparent_where(img: &mut DynamicImage, is_key: impl Fn(u8, u8, u8) -> bool) {
     let rgba = img.to_rgba8();
     let mut buf = rgba.into_raw();
-    for chunk in buf.chunks_exact_mut(4) {
+    for chunk in buf.as_chunks_mut::<4>().0 {
         if is_key(chunk[0], chunk[1], chunk[2]) {
             chunk[0] = 0;
             chunk[1] = 0;

@@ -253,9 +253,9 @@ impl SaveParty {
         buf[AUTONOTE_BITS_OFFSET..AUTONOTE_BITS_OFFSET + AUTONOTE_BITS_LEN].copy_from_slice(&anotes);
 
         // Patch character data back.
-        for i in 0..4 {
+        for (i, character) in self.characters.iter().enumerate() {
             let start = PLAYERS_OFFSET + i * CHARACTER_SIZE;
-            let char_bytes = self.characters[i].to_bytes();
+            let char_bytes = character.to_bytes();
             buf[start..start + CHARACTER_SIZE].copy_from_slice(&char_bytes);
         }
 

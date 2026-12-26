@@ -467,7 +467,8 @@ fn spawn_player(
 /// Show/hide the party torch based on context:
 /// - Indoor: always on (dungeons have no daylight).
 /// - Outdoor: on in darkness or while Torch Light is active.
-/// Inner light: bright hot core close to the player.
+///
+/// The inner light creates a bright core close to the player.
 const TORCH_INTENSITY: f32 = 200_000_000.0;
 /// Outer fill: dim wide bleed so the dungeon fades rather than hard-cuts to black.
 const TORCH_FILL_INTENSITY: f32 = 80_000_000.0;

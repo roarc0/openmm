@@ -265,15 +265,15 @@ pub(crate) fn world_interact_system(
             if let Some(name) = name {
                 params.ui.footer.set_status(&name, 2.0, now);
             }
-            if dist < MAX_INTERACT_RANGE {
-                if let Some(me) = params.map_events.as_ref() {
-                    if let Some(id) = global {
-                        if let Some(evt) = &me.global {
-                            params.event_queue.push_decoration(id, billboard_idx, evt);
-                        }
-                    } else if let Some(evt) = &me.evt {
-                        params.event_queue.push_all(event_id, evt);
+            if dist < MAX_INTERACT_RANGE
+                && let Some(me) = params.map_events.as_ref()
+            {
+                if let Some(id) = global {
+                    if let Some(evt) = &me.global {
+                        params.event_queue.push_decoration(id, billboard_idx, evt);
                     }
+                } else if let Some(evt) = &me.evt {
+                    params.event_queue.push_all(event_id, evt);
                 }
             }
         }

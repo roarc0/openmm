@@ -68,8 +68,8 @@ pub fn import_obj(data: &[u8], texture: &str, conv: CoordConv, origin: [i32; 3])
 
     for line in text.lines() {
         let line = line.trim();
-        if line.starts_with("v ") {
-            let parts: Vec<&str> = line[2..].split_whitespace().collect();
+        if let Some(fields) = line.strip_prefix("v ") {
+            let parts: Vec<&str> = fields.split_whitespace().collect();
             if parts.len() < 3 {
                 continue;
             }
@@ -77,9 +77,9 @@ pub fn import_obj(data: &[u8], texture: &str, conv: CoordConv, origin: [i32; 3])
             let y: f64 = parts[1].parse().unwrap_or(0.0);
             let z: f64 = parts[2].parse().unwrap_or(0.0);
             raw_verts.push([x, y, z]);
-        } else if line.starts_with("f ") {
+        } else if let Some(fields) = line.strip_prefix("f ") {
             // Parse face — vertex refs may be "v", "v/vt", or "v/vt/vn"
-            let indices: Vec<usize> = line[2..]
+            let indices: Vec<usize> = fields
                 .split_whitespace()
                 .filter_map(|tok| {
                     let v = tok.split('/').next().unwrap_or("0");
@@ -153,11 +153,13 @@ pub fn import_obj(data: &[u8], texture: &str, conv: CoordConv, origin: [i32; 3])
     for vis in &face_indices {
         // Cap at 4 (MM6 max useful verts for a billboard-style face; up to 20 supported)
         let count = vis.len().min(20) as u8;
-        let mut face = BSPModelFace::default();
-        face.vertices_count = count;
-        face.polygon_type = 4; // flat
-        face.shade_type = 1;
-        face.visible = 1;
+        let mut face = BSPModelFace {
+            vertices_count: count,
+            polygon_type: 4, // flat polygon
+            shade_type: 1,
+            visible: 1,
+            ..Default::default()
+        };
 
         for (slot, &vi) in vis.iter().take(20).enumerate() {
             face.vertices_ids[slot] = vi as u16;

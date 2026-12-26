@@ -142,7 +142,7 @@ impl SaveCharacter {
                 }
                 if success && info.value >= if col < 3 { 250 } else { 450 } {
                     let (id, strength, special) = bonus(a, col, rank, &mut roll)?;
-                    for (chunk, n) in r[4..16].chunks_exact_mut(4).zip([id, strength, special]) {
+                    for (chunk, n) in r[4..16].as_chunks_mut::<4>().0.iter_mut().zip([id, strength, special]) {
                         chunk.copy_from_slice(&(n as u32).to_le_bytes());
                     }
                     return Some(0);

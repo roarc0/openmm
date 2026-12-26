@@ -477,11 +477,9 @@ impl BuildingColliders {
             let mut best: Option<f32> = None;
             let point = Vec2::new(x, z);
 
-            let local_floors = if let Some(cell_idx) = self.grid.cell_idx(x, z) {
+            let local_floors = {
+                let cell_idx = self.grid.cell_idx(x, z)?;
                 &self.grid.floors[cell_idx]
-            } else {
-                // Not in grid, can't be on a building floor
-                return None;
             };
 
             for &floor_idx in local_floors {
@@ -536,10 +534,9 @@ impl BuildingColliders {
         let mut best: Option<f32> = None;
         let point = Vec2::new(x, z);
 
-        let local_ceilings = if let Some(cell_idx) = self.grid.cell_idx(x, z) {
+        let local_ceilings = {
+            let cell_idx = self.grid.cell_idx(x, z)?;
             &self.grid.ceilings[cell_idx]
-        } else {
-            return None;
         };
 
         for &ceil_idx in local_ceilings {

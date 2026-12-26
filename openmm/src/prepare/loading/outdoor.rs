@@ -104,14 +104,13 @@ pub(super) fn step_build_models_outdoor(progress: &mut LoadingProgress, game_ass
 }
 
 pub(super) fn step_build_billboards(progress: &mut LoadingProgress, game_assets: &GameAssets) {
-    if progress.odm.is_some() {
+    if let Some(odm) = &progress.odm {
         let lod = game_assets.lod();
         let mut start_points = Vec::new();
 
         // Extract start/teleport markers from raw billboard list (Decorations filters these out)
         // Use a scoped block to release the immutable borrow before assigning to progress.
         let decorations = {
-            let odm = progress.odm.as_ref().unwrap();
             for bb in &odm.billboards {
                 if bb.data.is_original_invisible() {
                     continue;

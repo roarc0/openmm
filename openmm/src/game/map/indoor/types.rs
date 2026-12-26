@@ -88,7 +88,7 @@ impl DoorColliders {
             // with centroid. For horizontal panels all vertices have the same Y so this is exact.
             let panel_y = ceil
                 .height_at_xz(x, z)
-                .unwrap_or_else(|| (ceil.v0.y + ceil.v1.y + ceil.v2.y) / 3.0);
+                .unwrap_or((ceil.v0.y + ceil.v1.y + ceil.v2.y) / 3.0);
             // Panel between feet and eyes -> body intersects it -> blocked
             if panel_y > feet_y && panel_y < eye_y {
                 return true;

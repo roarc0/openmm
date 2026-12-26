@@ -633,16 +633,16 @@ fn format_animation_frame(pattern: &str, frame: u32) -> String {
     // Find %d or %0Nd
     if let Some(pos) = pattern.find('%') {
         let rest = &pattern[pos + 1..];
-        if rest.starts_with('d') {
-            return format!("{}{}{}", &pattern[..pos], frame, &rest[1..]);
+        if let Some(suffix) = rest.strip_prefix('d') {
+            return format!("{}{}{}", &pattern[..pos], frame, suffix);
         }
-        if rest.starts_with('c') {
+        if let Some(suffix) = rest.strip_prefix('c') {
             let ch = (b'a' + (frame.saturating_sub(1) % 26) as u8) as char;
-            return format!("{}{}{}", &pattern[..pos], ch, &rest[1..]);
+            return format!("{}{}{}", &pattern[..pos], ch, suffix);
         }
-        if rest.starts_with('C') {
+        if let Some(suffix) = rest.strip_prefix('C') {
             let ch = (b'A' + (frame.saturating_sub(1) % 26) as u8) as char;
-            return format!("{}{}{}", &pattern[..pos], ch, &rest[1..]);
+            return format!("{}{}{}", &pattern[..pos], ch, suffix);
         }
         // %02d, %03d, etc.
         if let Some(d_pos) = rest.find('d') {

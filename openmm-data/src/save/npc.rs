@@ -43,7 +43,9 @@ fn parse(data: &[u8]) -> Option<Vec<SavedNpc>> {
         return None;
     }
     Some(
-        data.chunks_exact(RECORD_SIZE)
+        data.as_chunks::<RECORD_SIZE>()
+            .0
+            .iter()
             .enumerate()
             .skip(1)
             .filter_map(|(id, row)| {
@@ -98,7 +100,9 @@ impl super::party::SaveParty {
         profession > 0
             && (npcs.iter().any(|npc| npc.hired && npc.profession == profession)
                 || self.raw[0x5b34..0x5bac]
-                    .chunks_exact(RECORD_SIZE)
+                    .as_chunks::<RECORD_SIZE>()
+                    .0
+                    .iter()
                     .any(|row| row[PROFESSION..PROFESSION + 4] == profession.to_le_bytes()))
     }
 

@@ -219,10 +219,7 @@ impl<'a> LodDecoder<'a> {
         }
         let mut count = 0;
         let mut idx = sft_idx as usize;
-        loop {
-            let Some(frame) = data.dsft.frames.get(idx) else {
-                break;
-            };
+        while let Some(frame) = data.dsft.frames.get(idx) {
             count += 1;
             if !frame.is_not_group_end() {
                 break;
@@ -245,10 +242,7 @@ impl<'a> LodDecoder<'a> {
         let dec_name = item.name().unwrap_or_default();
         let mut results = vec![];
         let mut idx = sft_idx as usize;
-        loop {
-            let Some(frame) = data.dsft.frames.get(idx) else {
-                break;
-            };
+        while let Some(frame) = data.dsft.frames.get(idx) {
             let sft_name = frame.sprite_name().unwrap_or_default();
             let is_first = idx == sft_idx as usize;
 

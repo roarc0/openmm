@@ -69,9 +69,7 @@ pub struct SpriteExtension {
 }
 
 impl AsBindGroup for SpriteExtension {
-    /// `u32` (0 or 1) drives shader specialization. Must be `PartialEq + Eq
-    /// + Hash + Clone + Copy` for Bevy's material pipeline cache to key on
-    /// it.
+    /// Bevy uses this flag (0 or 1) as the shader specialization key.
     type Data = u32;
     /// Pull the shared GPU buffer out of the render-world resource. Because
     /// this is only read here (not written), `SRes` is enough.

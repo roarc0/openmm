@@ -96,11 +96,7 @@ fn gravity_system(
             }
             transform.translation.y += physics.vertical_velocity * dt;
 
-            if transform.translation.y < ground_y {
-                transform.translation.y = ground_y;
-                physics.vertical_velocity = 0.0;
-                physics.on_ground = true;
-            } else if transform.translation.y - ground_y < 2.0 {
+            if transform.translation.y - ground_y < 2.0 {
                 transform.translation.y = ground_y;
                 physics.vertical_velocity = 0.0;
                 physics.on_ground = true;
