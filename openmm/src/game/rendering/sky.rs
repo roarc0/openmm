@@ -21,6 +21,10 @@ pub struct SkyMaterial {
     pub atmosphere: Vec4,
     #[uniform(3)]
     pub moon: Vec4,
+    #[uniform(4)]
+    pub sky_top: Vec4,
+    #[uniform(5)]
+    pub horizon: Vec4,
     #[texture(1)]
     #[sampler(2)]
     pub sky_texture: Handle<Image>,
@@ -109,6 +113,8 @@ fn spawn_sky(
     let sky_mat = sky_materials.add(SkyMaterial {
         atmosphere: Vec4::Y,
         moon: Vec4::ZERO,
+        sky_top: Vec4::ZERO,
+        horizon: Vec4::ZERO,
         sky_texture: sky_tex_handle,
     });
 
@@ -166,11 +172,12 @@ fn update_sky_color(
     mut clear_color: ResMut<ClearColor>,
     game_time: Res<crate::game::state::GameTime>,
     cfg: Res<crate::system::config::GameConfig>,
+    assets: Option<Res<GameAssets>>,
     mut last_sample: Local<Option<(f32, f32, f32, Vec4)>>,
     mut materials: ResMut<Assets<SkyMaterial>>,
     mut fogs: Query<&mut DistanceFog, With<crate::game::player::PlayerCamera>>,
 ) {
-    let tod = super::lighting::outdoor_lighting_time(&game_time, cfg.fixed_sun);
+    let tod = super::lighting::outdoor_lighting_time(&game_time, &cfg);
     let (cloud, haze) = cfg.weather.cover(game_time.total_minutes());
     let moon = if cfg.lighting == "enhanced" && openmm_data::utils::time::daylight(tod) < 1. && cloud < 1. {
         moon_sample(game_time.total_minutes())
@@ -185,6 +192,16 @@ fn update_sky_color(
         return;
     }
     let day_amount = openmm_data::utils::time::daylight(tod);
+    let classic = cfg.profile == crate::system::config::Profile::Classic;
+    let [top, horizon] = if classic {
+        let colors = assets
+            .as_ref()
+            .map(|assets| assets.data().sky_colors)
+            .unwrap_or_default();
+        colors.at(day_amount).map(|[r, g, b]| Color::srgb_u8(r, g, b))
+    } else {
+        [Color::NONE; 2]
+    };
     if weather_changed
         || last_sample.is_none_or(|(last, _, _, previous)| {
             previous != moon || openmm_data::utils::time::daylight(last) != day_amount
@@ -196,6 +213,8 @@ fn update_sky_color(
             } else {
                 0.
             };
+            sky.sky_top = top.to_linear().to_vec4();
+            sky.horizon = horizon.to_linear().to_vec4();
             sky.moon = moon;
             sky.atmosphere = Vec4::new(cloud, day_amount, stars, 0.);
         }
@@ -210,6 +229,12 @@ fn update_sky_color(
     }
     *last_sample = Some(sample);
 
+    if classic {
+        if clear_color.0 != horizon {
+            clear_color.0 = horizon;
+        }
+        return;
+    }
     let dawn_dusk = super::lighting::twilight(day_amount);
 
     // Fog/sky blend color matching plansky2 horizon + terrain tones.

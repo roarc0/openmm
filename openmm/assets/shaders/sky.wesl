@@ -25,6 +25,10 @@ var sky_sampler: sampler;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(3)
 var<uniform> moon: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4)
+var<uniform> sky_top: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5)
+var<uniform> horizon: vec4<f32>;
 
 @vertex
 fn vertex(vertex: VertexInput) -> VertexOutput {
@@ -55,6 +59,13 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // dir.y > 0 means looking up. Fade out when dir.y is small (near horizon).
     let fade = smoothstep(0.0, 0.15, abs(dir.y));
     color.a = fade;
+
+    // Classic uses the software sky ramp at night, transitioning to
+    // the map's original cloud texture during the morning hour.
+    if horizon.a > 0.5 {
+        let ramp = mix(horizon.rgb, sky_top.rgb, clamp(dir.y * 1.65, 0.0, 1.0));
+        return vec4(mix(ramp, color.rgb, atmosphere.y), fade);
+    }
 
     // World-space stars stay fixed as the cloud texture scrolls past.
     // Stereographic projection avoids a seam on the sky hemisphere.

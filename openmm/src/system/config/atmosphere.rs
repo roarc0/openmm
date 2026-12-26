@@ -23,6 +23,11 @@ pub enum Weather {
 }
 
 impl GameConfig {
+    /// Keep the saved opt-in for Modern/Custom while Classic uses WtrTyl.
+    pub fn uses_reflective_water(&self) -> bool {
+        self.reflective_water && self.profile != Profile::Classic
+    }
+
     pub fn apply_profile(&mut self, profile: Profile) {
         self.profile = profile;
         if profile == Profile::Custom {

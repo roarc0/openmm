@@ -180,7 +180,7 @@ Both presets follow the original day/night schedule. Dawn starts at 05:00,
 daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
 changes only the lighting. The game clock keeps its normal schedule.
 
-- **Classic** uses flat outdoor lighting, clear skies and no sun disc, sun shadows or bloom.
+- **Classic** uses the original animated water, flat outdoor lighting and clear skies. It disables the sun disc, sun shadows, bloom and cinematic tone mapping.
 - **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, smoother sprite edges with MSAA, and automatic weather.
 - **Custom** keeps the current values for individual tuning. Existing configs without a profile keep their settings.
 
@@ -219,7 +219,7 @@ Try `--profile modern --weather overcast` for one run.
 Set `reflective_water = true` in `openmm.toml`, or try it for one run with
 `./target/release/openmm --map oute3 --reflective-water`.
 
-Outdoor water, pools and fountains reflect the sky, sun and visible scenery.
+Modern and Custom can reflect the sky, sun and visible scenery in outdoor water, pools and fountains. Classic always uses the animated water tile and remembers the preference for switching back.
 Reflections fade to sky near screen edges. This adds GPU work and is off by default.
 Use `--reflective-water false` to override the config for one run.
 

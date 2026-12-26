@@ -26,6 +26,7 @@ pub use lod_decoder::LodDecoder;
 
 /// Global game data loaded once at startup — map-independent, shared across all maps.
 pub struct StaticGameData {
+    pub sky_colors: crate::utils::time::SkyColors,
     pub projectiles: crate::assets::dobjlist::projectile::Projectiles,
     pub interface: crate::assets::interface::Interface,
     pub decoration_events: decorations::GlobalDecorations,
@@ -145,6 +146,7 @@ impl StaticGameData {
 
         Ok(Self {
             text: crate::assets::global_text::GlobalText::load(assets).unwrap_or_default(),
+            sky_colors: crate::utils::time::SkyColors::read(&exe).unwrap_or_default(),
             projectiles: crate::assets::dobjlist::projectile::Projectiles::load(assets, &exe),
             decoration_events: decorations::GlobalDecorations::read(&exe),
             portals: crate::save::travel::Portals::read(&exe, assets),

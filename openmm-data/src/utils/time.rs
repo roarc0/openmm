@@ -179,3 +179,75 @@ fn outdoor_light_follows_mm6_twilight_hours() {
 pub fn save_minutes(ticks: i64) -> u64 {
     ticks.max(0) as u64 / TICKS_PER_MINUTE
 }
+
+/// RGB endpoints of MM6's outdoor sky ramp, before 16-bit pixel packing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SkyColors {
+    day: [[u8; 3]; 2],
+    night: [[u8; 3]; 2],
+}
+
+impl Default for SkyColors {
+    fn default() -> Self {
+        // Original unmodified values, also available on installs with LODs only.
+        Self {
+            day: [[81, 121, 236], [153, 193, 237]],
+            night: [[0; 3], [11, 41, 129]],
+        }
+    }
+}
+
+impl SkyColors {
+    /// 0x457ff8..0x45803f writes four triplets. Check the destination of
+    /// each immediate store before trusting the values in a local executable.
+    pub(crate) fn read(exe: &[u8]) -> Option<Self> {
+        let read = |offset: usize, first: u32| -> Option<[u8; 3]> {
+            let mut rgb = [0; 3];
+            for (i, c) in rgb.iter_mut().enumerate() {
+                let start = offset + 7 * i;
+                let op = exe.get(start..start + 7)?;
+                if op[..2] != [0xc6, 0x05] || op[2..6] != (first + i as u32).to_le_bytes() {
+                    return None;
+                }
+                *c = op[6];
+            }
+            Some(rgb)
+        };
+        // EAX is cleared at 0x457f80. Three stores of AL set the night zenith.
+        if exe.get(0x58022..0x58031)?
+            != [
+                0xa2, 0x7e, 0x97, 0x62, 0, 0xa2, 0x7f, 0x97, 0x62, 0, 0xa2, 0x80, 0x97, 0x62, 0,
+            ]
+        {
+            return None;
+        }
+        Some(Self {
+            day: [read(0x57ff8, 0x629778)?, read(0x5800d, 0x62977b)?],
+            night: [[0; 3], read(0x58031, 0x629781)?],
+        })
+    }
+
+    /// 0x46e9f0 blends RGB bytes by whole minutes before building the ramp.
+    pub fn at(self, daylight: f32) -> [[u8; 3]; 2] {
+        let light = (daylight.clamp(0., 1.) * 60.).round() as i32;
+        std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                let night = self.night[i][j] as i32;
+                let day = self.day[i][j] as i32;
+                ((night * (60 - light) + day * light) / 60) as u8
+            })
+        })
+    }
+}
+
+#[test]
+#[ignore = "requires installed MM6.exe"]
+fn installed_classic_sky_colors() {
+    let assets = crate::test_lod().unwrap();
+    let path = crate::utils::find_path_case_insensitive(assets.game_dir().parent().unwrap(), "MM6.exe").unwrap();
+    let exe = std::fs::read(path).unwrap();
+    let colors = SkyColors::read(&exe).unwrap();
+    assert_eq!(colors, SkyColors::default());
+    assert_eq!(colors.at(0.5), [[40, 60, 118], [82, 117, 183]]);
+    assert_eq!(SkyColors::read(&exe[..0x58031]), None);
+}

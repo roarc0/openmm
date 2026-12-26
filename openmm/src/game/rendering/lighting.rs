@@ -3,13 +3,13 @@ use bevy::prelude::*;
 
 use crate::GameState;
 use crate::game::InGame;
-use crate::game::map::outdoor::TerrainMaterial;
+use crate::game::map::outdoor::{BspWaterMaterial, TerrainMaterial};
 use crate::game::map::{CurrentMap, is_outdoor};
 use crate::game::player::{Player, PlayerCamera};
 use crate::game::sprites::Billboard;
 use crate::game::sprites::tint_buffer::SpriteTintBuffers;
 use crate::game::state::GameTime;
-use crate::system::config::GameConfig;
+use crate::system::config::{GameConfig, Profile};
 use openmm_data::utils::time::{daylight, sun_progress};
 
 // ── Decoration point lights ─────────────────────────────────────────────────
@@ -103,8 +103,16 @@ fn reset_lighting(mut state: ResMut<LightingState>) {
     *state = LightingState::default();
 }
 
-pub(super) fn outdoor_lighting_time(clock: &GameTime, fixed_sun: bool) -> f32 {
-    if fixed_sun { 0.5 } else { clock.lighting_time() }
+pub(super) fn outdoor_lighting_time(clock: &GameTime, cfg: &GameConfig) -> f32 {
+    if cfg.profile == Profile::Classic {
+        // MM6 0x47b910 reads the integer hour and minute, even at twilight.
+        let day = openmm_data::utils::time::MINS_PER_DAY;
+        (clock.total_minutes() % day) as f32 / day as f32
+    } else if cfg.fixed_sun {
+        0.5
+    } else {
+        clock.lighting_time()
+    }
 }
 
 /// Spawn the directional sun light. Outdoor only — gated by a `run_if` on
@@ -112,7 +120,7 @@ pub(super) fn outdoor_lighting_time(clock: &GameTime, fixed_sun: bool) -> f32 {
 /// party torch and decoration point lights, so skipping the sun entity avoids
 /// running the shadow cascade pass on a light with 0 illuminance.
 fn sun_setup(mut commands: Commands, cfg: Res<GameConfig>, game_time: Res<GameTime>) {
-    let tod = outdoor_lighting_time(&game_time, cfg.fixed_sun);
+    let tod = outdoor_lighting_time(&game_time, &cfg);
     let (dir_transform, color, illuminance) = sun_from_time(tod);
 
     let illuminance = sun_illuminance(&cfg, illuminance);
@@ -265,6 +273,7 @@ fn animate_day_cycle(
     mut lighting_state: ResMut<LightingState>,
     mut std_materials: ResMut<Assets<StandardMaterial>>,
     mut terrain_materials: Option<ResMut<Assets<TerrainMaterial>>>,
+    mut pools: Option<ResMut<Assets<BspWaterMaterial>>>,
     mut tint_buffers: ResMut<SpriteTintBuffers>,
     map: Res<CurrentMap>,
     indoor: Option<Res<crate::prepare::loading::PreparedIndoorWorld>>,
@@ -278,7 +287,7 @@ fn animate_day_cycle(
     let tod = if is_indoor {
         0.0
     } else {
-        outdoor_lighting_time(&game_time, cfg.fixed_sun)
+        outdoor_lighting_time(&game_time, &cfg)
     };
 
     // Only re-upload flat materials during twilight, at most once per game minute.
@@ -292,6 +301,7 @@ fn animate_day_cycle(
             &mut lighting_state,
             &mut std_materials,
             terrain_materials.as_deref_mut(),
+            pools.as_deref_mut(),
             &model_query,
             is_indoor,
         );
@@ -331,6 +341,7 @@ fn apply_lighting_mode_switch(
     lighting_state: &mut LightingState,
     std_materials: &mut Assets<StandardMaterial>,
     terrain_materials: Option<&mut Assets<TerrainMaterial>>,
+    pools: Option<&mut Assets<BspWaterMaterial>>,
     model_query: &Query<&MeshMaterial3d<StandardMaterial>, Without<Billboard>>,
     is_indoor: bool,
 ) {
@@ -350,6 +361,14 @@ fn apply_lighting_mode_switch(
             {
                 mat.unlit = unlit;
                 mat.base_color = if unlit { flat_color } else { Color::srgb(1.4, 1.4, 1.4) };
+            }
+        }
+        // Pool faces use an extended material, so the standard query
+        // above cannot reach them. Keep them in sync even under an overlay.
+        if let Some(pools) = pools {
+            for (_, mat) in pools.iter_mut() {
+                mat.base.unlit = unlit;
+                mat.base.base_color = if unlit { flat_color } else { Color::srgb(1.8, 1.8, 1.8) };
             }
         }
         if let Some(tm) = terrain_materials {
@@ -504,8 +523,26 @@ mod tests {
     fn fixed_sun_stays_overhead_while_the_clock_advances() {
         let mut clock = GameTime::default();
         for _ in 0..24 {
-            assert_eq!(outdoor_lighting_time(&clock, true), 0.5);
-            assert_eq!(outdoor_lighting_time(&clock, false), clock.time_of_day());
+            assert_eq!(
+                outdoor_lighting_time(
+                    &clock,
+                    &GameConfig {
+                        fixed_sun: true,
+                        ..default()
+                    }
+                ),
+                0.5
+            );
+            assert_eq!(
+                outdoor_lighting_time(
+                    &clock,
+                    &GameConfig {
+                        fixed_sun: false,
+                        ..default()
+                    }
+                ),
+                clock.time_of_day()
+            );
             clock.advance_hours(1.0);
         }
     }
@@ -533,6 +570,28 @@ mod tests {
         assert!((0.8 * baseline..=1.2 * baseline).contains(&noon_fill));
         let (night, brightness) = ambient_from_time(0.0);
         assert!(night.to_linear().green * brightness < noon_fill);
+    }
+
+    #[test]
+    fn classic_uses_whole_minutes_across_twilight_and_clock_jumps() {
+        let mut cfg = GameConfig::default();
+        cfg.apply_profile(Profile::Classic);
+        let mut clock = GameTime::default();
+        for (time, light) in [
+            ("05:00", 0.),
+            ("05:30", 0.5),
+            ("06:00", 1.),
+            ("20:00", 1.),
+            ("20:30", 0.5),
+            ("21:00", 0.),
+            ("00:00", 0.),
+        ] {
+            assert!(clock.set_clock(time));
+            let sample = outdoor_lighting_time(&clock, &cfg);
+            assert!((daylight(sample) - light).abs() < 0.00001);
+            clock.advance_hours(0.75 / 60.);
+            assert_eq!(outdoor_lighting_time(&clock, &cfg), sample);
+        }
     }
 
     #[test]

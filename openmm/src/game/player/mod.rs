@@ -382,7 +382,7 @@ fn spawn_player(
         if let Some(bloom) = crate::game::rendering::engine::camera_bloom(&cfg) {
             cam.insert(bloom);
         }
-        let reflective_water = cfg.reflective_water && !is_indoor;
+        let reflective_water = cfg.uses_reflective_water() && !is_indoor;
         if reflective_water {
             // Copy opaque scene color once, before the water pass.
             cam.insert(bevy::pbr::ScreenSpaceTransmission::default());

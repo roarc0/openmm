@@ -188,12 +188,15 @@ The WESL shader (`shaders/water.wesl`) replaces cyan marker pixels in the terrai
 
 Water mask uses **nearest** filtering to keep cell boundaries sharp even when the terrain atlas uses linear filtering.
 
-With `reflective_water = true` in `openmm.toml` or `--reflective-water` at startup,
+In Modern or Custom with `reflective_water = true` in `openmm.toml` or `--reflective-water` at startup,
 `game/rendering/water.rs` adds a masked surface sharing the outdoor terrain mesh
 and replaces the animated material on whole `WtrTyl` faces. The original terrain
 stays in the opaque pass so its depth and color are available for reflections.
 The opaque shader skips legacy waves and PBR lighting on covered water pixels.
 The two passes share one single-channel R8 mask.
+Switching to Classic removes the overlay, restores original BSP pool and
+fountain materials and releases the scene color copy. The depth prepass stays
+when required by another effect. The reflection preference remains saved.
 The outdoor camera enables a depth prepass and one scene color copy through
 Bevy’s screen-space transmission pass.
 

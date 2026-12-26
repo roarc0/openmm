@@ -795,3 +795,20 @@ fn command_line_overrides_named_profile_and_preserves_unrelated_options() {
     assert_eq!(cfg.weather, Weather::Fog);
     assert_eq!(cfg.fps_cap, 90);
 }
+
+#[test]
+fn classic_water_takes_priority_over_file_and_cli_opt_in() {
+    for args in [vec!["openmm"], vec!["openmm", "--reflective-water"]] {
+        let path = PathBuf::from("options.toml");
+        let file = GameConfig::decode(&path, "profile = 'classic'\nreflective_water = true").unwrap();
+        let mut cfg = GameConfig::resolve(Cli::try_parse_from(args).unwrap(), file, path);
+        assert_eq!(cfg.profile, Profile::Classic);
+        assert!(!cfg.uses_reflective_water());
+        cfg.apply_profile(Profile::Modern);
+        assert!(cfg.uses_reflective_water());
+        cfg.apply_profile(Profile::Classic);
+        assert!(!cfg.uses_reflective_water());
+        cfg.apply_profile(Profile::Custom);
+        assert!(cfg.uses_reflective_water());
+    }
+}

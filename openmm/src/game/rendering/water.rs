@@ -5,16 +5,19 @@ use bevy::{prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
 use super::sky::{SKY_PROJECTION, SkyMaterial};
 use crate::game::map::collision::WaterMap;
 use crate::game::map::outdoor::{BspWaterMaterial, TerrainMaterial};
+use crate::game::player::PlayerCamera;
 use crate::system::config::GameConfig;
+use bevy::{anti_alias::taa::TemporalAntiAliasing, core_pipeline::prepass::DepthPrepass, pbr::ScreenSpaceTransmission};
 use openmm_data::odm::{ODM_SIZE, ODM_TILE_SCALE};
 
 pub struct WaterPlugin;
 
 impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
+        // Register on the saved preference so Classic can switch back live.
         if app.world().resource::<GameConfig>().reflective_water {
             app.add_plugins(MaterialPlugin::<ReflectiveWater>::default())
-                .add_systems(PreUpdate, attach_water);
+                .add_systems(PreUpdate, water_systems());
         }
     }
 }
@@ -60,12 +63,14 @@ impl Material for ReflectiveWater {
     }
 }
 
-type NewTerrain<'w, 's> = Query<
-    'w,
-    's,
-    (Entity, &'static Mesh3d, &'static MeshMaterial3d<TerrainMaterial>),
-    Added<MeshMaterial3d<TerrainMaterial>>,
->;
+#[derive(Component)]
+struct Overlay(Entity);
+
+#[derive(Component)]
+struct OriginalPool(Handle<BspWaterMaterial>);
+
+type NewTerrain<'w, 's> =
+    Query<'w, 's, (Entity, &'static Mesh3d, &'static MeshMaterial3d<TerrainMaterial>), Without<Overlay>>;
 
 /// Estimate submersion from distance to land. Shore tiles count as land.
 /// Four eight-neighbour passes reach the deep-water cutoff. Clamp at the
@@ -113,13 +118,52 @@ fn depth_map(map: &WaterMap) -> Option<Image> {
     Some(image)
 }
 
+fn water_systems() -> bevy::ecs::schedule::ScheduleConfigs<bevy::ecs::system::ScheduleSystem> {
+    (
+        attach_water.run_if(|cfg: Res<GameConfig>| cfg.uses_reflective_water()),
+        restore_water.run_if(|cfg: Res<GameConfig>| cfg.is_changed() && !cfg.uses_reflective_water()),
+    )
+        .into_configs()
+}
+
+fn restore_water(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    mut terrain_materials: ResMut<Assets<TerrainMaterial>>,
+    overlays: Query<(Entity, &Overlay, &MeshMaterial3d<TerrainMaterial>)>,
+    originals: Query<(Entity, &OriginalPool)>,
+    cameras: Query<(Entity, Has<TemporalAntiAliasing>), (With<PlayerCamera>, With<ScreenSpaceTransmission>)>,
+) {
+    for (entity, overlay, handle) in &overlays {
+        if let Some(mut mat) = terrain_materials.get_mut(handle.id()) {
+            mat.extension.reflective_overlay = 0;
+        }
+        commands.entity(overlay.0).despawn();
+        commands.entity(entity).remove::<Overlay>();
+    }
+    for (entity, original) in &originals {
+        commands
+            .entity(entity)
+            .remove::<(OriginalPool, MeshMaterial3d<ReflectiveWater>)>()
+            .insert(MeshMaterial3d(original.0.clone()));
+    }
+    for (entity, taa) in &cameras {
+        let mut camera = commands.entity(entity);
+        camera.remove::<ScreenSpaceTransmission>();
+        if !(cfg.ssao || cfg.depth_of_field || taa) {
+            camera.remove::<DepthPrepass>();
+        }
+    }
+}
+
 fn attach_water(
     mut commands: Commands,
     terrain: NewTerrain,
     map: Option<Res<WaterMap>>,
     mut images: ResMut<Assets<Image>>,
     prepared: Option<Res<crate::prepare::loading::PreparedWorld>>,
-    pools: Query<Entity, Added<MeshMaterial3d<BspWaterMaterial>>>,
+    pools: Query<(Entity, &MeshMaterial3d<BspWaterMaterial>)>,
+    cameras: Query<Entity, (With<PlayerCamera>, Without<ScreenSpaceTransmission>)>,
     mut terrain_materials: ResMut<Assets<TerrainMaterial>>,
     sky: Query<&MeshMaterial3d<SkyMaterial>>,
     skies: Res<Assets<SkyMaterial>>,
@@ -129,9 +173,14 @@ fn attach_water(
         return;
     }
     let Some(sky) = sky.single().ok().and_then(|handle| skies.get(handle.id())) else {
-        warn!("No active sky for reflections, keeping original water");
+        warn_once!("No active sky for reflections, keeping original water");
         return;
     };
+    for entity in &cameras {
+        commands
+            .entity(entity)
+            .insert((ScreenSpaceTransmission::default(), DepthPrepass));
+    }
     let water = ReflectiveWater {
         mask: None,
         bed: None,
@@ -163,17 +212,18 @@ fn attach_water(
         });
         // Share geometry with the land. Equal-depth fragments pass Bevy's
         // reverse-Z test, and the atlas mask discards every dry pixel.
-        commands
-            .entity(entity)
-            .with_child((mesh.clone(), MeshMaterial3d(surface)));
+        let overlay = commands
+            .spawn((ChildOf(entity), mesh.clone(), MeshMaterial3d(surface)))
+            .id();
+        commands.entity(entity).insert(Overlay(overlay));
     }
     if !pools.is_empty() {
         let surface = materials.add(water);
-        for entity in &pools {
+        for (entity, original) in &pools {
             commands
                 .entity(entity)
                 .remove::<MeshMaterial3d<BspWaterMaterial>>()
-                .insert(MeshMaterial3d(surface.clone()));
+                .insert((OriginalPool(original.0.clone()), MeshMaterial3d(surface.clone())));
         }
     }
 }
@@ -199,15 +249,22 @@ mod tests {
     #[test]
     fn reflective_water_shares_terrain_geometry_and_only_masks_land() {
         let mut app = App::new();
-        app.init_resource::<Assets<Image>>()
+        use crate::system::config::Profile;
+        let mut cfg = GameConfig::default();
+        cfg.reflective_water = true;
+        cfg.apply_profile(Profile::Classic);
+        app.insert_resource(cfg)
+            .init_resource::<Assets<Image>>()
             .init_resource::<Assets<TerrainMaterial>>()
             .init_resource::<Assets<ReflectiveWater>>()
             .init_resource::<Assets<SkyMaterial>>()
-            .add_systems(Update, attach_water);
+            .add_systems(Update, water_systems());
         let world = app.world_mut();
         let sky = world.resource_mut::<Assets<SkyMaterial>>().add(SkyMaterial {
             atmosphere: Vec4::Y,
             moon: Vec4::ZERO,
+            sky_top: Vec4::ZERO,
+            horizon: Vec4::ZERO,
             sky_texture: default(),
         });
         world.spawn(MeshMaterial3d(sky));
@@ -224,6 +281,14 @@ mod tests {
         });
         let terrain = world.spawn((Mesh3d::default(), MeshMaterial3d(mat))).id();
         let pool = world.spawn(MeshMaterial3d::<BspWaterMaterial>::default()).id();
+        let camera = world.spawn(PlayerCamera).id();
+        app.update();
+        assert!(app.world().get::<Children>(terrain).is_none());
+        assert!(app.world().get::<MeshMaterial3d<BspWaterMaterial>>(pool).is_some());
+        assert!(app.world().get::<ScreenSpaceTransmission>(camera).is_none());
+        app.world_mut()
+            .resource_mut::<GameConfig>()
+            .apply_profile(Profile::Modern);
         app.update();
         app.update();
 
@@ -250,5 +315,35 @@ mod tests {
         assert!(world.get::<MeshMaterial3d<BspWaterMaterial>>(pool).is_none());
         assert_eq!(world.resource::<Assets<ReflectiveWater>>().len(), 2);
         assert!(water(surface).reads_view_transmission_texture());
+        assert!(world.get::<ScreenSpaceTransmission>(camera).is_some());
+        assert!(world.get::<DepthPrepass>(camera).is_some());
+
+        let id = handle.id();
+        app.world_mut()
+            .resource_mut::<GameConfig>()
+            .apply_profile(Profile::Classic);
+        app.update();
+        app.update();
+        let world = app.world();
+        assert_eq!(
+            world
+                .resource::<Assets<TerrainMaterial>>()
+                .get(id)
+                .unwrap()
+                .extension
+                .reflective_overlay,
+            0
+        );
+        assert!(world.get_entity(surface).is_err());
+        assert!(world.get::<MeshMaterial3d<BspWaterMaterial>>(pool).is_some());
+        assert!(world.get::<MeshMaterial3d<ReflectiveWater>>(pool).is_none());
+        assert!(world.get::<ScreenSpaceTransmission>(camera).is_none());
+        assert!(world.get::<DepthPrepass>(camera).is_none());
+        app.world_mut()
+            .resource_mut::<GameConfig>()
+            .apply_profile(Profile::Custom);
+        app.update();
+        assert_eq!(app.world().get::<Children>(terrain).unwrap().len(), 1);
+        assert!(app.world().get::<MeshMaterial3d<ReflectiveWater>>(pool).is_some());
     }
 }

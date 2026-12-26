@@ -18,14 +18,16 @@ OpenMM loads the native archive into `ActiveSave`, then populates the live world
 | 0.5 | Noon |
 | 0.75 | Evening, still daylight |
 
-The CPU clock advances one game minute per real second in world mode. A full day takes 24 real minutes. Menus and `time stop` pause it. The HUD property registry updates once per game minute, including after clock jumps. Lighting uses fractional minutes.
+The CPU clock advances one game minute per real second in world mode. A full day takes 24 real minutes. Menus and `time stop` pause it. The HUD property registry updates once per game minute, including after clock jumps. Classic samples whole minutes. Modern uses fractional minutes.
 
 MM6 outdoor routines 0x47b910 and 0x47bfe0 read hour and minute at
 0x908d20 and 0x908d24. Dawn blends from 05:00 until 06:00. Dusk blends
 from 20:00 until 21:00. Both presets use the same daylight fraction for
-the sky, horizon and sprites. Classic tints flat terrain and buildings at
-minute intervals during twilight. Modern uses a continuous sun path with
-the zenith at noon. Colors and lux values are OpenMM approximations.
+the sky, horizon and sprites. Classic updates terrain, buildings, pools, sprites and sky together at
+minute boundaries. The [software sky colors](mm6/checks.md#classic-outdoor-lighting)
+supply the horizon and night gradient. The original LOD cloud texture
+fades in at dawn and out at dusk. Modern uses a continuous sun path with
+the zenith at noon. Surface tints, gradient projection and lux remain approximations.
 The HUD tap frame keeps its independent six-hour schedule.
 
 ### Weather and graphics profiles
