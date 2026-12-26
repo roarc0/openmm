@@ -72,6 +72,7 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     super::load::populate_state_from_save(&restored, &mut world, &mut party, &mut time);
     assert_eq!(party.active, 2);
     assert_eq!(world.game_vars.map_vars[17], 2);
+    assert_eq!(world.game_vars.last_visit[&world.map.name.to_string()], time.ticks());
     assert!(!world.game_vars.indoor_lights["oracle"][&12]);
     assert!(world.game_vars.dead_actor_ids["oute3"].contains(&88));
     assert_eq!(world.game_vars.bank_gold, 123);
@@ -125,11 +126,15 @@ pub(super) fn write_checkpoint(
         ("party.bin", data.to_bytes()),
         ("header.bin", snapshot.header.to_bytes().to_vec()),
     ];
-    let session = super::Session {
+    let mut session = super::Session {
         active: party.active,
         variables: vars.clone(),
         ..snapshot.session
     };
+    session
+        .variables
+        .last_visit
+        .insert(world.map.name.to_string(), time.ticks());
     chunks.push((super::SESSION_ENTRY, ron::to_string(&session)?.into_bytes()));
     if !snapshot.npcs.is_empty() {
         for npc in &mut snapshot.npcs {

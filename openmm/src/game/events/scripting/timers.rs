@@ -16,6 +16,7 @@ use openmm_data::{
 pub(super) struct MapTimers {
     pending: Vec<Deadline>,
     last: u64,
+    map: Option<String>,
 }
 
 struct Deadline {
@@ -26,12 +27,17 @@ struct Deadline {
 }
 
 impl MapTimers {
-    fn schedule(&mut self, evt: &EvtFile, now: u64) {
+    fn schedule(&mut self, evt: &EvtFile, now: u64, previous: Option<u64>) {
         self.pending.clear();
         self.last = now;
         for (&id, steps) in &evt.events {
             for (index, step) in steps.iter().enumerate() {
-                let GameEvent::OnTimer(EvtTimer {
+                let (timer, refill) = match step.event {
+                    GameEvent::OnTimer(timer) => (timer, false),
+                    GameEvent::OnLongTimer(timer) => (timer, true),
+                    _ => continue,
+                };
+                let EvtTimer {
                     year,
                     month,
                     week,
@@ -40,10 +46,7 @@ impl MapTimers {
                     second,
                     interval_half_minutes: half_minutes,
                     ..
-                }) = step.event
-                else {
-                    continue;
-                };
+                } = timer;
                 if index + 1 >= steps.len() {
                     continue;
                 }
@@ -67,8 +70,22 @@ impl MapTimers {
                     let period = days * MINS_PER_DAY * TICKS_PER_MINUTE;
                     let offset =
                         (u64::from(hour) * 3600 + u64::from(minute) * 60 + u64::from(second)) * TICKS_PER_MINUTE / 60;
-                    let next = now - now % period + offset;
-                    (period, if next <= now { next + period } else { next })
+                    // 0x439BB6 tests whole days even for monthly/weekly timers.
+                    // A zero deadline is due on the first update.
+                    let day = MINS_PER_DAY * TICKS_PER_MINUTE;
+                    let next = if refill && previous.is_none_or(|last| last == 0 || now.saturating_sub(last) >= day) {
+                        0
+                    } else if refill {
+                        if days == 1 {
+                            now - now % day + day + offset
+                        } else {
+                            now + period
+                        }
+                    } else {
+                        let next = now - now % period + offset;
+                        if next <= now { next + period } else { next }
+                    };
+                    (period, next)
                 };
                 self.pending.push(Deadline {
                     id,
@@ -83,7 +100,7 @@ impl MapTimers {
 
     fn advance(&mut self, evt: &EvtFile, now: u64, queue: &mut EventQueue) {
         if now < self.last {
-            self.schedule(evt, now);
+            self.schedule(evt, now, Some(now));
             return;
         }
         self.last = now;
@@ -99,10 +116,31 @@ impl MapTimers {
     }
 }
 
-pub(super) fn register(mut timers: ResMut<MapTimers>, map: Option<Res<MapEvents>>, clock: Option<Res<GameTime>>) {
+pub(super) fn leave(
+    mut timers: ResMut<MapTimers>,
+    clock: Option<Res<GameTime>>,
+    mut world: ResMut<crate::game::state::WorldState>,
+) {
+    if let (Some(key), Some(clock)) = (timers.map.take(), clock) {
+        world.game_vars.last_visit.insert(key, clock.ticks());
+    }
+}
+pub(super) fn register(
+    current: Option<Res<crate::game::map::CurrentMap>>,
+    world: Res<crate::game::state::WorldState>,
+    mut timers: ResMut<MapTimers>,
+    map: Option<Res<MapEvents>>,
+    clock: Option<Res<GameTime>>,
+) {
+    timers.map = current.map(|m| m.0.to_string());
     timers.pending.clear();
     if let (Some(evt), Some(clock)) = (map.as_deref().and_then(|m| m.evt.as_ref()), clock) {
-        timers.schedule(evt, clock.ticks());
+        let previous = timers
+            .map
+            .as_ref()
+            .and_then(|k| world.game_vars.last_visit.get(k))
+            .copied();
+        timers.schedule(evt, clock.ticks(), previous);
     }
 }
 
@@ -130,7 +168,7 @@ fn trap_clock_resumes_after_marker_once_across_rest_and_map_changes() {
     let mut timers = MapTimers::default();
     let mut queue = EventQueue::default();
     let period = 10 * TICKS_PER_MINUTE;
-    timers.schedule(&cd1, 17);
+    timers.schedule(&cd1, 17, None);
     timers.advance(&cd1, 17 + period - 1, &mut queue);
     assert!(queue.pop().is_none());
     for cycles in [1, 49, 50] {
@@ -144,7 +182,7 @@ fn trap_clock_resumes_after_marker_once_across_rest_and_map_changes() {
     }
     let d04 = EvtFile::parse(&assets, "d04").unwrap();
     let noon = 720 * TICKS_PER_MINUTE;
-    timers.schedule(&d04, noon - 1);
+    timers.schedule(&d04, noon - 1, Some(noon - 1));
     timers.advance(&d04, noon, &mut queue);
     assert_eq!(queue.pop().unwrap().event_id, Some(56));
     timers.advance(&d04, noon + period, &mut queue);
@@ -178,7 +216,7 @@ fn simultaneous_deadlines_keep_each_script_and_rewind_rearms_them() {
     };
     let mut timers = MapTimers::default();
     let mut queue = EventQueue::default();
-    timers.schedule(&evt, 0);
+    timers.schedule(&evt, 0, None);
     for now in [128, 256, 128] {
         if now < timers.last {
             timers.advance(&evt, 0, &mut queue);
@@ -193,4 +231,42 @@ fn simultaneous_deadlines_keep_each_script_and_rewind_rearms_them() {
         }
         assert!(queue.pop().is_none());
     }
+}
+
+#[test]
+#[ignore = "uses the installed MM6 map archives"]
+fn all_refill_timers_check_previous_visit_and_resume_once() {
+    let assets = openmm_data::Assets::new(openmm_data::get_data_path()).unwrap();
+    let day = MINS_PER_DAY * TICKS_PER_MINUTE;
+    let now = day * 5 + 17;
+    let mut total = 0;
+    for file in assets.files_in("games").unwrap() {
+        let name = file.to_lowercase();
+        let Some((stem, "odm" | "blv")) = name.rsplit_once('.') else {
+            continue;
+        };
+        let mut evt = EvtFile::parse(&assets, stem).unwrap();
+        evt.events
+            .retain(|_, steps| steps.iter().any(|s| matches!(s.event, GameEvent::OnLongTimer(_))));
+        total += evt.events.len();
+        for (last, due) in [
+            (None, true),
+            (Some(now - day), true),
+            (Some(now - day + 1), false),
+            (Some(now), false),
+        ] {
+            let mut timers = MapTimers::default();
+            let mut queue = EventQueue::default();
+            timers.schedule(&evt, now, last);
+            timers.advance(&evt, now, &mut queue);
+            timers.advance(&evt, now, &mut queue);
+            let mut count = 0;
+            while let Some(seq) = queue.pop() {
+                assert!(matches!(seq.steps[seq.entry - 1].event, GameEvent::OnLongTimer(_)));
+                count += 1;
+            }
+            assert_eq!(count, if due { evt.events.len() } else { 0 }, "{stem}");
+        }
+    }
+    assert_eq!(total, 23);
 }

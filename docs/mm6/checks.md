@@ -132,3 +132,9 @@ Run `mutable_faces_are_isolated_and_oracle_lights_resolve` with ignored tests en
 **Decoration events and visibility.** Static inspection of MM6.exe at 0x455220–0x45527F shows a cap of 124 selectors for decorations without local events. The eligibility table at 0x455298 and roll dispatch at 0x4551D0 select 14 descriptor IDs. At 0x427D3B and 0x45BC20 the script number is the selector plus 400. ChangeEvent at 0x43CB48 stores the replacement byte or hides the source for zero. SetSprite at 0x43DBE3 uses flag 0x20 and treats the name "0" as a visibility-only operation.
 
 Run the installed tests original_decoration_rolls_select_global_scripts and original_sprite_replacements_resolve. They cover all percentage inputs, global script existence and the 97 SetSprite operands. The checkpoint unit test covers hiding, revealing and redirecting. A live comparison of initial RNG, animated replacements, child lights and native save slots remains open.
+
+## C12
+
+**OnRefillTimer.** At 0x439A38 MM6.exe selects the previous visit timestamp by map type. At 0x439AE1–0x439BCE a zero interval for opcode 0x26 takes a special path. A zero previous timestamp or a whole elapsed day sets deadline zero. The test at 0x439BB6 also runs after the year, month and week checks. At 0x43E939–0x43E9C2 due deadlines advance by one period and dispatch the stored script.
+
+Run all_refill_timers_check_previous_visit_and_resume_once against the installed maps. It isolates 23 records and compares first entry, one day away, one tick short and immediate reload. OpenMM coalesces missed periods. Check the original update loop for repeated catch-up and native visit timestamp import before declaring parity.

@@ -20,6 +20,7 @@ pub struct WorldState {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct GameVariables {
+    pub(crate) last_visit: std::collections::HashMap<String, u64>,
     pub(crate) summons: std::collections::HashMap<String, Vec<openmm_data::assets::provider::monster::Summon>>,
     pub(crate) map_effects: std::collections::HashMap<String, crate::game::map::indoor::effects::Changes>,
     /// Map-local variables (MapVar0..MapVar99), reset on map change.
@@ -168,6 +169,7 @@ impl Default for GameVariables {
             actor_ally_groups: std::collections::HashMap::new(),
             decorations: std::collections::HashMap::new(),
             map_effects: Default::default(),
+            last_visit: Default::default(),
             summons: Default::default(),
             actor_flags: std::collections::HashMap::new(),
             killed_groups: std::collections::HashMap::new(),

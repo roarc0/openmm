@@ -43,7 +43,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 23 | ForPlayer | 359 | 1 | CD2 57 | target8 | Scope selection to invocation
 24 | GoTo | 362 | 1 | CD1 69 | step8 | Resolve by label within event
 25 | OnLoadMap | 59 | 1 | CD1 60 | pad | Run load handler at correct phase
-26 | OnRefillTimer | 23 | 10 | D04 57 | 10-byte timer | Separate from normal timer and map loading
+26 | OnRefillTimer | 23 | 10 | D04 57 | 10-byte timer | Last visit and recurring deadlines [C12](checks.md#c12)
 27 | SetNPCTopic | 132 | 9 | G1 | npc32, slot8, event32 | Persist topic replacement or removal
 28 | MoveNPC | 29 | 8 | G4 | npc32, house32 | Update residence, remove old link, handle zero
 29 | GiveItem | 80 | 6 | CD2 61 | strength8, type8, item32 | Generate or grant item with legal placement

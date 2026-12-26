@@ -33,6 +33,7 @@ impl Plugin for EventDispatchPlugin {
             .add_systems(Update, prompt::layout.run_if(in_state(GameState::Game)))
             .add_systems(PostUpdate, prompt::input.run_if(in_state(GameState::Game)))
             .add_systems(OnEnter(GameState::Game), timers::register)
+            .add_systems(OnExit(GameState::Game), timers::leave)
             .add_systems(
                 Update,
                 timers::update
