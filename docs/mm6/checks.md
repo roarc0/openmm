@@ -328,3 +328,7 @@ MM6.exe 0x453441 checks -nomovie. At 0x4A6B45–0x4A6B80 the shared interrupt fl
 ## Delayed chest traps
 
 MM6.exe 0x41E667 chooses 811/813/812/814. The expiration path at 0x46398B checks eye distance ≤1024 and applies 5 plus map d20 rolls once before individual resistance (0x430A34–0x430A7E). OpenMM stores that roll at trigger time to preserve it across saves. Checks cover all four installed sprite sets, D01 reopening, a serialized mid-flight blast, one-time damage and the remote boundary. Unplaced EVT calls fall back to the eye. Exact random sequence, delayed voice and side-by-side gameplay remain unverified.
+
+## Projectile trail sampling
+
+MM6.exe 0x462D0B dispatches ordinary, fire and line trails by DOBJLIST flags. The particle ring wraps at 100 and starts with 256–319 timer units at 0x43491C–0x434975. OpenMM uses descriptor RGB, a 32 Hz sampling cadence and approximate drift and shape. Tests check equal fireball spacing at 15, 60 and 144 FPS, ring reuse, D03 fireball damage and particle cleanup. Visual parity still needs a matched recording.

@@ -1,5 +1,6 @@
 //! Shared free-flight simulation for arrows, monster missiles and player spells.
 //! A shot retains a launch direction, never a homing reference to a victim.
+mod trail;
 use super::{Actor, damage, strike};
 use crate::{
     GameState,
@@ -38,18 +39,21 @@ fn sweep_handles_fast_crossing_and_dodging() {
 pub(super) struct ProjectilePlugin;
 impl Plugin for ProjectilePlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<Arrival>().add_systems(
-            Update,
-            (
-                advance,
-                crate::game::events::chest::blast::advance,
-                (damage::landed, impact::landed, strike::landed, super::trap::landed),
-                render.run_if(resource_exists::<Assets<SpriteMaterial>>),
-            )
-                .chain()
-                .run_if(in_state(GameState::Game))
-                .run_if(active),
-        );
+        app.init_resource::<trail::Trails>()
+            .add_message::<Arrival>()
+            .add_systems(
+                Update,
+                (
+                    advance,
+                    crate::game::events::chest::blast::advance,
+                    (damage::landed, impact::landed, strike::landed, super::trap::landed),
+                    trail::render.run_if(resource_exists::<Assets<SpriteMaterial>>),
+                    render.run_if(resource_exists::<Assets<SpriteMaterial>>),
+                )
+                    .chain()
+                    .run_if(in_state(GameState::Game))
+                    .run_if(active),
+            );
     }
 }
 fn active(ui: Res<UiState>, layers: Res<ScreenLayers>) -> bool {
@@ -270,6 +274,7 @@ fn advance(
     time: Res<Time>,
     assets: Res<GameAssets>,
     mut shots: MovingShots,
+    mut trails: Option<ResMut<trail::Trails>>,
     scene: FlightScene,
     mut arrived: MessageWriter<Arrival>,
     mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
@@ -288,6 +293,7 @@ fn advance(
             commands.entity(entity).despawn();
             continue;
         };
+        let previous_age = visual.age;
         visual.age += time.delta_secs();
         let Some(mut f) = flight else {
             if !drop_item && visual.age >= obj.seconds() {
@@ -380,6 +386,9 @@ fn advance(
             }
         }
         tf.translation += length * heading;
+        if let Some(trails) = trails.as_mut() {
+            trails.emit(&mut commands, obj, start, tf.translation, previous_age, visual.age);
+        }
         f.remaining -= length;
         if !party_hit && target.is_none() && f.remaining > 0. {
             if let Some(normal) = normal {
@@ -445,6 +454,13 @@ fn advance(
     }
 }
 
+fn glow([r, g, b]: [u8; 3]) -> image::RgbaImage {
+    image::RgbaImage::from_fn(32, 32, |x, y| {
+        let d = Vec2::new(x as f32 - 15.5, y as f32 - 15.5).length() / 16.;
+        image::Rgba([r, g, b, (255. * (1. - d).max(0.)) as u8])
+    })
+}
+
 struct Frame {
     mesh: Handle<Mesh>,
     material: Handle<SpriteMaterial>,
@@ -472,11 +488,7 @@ fn render(
                     .flags
                     .contains(openmm_data::assets::dobjlist::ObjectDescFlags::TRAIL_PARTICLES)
             {
-                let pixels = image::RgbaImage::from_fn(32, 32, |x, y| {
-                    let d = Vec2::new(x as f32 - 15.5, y as f32 - 15.5).length() / 16.;
-                    let opacity = (1. - d).max(0.);
-                    image::Rgba([obj.particle_r, obj.particle_g, obj.particle_b, (255. * opacity) as u8])
-                });
+                let pixels = glow([obj.particle_r, obj.particle_g, obj.particle_b]);
                 let mut mat = unlit_billboard_material(images.add(rgba8_to_bevy_image(pixels)), true);
                 mat.base.alpha_mode = AlphaMode::Add;
                 let size = 2. * f32::from(obj.radius);
@@ -608,7 +620,11 @@ fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
         .init_resource::<PlayerSettings>()
         .add_message::<Arrival>()
         .add_message::<Reaction>()
-        .add_systems(Update, (advance, super::trap::landed).chain());
+        .init_resource::<trail::Trails>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<SpriteMaterial>>()
+        .add_systems(Update, (advance, super::trap::landed, trail::render).chain());
     let world = app.world_mut();
     world.spawn((Player, Transform::from_translation(eye)));
     // D03.EVT uses an all-zero destination.
@@ -647,6 +663,12 @@ fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
     assert!(characters.iter().all(|c| (32..=47).contains(&c.hp)));
     assert_eq!(characters.each_ref().map(|c| (c.sp, c.recovery_delay)), before);
     assert_eq!(app.world().resource::<Messages<Reaction>>().len(), 4);
+    let mut sparks = app.world_mut().query_filtered::<&Mesh3d, With<Billboard>>();
+    assert_eq!(sparks.iter(app.world()).count(), 9);
+    for _ in 0..26 {
+        app.update();
+    }
+    assert_eq!(sparks.iter(app.world()).count(), 0);
 }
 
 #[test]
