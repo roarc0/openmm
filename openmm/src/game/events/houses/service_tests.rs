@@ -72,6 +72,18 @@ fn native_services_use_the_live_world_and_existing_transition_queue() {
     let vars = &world.resource::<WorldState>().game_vars;
     assert_eq!(vars.gold, 123);
     assert_eq!(world.resource::<GameTime>().total_minutes(), before + 2 * 24 * 60);
+    assert_eq!(world.resource::<UiState>().mode, UiMode::Building);
+    world
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(1499));
+    click(&mut app, 0);
+    assert_eq!(app.world().resource::<ActiveSave>().party.gold, 123);
+    assert!(app.world_mut().resource_mut::<EventQueue>().pop().is_none());
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(1));
+    app.update();
+    let world = app.world_mut();
     assert_eq!(world.resource::<UiState>().mode, UiMode::World);
     let event = world.resource_mut::<EventQueue>().pop().unwrap();
     assert!(
@@ -540,6 +552,17 @@ fn house_audio_follows_service_result_and_active_portrait() {
         click(&mut app, 0);
         assert_eq!(sounds(&mut app), [line(&app, house, 2), 200]);
         assert_eq!(reaction(&mut app), [(2, cue)]);
+        let delay = if house == 48 { 1500 } else { 2500 };
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(delay - 1));
+        app.update();
+        assert!(app.world_mut().resource_mut::<EventQueue>().pop().is_none());
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(1));
+        app.update();
+        assert!(app.world_mut().resource_mut::<EventQueue>().pop().is_some());
     }
 }
 
@@ -778,4 +801,28 @@ fn shop_rejections_leave_backpack_and_gold_unchanged() {
         );
         assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 200);
     }
+}
+
+#[test]
+#[ignore = "installed MM6 shop and tavern"]
+fn incapacitated_speaker_cannot_keep_a_shop_page_or_order_a_drink() {
+    let mut app = service_app();
+    app.world_mut().resource_mut::<Party>().members[1].conditions = 1 << 12;
+    enter(&mut app, 42, "general_store");
+    click(&mut app, 1);
+    assert!(matches!(app.world().resource::<HouseProfile>().page, Page::Pack { .. }));
+    app.world_mut().write_message(HouseAction::Select(Some(1)));
+    app.update();
+    let house = app.world().resource::<HouseProfile>();
+    assert!(matches!(house.page, Page::Main));
+    assert!(house.services.is_empty());
+    assert!(house.notice.contains(&app.world().resource::<Party>().members[1].name));
+    enter(&mut app, 92, "tavern");
+    click(&mut app, 2);
+    assert!(app.world().resource::<HouseProfile>().services.is_empty());
+    assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 200);
+    app.world_mut().write_message(HouseAction::Select(Some(0)));
+    click(&mut app, 2);
+    assert!(app.world().resource::<HouseProfile>().notice.is_empty());
+    assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 199);
 }

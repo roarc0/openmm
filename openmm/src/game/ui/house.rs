@@ -85,12 +85,19 @@ pub(crate) enum Page {
         offers: Vec<Option<Offer>>,
     },
 }
+/// Keep the house modal while the passenger speaks, then hand off to EVT.
+pub(crate) struct Departure {
+    pub ready_at: std::time::Duration,
+    pub event: openmm_data::evt::GameEvent,
+}
+
 /// Active building's display metadata for screen element bindings.
 /// Inserted by handle_speak_in_house, removed by interaction_input on exit.
 #[derive(Resource, Default)]
 pub struct HouseProfile {
     pub id: u32,
     pub(crate) trained: bool,
+    pub(crate) departure: Option<Departure>,
     /// 0x43c445 resets these four bytes on house entry.
     pub(crate) donations: [u8; 4],
     pub(crate) direct_dialogue: bool,

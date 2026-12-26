@@ -715,6 +715,9 @@ pub(super) fn process_pending_actions(
     use super::scripting::Action;
 
     let actions_to_process: Vec<ScreenActions> = actions_set.p0().read().cloned().collect();
+    if params.house.as_ref().is_some_and(|h| h.departure.is_some()) {
+        return;
+    }
     let mut actions = actions_set.p1();
 
     for event in actions_to_process {
@@ -836,7 +839,7 @@ pub(super) fn process_pending_actions(
                         &mut actions,
                     );
                 }
-                Action::NpcTopic(_) | Action::DayTopic => {
+                Action::NpcTopic(_) | Action::DayTopic | Action::NewsTopic => {
                     if !ui_action_set.p0().is_some_and(|ui| ui.mode == UiMode::NpcDialogue) {
                         continue;
                     }
@@ -882,6 +885,11 @@ pub(super) fn process_pending_actions(
                                 && let Some(queue) = params.event_queue.as_mut()
                             {
                                 queue.select_topic(*id, global);
+                            }
+                        }
+                        Action::NewsTopic => {
+                            if let Some((_, reply)) = &npc.news {
+                                npc.greeting_text = Some(reply.clone());
                             }
                         }
                         Action::DayTopic => npc.greeting_text = npc.day_text.clone(),

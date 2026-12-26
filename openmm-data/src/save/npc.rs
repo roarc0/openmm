@@ -9,6 +9,7 @@ const FLAGS: usize = 0x08;
 const HIRED: i32 = 0x80;
 const PROFESSION: usize = 0x18;
 const HOUSE: usize = 0x14;
+const NEWS: usize = 0x38;
 const EVENTS: usize = 0x24;
 
 #[derive(Debug, Clone)]
@@ -18,6 +19,7 @@ pub struct SavedNpc {
     pub profession: i32,
     pub topics: [i32; 3],
     pub hired: bool,
+    pub news_slot: u32,
 }
 
 #[test]
@@ -58,6 +60,7 @@ fn parse(data: &[u8]) -> Option<Vec<SavedNpc>> {
                     location: field(HOUSE),
                     profession: field(PROFESSION),
                     topics: std::array::from_fn(|i| field(EVENTS + 4 * i)),
+                    news_slot: field(NEWS) as u32,
                     hired: field(FLAGS) & HIRED != 0,
                 })
             })
@@ -84,6 +87,7 @@ impl SaveFile {
             } else {
                 row[FLAGS] &= !(HIRED as u8);
             }
+            row[NEWS..NEWS + 4].copy_from_slice(&npc.news_slot.to_le_bytes());
             row[HOUSE..HOUSE + 4].copy_from_slice(&npc.location.to_le_bytes());
             for (slot, value) in npc.topics.iter().enumerate() {
                 let at = EVENTS + 4 * slot;
@@ -149,4 +153,15 @@ fn merchant_jobs_stack_before_mastery_once_per_profession() {
     assert_eq!(purchase_price(100, 4., party.merchant(&[], 0)), 252);
     party.raw[0x5b34 + RECORD_SIZE + PROFESSION] = 20;
     assert_eq!(purchase_price(100, 4., party.merchant(&[], 0x44)), 244);
+}
+
+#[test]
+fn npc_news_roundtrips_full_slot_without_touching_topics() {
+    let save = SaveFile::open("../data/mm6/data/new.lod").unwrap();
+    let mut rows = save.npcs().unwrap();
+    let topics = rows[0].topics;
+    rows[0].news_slot = 275;
+    let restored = parse(&save.updated_npcs(&rows).unwrap()).unwrap();
+    assert_eq!(restored[0].news_slot, 275);
+    assert_eq!(restored[0].topics, topics);
 }

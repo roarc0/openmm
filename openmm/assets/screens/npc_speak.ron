@@ -54,6 +54,11 @@
             source: "npc.day_topic", font: "arrus", color: "white", align: "center",
             hover_color: Some("#e1cd23"), on_click: ["DayTopic()"],
         )),
+        Text((
+            id: "news_topic", position: (483.0, 272.0), size: (148.0, 19.0), z: 41,
+            source: "npc.news_topic", font: "arrus", color: "white", align: "center",
+            hover_color: Some("#e1cd23"), on_click: ["NewsTopic()"],
+        )),
         Image((
             id: "exit", position: (527.0, 308.0), size: (61.0, 28.0), z: 41,
             states: {"clicked": (texture: "icons/BUTTESC2"), "default": (texture: "icons/BUTTESC1")},

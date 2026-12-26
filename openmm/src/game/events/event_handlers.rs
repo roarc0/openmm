@@ -226,6 +226,8 @@ pub(super) fn handle_speak_npc(
     feedback: &EventFeedback,
     world_state: &WorldState,
     speaker: &crate::game::player::party::member::PartyMember,
+    save: &mut crate::game::save::ActiveSave,
+    random: &mut crate::game::player::party::creation::SplitMix64,
 ) {
     // day_of_week: GameTime uses 0=Monday epoch; proftext uses 0=Sunday.
     let dow = feedback
@@ -246,6 +248,21 @@ pub(super) fn handle_speak_npc(
     ) {
         if let Some(events) = map_events {
             profile.refresh_topics(events, game_assets, &world_state.game_vars);
+        }
+        if profile.tells_news
+            && let Some(table) = game_assets.data().news_table.as_ref()
+        {
+            let map = world_state.map.name.filename();
+            // Generated residents lack a fixed npcdata.bin row. Keep their choice
+            // stable by identity instead of consuming a new roll on every click.
+            let news = if let Some(row) = save.npcs.iter_mut().find(|r| r.id == npc_id) {
+                table.conversation(game_assets.assets(), &map, &mut row.news_slot, |n| random.index(n))
+            } else {
+                table.conversation(game_assets.assets(), &map, &mut 0, |n| {
+                    npc_id.unsigned_abs() as usize % n
+                })
+            };
+            profile.news = news.map(|r| (r.topic.clone(), r.text.clone()));
         }
         commands.insert_resource(portrait);
         commands.insert_resource(profile);

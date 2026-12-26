@@ -429,3 +429,9 @@ MM6 0x49C221 and 0x49CA81 skip unknown-to-class and already acquired skills, zer
 ### Shop refusals
 
 MM6 0x4A55BF and 0x4A576F check service flags before merchant acceptance. Keep refused items visible and issue reactions 76 or 79 without charging or removing them. Exercise shop_rejections_leave_backpack_and_gold_unchanged and verify the updated item after repair or identification.
+
+### Speaker eligibility and regional news
+
+MM6 0x419774, 0x4197AA and 0x4197E6 test profession, recruitment and news separately. Compare the same conversation after a portrait switch and after loading. Fixed NPCs keep the full news slot at npcdata.bin + 0x38 per record (0x43BC20). Generated residents use a stable selection by identity and region. See npc_news_roundtrips_full_slot_without_touching_topics and npc_dialogue_rebinds_advice_and_preserves_script_replies.
+
+Check a disabled speaker at a shop and tavern (0x49A856, 0x49EDE2), then switch back to a capable character. Keep temple treatment available. The travel tests advance elapsed time across 1500 ms for a coach and 2500 ms for a ship (0x49D93E, 0x49D958). Repeated input during the passenger line must result in one charge and one map event.

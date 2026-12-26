@@ -14,7 +14,7 @@ use crate::{
         state::{WorldState, state::GameVariables},
         ui::{
             HouseProfile, UiMode, UiState,
-            house::{Offer, Page, Service},
+            house::{Departure, Offer, Page, Service},
         },
     },
     screens::FeedbackSound,
@@ -143,6 +143,17 @@ pub(crate) fn handle(
         return;
     }
     let mut profile = profile;
+    if let Some(house) = profile.as_deref_mut()
+        && let Some(departure) = &house.departure
+    {
+        commands.clear();
+        if time.elapsed() >= departure.ready_at {
+            queue.clear();
+            queue.push_single(house.departure.take().unwrap().event);
+            close_house(&mut ui, &mut teardown);
+        }
+        return;
+    }
     let mut npc = npc;
     for &action in commands.read() {
         let selection = match action {
@@ -168,6 +179,10 @@ pub(crate) fn handle(
                 if let Page::Pack { service, .. } = house.page {
                     house.page = super::shop::pack_page(service, i, entry, &save, &party, &assets, &mut images);
                 }
+            }
+            if let Some(person) = npc.as_deref_mut() {
+                let speaker = &party.members[i];
+                person.select_speaker(&speaker.name, speaker.portrait.is_male());
             }
             let Some(topic) = npc.as_ref().and_then(|n| n.offer) else {
                 continue;
@@ -200,6 +215,11 @@ pub(crate) fn handle(
         let Some(entry) = db.houses.get(&house.id) else {
             return;
         };
+        // A queued click may outlive the character who opened the page.
+        let screen = super::events::building_screen_for_type(&entry.building_type);
+        if requires_speaker(screen) && !openmm_data::save::character::can_act(party.members[party.active].conditions) {
+            continue;
+        }
         let movie = db.movies.get(&entry.picture_id);
         let play = |cue, sfx: &mut Feedback| sfx.play_id(movie.and_then(|m| m.cue(cue)));
         let label = |key| assets.data().text.get(key).unwrap_or_default();
@@ -517,19 +537,27 @@ pub(crate) fn handle(
                         };
                         reactions.write(Reaction::house(party.active, cue));
                         let [x, y, z] = destination.xyz;
-                        queue.clear();
-                        queue.push_single(GameEvent::MoveToMap {
-                            x,
-                            y,
-                            z,
-                            direction: destination.heading,
-                            pitch: 0,
-                            vertical_speed: 0,
-                            house_id: 0,
-                            icon: 0,
-                            map_name: destination.map.clone(),
+                        // 0x49d93e / 0x49d958. Let the audio and rendering systems
+                        // continue updating during the original departure interval.
+                        let delay = if house_id < openmm_data::assets::house_services::FIRST_BOAT {
+                            1500
+                        } else {
+                            2500
+                        };
+                        house.departure = Some(Departure {
+                            ready_at: time.elapsed() + std::time::Duration::from_millis(delay),
+                            event: GameEvent::MoveToMap {
+                                x,
+                                y,
+                                z,
+                                direction: destination.heading,
+                                pitch: 0,
+                                vertical_speed: 0,
+                                house_id: 0,
+                                icon: 0,
+                                map_name: destination.map.clone(),
+                            },
                         });
-                        ui.mode = UiMode::World;
                     }
                     Service::Bank(deposit) => {
                         house.page = Page::Amount {
@@ -683,12 +711,20 @@ pub(crate) fn handle(
         save.party.gold = state.game_vars.gold;
         save.party.bank_gold = state.game_vars.bank_gold;
         if ui.mode == UiMode::World {
-            teardown.remove_resource::<HouseProfile>();
-            teardown.remove_resource::<crate::game::ui::BuildingScreen>();
-            teardown.remove_resource::<crate::game::ui::OverlayImage>();
+            close_house(&mut ui, &mut teardown);
+            return;
+        }
+        if house.departure.is_some() {
             return;
         }
     }
+}
+
+fn close_house(ui: &mut UiState, teardown: &mut Commands) {
+    ui.mode = UiMode::World;
+    teardown.remove_resource::<HouseProfile>();
+    teardown.remove_resource::<crate::game::ui::BuildingScreen>();
+    teardown.remove_resource::<crate::game::ui::OverlayImage>();
 }
 
 #[test]
@@ -800,6 +836,13 @@ fn guild_notice(house: &mut HouseProfile, member: &PartyMember, assets: &GameAss
     }
 }
 
+fn requires_speaker(screen: &str) -> bool {
+    matches!(
+        screen,
+        "weapon_shop" | "armor_shop" | "magic_shop" | "general_store" | "guild" | "travel" | "tavern"
+    )
+}
+
 pub(super) fn add_services(
     profile: &mut HouseProfile,
     screen: &str,
@@ -819,27 +862,31 @@ pub(super) fn add_services(
     let label = |key| data.text.get(key).unwrap_or_default();
     let member = &party.members[party.active];
     let merchant = super::shop::merchant(save, member);
+    // MM6 calls 0x4876e0 before drawing shops (0x49a856), guilds
+    // (0x49c7fe), transport (0x49d050) and taverns (0x49ede2).
+    profile.notice.clear();
+    if requires_speaker(screen) && !openmm_data::save::character::can_act(member.conditions) {
+        profile.services.clear();
+        profile.page = Page::Main;
+        profile.notice = unable_to_act(member, assets);
+        return;
+    }
     match screen {
         "guild" => {
             // 0x49c221 and 0x49ca81 remove the label AND the hit area.
             // Keep the command slots stable across rapid portrait changes.
-            let eligible = openmm_data::save::character::can_act(member.conditions);
             let enrolled = db
                 .services
                 .guild_award(profile.id)
                 .is_some_and(|award| save.party.characters[party.active].has_guild_award(award));
-            profile.notice.clear();
-            if !eligible || !enrolled {
+            if !enrolled {
                 profile.services.clear();
-                profile.notice = if !eligible {
-                    unable_to_act(member, assets)
-                } else {
-                    assets
-                        .npctext()
-                        .and_then(|t| t.get(172))
-                        .map(|t| t.text.clone())
-                        .unwrap_or_default()
-                };
+                profile.page = Page::Main;
+                profile.notice = assets
+                    .npctext()
+                    .and_then(|t| t.get(172))
+                    .map(|t| t.text.clone())
+                    .unwrap_or_default();
                 return;
             }
             for skill in entry.guild_skills() {
@@ -897,11 +944,6 @@ pub(super) fn add_services(
             profile.add_service(Service::Train, training_label(member, entry, limit, assets, save));
         }
         "travel" => {
-            // 0x49d050 disables all destinations for a speaker who cannot act.
-            if !openmm_data::save::character::can_act(member.conditions) {
-                profile.notice = unable_to_act(member, assets);
-                return;
-            }
             let Some(clock) = clock else {
                 return;
             };

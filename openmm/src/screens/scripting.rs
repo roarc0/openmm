@@ -42,6 +42,7 @@ pub enum Action {
     Skill(crate::game::events::skills::Command),
     Party(crate::game::player::party::turns::Command),
     Spell(super::spellbook::Command),
+    NewsTopic,
     DayTopic,
     Hire(crate::game::ui::npc_dialogue::hire::Command),
     /// Close the active UI overlay and return to World mode.
@@ -183,6 +184,7 @@ pub fn parse_action(input: &str) -> Action {
         return Action::Journal(Section::NoteTab(tab));
     }
     match s {
+        "NewsTopic()" => return Action::NewsTopic,
         "DayTopic()" => return Action::DayTopic,
         "QuestLog()" => return Action::Journal(Section::Quests),
         "Autonotes()" => return Action::Journal(Section::Notes),

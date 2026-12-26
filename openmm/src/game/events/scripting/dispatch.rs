@@ -663,6 +663,8 @@ pub(crate) fn process_events(
                     &feedback,
                     &world_state,
                     &party.members[party.active],
+                    &mut transition.active_save,
+                    random,
                 );
             }
             GameEvent::SetNPCTopic {

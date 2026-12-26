@@ -14,6 +14,8 @@ pub struct NpcPortrait {
 #[derive(Resource, Default)]
 pub struct NpcProfile {
     pub id: i32,
+    pub(crate) original_greeting: Option<String>,
+    pub(crate) lines: Option<DialogueLines>,
     pub(crate) recruit: Option<openmm_data::save::party::hire::Hireling>,
     pub(crate) hire_label: Option<String>,
     pub(crate) more_label: Option<String>,
@@ -31,6 +33,8 @@ pub struct NpcProfile {
     pub day_topic: Option<String>,
     /// Today's dialogue text from proftext.
     pub day_text: Option<String>,
+    pub(crate) tells_news: bool,
+    pub(crate) news: Option<(String, String)>,
     pub join_text: Option<String>,
     pub in_party_benefit: Option<String>,
     pub cost_per_week: Option<u32>,
@@ -96,9 +100,7 @@ pub fn prepare_npc_dialogue(
 
     // Day-of-week dialogue from proftext (0=Sunday … 6=Saturday).
     let (day_topic, day_text) = (|| -> Option<(String, String)> {
-        if !tells_news {
-            return None;
-        }
+        // 0x419774 tests profession separately from the news flag at 0x4197e6.
         let pid = profession_id?;
         let day = game_assets.proftext()?.get(pid)?.day(day_of_week as usize)?;
         let topic = if day.topic.is_empty() {
@@ -122,17 +124,20 @@ pub fn prepare_npc_dialogue(
         display_name.split_whitespace().next().unwrap_or_default()
     };
 
-    let ctx = super::npc_text::SubstitutionContext {
-        npc_name: first_name,
-        hour,
-        player: &speaker.name,
-        male: speaker.portrait.is_male(),
-        profession: prof_entry.map_or("", |p| &p.name),
-        cost: prof_entry.map_or(0, |p| p.cost_per_week),
-    };
-    let expand = |text: &str| super::npc_text::substitute_npc_text(text, &ctx);
-    let profile = NpcProfile {
+    let mut profile = NpcProfile {
+        lines: Some(DialogueLines {
+            first_name: first_name.into(),
+            hour,
+            cost: prof_entry.map_or(0, |p| p.cost_per_week),
+            greeting: greeting_text,
+            topic: day_topic,
+            advice: day_text,
+            join: offer.map(|p| p.join_text.clone()),
+            benefit: offer.map(|p| p.in_party_benefit.clone()),
+            action: offer.map(|p| p.action_text.clone()),
+        }),
         id: npc_id,
+        tells_news,
         name: display_name.clone(),
         recruit: offer.map(|p| openmm_data::save::party::hire::Hireling {
             name: display_name.clone(),
@@ -150,17 +155,12 @@ pub fn prepare_npc_dialogue(
 
         title: prof_entry.map(|p| game_assets.data().text.npc_title(display_name, &p.name)),
         profession: prof_entry.map(|p| p.name.clone()),
-        greeting_text: greeting_text.as_deref().map(expand),
-        day_topic: day_topic.as_deref().map(expand),
-        day_text: day_text.as_deref().map(expand),
-        join_text: offer.map(|p| expand(&p.join_text)).filter(|s| !s.is_empty()),
-        in_party_benefit: offer.map(|p| expand(&p.in_party_benefit)).filter(|s| !s.is_empty()),
         cost_per_week: offer.map(|p| p.cost_per_week),
         personality: prof_entry.map(|p| p.personality.clone()).filter(|s| !s.is_empty()),
-        action_text: offer.map(|p| expand(&p.action_text)).filter(|s| !s.is_empty()),
         ..default()
     };
 
+    profile.select_speaker(&speaker.name, speaker.portrait.is_male());
     Some((portrait, profile))
 }
 
@@ -170,6 +170,11 @@ impl PropertySource for NpcProfile {
     }
 
     fn resolve(&self, path: &str) -> Option<String> {
+        if path == "news_topic" {
+            return (self.offer.is_none() && !self.recruiting && self.follower.is_none())
+                .then(|| self.news.as_ref().map(|n| n.0.clone()))
+                .flatten();
+        }
         if self.offer.is_some() && (path.starts_with("topic_") || matches!(path, "day_topic" | "invitation")) {
             return if path == "topic_0" {
                 self.invitation.clone()
@@ -246,4 +251,82 @@ impl NpcProfile {
             }
         }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct DialogueLines {
+    first_name: String,
+    hour: u32,
+    cost: u32,
+    greeting: Option<String>,
+    topic: Option<String>,
+    advice: Option<String>,
+    join: Option<String>,
+    benefit: Option<String>,
+    action: Option<String>,
+}
+
+impl NpcProfile {
+    /// Expand original templates again, never the substituted player name or an EVT reply.
+    pub(crate) fn select_speaker(&mut self, player: &str, male: bool) {
+        let Some(lines) = &self.lines else { return };
+        let ctx = super::npc_text::SubstitutionContext {
+            npc_name: &lines.first_name,
+            hour: lines.hour,
+            player,
+            male,
+            profession: self.profession.as_deref().unwrap_or_default(),
+            cost: lines.cost,
+        };
+        let expand = |line: &Option<String>| {
+            line.as_deref()
+                .filter(|s| !s.is_empty())
+                .map(|s| super::npc_text::substitute_npc_text(s, &ctx))
+        };
+        let greeting = expand(&lines.greeting);
+        let advice = expand(&lines.advice);
+        let join = expand(&lines.join);
+        let benefit = expand(&lines.benefit);
+        if self.greeting_text == self.original_greeting {
+            self.greeting_text = greeting.clone();
+        } else if self.greeting_text.is_some() {
+            if self.greeting_text == self.day_text {
+                self.greeting_text = advice.clone();
+            } else if self.greeting_text == self.join_text {
+                self.greeting_text = join.clone();
+            } else if self.greeting_text == self.in_party_benefit {
+                self.greeting_text = benefit.clone();
+            }
+        }
+        self.original_greeting = greeting;
+        self.day_topic = expand(&lines.topic);
+        self.day_text = advice;
+        self.join_text = join;
+        self.in_party_benefit = benefit;
+        self.action_text = expand(&lines.action);
+    }
+}
+
+#[test]
+fn npc_dialogue_rebinds_advice_and_preserves_script_replies() {
+    let mut npc = NpcProfile {
+        lines: Some(DialogueLines {
+            greeting: Some("Hello %02".into()),
+            advice: Some("Good day, %06".into()),
+            ..default()
+        }),
+        news: Some(("Rumor".into(), "News".into())),
+        ..default()
+    };
+    npc.select_speaker("%06", true);
+    assert_eq!(npc.greeting_text.as_deref(), Some("Hello %06"));
+    npc.greeting_text = npc.day_text.clone();
+    npc.select_speaker("B", false);
+    assert_eq!(npc.greeting_text.as_deref(), Some("Good day, madam"));
+    npc.greeting_text = Some("EVT".into());
+    npc.select_speaker("C", true);
+    assert_eq!(npc.greeting_text.as_deref(), Some("EVT"));
+    assert_eq!(npc.resolve("news_topic").as_deref(), Some("Rumor"));
+    npc.offer = Some(381);
+    assert!(npc.resolve("news_topic").is_none());
 }

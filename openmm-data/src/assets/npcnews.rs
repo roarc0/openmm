@@ -67,6 +67,40 @@ impl NpcNewsTable {
         Ok(NpcNewsTable { items })
     }
 
+    fn region(&self, assets: &Assets, map: &str) -> u16 {
+        crate::save::travel::map_slot(assets, map)
+            .and_then(|i| i.checked_add(1))
+            .filter(|&id| self.for_map(id).next().is_some())
+            .unwrap_or(1)
+    }
+
+    /// NPCs keep the full index even when travelling between regions.
+    pub fn conversation(
+        &self,
+        assets: &Assets,
+        map: &str,
+        slot: &mut u32,
+        pick: impl FnOnce(usize) -> usize,
+    ) -> Option<&NpcNewsItem> {
+        if *slot == 0 {
+            let region = self.region(assets, map);
+            let mut rows = self
+                .items
+                .iter()
+                .enumerate()
+                .skip(1)
+                .filter(|(_, r)| r.map_id == region && !r.text.is_empty() && !r.topic.is_empty());
+            let count = rows.clone().count();
+            if count == 0 {
+                return None;
+            }
+            *slot = rows.nth(pick(count))?.0 as u32;
+        }
+        self.items
+            .get(*slot as usize)
+            .filter(|r| !r.topic.is_empty() && !r.text.is_empty())
+    }
+
     /// MM6 0x43bc20 searches the Games.lod directory, with region 1 as fallback.
     /// The saved slot is one byte. Resolve it within the original region to
     /// disambiguate rows beyond 255, and reserve zero for an unheard tip.
@@ -77,10 +111,7 @@ impl NpcNewsTable {
         saved: Option<u8>,
         pick: impl FnOnce(usize) -> usize,
     ) -> Option<(u8, &'a NpcNewsItem)> {
-        let map_id = crate::save::travel::map_slot(assets, map)
-            .and_then(|i| i.checked_add(1))
-            .filter(|&id| self.for_map(id).next().is_some())
-            .unwrap_or(1);
+        let map_id = self.region(assets, map);
         let mut rows = self
             .items
             .iter()
