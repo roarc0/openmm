@@ -396,3 +396,9 @@ MM6.exe reads the active player at 0x496C90 for a lesson and again at 0x49699A o
 - Open an expert lesson, switch between eligible and ineligible characters with Tab or a portrait, then accept once. Check the packed skill and gold in the save with `changing_pupil_refreshes_an_open_lesson_before_acceptance`.
 - Train two characters in the same visit, change packs while selling, then enter 14 at the bank. Check `cycling_portraits_preserves_training_visit_pack_and_bank_entry` and `building_variants_share_the_live_panel`.
 - Check an unconscious character at the hall and the temple with `incapacitated_portraits_can_receive_treatment_but_cannot_train`. MM6 calls the condition check at 0x49A211, centers the offer at 0x49A3EF and reports earned points at 0x49A05A. `npc_reply_reflows_the_shipped_screen_and_preserves_choice_targets` renders the wrapped XP message with the installed font and checks its vertical position.
+
+## Advanced preferences
+
+Advanced is an OpenMM addition. The layout test uses the installed calendar art and fonts. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover save and cancel, independent map boundaries and preservation of unrelated settings.
+
+For a live comparison, select Classic, walk with the cursor free, hover a door and click it away from center. Check that the pointer stays visible after leaving. Repeat indoors and outdoors with F3, then compare the attack and inspection targets. Check the boundary lines separately with the debug HUD on.

@@ -1,5 +1,4 @@
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use crate::game::events::EventQueue;
 use crate::game::events::MapEvents;
@@ -63,7 +62,7 @@ pub(crate) fn world_interact_system(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
-    cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
+    pointer: super::Pointer,
     mut params: WorldInteractParams,
     mut corpses: crate::game::actors::loot::Corpses,
     drops: Query<(Entity, &crate::game::actors::projectile::DropItem, &GlobalTransform)>,
@@ -73,23 +72,22 @@ pub(crate) fn world_interact_system(
     party: Res<crate::game::player::party::Party>,
     assets: Res<crate::assets::GameAssets>,
 ) {
-    let Ok((cam_global, _)) = params.camera_query.single() else {
+    let Ok((cam_global, camera)) = params.camera_query.single() else {
         return;
     };
     let (key, click, gamepad) = check_interact_input(&keys, &mouse, &gamepads);
     if !key && !click && !gamepad {
         return;
     }
-    let cursor_grabbed = cursor_query
-        .single()
-        .map(|c| !matches!(c.grab_mode, CursorGrabMode::None))
-        .unwrap_or(true);
-    if click && !cursor_grabbed {
-        return;
-    }
-
     let origin = cam_global.translation();
-    let dir = cam_global.forward().as_vec3();
+    let dir = if click && !key && !gamepad {
+        let Some(ray) = pointer.direction(camera, cam_global, &params.cfg) else {
+            return;
+        };
+        ray
+    } else {
+        *cam_global.forward()
+    };
     let occluder_t = params
         .occluder_faces
         .as_mut()

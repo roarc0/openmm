@@ -11,35 +11,9 @@ use bevy::{
 };
 use image::{Rgba, RgbaImage, imageops::overlay};
 
-#[derive(Resource)]
-struct Choices {
-    profile: Profile,
-    console: bool,
-    water: bool,
-    error: bool,
-    focus: Option<usize>,
-}
-
-#[derive(Component, Clone, Copy, PartialEq)]
-enum Action {
-    Select(Profile),
-    Console,
-    Water,
-    Save,
-    Skip,
-}
-
-// Page-local bounds in the calendar's original 360 by 300 pixels.
-// The painter and pointer targets share the same rectangles.
-const ROWS: [(Action, [u32; 4]); 7] = [
-    (Action::Select(Profile::Classic), [18, 46, 324, 38]),
-    (Action::Select(Profile::Modern), [18, 85, 324, 38]),
-    (Action::Select(Profile::Custom), [18, 124, 324, 38]),
-    (Action::Water, [18, 172, 324, 26]),
-    (Action::Console, [18, 199, 324, 26]),
-    (Action::Skip, [20, 252, 144, 31]),
-    (Action::Save, [196, 252, 144, 31]),
-];
+mod choices;
+use crate::game::controls::parse_key_code;
+use choices::{Action, Choices, Tab};
 
 #[derive(Component)]
 struct Page(RgbaImage);
@@ -88,13 +62,9 @@ fn spawn(
     mut ui: ResMut<UiAssets>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    commands.insert_resource(Choices {
-        profile: cfg.welcome.take().unwrap_or(cfg.profile),
-        console: cfg.console,
-        water: cfg.reflective_water,
-        error: false,
-        focus: None,
-    });
+    let suggested = cfg.welcome.take().unwrap_or(cfg.profile);
+    let mut choices = Choices::new(&cfg);
+    choices.draft.profile = suggested;
     commands.spawn((Camera2d, DespawnOnExit(GameState::Welcome)));
     let title = ui.get_or_load("MM6TITLE.PCX", &assets, &mut images, &cfg);
     let paper = assets
@@ -139,13 +109,19 @@ fn spawn(
                         Page(paper),
                     ))
                     .with_children(|page| {
-                        for (action, mut bounds) in ROWS {
+                        for row in &choices.rows {
+                            let mut bounds = row.rect;
                             bounds[0] -= 10;
-                            page.spawn((action, Interaction::None, FocusPolicy::Block, area(bounds, 340., 300.)));
+                            let mut node = area(bounds, 340., 300.);
+                            if row.tab != Tab::All && row.tab != choices.tab {
+                                node.display = Display::None;
+                            }
+                            page.spawn((row.action, Interaction::None, FocusPolicy::Block, node));
                         }
                     });
             });
         });
+    commands.insert_resource(choices);
 }
 
 fn paint(
@@ -153,6 +129,7 @@ fn paint(
     fonts: Res<GameFonts>,
     mut images: ResMut<Assets<Image>>,
     mut page: Query<(&Page, &mut ImageNode)>,
+    mut buttons: Query<(&Action, &mut Node)>,
 ) {
     if !choices.is_changed() {
         return;
@@ -160,6 +137,16 @@ fn paint(
     let Ok((paper, mut node)) = page.single_mut() else {
         return;
     };
+    for (action, mut node) in &mut buttons {
+        let display = if choices.visible().any(|row| row.action == *action) {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
     let mut image = crate::assets::rgba8_to_bevy_image(render(&paper.0, &fonts, &choices));
     image.sampler = bevy::image::ImageSampler::nearest();
     node.image = images.add(image);
@@ -203,15 +190,17 @@ fn render(paper: &RgbaImage, fonts: &GameFonts, choices: &Choices) -> RgbaImage 
             fill(&mut canvas, x, i, 1, 300 - 2 * inset, c);
         }
     }
-    for y in [166, 246] {
+    for y in [64, 224, 246] {
         fill(&mut canvas, 23, y, 314, 1, [95, 53, 21, 145]);
     }
-    for (i, (action, [x, y, w, h])) in ROWS.into_iter().enumerate() {
+    for row in choices.visible() {
+        let action = row.action;
+        let [x, y, w, h] = row.rect;
         let (x, y) = (i64::from(x), i64::from(y));
         let mid = y + i64::from(h) / 2;
-        let active = action == Action::Select(choices.profile);
-        let disabled = action == Action::Water && choices.profile == Profile::Classic;
-        let hover = choices.focus == Some(i);
+        let value = choices.status(action);
+        let active = action == Action::Page(choices.tab) || choices.selected(action);
+        let hover = choices.focus == Some(action);
         if active || hover {
             fill(
                 &mut canvas,
@@ -219,67 +208,12 @@ fn render(paper: &RgbaImage, fonts: &GameFonts, choices: &Choices) -> RgbaImage 
                 y,
                 w,
                 h,
-                if active && !hover {
-                    [124, 45, 12, 44]
-                } else {
-                    [255, 241, 172, 109]
-                },
+                if hover { [255, 241, 172, 140] } else { [124, 45, 12, 44] },
             );
         }
+        let color = if active || hover { red } else { ink };
         match action {
-            Action::Select(profile) => {
-                let (key, title, detail) = match profile {
-                    Profile::Classic => ("1", "Classic", "Original lighting, water and skies"),
-                    Profile::Modern => ("2", "Modern", "Dynamic lighting and weather"),
-                    Profile::Custom => ("3", "Custom", "Keep your current world settings"),
-                };
-                text(&mut canvas, "arrus", key, 34, mid, true, red);
-                text(
-                    &mut canvas,
-                    "create",
-                    title,
-                    52,
-                    y + 10,
-                    false,
-                    if active || hover { red } else { ink },
-                );
-                text(&mut canvas, "smallnum", detail, 53, y + 28, false, ink);
-                if active {
-                    text(&mut canvas, "arrus", "Selected", 300, y + 11, true, red);
-                }
-            }
-            Action::Console | Action::Water => {
-                let (key, title, on) = if action == Action::Water {
-                    ("W", "Reflective water", choices.water)
-                } else {
-                    ("C", "Developer console", choices.console)
-                };
-                text(&mut canvas, "arrus", key, 34, mid, true, red);
-                text(
-                    &mut canvas,
-                    "arrus",
-                    title,
-                    52,
-                    mid,
-                    false,
-                    if hover { red } else { ink },
-                );
-                text(
-                    &mut canvas,
-                    "arrus",
-                    if disabled {
-                        "Classic"
-                    } else if on {
-                        "On"
-                    } else {
-                        "Off"
-                    },
-                    300,
-                    mid,
-                    true,
-                    if on && !disabled { red } else { ink },
-                );
-            }
+            Action::Page(_) => text(&mut canvas, "arrus", &row.label, x + i64::from(w) / 2, mid, true, color),
             Action::Save | Action::Skip => {
                 let save = action == Action::Save;
                 fill(&mut canvas, x, y, w, h, ink);
@@ -298,24 +232,35 @@ fn render(paper: &RgbaImage, fonts: &GameFonts, choices: &Choices) -> RgbaImage 
                     },
                 );
                 fill(&mut canvas, x + 2, y + 2, w - 4, 1, [215, 178, 101, 255]);
+                text(&mut canvas, "arrus", &row.label, x + i64::from(w) / 2, mid, true, gold);
+            }
+            _ => {
+                text(&mut canvas, "arrus", &row.key, 33, mid, true, red);
+                let top = if row.detail.is_empty() { mid } else { mid - 8 };
+                text(&mut canvas, "create", &row.label, 50, top, false, color);
                 text(
                     &mut canvas,
                     "arrus",
-                    if save { "Save   [Enter]" } else { "Cancel   [Esc]" },
-                    x + i64::from(w) / 2,
-                    mid,
+                    &value,
+                    298,
+                    top,
                     true,
-                    gold,
+                    if value == "Off" { ink } else { red },
                 );
+                if !row.detail.is_empty() {
+                    text(&mut canvas, "smallnum", &row.detail, 50, mid + 9, false, ink);
+                }
             }
         }
     }
     let hint = if choices.error {
         "Save failed. Check file permissions."
-    } else if choices.console {
-        "F1 opens the console in game."
+    } else if choices.tab == Tab::Controls && !choices.draft.mouse_look {
+        "Free cursor. Use the arrows to turn."
+    } else if choices.tab == Tab::Controls {
+        "F3 toggles look. Caps Lock toggles run."
     } else {
-        "Fine-tune your profile in World settings."
+        "Tab changes pages. Enter saves all."
     };
     text(
         &mut canvas,
@@ -339,55 +284,85 @@ fn input(
     use GamepadButton::*;
     let pressed = |key| pads.iter().any(|pad| pad.just_pressed(key));
     if !buttons.is_empty() {
-        choices.focus = buttons
-            .iter()
-            .find(|(_, i)| **i != Interaction::None)
-            .and_then(|(a, _)| ROWS.iter().position(|(b, _)| a == b));
+        choices.focus = buttons.iter().find(|(_, i)| **i != Interaction::None).map(|(a, _)| *a);
     }
-    let n = ROWS.len();
-    if pressed(DPadUp) || pressed(DPadLeft) {
-        choices.focus = Some((choices.focus.unwrap_or(0) + n - 1) % n);
-    } else if pressed(DPadDown) || pressed(DPadRight) {
-        choices.focus = Some((choices.focus.unwrap_or(n - 1) + 1) % n);
+    let backward = pressed(DPadLeft) || keys.just_pressed(KeyCode::ArrowLeft);
+    if backward || pressed(DPadRight) || keys.any_just_pressed([KeyCode::Tab, KeyCode::ArrowRight]) {
+        let tabs = [Tab::World, Tab::Controls, Tab::Developer];
+        let index = tabs.iter().position(|t| *t == choices.tab).unwrap();
+        choices.tab = tabs[(index + if backward { 2 } else { 1 }) % 3];
+        let first = choices.visible().find(|r| r.tab != Tab::All).map(|r| r.action);
+        choices.focus = first;
+        return;
+    }
+    let up = pressed(DPadUp) || keys.just_pressed(KeyCode::ArrowUp);
+    if up || pressed(DPadDown) || keys.just_pressed(KeyCode::ArrowDown) {
+        let actions = choices
+            .visible()
+            .filter(|r| !matches!(r.action, Action::Page(_)))
+            .map(|r| r.action)
+            .collect::<Vec<_>>();
+        let count = actions.len();
+        let i = actions
+            .iter()
+            .position(|a| Some(*a) == choices.focus)
+            .unwrap_or(if up { 0 } else { count - 1 });
+        choices.focus = Some(actions[(i + if up { count - 1 } else { 1 }) % count]);
     }
     let action = buttons
         .iter()
         .find_map(|(&a, i)| (*i == Interaction::Pressed).then_some(a))
         .or_else(|| pressed(East).then_some(Action::Skip))
-        .or_else(|| pressed(South).then(|| ROWS[choices.focus.unwrap_or(0)].0))
         .or_else(|| {
-            [
-                (KeyCode::Digit1, Action::Select(Profile::Classic)),
-                (KeyCode::Digit2, Action::Select(Profile::Modern)),
-                (KeyCode::Digit3, Action::Select(Profile::Custom)),
-                (KeyCode::KeyW, Action::Water),
-                (KeyCode::KeyC, Action::Console),
-                (KeyCode::Escape, Action::Skip),
-                (KeyCode::Enter, Action::Save),
-            ]
-            .into_iter()
-            .find_map(|(key, a)| keys.just_pressed(key).then_some(a))
+            if pressed(South) || keys.just_pressed(KeyCode::Space) {
+                choices.focus
+            } else {
+                None
+            }
+        })
+        .or_else(|| {
+            choices
+                .visible()
+                .find(|r| parse_key_code(&r.key).is_some_and(|k| keys.just_pressed(k)))
+                .map(|r| r.action)
         });
     match action {
-        Some(Action::Select(profile)) => choices.profile = profile,
-        Some(Action::Console) => choices.console = !choices.console,
-        Some(Action::Water) if choices.profile != Profile::Classic => choices.water = !choices.water,
         Some(Action::Skip) => next.set(GameState::Menu),
         Some(Action::Save) => {
-            if let Err(e) = cfg.save_choices(choices.profile, choices.console, choices.water) {
-                warn!("Could not save welcome choices: {e}");
+            if let Err(e) = cfg.save_choices(&choices.draft) {
+                warn!("Could not save Advanced preferences: {e}");
                 choices.error = true;
                 return;
             }
-            if choices.profile != cfg.profile {
-                cfg.apply_profile(choices.profile);
+            let mut draft = choices.draft.clone();
+            if draft.profile != cfg.profile {
+                draft.apply_profile(draft.profile);
             }
-            cfg.console = choices.console;
-            cfg.reflective_water = choices.water;
+            *cfg = draft;
             next.set(GameState::Menu);
         }
-        _ => {}
+        Some(a) => choices.change(a, &cfg),
+        None => {}
     }
+}
+
+#[test]
+fn classic_controls_can_be_mixed_without_changing_debug_choices() {
+    let cfg = GameConfig::default();
+    let mut c = Choices::new(&cfg);
+    c.change(Action::Classic, &cfg);
+    assert!(!c.draft.mouse_look && !c.draft.always_run && !c.draft.crosshair && !c.draft.always_strafe);
+    c.change(Action::Look, &cfg);
+    c.change(Action::Invert, &cfg);
+    c.change(Action::Sensitivity, &cfg);
+    assert!(c.draft.mouse_look && c.draft.mouse_sensitivity_y < 0.);
+    assert_eq!(c.draft.profile, Profile::Classic);
+    c.change(Action::Debug, &cfg);
+    assert!(!c.draft.debug_play_area);
+    c.change(Action::Custom, &cfg);
+    assert_eq!(c.draft.mouse_sensitivity_y, cfg.mouse_sensitivity_y);
+    assert!(c.draft.debug);
+    assert!(!cfg.debug);
 }
 
 #[test]
@@ -399,27 +374,54 @@ fn advanced_page() {
     let title = assets.lod().icon("MM6TITLE.PCX").unwrap().into_rgba8();
     assert_eq!(title.dimensions(), (640, 480));
     assert_eq!(paper.dimensions(), (360, 300));
-    for font in ["arrus", "create", "smallnum", "book"] {
-        assert!(fonts.get(font).is_some());
+    let mut choices = Choices::new(&GameConfig::default());
+    for tab in [Tab::World, Tab::Developer, Tab::Controls] {
+        choices.tab = tab;
+        choices.focus = None;
+        let page = render(&paper, &fonts, &choices);
+        assert_eq!(page.dimensions(), (340, 300));
+        let mut keys = std::collections::HashSet::new();
+        for row in choices.rows.iter().filter(|r| r.tab == Tab::All || r.tab == tab) {
+            if !row.key.is_empty() {
+                assert!(keys.insert(parse_key_code(&row.key).unwrap()));
+            }
+            let [x, y, w, h] = row.rect;
+            assert!(x >= 10 && x + w <= 350 && y + h <= 300);
+            assert!(fonts.measure(&row.detail, "smallnum") <= 290, "{}", row.detail);
+            choices.focus = Some(row.action);
+            assert!(page != render(&paper, &fonts, &choices), "{:?}", row.action);
+        }
     }
-    let mut choices = Choices {
-        profile: Profile::Modern,
-        water: true,
-        console: true,
-        error: false,
-        focus: None,
-    };
-    let page = render(&paper, &fonts, &choices);
-    assert_eq!(page.dimensions(), (340, 300));
-    choices.profile = Profile::Classic;
-    let classic = render(&paper, &fonts, &choices);
-    choices.water = false;
-    assert!(classic == render(&paper, &fonts, &choices));
-    assert!(page != classic);
-    for (i, (_, [x, y, w, h])) in ROWS.into_iter().enumerate() {
-        assert!(x >= 10 && x + w <= 350 && y + h <= 300);
-        choices.focus = Some(i);
-        let focused = render(&paper, &fonts, &choices);
-        assert!(focused != classic, "missing focus for row {i}");
+}
+
+#[test]
+fn advanced_tabs_cancel_without_applying_changes() {
+    let cfg = GameConfig::default();
+    let mut app = App::new();
+    app.insert_resource(Choices::new(&cfg))
+        .insert_resource(cfg)
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<NextState<GameState>>()
+        .add_systems(Update, input);
+    for key in [
+        KeyCode::Digit1,
+        KeyCode::Tab,
+        KeyCode::KeyM,
+        KeyCode::Tab,
+        KeyCode::KeyB,
+        KeyCode::Escape,
+    ] {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+        keys.press(key);
+        app.update();
     }
+    let draft = &app.world().resource::<Choices>().draft;
+    assert!(draft.mouse_look && draft.debug_play_area && draft.profile == Profile::Classic);
+    let cfg = app.world().resource::<GameConfig>();
+    assert!(!cfg.debug_play_area && cfg.profile == Profile::Custom);
+    assert!(matches!(
+        app.world().resource::<NextState<GameState>>(),
+        NextState::Pending(GameState::Menu)
+    ));
 }

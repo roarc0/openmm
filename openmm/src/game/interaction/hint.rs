@@ -14,6 +14,7 @@ use crate::system::config::GameConfig;
 
 /// Show the nearest interactive object's name in the footer — pixel-accurate for all types.
 pub(crate) fn hover_hint_system(
+    pointer: super::Pointer,
     camera_query: Query<(&GlobalTransform, &Camera), With<PlayerCamera>>,
     clickable_faces: Option<Res<clickable::Faces>>,
     mut occluder_faces: Option<ResMut<OccluderFaces>>,
@@ -31,11 +32,16 @@ pub(crate) fn hover_hint_system(
     let _start = crate::screens::debug::perf_log::perf_start();
 
     let ui_hovered = ui_hovered.as_ref().map(|r| r.0).unwrap_or(false);
-    let Ok((cam_global, _)) = camera_query.single() else {
+    let Ok((cam_global, camera)) = camera_query.single() else {
         return;
     };
     let origin = cam_global.translation();
-    let dir = cam_global.forward().as_vec3();
+    let Some(dir) = pointer.direction(camera, cam_global, &cfg) else {
+        if !ui_hovered {
+            footer.footer.clear();
+        }
+        return;
+    };
     let occluder_t = occluder_faces
         .as_mut()
         .map(|of| of.min_hit_t_max(origin, dir, cfg.draw_distance))

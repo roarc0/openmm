@@ -32,7 +32,7 @@ const CONSOLE_HEIGHT_FRACTION: f32 = 0.6;
 fn dropdown_size(settings: bool, width: f32, height: f32) -> (f32, f32) {
     if settings {
         // Keep the landscape visible while comparing sky and lighting changes.
-        (width.min(445.), height.min(234.))
+        (width.min(445.), height.min(264.))
     } else {
         (width, height * CONSOLE_HEIGHT_FRACTION)
     }

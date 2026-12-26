@@ -29,6 +29,8 @@ pub(super) enum Action {
     Lighting,
     Cap(u32),
     Vsync,
+    DebugHud,
+    Boundary,
 }
 
 #[derive(Component)]
@@ -195,6 +197,10 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, console: bool) {
                 button(p, Action::Vsync, "VSync");
             });
             p.spawn(row()).with_children(|p| {
+                button(p, Action::DebugHud, "Debug HUD");
+                button(p, Action::Boundary, "Map bounds");
+            });
+            p.spawn(row()).with_children(|p| {
                 button(p, Action::Save, "Save settings");
                 p.spawn((Status, label("")));
             });
@@ -245,6 +251,8 @@ pub(super) fn interact(
             Action::Open | Action::Close => state.request = Some(action),
             Action::Console => state.settings = false,
             Action::Settings => state.settings = true,
+            Action::Boundary => cfg.debug_play_area = !cfg.debug_play_area,
+            Action::DebugHud => cfg.debug = !cfg.debug,
             Action::Save => {
                 commands::cmd_save_cfg(&mut state, &cfg);
                 state.notice = state.output.last().cloned();
@@ -310,6 +318,8 @@ pub(super) fn refresh(
             Action::Sun => cfg.visible_sun,
             Action::Ssao => cfg.ssao,
             Action::Flicker => cfg.flicker,
+            Action::DebugHud => cfg.debug,
+            Action::Boundary => cfg.debug_play_area,
             Action::Bloom => cfg.bloom,
             Action::Cap(cap) => cfg.fps_cap == cap,
             Action::Vsync => cfg.vsync != "off",
@@ -376,6 +386,11 @@ fn settings_buttons_apply_in_place_without_a_console_tab() {
         app.update();
         app.world().resource::<GameConfig>().clone()
     };
+    let hud = press(Action::DebugHud);
+    assert!(hud.debug && !hud.debug_play_area);
+    assert!(press(Action::Boundary).debug_play_area);
+    assert!(press(Action::DebugHud).debug_play_area);
+    assert!(!press(Action::Boundary).debug_play_area);
     assert_eq!(press(Action::Cap(0)).fps_cap, 0);
     assert_eq!(press(Action::Vsync).vsync, "off");
     assert_eq!(press(Action::Profile(Profile::Classic)).fps_cap, 0);

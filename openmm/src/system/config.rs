@@ -40,6 +40,10 @@ struct Cli {
     #[arg(long)]
     debug: Option<bool>,
 
+    /// Draw the colored limits of the outdoor map
+    #[arg(long)]
+    debug_play_area: Option<bool>,
+
     /// Enable developer console (F1 key)
     #[arg(long)]
     console: Option<bool>,
@@ -256,6 +260,7 @@ struct ConfigFile {
     skip_intro: Option<bool>,
     skip_logo: Option<bool>,
     debug: Option<bool>,
+    debug_play_area: Option<bool>,
     console: Option<bool>,
     crosshair: Option<bool>,
     wireframe: Option<bool>,
@@ -331,6 +336,7 @@ pub struct GameConfig {
     pub skip_intro: bool,
     pub skip_logo: bool,
     pub debug: bool,
+    pub debug_play_area: bool,
     /// Enable developer console (F1 key)
     pub console: bool,
     pub crosshair: bool,
@@ -375,7 +381,7 @@ pub struct GameConfig {
     pub mouse_look_fly: bool,
     /// Mouse wheel controls flight altitude (MM6: MouseWheelFly)
     pub mouse_wheel_fly: bool,
-    /// CapsLock toggles mouse look on/off (MM6: CapsLockToggleMouseLook)
+    /// Allow F3 to toggle mouse look (legacy CapsLockToggleMouseLook option).
     pub capslock_toggle_mouse_look: bool,
     /// HUD texture filtering mode: "nearest" (crisp pixels) or "linear" (smooth)
     pub hud_filtering: String,
@@ -443,6 +449,7 @@ impl Default for GameConfig {
             skip_intro: false,
             skip_logo: false,
             debug: false,
+            debug_play_area: false,
             console: true,
             crosshair: true,
             wireframe: false,
@@ -593,6 +600,7 @@ impl GameConfig {
             skip_intro: resolve!(cli.skip_intro, file_cfg.skip_intro, d.skip_intro),
             skip_logo: resolve!(cli.skip_logo, file_cfg.skip_logo, d.skip_logo),
             debug: resolve!(cli.debug, file_cfg.debug, d.debug),
+            debug_play_area: resolve!(cli.debug_play_area, file_cfg.debug_play_area, d.debug_play_area),
             console: resolve!(cli.console, file_cfg.console, d.console),
             crosshair: resolve!(cli.crosshair, file_cfg.crosshair, d.crosshair),
             wireframe: resolve!(cli.wireframe, file_cfg.wireframe, d.wireframe),
@@ -695,40 +703,51 @@ impl GameConfig {
     }
 
     /// Save only deliberate welcome-screen edits, never unrelated launch overrides.
-    pub(crate) fn save_choices(&self, profile: Profile, console: bool, water: bool) -> Result<(), String> {
-        if profile == self.profile && console == self.console && water == self.reflective_water {
+    pub(crate) fn save_choices(&self, draft: &Self) -> Result<(), String> {
+        // Only copy fields owned by Advanced. CLI overrides and unrelated keys
+        // (including comments in TOML) must survive saving another preference.
+        let mut changes = Vec::new();
+        macro_rules! changed {
+            ($($field:ident),*)=>{$(
+                if self.$field!=draft.$field{
+                    changes.push((stringify!($field),toml::Value::try_from(draft.$field).map_err(|e|e.to_string())?));
+                }
+            )*};
+        }
+        changed!(
+            profile,
+            console,
+            reflective_water,
+            debug,
+            debug_play_area,
+            mouse_look,
+            always_run,
+            always_strafe,
+            crosshair,
+            mouse_sensitivity_x,
+            mouse_sensitivity_y
+        );
+        if changes.is_empty() {
             return Ok(());
         }
         let path = &self.config_path;
         let input = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         Self::decode(path, &input)?;
-        let name = match profile {
-            Profile::Classic => "classic",
-            Profile::Modern => "modern",
-            Profile::Custom => "custom",
-        };
         let output = if Self::yaml(path) {
             let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&input).map_err(|e| e.to_string())?;
-            if self.profile != profile {
-                doc["profile"] = name.into();
-            }
-            if self.console != console {
-                doc["console"] = console.into();
-            }
-            if self.reflective_water != water {
-                doc["reflective_water"] = water.into();
+            for (key, value) in changes {
+                doc[key] = serde_yaml_ng::to_value(value).map_err(|e| e.to_string())?;
             }
             serde_yaml_ng::to_string(&doc).map_err(|e| e.to_string())?
         } else {
             let mut doc = input.parse::<toml_edit::DocumentMut>().map_err(|e| e.to_string())?;
-            if self.profile != profile {
-                doc["profile"] = toml_edit::value(name);
-            }
-            if self.console != console {
-                doc["console"] = toml_edit::value(console);
-            }
-            if self.reflective_water != water {
-                doc["reflective_water"] = toml_edit::value(water);
+            for (key, value) in changes {
+                doc[key] = match value {
+                    toml::Value::Boolean(v) => toml_edit::value(v),
+                    toml::Value::Float(v) => toml_edit::value(v),
+                    toml::Value::String(v) => toml_edit::value(v),
+                    _ => return Err(format!("Unsupported setting {key}")),
+                };
             }
             doc.to_string()
         };
@@ -904,11 +923,26 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
         let cli = Cli::try_parse_from(["openmm", "--fps-cap", "0"]).unwrap();
         let cfg = GameConfig::resolve(cli, GameConfig::decode(&path, input).unwrap(), path.clone());
         assert_eq!(cfg.fps_cap, 0);
-        cfg.save_choices(Profile::Modern, false, true).unwrap();
+        let mut draft = cfg.clone();
+        draft.profile = Profile::Modern;
+        draft.console = false;
+        draft.reflective_water = true;
+        draft.mouse_look = false;
+        draft.mouse_sensitivity_y = -1.5;
+        draft.always_run = false;
+        draft.crosshair = false;
+        draft.debug_play_area = true;
+        cfg.save_choices(&draft).unwrap();
         let contents = std::fs::read_to_string(&path).unwrap();
         let file = GameConfig::decode(&path, &contents).unwrap();
         assert_eq!(file.profile, Some(Profile::Modern));
         assert_eq!(file.console, Some(false));
+        assert_eq!(file.debug_play_area, Some(true));
+        assert_eq!(file.debug, None);
+        assert_eq!(file.mouse_look, Some(false));
+        assert_eq!(file.mouse_sensitivity_y, Some(-1.5));
+        assert_eq!(file.crosshair, Some(false));
+        assert_eq!(file.always_run, Some(false));
         assert_eq!(file.reflective_water, Some(true));
         assert_eq!(file.fps_cap, Some(90));
         assert!(contents.contains("extra"));
@@ -916,8 +950,21 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
             assert!(contents.contains("# keep this comment"));
         }
         std::fs::write(&path, "[broken").unwrap();
-        assert!(cfg.save_choices(Profile::Classic, true, false).is_err());
+        assert!(cfg.save_choices(&draft).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "[broken");
         std::fs::remove_file(path).unwrap();
     }
+}
+
+#[test]
+fn debug_map_bounds_are_independent_of_the_hud() {
+    let path = std::path::PathBuf::from("openmm.toml");
+    let resolve = |args: &[&str]| {
+        let file = GameConfig::decode(&path, "debug = true").unwrap();
+        GameConfig::resolve(Cli::try_parse_from(args).unwrap(), file, path.clone())
+    };
+    let hud = resolve(&["openmm"]);
+    assert!(hud.debug && !hud.debug_play_area);
+    let bounds = resolve(&["openmm", "--debug", "false", "--debug-play-area", "true"]);
+    assert!(!bounds.debug && bounds.debug_play_area);
 }

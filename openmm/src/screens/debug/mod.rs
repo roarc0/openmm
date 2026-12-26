@@ -54,13 +54,14 @@ impl Default for DebugKeyBindings {
 pub fn debug_input(
     keys: Res<ButtonInput<KeyCode>>,
     key_bindings: Res<DebugKeyBindings>,
+    mut cfg: ResMut<GameConfig>,
     mut world_state: ResMut<crate::game::state::WorldState>,
     mut wireframe_config: ResMut<WireframeConfig>,
 ) {
     if keys.just_pressed(key_bindings.toggle_wireframe) {
         wireframe_config.global = !wireframe_config.global;
     } else if keys.just_pressed(key_bindings.toggle_play_area) {
-        world_state.debug.show_play_area = !world_state.debug.show_play_area;
+        cfg.debug_play_area = !cfg.debug_play_area;
     } else if keys.just_pressed(key_bindings.toggle_debug_wireframes) {
         world_state.debug.show_wireframes = !world_state.debug.show_wireframes;
     }
@@ -86,8 +87,8 @@ fn debug_visible(cam_pos: Vec3, cam_fwd: Vec3, pos: Vec3) -> bool {
     true
 }
 
-pub fn draw_play_area(world_state: Res<crate::game::state::WorldState>, mut gizmos: Gizmos) {
-    if !world_state.debug.show_play_area {
+pub fn draw_play_area(cfg: Res<GameConfig>, mut gizmos: Gizmos) {
+    if !cfg.debug_play_area {
         return;
     }
     let half = ODM_TILE_SCALE * ODM_PLAY_SIZE as f32 / 2.0;

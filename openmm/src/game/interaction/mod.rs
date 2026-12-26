@@ -130,6 +130,33 @@ impl Plugin for InteractionPlugin {
     }
 }
 
+/// World clicks and hover share the same ray as hold-to-inspect. A key
+/// or gamepad interaction always aims straight ahead, even with a free pointer.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct Pointer<'w, 's> {
+    windows: Query<'w, 's, (&'static Window, &'static bevy::window::CursorOptions), With<bevy::window::PrimaryWindow>>,
+    ui: Option<Res<'w, crate::screens::ui_assets::UiAssets>>,
+}
+
+impl Pointer<'_, '_> {
+    fn direction(
+        &self,
+        camera: &Camera,
+        tf: &GlobalTransform,
+        cfg: &crate::system::config::GameConfig,
+    ) -> Option<Vec3> {
+        let Ok((window, cursor)) = self.windows.single() else {
+            return Some(*tf.forward());
+        };
+        if cursor.grab_mode != bevy::window::CursorGrabMode::None {
+            return Some(*tf.forward());
+        }
+        let (x, y, w, h) = super::rendering::viewport::viewport_rect(window, cfg, self.ui.as_deref()?);
+        let viewport = Rect::from_corners(Vec2::new(x, y), Vec2::new(x + w, y + h));
+        super::rendering::viewport::pointer_direction(camera, tf, viewport, window.cursor_position()?)
+    }
+}
+
 // --- Helpers ---
 
 pub(crate) fn gamepad_interact(pad: &Gamepad) -> bool {

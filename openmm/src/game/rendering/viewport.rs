@@ -120,6 +120,37 @@ pub fn viewport_rect(window: &Window, cfg: &GameConfig, ui: &UiAssets) -> (f32, 
     )
 }
 
+/// Map the window pointer into the camera's target, including reduced render scales.
+pub(crate) fn pointer_direction(camera: &Camera, tf: &GlobalTransform, viewport: Rect, point: Vec2) -> Option<Vec3> {
+    if !viewport.contains(point) {
+        return None;
+    }
+    let target = camera.logical_viewport_rect()?;
+    let pixel = target.min + (point - viewport.min) / viewport.size() * target.size();
+    Some(*camera.viewport_to_world(tf, pixel).ok()?.direction)
+}
+
+#[test]
+fn free_cursor_aim_ignores_hud_and_tracks_downscaled_targets() {
+    let rect = Rect::new(25., 40., 825., 640.);
+    let tf = GlobalTransform::IDENTITY;
+    let mut camera = Camera::default();
+    use bevy::camera::CameraProjection;
+    camera.computed.clip_from_view = PerspectiveProjection::default().get_clip_from_view();
+    for size in [UVec2::new(800, 600), UVec2::new(400, 300)] {
+        camera.computed.target_info = Some(bevy::camera::RenderTargetInfo {
+            physical_size: size,
+            ..default()
+        });
+        let aim = |point| pointer_direction(&camera, &tf, rect, point);
+        assert!(aim(Vec2::new(900., 400.)).is_none());
+        assert!(aim(Vec2::new(300., 670.)).is_none());
+        assert!(aim(rect.center()).unwrap().abs_diff_eq(Vec3::NEG_Z, 0.001));
+        let ray = aim(Vec2::new(625., 190.)).unwrap();
+        assert!(ray.x > 0. && ray.y > 0. && ray.z < 0.);
+    }
+}
+
 /// Compute the inner viewport rect (excluding left border4) in logical pixels.
 /// Returns (left, top, width, height).
 pub fn viewport_inner_rect(window: &Window, cfg: &GameConfig, ui: &UiAssets) -> (f32, f32, f32, f32) {

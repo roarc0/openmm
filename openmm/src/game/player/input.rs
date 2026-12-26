@@ -12,8 +12,7 @@ use crate::prepare::loading::PreparedIndoorWorld;
 use crate::system::config::GameConfig;
 
 use super::{
-    MouseLookEnabled, MouseSensitivity, Player, PlayerCamera, PlayerKeyBindings, PlayerPhysics, PlayerSettings,
-    SpeedMultiplier,
+    MouseLookEnabled, Player, PlayerCamera, PlayerKeyBindings, PlayerPhysics, PlayerSettings, SpeedMultiplier,
 };
 use crate::game::actors::Actor;
 
@@ -103,9 +102,11 @@ pub(super) fn toggle_mouse_look(
     keys: Res<ButtonInput<KeyCode>>,
     cfg: Res<GameConfig>,
     mut mouse_look: ResMut<MouseLookEnabled>,
+    mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
     if cfg.capslock_toggle_mouse_look && keys.just_pressed(KeyCode::F3) {
         mouse_look.0 = !mouse_look.0;
+        crate::game::ui::grab_cursor(&mut cursors, mouse_look.0);
         info!("Mouse look: {}", if mouse_look.0 { "ON" } else { "OFF" });
     }
 }
@@ -198,6 +199,7 @@ pub(super) fn player_movement(
     speed_mul: Res<SpeedMultiplier>,
     controls: Option<Res<crate::game::controls::ControlSettings>>,
     mut turn_progress: Local<f32>,
+    mouse_look: Option<Res<MouseLookEnabled>>,
     map: MapColliders<'_>,
     obstacles: Query<(&Transform, &WorldObstacle, Option<&Actor>), Without<Player>>,
     cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
@@ -224,7 +226,12 @@ pub(super) fn player_movement(
     };
     // Flight controls remain active with a free cursor. Menus and the console
     // already block this system through game_input_active.
-    if !world_state.player.fly_mode && !has_gamepad_input && matches!(cursor_options.grab_mode, CursorGrabMode::None) {
+    let looking = mouse_look.as_ref().map_or(cfg.mouse_look, |m| m.0);
+    if looking
+        && !world_state.player.fly_mode
+        && !has_gamepad_input
+        && matches!(cursor_options.grab_mode, CursorGrabMode::None)
+    {
         return;
     }
 
@@ -246,7 +253,8 @@ pub(super) fn player_movement(
     for (mut transform, mut physics) in query.iter_mut() {
         let left = key_bindings.rotate_left;
         let right = key_bindings.rotate_right;
-        if !cfg.always_strafe && keys.pressed(left) != keys.pressed(right) {
+        let strafe = cfg.always_strafe && looking;
+        if !strafe && keys.pressed(left) != keys.pressed(right) {
             let sign = if keys.pressed(left) { 1. } else { -1. };
             let delta = turn_speed * time.delta_secs();
             let turn = if let Some(steps) = controls.as_ref().and_then(|c| c.turn_steps) {
@@ -278,7 +286,7 @@ pub(super) fn player_movement(
             movement -= forward_flat;
         }
         // always_strafe: arrow keys also strafe
-        if cfg.always_strafe {
+        if strafe {
             if keys.pressed(key_bindings.strafe_left) {
                 movement -= right_flat;
             }
@@ -431,7 +439,7 @@ pub(super) fn player_movement(
 pub(super) fn player_look(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<PlayerSettings>,
-    mouse_sens: Res<MouseSensitivity>,
+    cfg: Res<GameConfig>,
     mouse_look: Res<MouseLookEnabled>,
     cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
     accumulated: Res<AccumulatedMouseMotion>,
@@ -464,8 +472,8 @@ pub(super) fn player_look(
     let delta = accumulated.delta;
 
     // Per-axis sensitivity from runtime resource (scaled by base sensitivity factor)
-    let sens_x = settings.sensitivity * mouse_sens.x;
-    let sens_y = settings.sensitivity * mouse_sens.y;
+    let sens_x = settings.sensitivity * cfg.mouse_sensitivity_x;
+    let sens_y = settings.sensitivity * cfg.mouse_sensitivity_y;
 
     for mut transform in player_query.iter_mut() {
         // Mouse yaw
@@ -597,6 +605,12 @@ mod tests {
 
         frame(&mut app, None);
         let floor = height(&app);
+        app.world_mut().resource_mut::<GameConfig>().mouse_look = false;
+        frame(&mut app, Some(KeyCode::ArrowUp));
+        assert!(
+            app.world().get::<Transform>(player).unwrap().translation.z < 0.,
+            "free pointer must allow walking"
+        );
         frame(&mut app, Some(KeyCode::Home));
         frame(&mut app, None);
         assert!(app.world().resource::<WorldState>().player.fly_mode);
