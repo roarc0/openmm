@@ -30,7 +30,7 @@ use crate::LodSerialise;
 pub struct MonsterStats {
     /// DSFT action lengths joined at game-data load, in engine ticks.
     #[serde(skip)]
-    pub(crate) animation_ticks: [u16; 3],
+    pub(crate) animation_ticks: [u16; 4],
     pub id: u16,
     /// Display name shown in game (e.g. "Archer", "Hobgoblin"). Column 2.
     pub display_name: String,
@@ -136,7 +136,7 @@ impl MonsterStatsTable {
             }
 
             let stats = MonsterStats {
-                animation_ticks: [0; 3],
+                animation_ticks: [0; 4],
                 id: col_u16(&rec, 0),
                 display_name: display.to_string(),
                 level: col_u8(&rec, 3),

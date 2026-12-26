@@ -44,6 +44,7 @@ pub enum AnimationState {
     Idle,
     Walking,
     Attacking,
+    Hit,
     Dying,
     Dead,
 }

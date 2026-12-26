@@ -100,6 +100,18 @@ fn monster_attack_system(
         Step::Waiting => false,
     };
     for (transform, mut actor, mut anim_state, enemy, mode) in actors.iter_mut() {
+        let Some(elapsed) = timing.elapsed(&actor, transform.translation.distance_squared(player_pos)) else {
+            continue;
+        };
+        let dt = elapsed.seconds;
+        if actor.hit_remaining > 0. {
+            actor.hit_remaining = (actor.hit_remaining - dt).max(0.);
+            actor.attack_timer = (actor.attack_timer - dt).max(0.);
+            if actor.hit_remaining == 0. {
+                *anim_state = AnimationState::Idle;
+            }
+            continue;
+        }
         if !actor.hostile
             || actor.hp <= 0
             || actor.effects.incapacitated(clock.ticks())
@@ -114,10 +126,6 @@ fn monster_attack_system(
             continue;
         }
 
-        let Some(elapsed) = timing.elapsed(&actor, transform.translation.distance_squared(player_pos)) else {
-            continue;
-        };
-        let dt = elapsed.seconds;
         // Tick attack animation; revert to Idle when done.
         if actor.attack_anim_remaining > 0.0 {
             actor.attack_anim_remaining -= dt;

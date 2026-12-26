@@ -27,9 +27,15 @@ pub(super) fn penalize_aggression(_: On<Provoked>, world: Option<ResMut<crate::g
 }
 
 impl super::Actor {
-    pub(crate) fn take_party_hit(&mut self, victim: Entity, damage: i16, commands: &mut Commands) {
+    pub(crate) fn take_party_hit(
+        &mut self,
+        victim: Entity,
+        damage: i16,
+        profile: Option<&CombatProfile>,
+        commands: &mut Commands,
+    ) -> bool {
         if self.hp <= 0 {
-            return;
+            return false;
         }
         // 0x430EB2 and 0x4314EC check state 7 before the damage roll.
         // Merely dropping below the morale threshold on this hit is insufficient.
@@ -38,7 +44,7 @@ impl super::Actor {
             self.fleeing = false;
         }
         if damage <= 0 {
-            return;
+            return false;
         }
         self.effects.break_charm();
         // 0x403761 sets hostility 4 and subtracts reputation on the transition.
@@ -47,10 +53,22 @@ impl super::Actor {
         }
         self.alert();
         self.hp = self.hp.saturating_sub(damage).max(0);
-        // Death alerts are issued by the common kill handler.
-        if self.hp > 0 && self.winding.is_none() && self.attack_anim_remaining <= 0. {
-            commands.trigger(super::aggression::Alert(victim));
+        // 0x4037BD protects attack actions and the current recoil. Death
+        // notifications come from the common kill handler.
+        if self.hp == 0 || self.winding.is_some() || self.attack_anim_remaining > 0. || self.hit_remaining > 0. {
+            return false;
         }
+        commands.trigger(super::aggression::Alert(victim));
+        if let Some(profile) = profile {
+            self.hit_remaining =
+                f32::from(profile.0.animation_ticks[3]) / openmm_data::save::character::RECOVERY_PER_SECOND;
+            if self.hit_remaining > 0. {
+                commands
+                    .entity(victim)
+                    .insert(crate::game::sprites::AnimationState::Hit);
+            }
+        }
+        true
     }
 }
 

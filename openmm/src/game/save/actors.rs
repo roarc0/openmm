@@ -155,6 +155,8 @@ pub(crate) struct Snapshot {
     attack: f32,
     animation: f32,
     #[serde(default)]
+    hit_remaining: f32,
+    #[serde(default)]
     winding: Option<openmm_data::assets::monsters::combat::Choice>,
     vertical_velocity: f32,
     steer: Option<f32>,
@@ -185,6 +187,7 @@ impl Snapshot {
             fidget: actor.fidget_timer,
             attack: actor.attack_timer,
             animation: actor.attack_anim_remaining,
+            hit_remaining: actor.hit_remaining,
             winding: actor.winding,
             vertical_velocity: actor.vertical_velocity,
             steer: actor.cached_steer_offset,
@@ -214,6 +217,7 @@ impl Snapshot {
             fidget,
             attack,
             animation,
+            hit_remaining,
             winding,
             vertical_velocity,
             steer,
@@ -255,6 +259,7 @@ impl Snapshot {
         actor.fidget_timer = *fidget;
         actor.attack_timer = *attack;
         actor.attack_anim_remaining = *animation;
+        actor.hit_remaining = *hit_remaining;
         actor.winding = *winding;
         actor.vertical_velocity = *vertical_velocity;
         actor.cached_steer_offset = *steer;

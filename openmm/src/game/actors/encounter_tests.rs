@@ -289,7 +289,10 @@ fn faction_alert_hit_and_death_do_not_chain_or_charge_for_witnesses() {
     }
     w.get_mut::<Actor>(neighbor).unwrap().group_id = 71;
     w.run_system_once(move |mut commands: Commands, mut actors: Query<&mut Actor>| {
-        actors.get_mut(victim).unwrap().take_party_hit(victim, 1, &mut commands);
+        actors
+            .get_mut(victim)
+            .unwrap()
+            .take_party_hit(victim, 1, None, &mut commands);
     })
     .unwrap();
     let alerted = |w: &World, id| w.get::<Actor>(id).unwrap().at_full_hostility();
@@ -386,7 +389,10 @@ fn a_second_strike_during_flight_makes_the_monster_turn_and_fight() {
     }
     let hit = |w: &mut World, damage| {
         w.run_system_once(move |mut commands: Commands, mut actors: Query<&mut Actor>| {
-            actors.get_mut(id).unwrap().take_party_hit(id, damage, &mut commands);
+            actors
+                .get_mut(id)
+                .unwrap()
+                .take_party_hit(id, damage, None, &mut commands);
         })
         .unwrap()
     };
@@ -399,4 +405,39 @@ fn a_second_strike_during_flight_makes_the_monster_turn_and_fight() {
     assert_eq!(w.get::<Actor>(id).unwrap().hp, 10);
     assert_eq!(w.get::<MonsterAiMode>(id), Some(&MonsterAiMode::Aggro));
     assert!(w.get::<Transform>(id).unwrap().translation.x < at);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 hit sequence"]
+fn recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 700.);
+    let hit = |w: &mut World| {
+        w.run_system_once(
+            move |mut commands: Commands, mut actors: Query<(&mut Actor, &damage::CombatProfile)>| {
+                let (mut actor, profile) = actors.get_mut(id).unwrap();
+                actor.take_party_hit(id, 1, Some(profile), &mut commands)
+            },
+        )
+        .unwrap()
+    };
+    assert!(hit(&mut w));
+    let duration = w.get::<Actor>(id).unwrap().hit_remaining;
+    assert!(duration > 1. / 32.);
+    assert_eq!(w.get::<AnimationState>(id), Some(&AnimationState::Hit));
+    w.run_schedule(FixedUpdate);
+    assert!(!hit(&mut w));
+    assert!(w.get::<Actor>(id).unwrap().hit_remaining < duration);
+    assert_eq!(w.get::<Transform>(id).unwrap().translation.x, 700.);
+    for _ in 0..(duration * 32.).ceil() as usize + 2 {
+        w.run_schedule(FixedUpdate);
+    }
+    assert!(w.get::<Transform>(id).unwrap().translation.x < 700.);
+    let mut actor = w.get_mut::<Actor>(id).unwrap();
+    actor.winding = Some(openmm_data::assets::monsters::combat::Choice::Primary);
+    actor.attack_anim_remaining = 0.25;
+    assert!(!hit(&mut w));
+    let actor = w.get::<Actor>(id).unwrap();
+    assert!(actor.winding.is_some() && actor.hit_remaining == 0.);
 }

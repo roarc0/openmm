@@ -69,11 +69,16 @@ pub fn spawn_actor(
         return None;
     }
 
+    let profile = match &params.kind {
+        ActorKind::Monster(profile) => Some(*profile),
+        ActorKind::Npc { .. } => params.native.map(|native| native.combat),
+    };
     let (states, state_masks, raw_w, raw_h) = sprites::load_entity_sprites(
         params.standing_sprite,
         params.walking_sprite,
         params.attacking_sprite,
         params.dying_sprite,
+        profile.map_or(0, |p| p.monster_id),
         ctx.game_assets.assets(),
         ctx.images,
         ctx.sprite_materials,
@@ -124,10 +129,6 @@ pub fn spawn_actor(
         actor.max_hp = native.max_hp;
         actor.effects = openmm_data::assets::ddm::effects::ActorEffects::from_slots(&native.spell_buffs);
     }
-    let profile = match &params.kind {
-        ActorKind::Monster(profile) => Some(*profile),
-        ActorKind::Npc { .. } => params.native.map(|native| native.combat),
-    };
     if let Some(profile) = profile {
         actor.missile_user = profile.primary_missile();
         actor.attack_range += openmm_data::assets::monsters::behavior::MELEE;
@@ -151,6 +152,8 @@ pub fn spawn_actor(
             entity_kind,
             if dead {
                 AnimationState::Dead
+            } else if actor.hit_remaining > 0. {
+                AnimationState::Hit
             } else if actor.attack_anim_remaining > 0. {
                 AnimationState::Attacking
             } else {

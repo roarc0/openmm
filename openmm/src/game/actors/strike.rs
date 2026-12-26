@@ -228,7 +228,7 @@ impl Strikes<'_, '_> {
         } else {
             damage
         };
-        actor.take_party_hit(target, damage, commands);
+        let reacted = actor.take_party_hit(target, damage, enemy, commands);
         if let Some(id) = attack_cue(ranged, damage, actor.hp == 0, actor.max_hp, rng.next_u64()) {
             reactions.write(Reaction {
                 member: i,
@@ -240,7 +240,7 @@ impl Strikes<'_, '_> {
         }
         if actor.hp == 0 {
             kill.write(KillActorEvent(target));
-        } else {
+        } else if reacted {
             let sound_id = actor.sound_ids[ActorSoundSlot::GotHit as usize];
             if sound_id != 0
                 && let Some(sounds) = sounds

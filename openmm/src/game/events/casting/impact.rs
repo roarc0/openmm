@@ -149,12 +149,10 @@ impl Impact<'_, '_> {
                 conditions,
                 || rng.next_u64(),
             );
-            actor.take_party_hit(entity, damage, &mut self.commands);
+            let reacted = actor.take_party_hit(entity, damage, enemy, &mut self.commands);
             if actor.hp == 0 {
                 self.kills.write(KillActorEvent(entity));
-            } else if damage > 0
-                && let Some(out) = self.sounds.as_mut()
-            {
+            } else if reacted && let Some(out) = self.sounds.as_mut() {
                 let id = actor.sound_ids[openmm_data::ActorSoundSlot::GotHit as usize];
                 if id > 0 {
                     out.write(crate::game::sound::effects::PlayOnceSoundEvent {

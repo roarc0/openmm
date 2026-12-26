@@ -53,7 +53,9 @@ pub struct Combat {
     bonus: Option<super::bonus::Bonus>,
     pub(super) primary: Option<Attack>,
     pub recovery: u16,
-    pub animation_ticks: [u16; 3],
+    pub monster_id: u16,
+    /// Primary, secondary, dying and hit reaction durations at 128 Hz.
+    pub animation_ticks: [u16; 4],
     pub patrol: f32,
     pub preference: super::behavior::Preference,
     pub(super) secondary: Option<Attack>,
@@ -96,6 +98,7 @@ impl MonsterStats {
             ),
             spell: super::casting::MonsterSpell::parse(&self.spell, self.atk2_chance),
             recovery: self.recovery,
+            monster_id: self.id,
             animation_ticks: self.animation_ticks,
             patrol: super::behavior::patrol(&self.move_type),
             preference: super::behavior::Preference::parse(&self.preferred_target),

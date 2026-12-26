@@ -177,6 +177,7 @@ pub fn load_entity_sprites(
     walking_root: &str,
     attacking_root: &str,
     dying_root: &str,
+    monster_id: u16,
     assets: &DataAssets,
     images: &mut Assets<Image>,
     materials: &mut Assets<SpriteMaterial>,
@@ -262,21 +263,20 @@ pub fn load_entity_sprites(
         dying_root, assets, images, materials, cache, variant, qw as u32, qh as u32, palette_id, selflit,
     );
 
-    let mut states = vec![standing];
-    let mut state_masks = vec![standing_masks];
-    if !walking.is_empty() {
-        states.push(walking);
-        state_masks.push(walking_masks);
+    // Keep indexes stable even when a monster lacks one of these actions.
+    let mut states = vec![standing, walking, attacking, dying];
+    let mut state_masks = vec![standing_masks, walking_masks, attacking_masks, dying_masks];
+    if let Some(id) = monster_id.checked_sub(1)
+        && let Some(desc) = assets.data().monlist.get(usize::from(id))
+        && let Some((root, _)) =
+            openmm_data::provider::monster::resolve_sprite_group(&desc.sprite_names[4], &assets.data().dsft, assets)
+    {
+        let (hit, masks, _, _) = load_sprite_frames(
+            &root, assets, images, materials, cache, variant, qw as u32, qh as u32, palette_id, selflit,
+        );
+        states.push(hit);
+        state_masks.push(masks);
     }
-    if !attacking.is_empty() {
-        states.push(attacking);
-        state_masks.push(attacking_masks);
-    }
-    if !dying.is_empty() {
-        states.push(dying);
-        state_masks.push(dying_masks);
-    }
-
     (states, state_masks, qw, qh)
 }
 
@@ -546,6 +546,7 @@ pub fn update_sprite_sheets(
         }
 
         let state_idx = match anim_state {
+            AnimationState::Hit if sprites.states.get(4).is_some_and(|frames| !frames.is_empty()) => 4,
             AnimationState::Attacking if sprites.states.len() > 2 && !sprites.states[2].is_empty() => 2,
             AnimationState::Dying | AnimationState::Dead
                 if sprites.states.len() > 3 && !sprites.states[3].is_empty() =>
@@ -573,12 +574,12 @@ pub fn update_sprite_sheets(
         // Dead corpses: skip animation advancement, but still allow rotation updates.
         if !is_dead {
             // Advance animation timer; dying animation clamps on the last frame instead of looping.
-            let is_dying = *anim_state == AnimationState::Dying;
+            let one_shot = matches!(anim_state, AnimationState::Dying | AnimationState::Hit);
             sprites.frame_timer += dt;
             if sprites.frame_timer >= sprites.frame_duration {
                 sprites.frame_timer -= sprites.frame_duration;
                 let next = sprites.current_frame + 1;
-                sprites.current_frame = if is_dying && next >= frame_count {
+                sprites.current_frame = if one_shot && next >= frame_count {
                     frame_count - 1 // hold last frame
                 } else {
                     next % frame_count
@@ -753,6 +754,7 @@ mod tests {
                 &reactor.walking_sprite,
                 &reactor.attacking_sprite,
                 &reactor.dying_sprite,
+                reactor.combat.monster_id,
                 &assets,
                 &mut images,
                 &mut materials,
@@ -763,8 +765,8 @@ mod tests {
             );
             assert!(width > 0. && height > 0.);
             // The attack holds ReaAT06 for four consecutive DSFT entries.
-            assert_eq!(states.iter().map(Vec::len).collect::<Vec<_>>(), [6, 6, 15, 7]);
-            assert_eq!(masks.iter().map(Vec::len).collect::<Vec<_>>(), [6, 6, 15, 7]);
+            assert_eq!(states[..4].iter().map(Vec::len).collect::<Vec<_>>(), [6, 6, 15, 7]);
+            assert_eq!(masks[..4].iter().map(Vec::len).collect::<Vec<_>>(), [6, 6, 15, 7]);
             for frame in states.iter().flatten() {
                 assert!(frame.iter().all(|m| m == &frame[0] && materials.contains(m)));
             }

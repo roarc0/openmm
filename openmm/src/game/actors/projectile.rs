@@ -649,7 +649,7 @@ fn untargeted_arrow_can_provoke_a_passing_civilian() {
     assert!(actor.hostile && actor.hp < 100);
     assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);
     w.run_system_once(move |mut commands: Commands, mut actors: Query<&mut Actor>| {
-        actors.get_mut(id).unwrap().take_party_hit(id, 1, &mut commands);
+        actors.get_mut(id).unwrap().take_party_hit(id, 1, None, &mut commands);
     })
     .unwrap();
     assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);

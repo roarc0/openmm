@@ -98,6 +98,9 @@ pub(super) fn monster_ai_system(
             continue;
         }
 
+        if actor.hit_remaining > 0. {
+            continue;
+        }
         if actor.effects.incapacitated(clock.ticks()) {
             *anim_state = AnimationState::Idle;
             continue;
