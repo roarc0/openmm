@@ -13,12 +13,64 @@ OpenMM loads the native archive into `ActiveSave`, then populates the live world
 | Value | Meaning |
 |-------|---------|
 | 0.0 | Midnight |
-| 0.25 | Sunrise |
+| 0.25 | Full daylight |
 | 0.375 | 9am (default) |
 | 0.5 | Noon |
-| 0.75 | Sunset |
+| 0.75 | Evening, still daylight |
 
 The CPU clock advances one game minute per real second in world mode. A full day takes 24 real minutes. Menus and `time stop` pause it. The HUD property registry updates once per game minute, including after clock jumps. Lighting uses fractional minutes.
+
+MM6 outdoor routines 0x47b910 and 0x47bfe0 read hour and minute at
+0x908d20 and 0x908d24. Dawn blends from 05:00 until 06:00. Dusk blends
+from 20:00 until 21:00. Both presets use the same daylight fraction for
+the sky, horizon and sprites. Classic tints flat terrain and buildings at
+minute intervals during twilight. Modern uses a continuous sun path with
+the zenith at noon. Colors and lux values are OpenMM approximations.
+The HUD tap frame keeps its independent six-hour schedule.
+
+### Weather and graphics profiles
+
+The outdoor forecast derives from total game minutes. Each six-hour block
+selects clear, overcast or fog from a deterministic sequence shared across
+maps. The first 30 game minutes blend from the previous block. The panel
+reports the target condition. Explicit weather applies immediately. Rewinding
+or reloading the same time reproduces the forecast without extra save data.
+This is a visual effect and does not change encounter or travel rules.
+
+Cloud cover desaturates the sky texture, dims directional light and hides
+the sun disc in heavy cloud. Haze compresses the configured outdoor fog
+range. The indoor camera keeps its own black fog. The fixed-sun setting
+holds lighting at noon while weather follows the actual clock.
+
+Classic and Modern reset lighting, visible sun, fixed sun, shadows, bloom,
+flame flicker and weather. Both release fixed noon. Custom keeps the current values.
+Both presets leave bloom off. Enabling it in Custom turns on HDR and disables
+MSAA. Disabling it restores the camera format and configured antialiasing.
+At native scale the HUD camera must match the world camera's HDR and MSAA
+settings so Bevy composites them into the same texture. With scaled rendering
+the world already has its own texture, so the HUD can skip multisampling.
+
+Modern varies the existing flame lights at 16 Hz on the game clock. Each
+decoration has its own phase. The party torch varies more subtly and keeps
+a steady fill light. Classic disables this intensity animation.
+
+SSAO uses Bevy's Low preset. Its default radius is 32 MM6 world units.
+Object thickness scales with the radius. Enabling SSAO suspends MSAA until
+both SSAO and bloom are off.
+
+Enhanced lighting draws a moon and stars in the existing sky pass. The moon
+cycles over 28 game days, starting full at the calendar epoch. Stars stay fixed as
+clouds pass and fade in heavy weather and daylight. The animated water tile
+uses a mip chain for distant ripples. Classic always samples level zero.
+Sun shadows use two cascades with a split at 1,600 world units and the
+existing 10,000-unit maximum distance.
+Profiles leave the HUD, controls, reflective water, SSAO and other independent
+options alone. See the [world settings guide](../README.md#world-settings).
+
+The console accepts `time pause` and `time resume` alongside `stop` and
+`start`. The developer command `time set HH:MM` moves the gameplay clock
+within its current day, preserving pause state. This can affect timed events.
+`settings save` is also available as `save_cfg`.
 
 ## GameVariables
 

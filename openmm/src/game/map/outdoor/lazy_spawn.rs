@@ -134,7 +134,6 @@ pub(super) fn lazy_spawn(
         meshes: &mut meshes,
         sprite_materials: sprite_mats,
         sprite_cache: &mut sprite_cache,
-        shadows: cfg.shadows,
         billboard_shadows: cfg.billboard_shadows,
         actor_shadows: cfg.actor_shadows,
     };

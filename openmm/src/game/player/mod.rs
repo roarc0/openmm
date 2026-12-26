@@ -406,13 +406,7 @@ fn spawn_player(
             cam.insert(dof);
         }
         // Always apply tonemapping + exposure for consistent physically-based rendering.
-        // Bloom requires real tonemapping (not "none") — force AgX if needed.
-        let tonemapping = if cfg.bloom && cfg.tonemapping == "none" {
-            bevy::core_pipeline::tonemapping::Tonemapping::AgX
-        } else {
-            crate::game::rendering::engine::camera_tonemapping(&cfg)
-        };
-        cam.insert(tonemapping);
+        cam.insert(crate::game::rendering::engine::camera_tonemapping(&cfg));
         cam.insert(crate::game::rendering::engine::camera_exposure(&cfg));
         if !is_indoor {
             // Outdoor: horizon haze blending into sky colour.
@@ -486,6 +480,7 @@ const TORCH_INTENSITY: f32 = 200_000_000.0;
 const TORCH_FILL_INTENSITY: f32 = 80_000_000.0;
 
 fn party_torch_system(
+    cfg: Res<crate::system::config::GameConfig>,
     save: Option<Res<ActiveSave>>,
     indoor: Option<Res<PreparedIndoorWorld>>,
     game_time: Option<Res<crate::game::state::GameTime>>,
@@ -501,6 +496,10 @@ fn party_torch_system(
     } else {
         false
     };
+    let pulse = game_time
+        .as_deref()
+        .filter(|_| cfg.flicker && lit)
+        .map_or(1., crate::game::rendering::flame::party_factor);
     let power = save
         .zip(game_time)
         .and_then(|(save, t)| {
@@ -510,7 +509,7 @@ fn party_torch_system(
         .map_or(0., |b| f32::from(b.power.min(4)));
     let (target, fill_target) = if lit || power > 0. {
         let scale = power.max(1.).powi(2);
-        (scale * TORCH_INTENSITY, scale * TORCH_FILL_INTENSITY)
+        (scale * TORCH_INTENSITY * pulse, scale * TORCH_FILL_INTENSITY)
     } else {
         (0.0, 0.0)
     };

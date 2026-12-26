@@ -45,6 +45,26 @@ impl GameTime {
         self.elapsed_secs += f64::from(minutes) * SECS_PER_GAME_MINUTE;
     }
 
+    /// Move within the current calendar day without changing pause state.
+    pub(crate) fn set_clock(&mut self, value: &str) -> bool {
+        let Some((h, m)) = value.split_once(':') else {
+            return false;
+        };
+        if !(1..=2).contains(&h.len()) || m.len() != 2 || !h.bytes().chain(m.bytes()).all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+        let (Ok(hour), Ok(minute)) = (h.parse::<u64>(), m.parse::<u64>()) else {
+            return false;
+        };
+        if hour >= time::HOURS_PER_DAY || minute >= time::MINS_PER_HOUR {
+            return false;
+        }
+        self.start_minute =
+            self.total_minutes() / time::MINS_PER_DAY * time::MINS_PER_DAY + hour * time::MINS_PER_HOUR + minute;
+        self.elapsed_secs = 0.0;
+        true
+    }
+
     /// Adjust by signed in-game hours (console `time add <hours>`), stopping at the epoch.
     pub fn advance_hours(&mut self, hours: f32) {
         // 1 hour = 60 game minutes = 60 real seconds (since 1 sec = 1 game minute)

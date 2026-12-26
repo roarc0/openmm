@@ -94,7 +94,7 @@ fn spawn_directional(
             radius: collision_radius_from_sprite_width(sw),
         });
     }
-    attach_light_as_child(commands, ent, dec, ctx.shadows);
+    attach_light_as_child(commands, ent, dec);
 
     if let Some(p) = parent {
         commands.entity(p).add_child(ent);
@@ -165,19 +165,13 @@ fn spawn_animated(
     }
 
     // ddeclist light handled by attach_light_as_child.
-    attach_light_as_child(commands, ent, dec, ctx.shadows);
+    attach_light_as_child(commands, ent, dec);
 
     // DSFT-luminous animated decorations (campfires) carry light radius in the DSFT frame.
     if dec.light_radius == 0 {
         let dsft_lr = lod.billboard_luminous_light_radius(dec.declist_id);
         if dsft_lr > 0 {
-            let light_id = commands
-                .spawn(decoration_point_light(
-                    DecorationLight::AnimatedDsft(dsft_lr),
-                    ctx.shadows,
-                ))
-                .id();
-            commands.entity(ent).add_child(light_id).insert(SelfLit);
+            attach_light(commands, ent, dec, DecorationLight::AnimatedDsft(dsft_lr));
         }
     }
 
@@ -246,15 +240,9 @@ fn spawn_static(
     }
 
     // Light: ddeclist first, then DSFT luminous.
-    attach_light_as_child(commands, ent, dec, ctx.shadows);
+    attach_light_as_child(commands, ent, dec);
     if dec.light_radius == 0 && dsft_lr > 0 {
-        let light_id = commands
-            .spawn(decoration_point_light(
-                DecorationLight::StaticDsft(dsft_lr),
-                ctx.shadows,
-            ))
-            .id();
-        commands.entity(ent).add_child(light_id).insert(SelfLit);
+        attach_light(commands, ent, dec, DecorationLight::StaticDsft(dsft_lr));
     }
 
     if let Some(p) = parent {
@@ -287,14 +275,23 @@ fn attach_common(
 }
 
 /// Attach a ddeclist point light as a child entity + SelfLit marker.
-fn attach_light_as_child(commands: &mut Commands, ent: Entity, dec: &DecorationEntry, shadows: bool) {
+fn attach_light_as_child(commands: &mut Commands, ent: Entity, dec: &DecorationEntry) {
     if dec.light_radius > 0 {
-        let light_id = commands
-            .spawn(decoration_point_light(
-                DecorationLight::Ddeclist(dec.light_radius),
-                shadows,
-            ))
-            .id();
-        commands.entity(ent).add_child(light_id).insert(SelfLit);
+        attach_light(commands, ent, dec, DecorationLight::Ddeclist(dec.light_radius));
     }
+}
+
+fn attach_light(commands: &mut Commands, ent: Entity, dec: &DecorationEntry, source: DecorationLight) {
+    let light = decoration_point_light(source);
+    let base = light.intensity;
+    let mut child = commands.spawn(light);
+    if dec.flicker_rate > 0. || dec.num_frames > 1 {
+        child.insert(crate::game::rendering::flame::Flame::new(
+            base,
+            dec.position,
+            dec.flicker_rate,
+        ));
+    }
+    let id = child.id();
+    commands.entity(ent).add_child(id).insert(SelfLit);
 }

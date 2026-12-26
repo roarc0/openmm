@@ -17,6 +17,10 @@ use crate::prepare::loading::PreparedWorld;
 /// Custom unlit material for the sky with time-scrolling UVs.
 #[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
 pub struct SkyMaterial {
+    #[uniform(0)]
+    pub atmosphere: Vec4,
+    #[uniform(3)]
+    pub moon: Vec4,
     #[texture(1)]
     #[sampler(2)]
     pub sky_texture: Handle<Image>,
@@ -46,11 +50,7 @@ impl Plugin for SkyPlugin {
             .add_systems(OnEnter(GameState::Loading), set_black_clear_color)
             .add_systems(
                 OnEnter(GameState::Game),
-                (
-                    spawn_sky.run_if(is_outdoor),
-                    update_sky_color.run_if(is_outdoor),
-                    set_black_clear_color.run_if(is_indoor),
-                ),
+                (spawn_sky.run_if(is_outdoor), set_black_clear_color.run_if(is_indoor)),
             )
             .add_systems(
                 Update,
@@ -107,6 +107,8 @@ fn spawn_sky(
     let mesh = build_sky_plane(SKY_SIZE, SKY_UV_REPEAT);
 
     let sky_mat = sky_materials.add(SkyMaterial {
+        atmosphere: Vec4::Y,
+        moon: Vec4::ZERO,
         sky_texture: sky_tex_handle,
     });
 
@@ -164,20 +166,51 @@ fn update_sky_color(
     mut clear_color: ResMut<ClearColor>,
     game_time: Res<crate::game::state::GameTime>,
     cfg: Res<crate::system::config::GameConfig>,
-    mut last_sample: Local<Option<f32>>,
+    mut last_sample: Local<Option<(f32, f32, f32, Vec4)>>,
+    mut materials: ResMut<Assets<SkyMaterial>>,
+    mut fogs: Query<&mut DistanceFog, With<crate::game::player::PlayerCamera>>,
 ) {
     let tod = super::lighting::outdoor_lighting_time(&game_time, cfg.fixed_sun);
-    if *last_sample == Some(tod) && !clear_color.is_changed() {
+    let (cloud, haze) = cfg.weather.cover(game_time.total_minutes());
+    let moon = if cfg.lighting == "enhanced" && openmm_data::utils::time::daylight(tod) < 1. && cloud < 1. {
+        moon_sample(game_time.total_minutes())
+    } else {
+        Vec4::ZERO
+    };
+    let sample = (tod, cloud, haze, moon);
+    let weather_changed = cfg.is_changed()
+        || fogs.iter_mut().any(|fog| fog.is_added())
+        || last_sample.is_none_or(|(_, c, h, _)| (c, h) != (cloud, haze));
+    if *last_sample == Some(sample) && !clear_color.is_changed() && !weather_changed {
         return;
     }
-    *last_sample = Some(tod);
+    let day_amount = openmm_data::utils::time::daylight(tod);
+    if weather_changed
+        || last_sample.is_none_or(|(last, _, _, previous)| {
+            previous != moon || openmm_data::utils::time::daylight(last) != day_amount
+        })
+    {
+        for (_, sky) in materials.iter_mut() {
+            let stars = if cfg.lighting == "enhanced" {
+                (1. - day_amount) * (1. - cloud)
+            } else {
+                0.
+            };
+            sky.moon = moon;
+            sky.atmosphere = Vec4::new(cloud, day_amount, stars, 0.);
+        }
+    }
+    if weather_changed {
+        for mut fog in &mut fogs {
+            fog.falloff = bevy::pbr::FogFalloff::Linear {
+                start: cfg.fog_start * (1.0 - 0.95 * haze),
+                end: cfg.fog_end * (1.0 - 0.78 * haze),
+            };
+        }
+    }
+    *last_sample = Some(sample);
 
-    let day_amount = 1.0 - (tod * 2.0 - 1.0).abs();
-    let dawn_dusk: f32 = {
-        let d1 = (tod - 0.25).abs();
-        let d2 = (tod - 0.75).abs();
-        (1.0 - (d1.min(d2) * 8.0).min(1.0)).max(0.0)
-    };
+    let dawn_dusk = super::lighting::twilight(day_amount);
 
     // Fog/sky blend color matching plansky2 horizon + terrain tones.
     // Day: hazy blue-green (0.38, 0.43, 0.52). Night: dark. Dawn/dusk: warm.
@@ -186,6 +219,7 @@ fn update_sky_color(
     let b: f32 = 0.14 + 0.38 * day_amount - 0.08 * dawn_dusk;
 
     let color = Color::srgb(r.clamp(0.06, 0.80), g.clamp(0.06, 0.70), b.clamp(0.08, 0.65));
+    let color = color.mix(&Color::srgb(g * 0.85, g * 0.9, g), cloud);
     if clear_color.0 != color {
         clear_color.0 = color;
     }
@@ -199,4 +233,62 @@ fn sync_fog_to_sky(clear_color: Res<ClearColor>, mut fog_query: Query<&mut Dista
             fog.color = sky;
         }
     }
+}
+
+#[test]
+fn weather_updates_a_paused_camera_and_restores_configured_range() {
+    use crate::{
+        game::{player::PlayerCamera, state::GameTime},
+        system::config::{GameConfig, Weather},
+    };
+    use bevy::pbr::FogFalloff;
+    let mut app = App::new();
+    app.init_resource::<ClearColor>()
+        .init_resource::<GameTime>()
+        .init_resource::<GameConfig>()
+        .init_resource::<Assets<SkyMaterial>>()
+        .add_systems(Update, update_sky_color);
+    app.world_mut().resource_mut::<GameTime>().set_paused(true);
+    let entity = app.world_mut().spawn((PlayerCamera, DistanceFog::default())).id();
+    for weather in [Weather::Clear, Weather::Fog, Weather::Clear] {
+        app.world_mut().resource_mut::<GameConfig>().weather = weather;
+        app.update();
+        let fog = app.world().get::<DistanceFog>(entity).unwrap();
+        let FogFalloff::Linear { start, end } = fog.falloff else {
+            panic!("expected linear weather fog")
+        };
+        let cfg = app.world().resource::<GameConfig>();
+        if weather == Weather::Fog {
+            assert!(start < cfg.fog_start && end < cfg.fog_end && start < end);
+        } else {
+            assert_eq!((start, end), (cfg.fog_start, cfg.fog_end));
+        }
+    }
+}
+
+/// An artistic orbit, full at the epoch, one lunation per MM6 month.
+/// xyz aims the disc across the sky. w is the phase angle in radians.
+fn moon_sample(minutes: u64) -> Vec4 {
+    use openmm_data::utils::time::{DAYS_PER_MONTH, MINS_PER_DAY};
+    use std::f32::consts::TAU;
+    let month = MINS_PER_DAY * DAYS_PER_MONTH;
+    let phase = TAU * (minutes % month) as f32 / month as f32;
+    let hour_angle = TAU * (minutes % MINS_PER_DAY) as f32 / MINS_PER_DAY as f32;
+    let (east, alt) = hour_angle.sin_cos();
+    let axis = Vec3::new(-0.81, 0., -0.59);
+    let tangent = Vec3::new(-axis.z, 0., axis.x);
+    (axis * 0.88 + tangent * east + Vec3::Y * alt * 0.47)
+        .normalize()
+        .extend(phase)
+}
+
+#[test]
+fn lunar_orbit_replays_and_phase_tracks_the_calendar() {
+    use openmm_data::utils::time::{DAYS_PER_MONTH, MINS_PER_DAY};
+    let month = MINS_PER_DAY * DAYS_PER_MONTH;
+    assert_eq!(moon_sample(0), moon_sample(month));
+    assert!(moon_sample(0).y > 0.);
+    assert!(moon_sample(MINS_PER_DAY / 2).y < 0.);
+    assert!((moon_sample(month / 2).w.cos() + 1.).abs() < 1e-5);
+    assert!(moon_sample(month / 4).w.cos().abs() < 1e-5);
 }

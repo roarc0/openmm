@@ -1,4 +1,4 @@
-use bevy::camera::{ImageRenderTarget, RenderTarget, Viewport};
+use bevy::camera::{Hdr, ImageRenderTarget, RenderTarget, Viewport};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureFormat, TextureUsages};
 use bevy::window::PrimaryWindow;
@@ -325,9 +325,65 @@ pub(crate) fn update_viewport(
     }
 }
 
+/// Bevy keys a shared window texture by format and MSAA count. A no-clear
+/// HUD with a different key can composite an old frame over the world.
+pub(crate) fn match_hud_target(
+    mut commands: Commands,
+    world: Query<(&Msaa, Has<Hdr>, &RenderTarget), With<PlayerCamera>>,
+    hud: Query<(Entity, &Msaa, Has<Hdr>), (With<Camera2d>, With<bevy::ui::IsDefaultUiCamera>)>,
+) {
+    let Ok((&samples, hdr, target)) = world.single() else {
+        return;
+    };
+    let (samples, hdr) = if matches!(target, RenderTarget::Image(_)) {
+        (Msaa::Off, false)
+    } else {
+        (samples, hdr)
+    };
+    for (entity, &current, is_hdr) in &hud {
+        if current != samples {
+            commands.entity(entity).insert(samples);
+        }
+        if hdr != is_hdr {
+            if hdr {
+                commands.entity(entity).insert(Hdr);
+            } else {
+                commands.entity(entity).remove::<Hdr>();
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hud_tracks_world_target_across_bloom_changes() {
+        let mut app = App::new();
+        app.add_systems(PostUpdate, match_hud_target);
+        let player = app
+            .world_mut()
+            .spawn((Camera3d::default(), PlayerCamera, RenderTarget::default()))
+            .id();
+        let hud = app
+            .world_mut()
+            .spawn((Camera2d, Msaa::default(), bevy::ui::IsDefaultUiCamera))
+            .id();
+        for (samples, hdr) in [(Msaa::Off, true), (Msaa::Sample4, false), (Msaa::Off, false)] {
+            let mut entity = app.world_mut().entity_mut(player);
+            entity.insert(samples);
+            if hdr {
+                entity.insert(Hdr);
+            } else {
+                entity.remove::<Hdr>();
+            }
+            app.update();
+            let camera = app.world().entity(hud);
+            assert_eq!(camera.contains::<Hdr>(), hdr);
+            assert_eq!(camera.get::<Msaa>(), Some(&samples));
+        }
+    }
 
     #[test]
     fn scaled_view_reuses_target_and_rebinds_new_camera() {

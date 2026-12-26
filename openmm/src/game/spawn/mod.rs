@@ -37,7 +37,6 @@ pub struct SpawnCtx<'a> {
     pub meshes: &'a mut Assets<Mesh>,
     pub sprite_materials: &'a mut Assets<SpriteMaterial>,
     pub sprite_cache: &'a mut SpriteCache,
-    pub shadows: bool,
     pub billboard_shadows: bool,
     pub actor_shadows: bool,
 }

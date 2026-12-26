@@ -174,15 +174,19 @@ impl Plugin for SpritesPlugin {
 /// unlit it forces Hidden; when lit it leaves whatever the cull set, so
 /// out-of-range entities stay hidden.
 fn flicker_system(
+    cfg: Res<crate::system::config::GameConfig>,
     time: Res<Time>,
-    mut query: Query<(&DecorFlicker, &mut Visibility)>,
+    mut query: Query<(&DecorFlicker, &mut Visibility, Has<SelfLit>)>,
     #[cfg(feature = "perf_log")] mut perf: ResMut<crate::screens::debug::perf_log::PerfCounters>,
 ) {
     #[cfg(feature = "perf_log")]
     let _start = crate::screens::debug::perf_log::perf_start();
 
     let elapsed = time.elapsed_secs();
-    for (flicker, mut vis) in query.iter_mut() {
+    for (flicker, mut vis, self_lit) in query.iter_mut() {
+        if cfg.flicker && self_lit {
+            continue;
+        }
         #[cfg(feature = "perf_log")]
         {
             perf.flicker_iter += 1;

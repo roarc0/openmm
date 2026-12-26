@@ -199,6 +199,7 @@ pub fn camera_bloom(cfg: &GameConfig) -> Option<bevy::post_process::bloom::Bloom
 pub fn camera_tonemapping(cfg: &GameConfig) -> bevy::core_pipeline::tonemapping::Tonemapping {
     use bevy::core_pipeline::tonemapping::Tonemapping;
     match cfg.tonemapping.as_str() {
+        "none" if cfg.bloom => Tonemapping::AgX,
         "none" => Tonemapping::None,
         "reinhard" => Tonemapping::Reinhard,
         "aces" => Tonemapping::AcesFitted,
@@ -210,7 +211,12 @@ pub fn camera_tonemapping(cfg: &GameConfig) -> bevy::core_pipeline::tonemapping:
 /// Returns an optional SSAO component.
 pub fn camera_ssao(cfg: &GameConfig) -> Option<bevy::pbr::ScreenSpaceAmbientOcclusion> {
     if cfg.ssao {
-        Some(bevy::pbr::ScreenSpaceAmbientOcclusion::default())
+        Some(bevy::pbr::ScreenSpaceAmbientOcclusion {
+            quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::Low,
+            radius: cfg.ssao_radius,
+            // Scale the rejection distance with the sampled neighborhood.
+            constant_object_thickness: cfg.ssao_radius * (20. / 64.),
+        })
     } else {
         None
     }

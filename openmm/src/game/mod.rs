@@ -95,6 +95,10 @@ impl Plugin for UiPlugin {
                 ui::overlay::OverlayPlugin,
                 ui::npc_dialogue::NpcDialoguePlugin,
             ))
+            .add_systems(
+                PostUpdate,
+                rendering::viewport::match_hud_target.run_if(in_state(crate::GameState::Game)),
+            )
             // Viewport clipping — keeps the 3D camera inside the HUD frame.
             .add_systems(
                 Update,

@@ -14,6 +14,8 @@ use crate::game::save::ActiveSave;
 use crate::game::state::{GameTime, WorldState};
 use crate::prepare::loading::LoadRequest;
 use crate::system::config::GameConfig;
+use crate::system::config::{Profile, Weather};
+use clap::ValueEnum;
 use openmm_data::utils::MapName;
 
 // --- Map loading ---
@@ -131,7 +133,7 @@ pub(super) fn cmd_tonemap(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &
     match arg {
         "none" | "reinhard" | "aces" | "agx" | "blender_filmic" => {
             cfg.tonemapping = arg.to_string();
-            state.push_output(format!("Tonemapping: {} {NEEDS_RELOAD}", arg));
+            state.push_output(format!("Tonemapping: {}", arg));
         }
         _ => {
             state.push_output(format!("Current: {}", cfg.tonemapping));
@@ -146,6 +148,11 @@ pub(super) fn cmd_wireframe(state: &mut ConsoleState, wireframe: &mut WireframeC
 }
 
 pub(super) fn cmd_shadows(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
+    if !matches!(arg, "" | "on" | "off" | "1" | "0") {
+        state.push_output("Usage: shadows [on|off]".into());
+        return;
+    }
+    cfg.profile = Profile::Custom;
     cfg.shadows = parse_toggle(arg, cfg.shadows);
     state.push_output(format!("Shadows: {}", if cfg.shadows { "on" } else { "off" }));
 }
@@ -174,7 +181,9 @@ pub(super) fn cmd_bloom(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &st
         "off" | "0" => cfg.bloom = false,
         "" => cfg.bloom = !cfg.bloom,
         intensity => {
-            if let Ok(v) = intensity.parse::<f32>() {
+            if let Ok(v) = intensity.parse::<f32>()
+                && v.is_finite()
+            {
                 cfg.bloom = true;
                 cfg.bloom_intensity = v.clamp(0.0, 1.0);
             } else {
@@ -183,16 +192,31 @@ pub(super) fn cmd_bloom(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &st
             }
         }
     }
+    cfg.profile = Profile::Custom;
     state.push_output(format!(
-        "Bloom: {} (intensity: {:.2}) {NEEDS_RELOAD}",
+        "Bloom: {} (intensity: {:.2})",
         if cfg.bloom { "on" } else { "off" },
         cfg.bloom_intensity
     ));
 }
 
 pub(super) fn cmd_ssao(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
-    cfg.ssao = parse_toggle(arg, cfg.ssao);
-    state.push_output(format!("SSAO: {} {NEEDS_RELOAD}", if cfg.ssao { "on" } else { "off" }));
+    match arg {
+        "" | "on" | "off" | "0" | "1" => cfg.ssao = parse_toggle(arg, cfg.ssao),
+        _ => {
+            let Some(radius) = arg.parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.) else {
+                state.push_output("Usage: ssao [on|off|radius]".into());
+                return;
+            };
+            cfg.ssao = true;
+            cfg.ssao_radius = radius;
+        }
+    }
+    state.push_output(format!(
+        "SSAO: {} (radius {} world units)",
+        if cfg.ssao { "on" } else { "off" },
+        cfg.ssao_radius
+    ));
 }
 
 pub(super) fn cmd_fog(state: &mut ConsoleState, cfg: &mut GameConfig, parts: &[&str]) {
@@ -528,6 +552,7 @@ pub(super) fn cmd_lighting(state: &mut ConsoleState, cfg: &mut GameConfig, arg: 
     } else {
         match arg {
             "classic" | "enhanced" => {
+                cfg.profile = Profile::Custom;
                 cfg.lighting = arg.to_string();
                 state.push_output(format!("Lighting: {}", cfg.lighting));
             }
@@ -583,9 +608,79 @@ pub(super) fn cmd_save_cfg(state: &mut ConsoleState, cfg: &GameConfig) {
     }
 }
 
+pub(super) fn cmd_sky(state: &mut ConsoleState, cfg: &mut GameConfig, key: &str, arg: &str) {
+    let current = match key {
+        "cycle" => !cfg.fixed_sun,
+        "flicker" => cfg.flicker,
+        _ => cfg.visible_sun,
+    };
+    let enabled = match arg {
+        "" => current,
+        "on" => true,
+        "off" => false,
+        _ => {
+            state.push_output(format!("Usage: {key} [on|off]"));
+            return;
+        }
+    };
+    if current != enabled {
+        cfg.profile = Profile::Custom;
+        match key {
+            "cycle" => cfg.fixed_sun = !enabled,
+            "flicker" => cfg.flicker = enabled,
+            _ => cfg.visible_sun = enabled,
+        }
+    }
+    state.push_output(format!("{key}: {}", if enabled { "on" } else { "off" }));
+}
+
+pub(super) fn cmd_profile(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
+    if !arg.is_empty() {
+        let Ok(profile) = Profile::from_str(arg, true) else {
+            state.push_output("Usage: profile [classic|modern|custom]".into());
+            return;
+        };
+        cfg.apply_profile(profile);
+    }
+    state.push_output(format!("Profile: {:?}", cfg.profile));
+}
+
+pub(super) fn cmd_weather(state: &mut ConsoleState, cfg: &mut GameConfig, clock: &GameTime, arg: &str) {
+    if !arg.is_empty() {
+        let Ok(weather) = Weather::from_str(arg, true) else {
+            state.push_output("Usage: weather [auto|clear|overcast|fog]".into());
+            return;
+        };
+        cfg.profile = Profile::Custom;
+        cfg.weather = weather;
+    }
+    state.push_output(format!(
+        "Weather: {:?} (outdoors: {:?})",
+        cfg.weather,
+        cfg.weather.at(clock.total_minutes())
+    ));
+}
+
 pub(super) fn cmd_time(state: &mut ConsoleState, game_time: &mut GameTime, parts: &[&str]) {
     let arg = parts.get(1).copied().unwrap_or("");
+    if parts.len()
+        != (match arg {
+            "" => 1,
+            "set" | "add" => 3,
+            _ => 2,
+        })
+    {
+        state.push_output("Usage: time [set HH:MM|pause|resume|add HOURS]".into());
+        return;
+    }
     match arg {
+        "set" => {
+            if game_time.set_clock(parts[2]) {
+                state.push_output(game_time.format_datetime());
+            } else {
+                state.push_output("Usage: time set HH:MM (00:00 to 23:59)".into());
+            }
+        }
         "stop" | "pause" => {
             game_time.set_paused(true);
             state.push_output(format!("Time paused at {}", game_time.format_datetime()));
@@ -607,7 +702,7 @@ pub(super) fn cmd_time(state: &mut ConsoleState, game_time: &mut GameTime, parts
             let status = if game_time.is_paused() { " (paused)" } else { "" };
             state.push_output(format!("{}{}", game_time.format_datetime(), status));
         }
-        _ => state.push_output("Usage: time [stop|start|add <hours>]".to_string()),
+        _ => state.push_output("Usage: time [set HH:MM|pause|resume|add HOURS]".to_string()),
     }
 }
 
@@ -619,4 +714,26 @@ pub(super) fn cmd_help(state: &mut ConsoleState) {
 
 pub(super) fn cmd_unknown(state: &mut ConsoleState, command: &str) {
     state.push_output(format!("Unknown command: '{}'. Type 'help'.", command));
+}
+
+#[test]
+fn atmosphere_commands_preserve_date_and_reject_invalid_values() {
+    let mut state = ConsoleState::default();
+    let mut clock = GameTime::default();
+    clock.advance_hours(50.0);
+    let date = clock.calendar_date();
+    cmd_time(&mut state, &mut clock, &["time", "pause"]);
+    for value in ["23:59", "24:00", "10:60", "9:1"] {
+        cmd_time(&mut state, &mut clock, &["time", "set", value]);
+        assert_eq!((clock.hour(), clock.minute()), (23, 59));
+        assert_eq!(clock.calendar_date(), date);
+        assert!(clock.is_paused());
+    }
+    let mut cfg = GameConfig::default();
+    cmd_profile(&mut state, &mut cfg, "modern");
+    cmd_weather(&mut state, &mut cfg, &clock, "unknown");
+    assert_eq!(cfg.profile, Profile::Modern);
+    cmd_weather(&mut state, &mut cfg, &clock, "fog");
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert_eq!(cfg.weather, Weather::Fog);
 }

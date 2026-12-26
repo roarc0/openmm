@@ -2,6 +2,11 @@
 
 ## Triggering a Load
 
+On startup, a map override such as `--map d01` keeps the saved position and
+yaw only when the requested map matches the save. For a different map the
+player ignores those values and uses the destination’s
+start point. The source save file stays unchanged.
+
 Set `LoadRequest` resource fields before transitioning to `GameState::Loading`:
 - `map_name: MapName` — the map to load
 - `spawn_position: Option<[i32; 3]>` — override spawn position (used by `MoveToMap` events)
