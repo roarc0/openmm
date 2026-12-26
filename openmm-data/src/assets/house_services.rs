@@ -46,7 +46,7 @@ mod tests {
 }
 
 const FIRST_STABLE: u32 = 48;
-const FIRST_BOAT: u32 = 57;
+pub const FIRST_BOAT: u32 = 57;
 const FREE_BOAT: u32 = 59;
 const LAST_SCHEDULED_BOAT: u32 = 67; // The Enterprise has a separate destination selector.
 const SLOT_BASE: usize = 0xc43a0;

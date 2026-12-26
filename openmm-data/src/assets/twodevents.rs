@@ -169,12 +169,18 @@ pub struct HouseMovie {
 }
 
 #[derive(Clone, Copy)]
-#[repr(u32)]
 pub enum HouseCue {
-    Enter = 1,
-    Success = 2,
-    Food = 3,
-    Insufficient = 4,
+    Enter,
+    Room,
+    Food,
+    TavernRefusal,
+    Training,
+    NeedsExperience,
+    TrainingRefusal,
+    TempleRefusal,
+    BankLimit,
+    Departure,
+    TravelRefusal,
 }
 
 impl HouseMovie {
@@ -183,7 +189,15 @@ impl HouseMovie {
         self.cue(HouseCue::Enter)
     }
     pub fn cue(&self, which: HouseCue) -> Option<u32> {
-        self.line(which as u32)
+        use HouseCue::*;
+        // Slots are local to the movie. See 0x499fb9, 0x49a197, 0x49d7df,
+        // 0x49d909, 0x49dfb7, 0x49e148, 0x49e601 and 0x49f365.
+        self.line(match which {
+            Enter => 1,
+            Room | Training | TempleRefusal | BankLimit | Departure => 2,
+            Food | NeedsExperience | TravelRefusal => 3,
+            TavernRefusal | TrainingRefusal => 4,
+        })
     }
 
     fn line(&self, slot: u32) -> Option<u32> {

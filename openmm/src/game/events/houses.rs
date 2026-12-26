@@ -278,14 +278,14 @@ pub(crate) fn handle(
                     }
                     Service::Room(price) => {
                         if state.game_vars.gold < price {
-                            play(HouseCue::Insufficient, &mut sfx);
+                            play(HouseCue::TavernRefusal, &mut sfx);
                             status(label(Label::Insufficient));
                             continue;
                         }
                         state.game_vars.gold -= price;
                         save.party.gold = state.game_vars.gold;
                         rest_at_inn(&mut party, &mut save, &mut clock, &assets);
-                        play(HouseCue::Success, &mut sfx);
+                        play(HouseCue::Room, &mut sfx);
                         ui.footer.dismiss_status();
                         ui.mode = UiMode::World;
                         teardown.remove_resource::<HouseProfile>();
@@ -302,7 +302,7 @@ pub(crate) fn handle(
                         };
                         if state.game_vars.gold < price {
                             status(label(Label::Insufficient));
-                            play(HouseCue::Insufficient, &mut sfx);
+                            play(HouseCue::TempleRefusal, &mut sfx);
                             continue;
                         }
                         state.game_vars.gold -= price;
@@ -323,7 +323,7 @@ pub(crate) fn handle(
                         let price = entry.val as i32;
                         if price <= 0 || state.game_vars.gold < price {
                             status(label(Label::Insufficient));
-                            play(HouseCue::Insufficient, &mut sfx);
+                            play(HouseCue::TempleRefusal, &mut sfx);
                             continue;
                         }
                         state.game_vars.gold -= price;
@@ -331,7 +331,6 @@ pub(crate) fn handle(
                         save.party.reputation = state.game_vars.reputation;
                         reactions.write(Reaction::house(party.active, Cue::Donate));
                         status(label(Label::Thanks));
-                        play(HouseCue::Success, &mut sfx);
                     }
                     Service::Food { days, price } => {
                         if state.game_vars.food >= days {
@@ -341,7 +340,7 @@ pub(crate) fn handle(
                         }
                         if state.game_vars.gold < price {
                             status(label(Label::Insufficient));
-                            play(HouseCue::Insufficient, &mut sfx);
+                            play(HouseCue::TavernRefusal, &mut sfx);
                             continue;
                         }
                         state.game_vars.gold -= price;
@@ -357,16 +356,19 @@ pub(crate) fn handle(
                         let Some(limit) = db.services.training_limit(house_id) else {
                             continue;
                         };
-                        let price = match training_price(member, entry, limit, &assets, &save) {
+                        let price = match training_price(member, entry, limit, &save) {
                             Ok(price) => price,
                             Err(reason) => {
-                                status(&reason);
+                                if matches!(reason, TrainingRefusal::Experience(_)) {
+                                    play(HouseCue::NeedsExperience, &mut sfx);
+                                }
+                                status(&reason.text(member, &assets));
                                 continue;
                             }
                         };
                         if state.game_vars.gold < price {
                             status(label(Label::Insufficient));
-                            play(HouseCue::Insufficient, &mut sfx);
+                            play(HouseCue::TrainingRefusal, &mut sfx);
                             continue;
                         }
                         state.game_vars.gold -= price;
@@ -397,7 +399,7 @@ pub(crate) fn handle(
                             house.trained = true;
                         }
                         house.services[index].label = training_label(member, entry, limit, &assets, &save);
-                        play(HouseCue::Success, &mut sfx);
+                        play(HouseCue::Training, &mut sfx);
                     }
                     Service::Travel { route, price } => {
                         let Some(destination) = db.services.routes(house_id).get(route) else {
@@ -410,13 +412,22 @@ pub(crate) fn handle(
                         }
                         if state.game_vars.gold < price {
                             status(label(Label::Insufficient));
+                            play(HouseCue::TravelRefusal, &mut sfx);
                             continue;
                         }
                         state.game_vars.gold -= price;
                         save.party.gold = state.game_vars.gold;
+                        play(HouseCue::Departure, &mut sfx);
                         let days = save.party.transport_days(&save.npcs, house_id, destination.days);
                         clock.advance_minutes(u32::from(days) * 24 * 60);
                         save.party.reset_hire_actions();
+                        // MM6 0x49d92f chooses the travel reaction before advancing time.
+                        let cue = if house_id < openmm_data::assets::house_services::FIRST_BOAT {
+                            Cue::Coach
+                        } else {
+                            Cue::Ship
+                        };
+                        reactions.write(Reaction::house(party.active, cue));
                         let [x, y, z] = destination.xyz;
                         queue.clear();
                         queue.push_single(GameEvent::MoveToMap {
@@ -479,7 +490,10 @@ pub(crate) fn handle(
                     };
                     if bank(&mut state.game_vars, *deposit, n) {
                         if n > balance {
-                            play(HouseCue::Success, &mut sfx);
+                            play(HouseCue::BankLimit, &mut sfx);
+                        }
+                        if *deposit {
+                            reactions.write(Reaction::house(party.active, Cue::Deposit));
                         }
                         house.page = Page::Main;
                     } else {
@@ -588,30 +602,41 @@ fn training_minutes(hour: u32, minute: u32) -> u32 {
     openmm_data::save::rest::until_dawn(hour, minute) + 172 * 60
 }
 
+enum TrainingRefusal {
+    Incapacitated,
+    Limit,
+    Experience(i64),
+}
+
+impl TrainingRefusal {
+    fn text(&self, member: &PartyMember, assets: &GameAssets) -> String {
+        let label = |key| assets.data().text.get(key).unwrap_or_default();
+        match self {
+            Self::Incapacitated => unable_to_act(member, assets),
+            Self::Limit => format!("{} {}", label(Label::TrainingTeacher), label(Label::TrainingLimit)),
+            Self::Experience(missing) => label(Label::NeedExperience)
+                .replacen("%d", &missing.to_string(), 1)
+                .replacen("%d", &(member.level + 1).to_string(), 1),
+        }
+    }
+}
+
 fn training_price(
     member: &PartyMember,
     entry: &openmm_data::assets::twodevents::HouseEntry,
     limit: u16,
-    assets: &GameAssets,
     save: &ActiveSave,
-) -> Result<i32, String> {
-    let label = |key| assets.data().text.get(key).unwrap_or_default();
+) -> Result<i32, TrainingRefusal> {
     // 0x49a211 checks conditions before offering the level.
     if !openmm_data::save::character::can_act(member.conditions) {
-        return Err(unable_to_act(member, assets));
+        return Err(TrainingRefusal::Incapacitated);
     }
     if u16::from(member.level) >= limit || member.level == u8::MAX {
-        return Err(format!(
-            "{} {}",
-            label(Label::TrainingTeacher),
-            label(Label::TrainingLimit)
-        ));
+        return Err(TrainingRefusal::Limit);
     }
     let missing = required_xp(member.level).saturating_sub(member.experience);
     if missing > 0 {
-        return Err(label(Label::NeedExperience)
-            .replacen("%d", &missing.to_string(), 1)
-            .replacen("%d", &(member.level + 1).to_string(), 1));
+        return Err(TrainingRefusal::Experience(missing));
     }
     Ok(entry.training_cost(member.level, member.class.tier(), super::shop::merchant(save, member)))
 }
@@ -630,7 +655,7 @@ fn training_label(
     assets: &GameAssets,
     save: &ActiveSave,
 ) -> String {
-    match training_price(member, entry, limit, assets, save) {
+    match training_price(member, entry, limit, save) {
         Ok(price) => assets
             .data()
             .text
@@ -638,7 +663,7 @@ fn training_label(
             .unwrap_or_default()
             .replacen("%d", &(member.level + 1).to_string(), 1)
             .replacen("%d", &price.to_string(), 1),
-        Err(reason) => reason,
+        Err(reason) => reason.text(member, assets),
     }
 }
 

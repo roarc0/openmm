@@ -456,3 +456,66 @@ fn incapacitated_portraits_can_receive_treatment_but_cannot_train() {
     click(&mut app, 0);
     assert_eq!(app.world().resource::<ActiveSave>().party.characters[1].level, 2);
 }
+
+#[test]
+#[ignore = "installed MM6 travel, training, banking and temple data"]
+fn house_audio_follows_service_result_and_active_portrait() {
+    use crate::game::events::reactions::Kind;
+    let mut app = service_app();
+    app.add_message::<PlayUiSoundEvent>();
+    app.world_mut().resource_mut::<Party>().active = 2;
+    let line = |app: &App, id, slot| {
+        let db = app.world().resource::<GameAssets>().data().houses.as_ref().unwrap();
+        db.movies[&db.houses[&id].picture_id].enter_sound().unwrap() + slot - 1
+    };
+    let reaction = |app: &mut App| {
+        app.world_mut()
+            .resource_mut::<Messages<Reaction>>()
+            .drain()
+            .map(|r| match r.kind {
+                Kind::Animation(id) => (r.member, id),
+                _ => panic!(),
+            })
+            .collect::<Vec<_>>()
+    };
+    enter(&mut app, 113, "bank");
+    click(&mut app, 0);
+    for cmd in [HouseAction::Digit(5), HouseAction::Confirm] {
+        app.world_mut().write_message(cmd);
+    }
+    app.update();
+    assert_eq!(reaction(&mut app), [(2, 81)]);
+    assert!(sounds(&mut app).is_empty());
+    let mut party = app.world_mut().resource_mut::<Party>();
+    party.members[2].experience = 0;
+    party.members[2].level = 1;
+    enter(&mut app, 79, "training");
+    click(&mut app, 0);
+    assert_eq!(sounds(&mut app), [line(&app, 79, 3)]);
+    assert!(reaction(&mut app).is_empty());
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 0;
+    enter(&mut app, 69, "temple");
+    click(&mut app, 0);
+    assert_eq!(sounds(&mut app), [line(&app, 69, 2)]);
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 1000;
+    click(&mut app, 0);
+    assert!(sounds(&mut app).is_empty());
+    assert_eq!(reaction(&mut app), [(2, 83)]);
+    for (house, cue) in [(48, 71), (57, 72)] {
+        for _ in 0..7 {
+            enter(&mut app, house, "travel");
+            if !app.world().resource::<HouseProfile>().services.is_empty() {
+                break;
+            }
+            app.world_mut().resource_mut::<GameTime>().advance_hours(24.);
+        }
+        app.world_mut().resource_mut::<WorldState>().game_vars.gold = 0;
+        click(&mut app, 0);
+        assert_eq!(sounds(&mut app), [line(&app, house, 3)]);
+        assert!(reaction(&mut app).is_empty());
+        app.world_mut().resource_mut::<WorldState>().game_vars.gold = 1000;
+        click(&mut app, 0);
+        assert_eq!(sounds(&mut app), [line(&app, house, 2)]);
+        assert_eq!(reaction(&mut app), [(2, cue)]);
+    }
+}
