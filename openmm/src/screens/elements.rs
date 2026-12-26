@@ -706,7 +706,10 @@ pub(super) fn spawn_text_element(
         },
     ));
 
-    if screen_id == "npc_speak" {
+    if screen_id == "npc_speak"
+        || (screen_id == "training"
+            && (txt.source.starts_with("house.service_") || txt.source.starts_with("house.resident_")))
+    {
         entity.insert(super::dialogue::DialogueText);
     }
     if !txt.on_click.is_empty() || !txt.on_hover.is_empty() || txt.hover_color.is_some() {

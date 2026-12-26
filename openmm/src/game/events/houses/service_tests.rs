@@ -383,6 +383,13 @@ fn cycling_portraits_preserves_training_visit_pack_and_bank_entry() {
     assert_eq!(house.services[0].label, "Train to level 15 for 140 gold");
     app.world_mut().write_message(HouseAction::Select(None));
     click(&mut app, 0);
+    assert!(
+        app.world()
+            .resource::<UiState>()
+            .footer
+            .text()
+            .ends_with("is now Level 15 and has earned 6 Skill Points!")
+    );
     let elapsed = app.world().resource::<GameTime>().total_minutes();
     let party = app.world().resource::<Party>();
     assert_eq!((party.members[0].level, party.members[1].level), (14, 15));
@@ -415,4 +422,37 @@ fn cycling_portraits_preserves_training_visit_pack_and_bank_entry() {
     app.update();
     assert_eq!(app.world().resource::<Party>().active, 0);
     assert_eq!(app.world().resource::<ActiveSave>().party.gold, 9706);
+}
+
+#[test]
+#[ignore = "requires installed MM6 data"]
+fn incapacitated_portraits_can_receive_treatment_but_cannot_train() {
+    let mut app = service_app();
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 10000;
+    let mut party = app.world_mut().resource_mut::<Party>();
+    for member in &mut party.members[..2] {
+        member.level = 1;
+        member.experience = 1000;
+        member.conditions = 1 << 12;
+        member.hp = 0;
+    }
+    enter(&mut app, 79, "training");
+    app.world_mut().write_message(HouseAction::Select(None));
+    click(&mut app, 0);
+    assert!(
+        app.world()
+            .resource::<UiState>()
+            .footer
+            .text()
+            .ends_with("is in no condition to do anything")
+    );
+    assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 10000);
+    enter(&mut app, 69, "temple");
+    assert_eq!(app.world().resource::<HouseProfile>().services.len(), 2);
+    click(&mut app, 1);
+    let party = app.world().resource::<Party>();
+    assert_eq!((party.members[0].conditions, party.members[1].conditions), (1 << 12, 0));
+    enter(&mut app, 79, "training");
+    click(&mut app, 0);
+    assert_eq!(app.world().resource::<ActiveSave>().party.characters[1].level, 2);
 }

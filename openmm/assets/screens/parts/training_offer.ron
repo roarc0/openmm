@@ -1,0 +1,10 @@
+(
+    id: "training_offer",
+    elements: [
+        Text((
+            id: "service_0", position: (483.0, 101.0), size: (148.0, 212.0), z: 34,
+            source: "house.service_0", font: "arrus", color: "white", align: "center",
+            hover_color: Some("yellow"), on_click: ["HouseService(\"0\")"],
+        )),
+    ],
+)

@@ -222,6 +222,10 @@ pub(crate) fn handle(
                         let Some(member) = party.members.get_mut(index) else {
                             continue;
                         };
+                        if !openmm_data::save::character::can_act(member.conditions) {
+                            status(&unable_to_act(member, &assets));
+                            continue;
+                        }
                         let saved = &save.party.characters[index];
                         if !db
                             .services
@@ -353,24 +357,13 @@ pub(crate) fn handle(
                         let Some(limit) = db.services.training_limit(house_id) else {
                             continue;
                         };
-                        if u16::from(member.level) >= limit || member.level == u8::MAX {
-                            status(label(Label::TrainingLimit));
-                            continue;
-                        }
-                        let missing = required_xp(member.level).saturating_sub(member.experience);
-                        if missing > 0 {
-                            status(
-                                &label(Label::NeedExperience)
-                                    .replacen("%d", &missing.to_string(), 1)
-                                    .replacen("%d", &(member.level + 1).to_string(), 1),
-                            );
-                            continue;
-                        }
-                        let price = entry.training_cost(
-                            member.level,
-                            member.class.tier(),
-                            super::shop::merchant(&save, member),
-                        );
+                        let price = match training_price(member, entry, limit, &assets, &save) {
+                            Ok(price) => price,
+                            Err(reason) => {
+                                status(&reason);
+                                continue;
+                            }
+                        };
                         if state.game_vars.gold < price {
                             status(label(Label::Insufficient));
                             play(HouseCue::Insufficient, &mut sfx);
@@ -379,7 +372,15 @@ pub(crate) fn handle(
                         state.game_vars.gold -= price;
                         reactions.write(Reaction::house(i, Cue::Train));
                         member.level += 1;
-                        member.skill_points += 5 + i32::from(member.level) / 10;
+                        let points = 5 + i32::from(member.level) / 10;
+                        member.skill_points += points;
+                        // 0x49a05a reports the points earned this level.
+                        status(
+                            &label(Label::LevelGained)
+                                .replacen("%s", &member.name, 1)
+                                .replacen("%lu", &member.level.to_string(), 1)
+                                .replacen("%lu", &points.to_string(), 1),
+                        );
                         let saved = &mut save.party.characters[i];
                         saved.level = i16::from(member.level);
                         member.refresh_maxima(assets.data().growth.as_ref(), saved);
@@ -587,6 +588,41 @@ fn training_minutes(hour: u32, minute: u32) -> u32 {
     openmm_data::save::rest::until_dawn(hour, minute) + 172 * 60
 }
 
+fn training_price(
+    member: &PartyMember,
+    entry: &openmm_data::assets::twodevents::HouseEntry,
+    limit: u16,
+    assets: &GameAssets,
+    save: &ActiveSave,
+) -> Result<i32, String> {
+    let label = |key| assets.data().text.get(key).unwrap_or_default();
+    // 0x49a211 checks conditions before offering the level.
+    if !openmm_data::save::character::can_act(member.conditions) {
+        return Err(unable_to_act(member, assets));
+    }
+    if u16::from(member.level) >= limit || member.level == u8::MAX {
+        return Err(format!(
+            "{} {}",
+            label(Label::TrainingTeacher),
+            label(Label::TrainingLimit)
+        ));
+    }
+    let missing = required_xp(member.level).saturating_sub(member.experience);
+    if missing > 0 {
+        return Err(label(Label::NeedExperience)
+            .replacen("%d", &missing.to_string(), 1)
+            .replacen("%d", &(member.level + 1).to_string(), 1));
+    }
+    Ok(entry.training_cost(member.level, member.class.tier(), super::shop::merchant(save, member)))
+}
+
+fn unable_to_act(member: &PartyMember, assets: &GameAssets) -> String {
+    let label = |key| assets.data().text.get(key).unwrap_or_default();
+    label(Label::NoCondition)
+        .replacen("%s", &member.name, 1)
+        .replacen("%s", label(Label::DoAnything), 1)
+}
+
 fn training_label(
     member: &PartyMember,
     entry: &openmm_data::assets::twodevents::HouseEntry,
@@ -594,21 +630,16 @@ fn training_label(
     assets: &GameAssets,
     save: &ActiveSave,
 ) -> String {
-    let label = |key| assets.data().text.get(key).unwrap_or_default();
-    if u16::from(member.level) >= limit || member.level == u8::MAX {
-        return label(Label::TrainingLimit).into();
+    match training_price(member, entry, limit, assets, save) {
+        Ok(price) => assets
+            .data()
+            .text
+            .get(Label::TrainingCost)
+            .unwrap_or_default()
+            .replacen("%d", &(member.level + 1).to_string(), 1)
+            .replacen("%d", &price.to_string(), 1),
+        Err(reason) => reason,
     }
-    let level = (member.level + 1).to_string();
-    let missing = required_xp(member.level).saturating_sub(member.experience);
-    if missing > 0 {
-        return label(Label::NeedExperience)
-            .replacen("%d", &missing.to_string(), 1)
-            .replacen("%d", &level, 1);
-    }
-    let price = entry.training_cost(member.level, member.class.tier(), super::shop::merchant(save, member));
-    label(Label::TrainingCost)
-        .replacen("%d", &level, 1)
-        .replacen("%d", &price.to_string(), 1)
 }
 
 fn healing_price(
@@ -691,7 +722,6 @@ pub(super) fn add_services(
                 return;
             };
             // MM6 0x499d36 selects the active character before reading the hall limit.
-            profile.notice = member.name.clone();
             profile.add_service(Service::Train, training_label(member, entry, limit, assets, save));
         }
         "travel" => {

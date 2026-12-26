@@ -1,4 +1,4 @@
-//! NPC speech and choice layout in the original 640×480 coordinate system.
+//! NPC speech, training and choice layout in the original 640×480 coordinate system.
 use bevy::prelude::*;
 use image::{RgbaImage, imageops::overlay};
 use openmm_data::assets::Font;
@@ -80,10 +80,12 @@ fn place(node: &mut Node, x: f32, y: f32, w: f32, h: f32) {
 
 pub(super) fn update(
     profile: Option<Res<NpcProfile>>,
+    house: Option<Res<crate::game::ui::HouseProfile>>,
     fonts: Res<GameFonts>,
     mut images: ResMut<Assets<Image>>,
     mut texts: Query<
         (
+            Entity,
             &RuntimeElement,
             Ref<RuntimeText>,
             &mut Node,
@@ -94,21 +96,34 @@ pub(super) fn update(
     >,
     mut panels: Query<(&RuntimeElement, &mut Node, &mut ImageNode, &mut Visibility), Without<DialogueText>>,
 ) {
-    let Some(profile) = profile else { return };
-    let relayout = profile.is_changed() || fonts.is_changed() || texts.iter().any(|(_, t, ..)| t.is_added());
-    if !relayout && !texts.iter().any(|(_, t, ..)| t.is_changed()) {
+    if profile.is_none() && house.is_none() {
         return;
     }
-    let mut choices = Vec::new();
+    let relayout = profile.as_ref().is_some_and(|p| p.is_changed())
+        || house.as_ref().is_some_and(|h| h.is_changed())
+        || fonts.is_changed()
+        || texts.iter().any(|(_, _, t, ..)| t.is_added());
+    if !relayout && !texts.iter().any(|(_, _, t, ..)| t.is_changed()) {
+        return;
+    }
+    let mut choices = [Vec::new(), Vec::new()];
     let mut panel_height = 0.;
-    for (element, text, mut node, mut image, mut visibility) in &mut texts {
+    for (entity, element, text, mut node, mut image, mut visibility) in &mut texts {
         // Hovering a topic only changes that label's ink.
         if !relayout && !text.is_changed() {
             continue;
         }
-        let value = profile
-            .resolve(text.source.trim_start_matches("npc."))
-            .unwrap_or_default();
+        let training = element.screen_id == "training";
+        let value = if training {
+            house
+                .as_ref()
+                .and_then(|h| h.resolve(text.source.trim_start_matches("house.")))
+        } else {
+            profile
+                .as_ref()
+                .and_then(|npc| npc.resolve(text.source.trim_start_matches("npc.")))
+        }
+        .unwrap_or_default();
         let (x, y, w, _) = text.bounds;
         *visibility = Visibility::Hidden;
         node.display = Display::None;
@@ -133,7 +148,7 @@ pub(super) fn update(
         } else if element.element_id == "name" {
             y
         } else {
-            choices.push((element.index, block.height()));
+            choices[usize::from(training)].push((y as u32, entity, block.height()));
             0.
         };
         if relayout {
@@ -146,11 +161,24 @@ pub(super) fn update(
     if !relayout {
         return;
     }
-    choices.sort_unstable();
-    let positions = choice_positions(&choices.iter().map(|c| c.1).collect::<Vec<_>>());
-    for (element, _, mut node, ..) in &mut texts {
-        if let Some(i) = choices.iter().position(|c| c.0 == element.index) {
-            node.top = Val::Percent(positions[i] as f32 * 100. / REF_H);
+    for rows in &mut choices {
+        if rows.is_empty() {
+            continue;
+        }
+        rows.sort_unstable_by_key(|row| row.0);
+        let positions = choice_positions(&rows.iter().map(|row| row.2).collect::<Vec<_>>());
+        for (&(_, entity, height), top) in rows.iter().zip(positions) {
+            let Ok((_, element, text, mut node, ..)) = texts.get_mut(entity) else {
+                continue;
+            };
+            // 0x49a3ef centers the wrapped training offer in its 212-pixel region.
+            let y = if element.screen_id == "training" && rows.len() == 1 {
+                let (_, y, _, h) = text.bounds;
+                y + ((h - height as f32) * 0.5).trunc()
+            } else {
+                top as f32
+            };
+            node.top = Val::Percent(y * 100. / REF_H);
         }
     }
     for (element, mut node, mut image, mut visibility) in &mut panels {
@@ -197,25 +225,33 @@ fn npc_reply_reflows_the_shipped_screen_and_preserves_choice_targets() {
         message.split_whitespace().collect::<Vec<_>>().join(" ")
     );
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
-    let screen = load_screen_in(&dir, "npc_speak").unwrap();
     let mut app = App::new();
     let mut images = Assets::default();
     let mut ui = UiAssets::default();
     let mut audio = Assets::default();
-    for (i, element) in screen.elements.iter().enumerate() {
-        spawn_runtime_element(
-            &mut app.world_mut().commands(),
-            &mut ui,
-            &assets,
-            &mut images,
-            &GameConfig::default(),
-            element,
-            i,
-            &screen.id,
-            &ScreenLayer(screen.id.clone()),
-            &mut audio,
-        );
+    for name in ["npc_speak", "training"] {
+        let screen = load_screen_in(&dir, name).unwrap();
+        for (i, element) in screen.elements.iter().enumerate() {
+            spawn_runtime_element(
+                &mut app.world_mut().commands(),
+                &mut ui,
+                &assets,
+                &mut images,
+                &GameConfig::default(),
+                element,
+                i,
+                &screen.id,
+                &ScreenLayer(screen.id.clone()),
+                &mut audio,
+            );
+        }
     }
+    let mut house = crate::game::ui::HouseProfile::default();
+    house.add_service(
+        crate::game::ui::house::Service::Train,
+        "You need 1000 more experience to train to level 2".into(),
+    );
+    app.insert_resource(house);
     app.insert_resource(fonts)
         .insert_resource(images)
         .insert_resource(NpcProfile {
@@ -238,6 +274,12 @@ fn npc_reply_reflows_the_shipped_screen_and_preserves_choice_targets() {
             *v,
         )
     };
+    let (top, bitmap, visibility) = get(&mut app, "service_0");
+    let size = bitmap.unwrap();
+    assert_eq!(visibility, Visibility::Inherited);
+    assert_eq!(size.x, 148);
+    assert!(size.y > 35);
+    assert_eq!(top.round(), 101. + ((212. - (size.y - 3) as f32) / 2.).trunc());
     assert_eq!(get(&mut app, "dialogue_background").0.round(), 153.);
     assert_eq!(get(&mut app, "reply").1, Some(UVec2::new(445, 195)));
     assert_eq!(get(&mut app, "topic_1").1, Some(UVec2::new(148, 35)));
