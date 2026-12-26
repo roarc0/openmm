@@ -19,12 +19,13 @@ mod tests;
 pub(crate) enum Origin {
     Placed(usize),
     Generated(usize),
+    Summoned(usize, usize),
 }
 impl Origin {
     pub(crate) fn ddm_id(self) -> i32 {
         match self {
             Self::Placed(i) => i as i32,
-            Self::Generated(_) => -1,
+            Self::Generated(_) | Self::Summoned(..) => -1,
         }
     }
 }

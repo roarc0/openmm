@@ -5,6 +5,7 @@ pub(crate) mod dispatch;
 mod progress;
 mod prompt;
 mod queue;
+mod summons;
 mod timers;
 
 pub use queue::EventQueue;
@@ -17,6 +18,14 @@ pub struct EventDispatchPlugin;
 impl Plugin for EventDispatchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EventQueue>()
+            .init_resource::<summons::Cursor>()
+            .add_systems(OnEnter(GameState::Game), summons::reset)
+            .add_systems(
+                Update,
+                summons::spawn
+                    .after(dispatch::process_events)
+                    .run_if(in_state(GameState::Game)),
+            )
             .init_resource::<timers::MapTimers>()
             .add_systems(Update, prompt::layout.run_if(in_state(GameState::Game)))
             .add_systems(PostUpdate, prompt::input.run_if(in_state(GameState::Game)))

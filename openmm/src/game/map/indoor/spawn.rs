@@ -330,35 +330,42 @@ fn spawn_indoor_monsters(
     // during Monster -> Actor conversion (see Actors::from_monsters) or
     // preserved from individual positions in the saved DLV.
     for mon in monsters.get_actors() {
-        let [bx, by, bz] = mm6_position_to_bevy(mon.position[0], mon.position[1], mon.position[2]);
-        let ground_pos = Vec3::new(bx, by, bz);
-
-        let params = ActorSpawnParams {
-            kind: ActorKind::Monster(mon.combat),
-            name: &mon.name,
-            standing_sprite: &mon.standing_sprite,
-            walking_sprite: &mon.walking_sprite,
-            attacking_sprite: &mon.attacking_sprite,
-            dying_sprite: &mon.dying_sprite,
-            variant: mon.variant,
-            palette_id: mon.palette_id,
-            ground_pos,
-            hp: mon.hp,
-            move_speed: mon.move_speed as f32,
-            sound_ids: mon.sound_ids,
-            tether_distance: mon.tether_distance as f32,
-            attack_range: mon.to_hit_radius as f32,
-            aggro_range: mon.aggro_range,
-            recovery_secs: mon.recovery_secs,
-            can_fly: mon.can_fly,
-            ai_type: &mon.ai_type,
-            origin: crate::game::save::actors::Origin::Placed(mon.source_index),
-            native: Some(mon),
-            group_id: mon.group,
-            hostile: mon.is_monster() && mon.combat.hostile,
-        };
+        let params = monster_params(mon, crate::game::save::actors::Origin::Placed(mon.source_index));
         if spawn_actor(commands, &mut ctx, &params, None).is_some() {
-            debug!("Spawned indoor monster '{}' at {:?}", mon.name, ground_pos);
+            debug!("Spawned indoor monster '{}' at {:?}", mon.name, params.ground_pos);
         }
+    }
+}
+
+pub(crate) fn monster_params(
+    mon: &openmm_data::assets::provider::actors::Actor,
+    origin: crate::game::save::actors::Origin,
+) -> ActorSpawnParams<'_> {
+    let [bx, by, bz] = mm6_position_to_bevy(mon.position[0], mon.position[1], mon.position[2]);
+    let ground_pos = Vec3::new(bx, by, bz);
+
+    ActorSpawnParams {
+        kind: ActorKind::Monster(mon.combat),
+        name: &mon.name,
+        standing_sprite: &mon.standing_sprite,
+        walking_sprite: &mon.walking_sprite,
+        attacking_sprite: &mon.attacking_sprite,
+        dying_sprite: &mon.dying_sprite,
+        variant: mon.variant,
+        palette_id: mon.palette_id,
+        ground_pos,
+        hp: mon.hp,
+        move_speed: mon.move_speed as f32,
+        sound_ids: mon.sound_ids,
+        tether_distance: mon.tether_distance as f32,
+        attack_range: mon.to_hit_radius as f32,
+        aggro_range: mon.aggro_range,
+        recovery_secs: mon.recovery_secs,
+        can_fly: mon.can_fly,
+        ai_type: &mon.ai_type,
+        origin,
+        native: Some(mon),
+        group_id: mon.group,
+        hostile: mon.is_monster() && mon.combat.hostile,
     }
 }

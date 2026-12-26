@@ -643,9 +643,14 @@ pub(crate) fn process_events(
                 y,
                 z,
             } => {
-                stub_event!(
-                    "SummonMonsters",
-                    "pool={pool} tier={tier} count={count} at ({x},{y},{z})"
+                let key = world_state.map.name.to_string();
+                world_state.game_vars.summons.entry(key).or_default().push(
+                    openmm_data::assets::provider::monster::Summon {
+                        pool: *pool,
+                        tier: *tier,
+                        count: *count,
+                        position: [*x, *y, *z],
+                    },
                 );
             }
             GameEvent::CastSpell { .. } => {

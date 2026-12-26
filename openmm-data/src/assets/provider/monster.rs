@@ -7,6 +7,7 @@ use std::error::Error;
 /// A single resolved monster spawn entry for a map.
 /// One entry per group member. Spread position is computed by the caller using
 /// `spawn_position`, `spawn_radius`, and `group_index`.
+#[derive(Clone)]
 pub struct Monster {
     pub combat: crate::assets::monsters::combat::Combat,
     /// Display name from mapstats (e.g. "Goblin", "Orc").
@@ -319,7 +320,10 @@ pub fn resolve_sprite_group(
                     without_digits
                 };
                 let test = format!("sprites/{}a0", root.to_lowercase());
-                if assets.get_bytes(&test).is_ok() {
+                // Single-direction sets (e.g. Air Elemental) have frame A but no direction suffix.
+                if assets.lod_contains("sprites", &format!("{}a", root.to_lowercase()))
+                    || assets.get_bytes(&test).is_ok()
+                {
                     return Some((root.to_lowercase(), frame.palette_id));
                 }
                 // Single-frame sprite: the DSFT sprite_name IS the file name with no
@@ -401,3 +405,79 @@ pub fn resolve_entry(monlist_id: u8, game_data: &GameData, assets: &Assets) -> O
 #[cfg(test)]
 #[path = "monster_tests.rs"] // relative to provider/
 mod tests;
+
+/// Inputs retained for replaying an EVT-created group when the party returns.
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct Summon {
+    pub pool: u8,
+    pub tier: u8,
+    pub count: u8,
+    pub position: [i32; 3],
+}
+
+impl Summon {
+    pub fn resolve(&self, map: &str, assets: &Assets) -> Result<crate::assets::Actors, Box<dyn Error>> {
+        if !(1..=3).contains(&self.pool) || !(1..=3).contains(&self.tier) {
+            return Err("invalid scripted monster pool or tier".into());
+        }
+        // MM6.exe 0x43EA10..0x43EA75 constructs a forced MapStats spawn.
+        let point = SpawnPointRef {
+            position: self.position,
+            radius: 32,
+            spawn_type: 3,
+            monster_index: u16::from(self.pool) + 3 * u16::from(self.tier),
+        };
+        let mut group = Monsters::from_spawn_points(&[point], map, assets.data(), assets)?;
+        let template = group.entries.first().ok_or("unresolved scripted monster")?.clone();
+        group.entries.resize(usize::from(self.count), template);
+        for (index, monster) in group.entries.iter_mut().enumerate() {
+            monster.group_index = index;
+        }
+        Ok(crate::assets::Actors::from_monsters(&group))
+    }
+}
+
+#[test]
+fn original_campaign_summons_resolve() {
+    let assets = crate::test_lod().unwrap();
+    let mut total = 0;
+    for file in assets.files_in("games").unwrap() {
+        let name = file.to_lowercase();
+        let Some((stem, "odm" | "blv")) = name.rsplit_once('.') else {
+            continue;
+        };
+        let evt = crate::EvtFile::parse(&assets, stem).unwrap();
+        for step in evt.events.values().flatten() {
+            if let crate::evt::GameEvent::SummonMonsters {
+                pool,
+                tier,
+                count,
+                x,
+                y,
+                z,
+            } = step.event
+            {
+                let group = Summon {
+                    pool,
+                    tier,
+                    count,
+                    position: [x, y, z],
+                }
+                .resolve(&name, &assets)
+                .unwrap_or_else(|e| panic!("{name} pool {pool} tier {tier}: {e}"));
+                if name == "cd1.blv" && pool == 3 && tier == 3 {
+                    assert_eq!(group.get_actors()[0].standing_sprite, "aie1fl");
+                }
+                assert_eq!(group.get_actors().len(), usize::from(count));
+                assert!(
+                    group
+                        .get_actors()
+                        .iter()
+                        .all(|actor| actor.position[2] == z && !actor.standing_sprite.is_empty())
+                );
+                total += 1;
+            }
+        }
+    }
+    assert_eq!(total, 272);
+}

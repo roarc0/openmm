@@ -72,3 +72,7 @@ The event_prompt screen anchors its leather and border at y=352 and 347 (0x43a91
 [Map checks](checks.md#c09) cover the native light layout, face operations and tests. The loader isolates indoor faces referenced by SetTexture or SetFacesBit, keeping other surfaces batched. Indoor texture changes cache materials. Light switches retain the original light index. Map-local changes are serialized with the OpenMM session and replayed on entry.
 
 SetFacesBit can remove and restore static collision through DONT_BLOCK. Fluid and animated flags are recorded but rendering and movement still need separate checks. Outdoor invisible masks affect spawned submeshes. Test previously invisible geometry and collision separately.
+
+### Summoned groups
+
+[SummonMonsters](checks.md#c10) uses the current map's pool and a forced tier. Store ordered groups per map with their original coordinates, count and tier. Give each member a distinct (group, member) origin so actor history can restore its HP and position independently of static slots. Initial spread follows the existing deterministic monster placement. Check original spread, placement rejection and refill behavior separately.

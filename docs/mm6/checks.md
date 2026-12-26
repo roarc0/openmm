@@ -120,3 +120,9 @@ Run `trap_clock_resumes_after_marker_once_across_rest_and_map_changes` with igno
 At 0x43DB36 the game calls the indoor texture routine with a face and bitmap name. The indoor mask handler at 0x43D741 checks the map type and face index before setting or clearing bits. The outdoor helper at 0x43E730 checks model bounds and treats facet −1 as all faces at 0x43E765.
 
 Run `mutable_faces_are_isolated_and_oracle_lights_resolve` with ignored tests enabled and `map_changes_roundtrip_without_crossing_map_boundaries`. They exercise CD2 face 4298, Oracle event 2, mask reversal and local serialization. Matched captures and native delta interchange remain open.
+
+## C10
+
+**SummonMonsters · static and archive checks.** At 0x43DCE3–0x43DCF7 MM6.exe passes count on the stack, pool in ECX and tier in EDX. At 0x43EA10–0x43EA75 it builds a type 3 spawn point with radius 32 and monster index pool + 3 × tier, resolves the current map and calls 0x455910 with the count.
+
+`original_campaign_summons_resolve` exercises all 272 records using MapStats, monster tables, DSFT and the installed sprite archive. CD1 event 18 selects pool 3 tier 3. Its Air Elemental uses DSFT group aie3fla, sharing undirected frame aie1flA. Exact placement and RNG still require an original run.
