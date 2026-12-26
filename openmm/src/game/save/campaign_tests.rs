@@ -1,6 +1,7 @@
 //! Exercise the real dialogue queue, dispatcher and checkpoint path together.
 mod council;
 mod handoffs;
+mod hive;
 mod oracle;
 mod promotions;
 
@@ -19,6 +20,26 @@ use crate::{
     screens::fonts::GameFonts,
 };
 use bevy::prelude::*;
+
+fn visit(app: &mut App, filename: &str) {
+    let destination = openmm_data::utils::MapName::try_from(filename).unwrap();
+    let world = &mut *app.world_mut().resource_mut::<WorldState>();
+    world.game_vars.cross_map(&world.map.name, &destination);
+    world.map.name = destination;
+    reload(app);
+    app.world_mut().resource_scope(|w, assets: Mut<GameAssets>| {
+        load_map_events(&mut w.commands(), &assets, filename.split_once('.').unwrap().0);
+    });
+    app.world_mut().flush();
+}
+
+fn map_event(app: &mut App, id: u16) {
+    let mut queue = EventQueue::default();
+    queue.push_all(id, app.world().resource::<MapEvents>().evt.as_ref().unwrap());
+    app.insert_resource(queue);
+    app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
+    app.update();
+}
 
 fn boot(app: &mut App, save: ActiveSave) {
     let mut world = WorldState::default();

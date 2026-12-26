@@ -6,6 +6,7 @@ pub(crate) mod event_handlers;
 pub mod events;
 pub(crate) mod gear;
 mod guild;
+pub(crate) mod hive;
 pub(crate) mod houses;
 pub(crate) mod item_magic;
 pub(crate) mod reactions;

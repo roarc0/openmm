@@ -26,29 +26,34 @@ pub(super) fn step_build_models_indoor(
     let map_key = load_request.map_name.to_string();
     let snapshot = world_state.and_then(|ws| active_save.legacy_deaths(&load_request.map_name, ws));
 
-    // Try loading from save first, then fall back to BLV spawn points.
-    let resolved_actors = super::try_load_actors_from_save(active_save, &map_key, snapshot.as_ref(), game_assets)
-        .or_else(|| {
-            openmm_data::assets::Monsters::load_for_blv(
-                &blv.spawn_points,
-                &map_key,
-                game_assets.data(),
-                game_assets.assets(),
-            )
-            .ok()
-            .map(|m| openmm_data::assets::Actors::from_monsters(&m))
-        });
-    let blv = progress.blv.as_ref().unwrap();
-
-    // Indoor: build meshes from BLV faces
     let texture_sizes = helpers::collect_texture_sizes(&blv.texture_names, game_assets);
-    // Load DLV to get door data
-    let dlv_result = openmm_data::dlv::Dlv::new(
-        game_assets.assets(),
-        &load_request.map_name.to_string(),
-        blv.door_count,
-        blv.doors_data_size,
-    );
+    let dlv_result = openmm_data::dlv::Dlv::new(game_assets.assets(), &map_key, blv.door_count, blv.doors_data_size);
+    // A native save contains both fixed actors and rolled encounters. The
+    // installation DLV contains only the fixed slots alongside BLV encounters.
+    let saved = super::try_load_actors_from_save(active_save, &map_key, snapshot.as_ref(), game_assets);
+    let resolved_actors = if saved.is_none() {
+        openmm_data::assets::Monsters::load_for_blv(
+            &blv.spawn_points,
+            &map_key,
+            game_assets.data(),
+            game_assets.assets(),
+        )
+        .ok()
+        .map(|m| openmm_data::assets::Actors::from_monsters(&m))
+    } else {
+        None
+    };
+    let placed_actors = saved.or_else(|| {
+        let dlv = dlv_result.as_ref().ok()?;
+        openmm_data::assets::Actors::from_raw_actors(
+            game_assets.assets(),
+            &map_key,
+            &dlv.actors,
+            snapshot.as_ref(),
+            game_assets.data(),
+        )
+        .ok()
+    });
     let mut dlv_doors = dlv_result.as_ref().map(|d| d.doors.clone()).unwrap_or_default();
 
     // Fill in any doors missing face/vertex data from BLV geometry.
@@ -324,6 +329,7 @@ pub(super) fn step_build_models_indoor(
         occluder_faces,
         map_base,
         decorations,
+        placed_actors,
         resolved_actors,
         blv_lights,
         sector_ambients,

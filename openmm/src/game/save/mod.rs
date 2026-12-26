@@ -41,6 +41,7 @@ struct Session {
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
     fresh_maps: bool,
+    separate_indoor_rosters: bool,
     active: usize,
     variables: crate::game::state::state::GameVariables,
 }
@@ -127,10 +128,15 @@ impl ActiveSave {
             .map_err(|e| format!("invalid map '{}' detected from save: {e}", map_stem))?;
         info!("save map: '{}' -> {:?}", map_stem, &map_name);
 
-        let session = extra
+        let mut session: Session = extra
             .map(|data| ron::de::from_bytes(&data))
             .transpose()?
             .unwrap_or_default();
+        if session.fresh_maps && !session.separate_indoor_rosters {
+            session.actors.migrate_blv_slots();
+            // The old generated indices must never suppress placed DLV actors.
+            session.variables.dead_actor_ids.retain(|key, _| !key.ends_with(".blv"));
+        }
         Ok(Self {
             session,
             path,

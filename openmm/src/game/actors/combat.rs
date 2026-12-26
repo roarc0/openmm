@@ -216,7 +216,7 @@ fn monster_attack_system(
 }
 
 /// Handle lethal damage: set dying animation, play die sound, add DyingTimer.
-pub(super) fn monster_die_system(
+pub(crate) fn monster_die_system(
     mut kill_events: bevy::ecs::message::MessageReader<KillActorEvent>,
     mut actors: Query<
         (
@@ -225,6 +225,7 @@ pub(super) fn monster_die_system(
             &mut AnimationState,
             Option<&Enemy>,
             Has<Credited>,
+            Option<&crate::game::events::hive::Boss>,
         ),
         Without<DyingTimer>,
     >,
@@ -235,7 +236,7 @@ pub(super) fn monster_die_system(
     mut world_state: Option<ResMut<crate::game::state::WorldState>>,
 ) {
     for KillActorEvent(entity) in kill_events.read() {
-        let Ok((mut actor, transform, mut anim_state, enemy, credited)) = actors.get_mut(*entity) else {
+        let Ok((mut actor, transform, mut anim_state, enemy, credited, boss)) = actors.get_mut(*entity) else {
             continue;
         };
         if matches!(*anim_state, AnimationState::Dying | AnimationState::Dead) {
@@ -255,6 +256,9 @@ pub(super) fn monster_die_system(
                 let count = vars.killed_groups.entry(group).or_default();
                 *count = count.saturating_add(1);
             }
+        }
+        if first_death && let Some(boss) = boss {
+            commands.run_system_cached_with(crate::game::events::hive::on_death, *boss);
         }
         if let Some(enemy) = enemy
             && actor.hostile

@@ -52,15 +52,22 @@ pub(crate) fn spawn_indoor_world(
         &mut commands,
         world.game_vars.indoor_lights.get(&current.0.to_string()),
     );
+    let mut ctx = SpawnCtx {
+        actors: save.actors_on(&current.0),
+        game_assets: &game_assets,
+        images: &mut images,
+        meshes: &mut meshes,
+        sprite_materials: &mut sprite_materials,
+        sprite_cache: &mut sprites::SpriteCache::default(),
+        billboard_shadows: cfg.billboard_shadows,
+        actor_shadows: cfg.actor_shadows,
+    };
     spawn_indoor_monsters(
-        save.actors_on(&current.0),
-        &prepared,
         &mut commands,
-        &mut images,
-        &mut meshes,
-        &mut sprite_materials,
-        &game_assets,
-        &cfg,
+        &mut ctx,
+        &world,
+        prepared.placed_actors.as_ref(),
+        prepared.resolved_actors.as_ref(),
     );
 }
 
@@ -308,40 +315,28 @@ fn spawn_blv_lights(
     }
 }
 
-/// Spawn BLV monsters from spawn_points (same pipeline as ODM).
-fn spawn_indoor_monsters(
-    actors: Option<&crate::game::save::actors::MapActors>,
-    prepared: &PreparedIndoorWorld,
+/// Keep fixed DLV slots separate from generated BLV encounters.
+pub(crate) fn spawn_indoor_monsters(
     commands: &mut Commands,
-    images: &mut Assets<Image>,
-    meshes: &mut Assets<Mesh>,
-    sprite_materials: &mut Assets<SpriteMaterial>,
-    game_assets: &crate::assets::GameAssets,
-    cfg: &crate::system::config::GameConfig,
+    ctx: &mut SpawnCtx,
+    world: &crate::game::state::WorldState,
+    placed: Option<&openmm_data::assets::Actors>,
+    generated: Option<&openmm_data::assets::Actors>,
 ) {
-    let mut sprite_cache = sprites::SpriteCache::default();
-    let Some(ref monsters) = prepared.resolved_actors else {
-        return;
-    };
-
-    let mut ctx = SpawnCtx {
-        actors,
-        game_assets,
-        images,
-        meshes,
-        sprite_materials,
-        sprite_cache: &mut sprite_cache,
-        billboard_shadows: cfg.billboard_shadows,
-        actor_shadows: cfg.actor_shadows,
-    };
-
-    // NOTE: Group spread (golden angle) is now pre-applied in the data layer
-    // during Monster -> Actor conversion (see Actors::from_monsters) or
-    // preserved from individual positions in the saved DLV.
-    for mon in monsters.get_actors() {
-        let params = monster_params(mon, crate::game::save::actors::Origin::Placed(mon.source_index));
-        if spawn_actor(commands, &mut ctx, &params, None).is_some() {
-            debug!("Spawned indoor monster '{}' at {:?}", mon.name, params.ground_pos);
+    use crate::game::{events::hive::Boss, save::actors::Origin};
+    for (roster, origin) in [
+        (placed, Origin::Placed as fn(usize) -> Origin),
+        (generated, Origin::Generated),
+    ] {
+        let Some(roster) = roster else { continue };
+        for mon in roster.get_actors() {
+            if Boss::from_index(mon.monlist_id).is_some_and(|boss| world.game_vars.has_qbit(boss.bit())) {
+                continue;
+            }
+            let params = monster_params(mon, origin(mon.source_index));
+            if spawn_actor(commands, ctx, &params, None).is_some() {
+                debug!("Spawned indoor monster '{}' at {:?}", mon.name, params.ground_pos);
+            }
         }
     }
 }

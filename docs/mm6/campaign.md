@@ -57,14 +57,14 @@ See the [installed hand-in tests](checks.md#c18) for promotion, Council and Seer
 
 ## The Hive crosses the script/engine boundary
 
-The [HIVE event index](special-events.md#hive) shows the scripts. The monster death path in dump lines 3008–3052 is crucial. A search of only the map scripts would miss the source of two required flags.
+The [HIVE event index](special-events.md#hive) shows the scripts. The [boss death and ending tests](checks.md#c19) cover the engine path at 0x4031B3 and the exit script. A search of only the map scripts would miss the source of two required flags.
 
 Trigger | Observed operation | Verification
 --- | --- | ---
 Death of monster ID 172 (0xAC) | Set Q202 (0xCA), the Demon Queen flag | Check the one-based monster ID, including saved actors.
 Death of ID 173 (0xAD) | Search characters for inventory 544 (0x220). Missing item invokes 601. Otherwise set Q180 (0xB4) and execute further encounter logic. | Test ritual in each pack, absent ritual and already defeated Queen.
 HIVE 100 | On load with Q180, operate doors 28, 30, 51, 52 and 53 | Reload during the finale without respawning a second reactor or granting duplicate progress.
-HIVE 60 | Without Q202, status 25 and exit. With Q202 and no ritual, invoke 601. With item 544, set Q237, clear Q198, consume 544, set award 36 and invoke 600. | Treat 600/601 as special engine cases. Implement victory, failure, presentation and post-game return separately.
+HIVE 60 | Without Q202, status 25 and exit. With Q202 and no ritual, invoke 601. With item 544, set Q237, clear Q198, consume 544, set award 36 and invoke 600. | Compare ending presentation and post-game return with an original playthrough.
 OUTA1 90 | Q237 prevents the normal entrance transition | Check the post-victory world and map availability.
 
 Dump lines 123442–123460 and 123788–123808 independently check a Hive map context, Q180 and absence of Q237 before invoking 601. Trace the precise callers, allowed escape paths and restrictions on teleportation and saving. Test all Queen/reactor orders. HIVE 60 itself has no direct Q180 predicate. Establish what gates access through the geometry and doors before adding any artificial condition.

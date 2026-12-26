@@ -98,3 +98,21 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
             .is_empty()
     );
 }
+
+#[test]
+fn old_blv_damage_cannot_transfer_to_a_fixed_actor() {
+    let mut history = History::default();
+    let row = Snapshot::capture(&monster(), Vec3::ZERO, MonsterAiMode::Wander);
+    for map in ["hive.blv", "oute3.odm"] {
+        history.0.insert(
+            map.to_owned(),
+            MapActors::from([(Origin::Placed(0), row.clone()), (Origin::Summoned(0, 0), row.clone())]),
+        );
+    }
+    history.migrate_blv_slots();
+    assert!(history.0["oute3.odm"].contains_key(&Origin::Placed(0)));
+    let rows = &history.0["hive.blv"];
+    assert!(rows.contains_key(&Origin::Generated(0)));
+    assert!(rows.contains_key(&Origin::Summoned(0, 0)));
+    assert!(!rows.contains_key(&Origin::Placed(0)));
+}

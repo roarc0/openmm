@@ -79,6 +79,25 @@ impl ActiveSave {
 }
 
 impl History {
+    /// Earlier fresh campaigns recorded BLV encounters as Placed, before
+    /// DLV actors occupied those slots. Native saves already use DLV slots.
+    pub(super) fn migrate_blv_slots(&mut self) {
+        for (map, rows) in &mut self.0 {
+            if map.ends_with(".blv") {
+                *rows = std::mem::take(rows)
+                    .into_iter()
+                    .map(|(origin, row)| {
+                        let origin = match origin {
+                            Origin::Placed(i) => Origin::Generated(i),
+                            other => other,
+                        };
+                        (origin, row)
+                    })
+                    .collect();
+            }
+        }
+    }
+
     pub(super) fn record(&mut self, map: &MapName, actors: &LiveActors) {
         // Keep absent slots, including defeated actors and pending lazy spawns.
         let saved = self.0.entry(map.to_string()).or_default();

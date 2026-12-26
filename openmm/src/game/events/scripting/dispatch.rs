@@ -358,6 +358,19 @@ pub(crate) fn process_events(
             }
 
             // ── Navigation / doors / houses ──────────────────────────
+            GameEvent::SpeakInHouse {
+                house_id: id @ 600..=602,
+            } => {
+                use crate::game::ui::{Ending, UiMode, set_ui_mode};
+                let ending = if *id == 602 {
+                    Ending::immediate_loss()
+                } else {
+                    Ending::start(*id == 600)
+                };
+                event_queue.clear();
+                set_ui_mode(&mut output.ui, &mut output.cursor_query, UiMode::Ending(ending));
+                return;
+            }
             GameEvent::SpeakInHouse { house_id } => {
                 event_handlers::handle_speak_in_house(
                     &transition.active_save,

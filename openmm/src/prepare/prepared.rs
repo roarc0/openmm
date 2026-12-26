@@ -48,7 +48,9 @@ pub struct PreparedIndoorWorld {
     pub map_base: String,
     /// Resolved decorations from BLV decoration list.
     pub decorations: openmm_data::assets::Decorations,
-    /// Resolved monsters (either from saved DLV or BLV spawn_points).
+    /// Fixed DLV actors or the complete roster from a native save.
+    pub placed_actors: Option<openmm_data::assets::Actors>,
+    /// Generated BLV encounters, absent when loading a native roster.
     pub resolved_actors: Option<openmm_data::assets::Actors>,
     /// Native BLV order is the EVT light index. Keep even zero-brightness slots.
     /// These are the designer-placed lights that illuminate campfires, cauldrons, etc.

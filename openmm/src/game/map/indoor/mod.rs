@@ -9,7 +9,7 @@ pub(crate) mod effects;
 mod interact;
 mod spawn;
 #[cfg(test)]
-pub(crate) use spawn::build_blv_doors;
+pub(crate) use spawn::{build_blv_doors, spawn_indoor_monsters};
 mod types;
 
 pub(crate) use doors::door_animation_system;

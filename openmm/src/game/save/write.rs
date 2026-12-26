@@ -128,6 +128,7 @@ pub(super) fn write_checkpoint(
         ("header.bin", snapshot.header.to_bytes().to_vec()),
     ];
     let mut session = super::Session {
+        separate_indoor_rosters: true,
         active: party.active,
         variables: vars.clone(),
         ..snapshot.session

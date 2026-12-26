@@ -1,27 +1,7 @@
 //! Oracle socket scripts, dialogue and Control Cube hand-in across native checkpoints.
 use super::*;
 use crate::game::map::indoor::IndoorLight;
-use openmm_data::{blv::Blv, utils::MapName};
-
-fn visit(app: &mut App, filename: &str) {
-    let destination = MapName::try_from(filename).unwrap();
-    let world = &mut *app.world_mut().resource_mut::<WorldState>();
-    world.game_vars.cross_map(&world.map.name, &destination);
-    world.map.name = destination;
-    reload(app);
-    app.world_mut().resource_scope(|w, assets: Mut<GameAssets>| {
-        load_map_events(&mut w.commands(), &assets, filename.split_once('.').unwrap().0);
-    });
-    app.world_mut().flush();
-}
-
-fn use_panel(app: &mut App, id: u16) {
-    let mut queue = EventQueue::default();
-    queue.push_all(id, app.world().resource::<MapEvents>().evt.as_ref().unwrap());
-    app.insert_resource(queue);
-    app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
-    app.update();
-}
+use openmm_data::blv::Blv;
 
 #[test]
 #[ignore = "uses the installed Oracle BLV, EVT, NPC and inventory data"]
@@ -56,21 +36,21 @@ fn oracle_crystals_and_cube_reward_survive_reordering_and_reload() {
                 .set_qbit(191 + crystal);
             supply(&mut app, item);
             if i == 0 {
-                use_panel(&mut app, sockets[socket]);
+                map_event(&mut app, sockets[socket]);
                 assert_eq!(
                     app.world().resource::<WorldState>().game_vars.item_count(item.into()),
                     1
                 );
-                use_panel(&mut app, 14);
+                map_event(&mut app, 14);
             } else {
                 // A filled panel must not consume the next crystal.
-                use_panel(&mut app, sockets[order[i - 1]]);
+                map_event(&mut app, sockets[order[i - 1]]);
                 assert_eq!(
                     app.world().resource::<WorldState>().game_vars.item_count(item.into()),
                     1
                 );
             }
-            use_panel(&mut app, sockets[socket]);
+            map_event(&mut app, sockets[socket]);
             if i == 1 {
                 visit(&mut app, "outc2.odm");
                 visit(&mut app, "oracle.blv");

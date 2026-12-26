@@ -162,6 +162,13 @@ pub fn spawn_actor(
         ))
         .id();
 
+    if let Some(boss) = params
+        .native
+        .and_then(|m| crate::game::events::hive::Boss::from_index(m.monlist_id))
+    {
+        commands.entity(ent).insert(boss);
+    }
+
     // Attach kind-specific interactable component.
     match &params.kind {
         ActorKind::Monster(combat) => {

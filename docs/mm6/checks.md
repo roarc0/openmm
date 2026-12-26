@@ -203,6 +203,8 @@ At 0x440FC4 and 0x441DC3 the game stamps individual conditions with the current 
 
 **Dragon towers.** MM6.exe dispatches variable 0xDE through 0x440634 and 0x440510 to 0x43FFDA. It checks the flight flag at 0x908CE8 and Fly duration at 0x908EA4. The zero operand is not a numeric threshold. `dragon_tower_requires_live_flight_and_an_intact_tower_after_reload` dispatches OUTE3 230 and counts actual projectile spawns for a grounded party, flight after reload, Q156 and expiration. `flight_flag_is_distinct_from_the_fly_spell` checks the native flag. Flight upkeep restarts at the loaded game minute.
 
+**Oracle.** `oracle_crystals_and_cube_reward_survive_reordering_and_reload` runs the installed panel scripts in two orders, leaves for OUTC2 mid-puzzle, checks the restored lights and socket flags, then completes G76 and checks G77/78. Four installations and the Control Cube pay a combined 900,000 XP per member. The test supplies the items and light entities. Dungeon acquisition and a visual comparison are separate checks.
+
 ## Monster decisions and initiative
 
 These are static MM6.exe checks and OpenMM regressions. A paired run with matching random state is still pending.
@@ -221,4 +223,12 @@ MM6.exe 0x421686–0x4216CC rolls the actor's gold dice through the found-gold p
 
 Run the installed-data tests `corpse_gold_fixed_items_and_repeat_boundary` and `goblinwatch_ambush_survives_combat_and_checkpoint`. OpenMM keeps a full-pack item pending on the corpse instead of attaching it to the cursor. Generated equipment currently uses the existing weighted base-item generator. Enchantments, native cursor transfer and a matched playthrough remain open.
 
-**Oracle.** `oracle_crystals_and_cube_reward_survive_reordering_and_reload` runs the installed panel scripts in two orders, leaves for OUTC2 mid-puzzle, checks the restored lights and socket flags, then completes G76 and checks G77/78. Four installations and the Control Cube pay a combined 900,000 XP per member. The test supplies the items and light entities. Dungeon acquisition and a visual comparison are separate checks.
+## C19
+
+**Indoor actors and Hive.** MM6.exe 0x44FA2E–0x44FA76 puts the count at 8 + 0x36B, followed by 548-byte records. The installed 52 DLV files have 76 actors across 19 nonempty tables. Run `native_indoor_rosters_preserve_hive_boss_slots` and `hive_reactor_keeps_numbered_frames_and_holds_after_preload` with ignored tests enabled. The Reactor and Queen occupy slots zero and one. Their one-based monster IDs are 173 and 172. The Reactor has six standing, six walking, fifteen attacking and seven dying frames including holds.
+
+At 0x4031B3–0x4034D6, Queen death sets Q202 and plays sound 997. Reactor death without item 544 routes to 601. With it, Q180 precedes sixteen summons, five door actions, relocation preserving elevation, sound 232 and condition clearing. The call to 0x484D40 reuses party recovery. The map load checks at 0x455748 prevent boss respawns.
+
+Run `cargo test --locked -p openmm --lib hive -- --include-ignored`. The two campaign tests spawn the installed bosses and inject duplicate lethal events. They check the doors, relocation, one set of reinforcements, early exit without the Queen, missing ritual at either decision, and HIVE 60 with the ritual in pack four. The success path checks item removal, award 36 and quest flags across checkpoints. Player attacks, actual escape and a continuous original playthrough remain separate checks.
+
+**Endings.** 0x43C357–0x43C3A4 dispatches special houses 600–602. At 0x4A6D54 the shared Comped movie leads to End_dome and End_seq1 on success or Planetxp on loss. Case 602 skips the acknowledgement. Run the installed `ending_` tests for decoding, routing, story text and score. Compare playback, sound, score layout and post-result destinations against a live original run. OpenMM currently returns to the world after victory and the menu after loss. It does not write a commemorative PCX.

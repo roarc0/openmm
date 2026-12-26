@@ -271,7 +271,7 @@ mod tests {
 }
 
 // MM6 0x43deed..0x43df14 checks each component independently.
-fn apply_teleport(transform: &mut Transform, [x, y, z]: [i32; 3], direction: i32, eye_height: f32) {
+pub(crate) fn apply_teleport(transform: &mut Transform, [x, y, z]: [i32; 3], direction: i32, eye_height: f32) {
     let [east, up, south] = mm6_position_to_bevy(x, y, z);
     if x != 0 {
         transform.translation.x = east;
