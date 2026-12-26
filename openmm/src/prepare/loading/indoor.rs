@@ -98,6 +98,7 @@ pub(super) fn step_build_models_indoor(
                 door_index: dfm.door_index,
                 mesh,
                 material: helpers::indoor_material(&dfm.texture_name),
+                texture_name: dfm.texture_name,
                 texture,
                 is_moving_vertex: dfm.is_moving,
                 base_positions,

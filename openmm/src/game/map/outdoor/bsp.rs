@@ -25,6 +25,7 @@ pub fn spawn_bsp_models(
     images: &mut Assets<Image>,
     cfg: &crate::system::config::GameConfig,
 ) {
+    let mut textures = super::super::model_textures::ModelTextures::new(cfg);
     let model_sampler = crate::assets::sampler_for_filtering(&cfg.models_filtering);
     commands.entity(terrain_entity_id).with_children(|parent| {
         for (model_index, model) in prepared.models.iter().enumerate() {
@@ -38,10 +39,13 @@ pub fn spawn_bsp_models(
                 for sub in &model.sub_meshes {
                     let mut mat = sub.material.clone();
                     if let Some(ref tex) = sub.texture {
-                        let mut img = tex.clone();
-                        img.sampler = model_sampler.clone();
-                        let tex_handle = images.add(img);
-                        mat.base_color_texture = Some(tex_handle);
+                        mat.base_color_texture = Some(if is_bsp_water_texture(&sub.texture_name) {
+                            let mut img = tex.clone();
+                            img.sampler = model_sampler.clone();
+                            images.add(img)
+                        } else {
+                            textures.get(images, &sub.texture_name, tex, cfg, false)
+                        });
                     }
                     let mesh_handle = meshes.add(sub.mesh.clone());
                     let sub_marker = BspSubMesh {
@@ -64,6 +68,7 @@ pub fn spawn_bsp_models(
             });
         }
     });
+    commands.insert_resource(textures);
 }
 
 /// Build outdoor clickable + occluder faces from BSP model geometry.

@@ -35,7 +35,6 @@ pub struct OdmPlugin;
 impl Plugin for OdmPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SpawnProgress>()
-            .init_resource::<texture_swap::SwapMaterialCache>()
             .add_message::<ApplyTextureOutdoors>()
             .add_systems(OnEnter(GameState::Game), spawn::spawn_world.run_if(is_outdoor))
             .add_systems(

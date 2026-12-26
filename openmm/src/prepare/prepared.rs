@@ -85,6 +85,7 @@ pub struct PreparedDoorCollision {
 
 /// A prepared door face mesh ready for spawning.
 pub struct PreparedDoorFace {
+    pub texture_name: String,
     pub face_index: usize,
     pub door_index: usize,
     pub mesh: Mesh,

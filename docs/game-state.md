@@ -71,6 +71,13 @@ The native atlas and the nearest-sampled shoreline mask stay unchanged.
 Both profiles load the array so changing lighting works without reloading
 the map. The loading screen waits for its upload.
 
+Enhanced lighting uses mipmaps on buildings, dungeon surfaces, animated
+doors and scripted replacement textures. The game averages opaque colors
+in linear light down to 1×1. Nearby surfaces keep their magnification
+filter. Classic uses the original image with no mipmaps. Repeated faces
+share both versions per map, so switching lighting only swaps handles.
+Animated water retains its own shader and sampler.
+
 With MSAA, enhanced lighting uses alpha-to-coverage on ordinary billboard
 sprites. Trees and characters can cover part of a pixel along their edges
 without an extra render pass. As a pixel spans one to two sprite texels,

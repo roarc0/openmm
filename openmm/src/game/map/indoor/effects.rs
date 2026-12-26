@@ -61,7 +61,7 @@ pub(super) fn apply(
     cfg: Res<crate::system::config::GameConfig>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut cache: Local<HashMap<String, Handle<StandardMaterial>>>,
+    mut cache: ResMut<super::super::model_textures::ModelTextures>,
 ) {
     commands.remove_resource::<Refresh>();
     let Some(state) = world.game_vars.map_effects.get(&world.map.name.to_string()) else {
@@ -91,7 +91,7 @@ pub(super) fn apply(
         let Some(name) = state.textures.get(&face.0) else {
             continue;
         };
-        if let Some(handle) = cache.get(name) {
+        if let Some(handle) = cache.swaps.get(name) {
             material.0 = handle.clone();
             continue;
         }
@@ -99,12 +99,11 @@ pub(super) fn apply(
             warn!("Missing EVT bitmap {name}");
             continue;
         };
-        let mut image = crate::assets::dynamic_to_bevy_image(img);
-        image.sampler = crate::assets::sampler_for_filtering(&cfg.models_filtering);
+        let image = crate::assets::dynamic_to_bevy_image(img);
         let mut mat = crate::prepare::loading::indoor_material(name);
-        mat.base_color_texture = Some(images.add(image));
+        mat.base_color_texture = Some(cache.get(&mut images, name, &image, &cfg, false));
         material.0 = materials.add(mat);
-        cache.insert(name.clone(), material.0.clone());
+        cache.swaps.insert(name.clone(), material.0.clone());
     }
     if let Some(p) = prepared
         && state

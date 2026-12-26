@@ -70,6 +70,11 @@ pub struct LightingPlugin;
 impl Plugin for LightingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LightingState>()
+            .init_resource::<crate::game::map::model_textures::ModelTextures>()
+            .add_systems(
+                PostUpdate,
+                crate::game::map::model_textures::switch.run_if(resource_changed::<GameConfig>),
+            )
             .add_systems(
                 Update,
                 super::flame::animate
