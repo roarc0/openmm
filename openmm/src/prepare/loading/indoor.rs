@@ -304,15 +304,13 @@ pub(super) fn step_build_models_indoor(
         .collect();
 
     // Collect BLV static lights (designer-placed — campfires, braziers, etc.).
-    // radius is always 0 in MM6 data; brightness drives range + intensity.
-    let blv_lights: Vec<(Vec3, u16)> = blv
+    let blv_lights = blv
         .lights
         .iter()
-        .filter(|l| l.brightness > 0)
         .map(|l| {
             let [x, y, z] = l.position;
             let pos = Vec3::from(mm6_position_to_bevy(x as i32, y as i32, z as i32));
-            (pos, l.brightness)
+            (pos, l.brightness, l.enabled())
         })
         .collect();
 

@@ -78,6 +78,8 @@ pub struct GameVariables {
     /// Kill counts by faction group: group_id → killed count (incremented when actor HP → 0).
     pub killed_groups: std::collections::HashMap<i32, u32>,
     /// Dead actor DDM IDs per map: map_name_string → set of ddm_id.
+    /// Map-local EVT light overrides by original BLV slot.
+    pub indoor_lights: std::collections::HashMap<String, std::collections::HashMap<usize, bool>>,
     /// Actors in this set are excluded from spawn on map (re)load.
     pub dead_actor_ids: std::collections::HashMap<String, std::collections::HashSet<i32>>,
 }
@@ -163,6 +165,7 @@ impl Default for GameVariables {
             event_overrides: std::collections::HashMap::new(),
             actor_flags: std::collections::HashMap::new(),
             killed_groups: std::collections::HashMap::new(),
+            indoor_lights: Default::default(),
             dead_actor_ids: std::collections::HashMap::new(),
         }
     }

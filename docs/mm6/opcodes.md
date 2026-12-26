@@ -8,7 +8,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 --- | --- | --- | --- | --- | --- | ---
 01 | Exit | 1609 | 1 | CD1 8 | pad | Stop only this invocation and preserve queued scripts
 02 | EnterHouse | 674 | 4 | HIVE 60 | house32 | Open correct service or residence and resume safely
-03 | PlaySound | 8 | 12 | D17 29 | sound32, x32, y32 | Restore position as well as sound ID
+03 | PlaySound | 8 | 12 | D17 29 | sound32, x32, y32 | Spatial one-shot for OUTE3 220, seven centered cues
 04 | Hint | 2134 | 1 | CD1 1 | string8 | Hover metadata, preserve empty string slots
 05 | MazeInfo | 56 | 1 | CD1 1 | string8 | Resolve map information independently of hover
 06 | MoveToMap | 211 | 28, 33, 34, 35, 36, 37, 38 | CD1 13 | xyz, facing32, pitch32, vertical speed32, two UI bytes, name | Restore all transition parameters and same-map movement
@@ -37,7 +37,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 1D | StatusText | 723 | 4 | CD1 8 | string32 | Use appropriate map or global string context
 1E | SetMessage | 676 | 4 | CD1 64 | string32 | Select conversation text and retain pending message
 1F | OnTimer | 42 | 10 | CD1 70 | 10-byte timer | Map clock dispatches continuations. Verify T4 hours, save phase and catch-up
-20 | SetLight | 312 | 5 | ORACLE 2 | light32, on8 | Mutate indoor light and illumination
+20 | SetLight | 312 | 5 | ORACLE 2 | light32, on8 | Switch native BLV slots and persist per-map overrides
 21 | SimpleMessage | 77 | 1 | CD1 64 | pad | Resume after the wait. Verify mouse dismissal and pagination
 22 | SummonObject | 45 | 22 | CD2 35 | type32, xyz, speed32, count8, random angle8 | Resolve MM6 object type and movement
 23 | ForPlayer | 359 | 1 | CD2 57 | target8 | Scope selection to invocation

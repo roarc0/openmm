@@ -35,6 +35,7 @@ pub(crate) struct TransitionParams<'w> {
 /// Wraps the decoration sprite-swap query and actor visibility/flag query.
 #[derive(SystemParam)]
 pub(crate) struct MapEntityParams<'w, 's> {
+    pub lights: Query<'w, 's, (&'static crate::game::map::indoor::IndoorLight, &'static mut PointLight)>,
     pub decorations: Query<
         'w,
         's,
@@ -55,6 +56,7 @@ pub(crate) struct MapEntityParams<'w, 's> {
 #[derive(SystemParam)]
 pub(crate) struct AudioParams<'w> {
     pub reactions: MessageWriter<'w, Reaction>,
+    pub spatial_sound: Option<MessageWriter<'w, crate::game::sound::effects::PlayOnceSoundEvent>>,
     pub ui_sound: Option<bevy::ecs::message::MessageWriter<'w, PlayUiSoundEvent>>,
     pub texture_outdoors: bevy::ecs::message::MessageWriter<'w, ApplyTextureOutdoors>,
     pub sound_manager: Option<Res<'w, SoundManager>>,
@@ -315,6 +317,16 @@ pub(crate) fn process_events(
             }
 
             // ── Sound ────────────────────────────────────────────────
+            GameEvent::PlaySoundAt { sound_id, x, y } if (*x, *y) != (0, 0) => {
+                if let Ok(player) = entities.player.single() {
+                    audio
+                        .spatial_sound
+                        .try_write(crate::game::sound::effects::PlayOnceSoundEvent {
+                            sound_id: *sound_id,
+                            position: event_sound_position(player.translation, *x, *y),
+                        });
+                }
+            }
             GameEvent::PlaySound { sound_id } | GameEvent::PlaySoundAt { sound_id, .. } => {
                 audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: *sound_id });
             }
@@ -574,7 +586,19 @@ pub(crate) fn process_events(
                 });
             }
             GameEvent::ToggleIndoorLight { light_id, on } => {
-                stub_event!("ToggleIndoorLight", "light={} on={}", light_id, on);
+                if let Ok(slot) = usize::try_from(*light_id)
+                    && let Some((source, mut light)) = entities.lights.iter_mut().find(|(s, _)| s.slot == slot)
+                {
+                    let enabled = *on != 0;
+                    light.intensity = if enabled { source.intensity } else { 0. };
+                    let map = world_state.map.name.to_string();
+                    world_state
+                        .game_vars
+                        .indoor_lights
+                        .entry(map)
+                        .or_default()
+                        .insert(slot, enabled);
+                }
             }
             GameEvent::ToggleChestFlag { chest_id, flag, on } => {
                 crate::game::events::chest::toggle(
@@ -897,4 +921,24 @@ pub(crate) fn process_events(
             }
         }
     }
+}
+
+// MM6 0x48f40f fills each omitted horizontal coordinate independently.
+fn event_sound_position(listener: Vec3, x: i32, y: i32) -> Vec3 {
+    Vec3::new(
+        if x == 0 { listener.x } else { x as f32 },
+        listener.y,
+        if y == 0 { listener.z } else { -(y as f32) },
+    )
+}
+
+#[test]
+fn outdoor_event_audio_keeps_signed_axes_and_listener_height() {
+    let listener = Vec3::new(1., 2., 3.);
+    assert_eq!(
+        event_sound_position(listener, -14600, 13500),
+        Vec3::new(-14600., 2., -13500.)
+    );
+    assert_eq!(event_sound_position(listener, 0, 45), Vec3::new(1., 2., -45.));
+    assert_eq!(event_sound_position(listener, 50, 0), Vec3::new(50., 2., 3.));
 }
