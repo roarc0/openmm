@@ -194,7 +194,11 @@ impl Monsters {
                         || (legacy.wrapping_add((g as u32).wrapping_mul(2654435761)) % 100) as u8,
                         rolls::Rolls::percent,
                     );
-                    cfg.variant_from_roll(slot, roll)
+                    if stream.is_some() {
+                        cfg.spawn_variant(slot, roll)
+                    } else {
+                        cfg.variant_from_roll(slot, roll)
+                    }
                 };
                 let Some(desc) = game_data.monlist.find_by_name(mon_name, variant) else {
                     continue;
@@ -266,6 +270,16 @@ impl Monsters {
             }
         }
         Ok(Monsters { entries })
+    }
+
+    /// Keep a generated monster at its original center when the BLV
+    /// rejects the offset. This consumes no additional random draws.
+    pub fn validate_indoor_positions(&mut self, mut accepts: impl FnMut([i32; 3], [i32; 3]) -> bool) {
+        for monster in &mut self.entries {
+            if monster.spawn_angle.is_some() && !accepts(monster.spawn_position, monster.position()) {
+                monster.spawn_radius = 0;
+            }
+        }
     }
 
     pub fn default_empty() -> Self {

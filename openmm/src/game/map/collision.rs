@@ -468,13 +468,18 @@ impl BuildingColliders {
     /// above `feet_y`. Pass `MAX_STEP_UP` when already on BSP geometry; `TERRAIN_ENTRY_STEP`
     /// when on outdoor terrain to avoid stepping onto elevated outdoor objects.
     pub fn floor_height_at(&self, x: f32, z: f32, feet_y: f32, max_step: f32) -> Option<f32> {
+        self.floor_contact(x, z, feet_y, max_step).map(|(height, _)| height)
+    }
+
+    /// Retain the supporting face for queries that also need the indoor sector.
+    pub(crate) fn floor_contact(&self, x: f32, z: f32, feet_y: f32, max_step: f32) -> Option<(f32, Option<usize>)> {
         // Tolerance for edge-of-triangle cases: if the player is right on the seam between
         // two adjacent triangles, exact containment may fail for both. We search twice —
         // first exact, then with a small expansion — and return the first hit.
         const EDGE_TOLERANCE: f32 = 16.0;
 
         for tolerance in [0.0_f32, EDGE_TOLERANCE] {
-            let mut best: Option<f32> = None;
+            let mut best: Option<(f32, Option<usize>)> = None;
             let point = Vec2::new(x, z);
 
             let local_floors = {
@@ -511,8 +516,8 @@ impl BuildingColliders {
                     let v = v_raw.clamp(0.0, 1.0);
                     let w = (1.0 - u - v).clamp(0.0, 1.0);
                     let h = u * floor.v0.y + v * floor.v1.y + w * floor.v2.y;
-                    if h <= feet_y + max_step {
-                        best = Some(best.map_or(h, |prev: f32| prev.max(h)));
+                    if h <= feet_y + max_step && best.is_none_or(|(prev, _)| h > prev) {
+                        best = Some((h, floor.blv_face));
                     }
                 }
             }

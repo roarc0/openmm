@@ -116,6 +116,12 @@ fn variant_from_roll_difficulty1() {
 }
 
 #[test]
+fn map_spawns_cap_difficulty_before_looking_up_variant() {
+    let info = make_map_info(["Goblin", "", ""], [5, 0, 0]);
+    assert_eq!([29, 30, 69, 70].map(|roll| info.spawn_variant(0, roll)), [1, 2, 2, 3]);
+}
+
+#[test]
 fn variant_from_roll_difficulty5() {
     // MM6 table for diff=5: A=10%, B=50%, C=40%.
     let info = make_map_info(["Goblin", "", ""], [5, 0, 0]);

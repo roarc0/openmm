@@ -312,6 +312,15 @@ impl MapInfo {
     ///
     /// Each monster in a group rolls independently — there is no "champion variant" rule.
     pub fn variant_from_roll(&self, slot: usize, roll_0_99: u8) -> u8 {
+        Self::variant(self.difficulty[slot], roll_0_99)
+    }
+
+    /// The table has five rows but 0x455AD4 clamps ordinary map spawns to row four.
+    pub(crate) fn spawn_variant(&self, slot: usize, roll: u8) -> u8 {
+        Self::variant(self.difficulty[slot].min(4), roll)
+    }
+
+    fn variant(difficulty: u8, roll_0_99: u8) -> u8 {
         // (A threshold, B threshold); C covers the rest.
         const TABLE: [(u8, u8); 5] = [
             (90, 8),  // diff 1
@@ -320,7 +329,7 @@ impl MapInfo {
             (30, 40), // diff 4
             (10, 50), // diff 5
         ];
-        let diff = self.difficulty[slot].clamp(1, 5) as usize;
+        let diff = difficulty.clamp(1, 5) as usize;
         let (a_pct, b_pct) = TABLE[diff - 1];
         if roll_0_99 < a_pct {
             1 // A
