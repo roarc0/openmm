@@ -157,7 +157,7 @@ Run campaign_object_bursts_use_evt_speeds_and_drop_cd2_items. The 45 commands in
 
 ## C15
 
-**Goblinwatch · executable inspection and installed campaign regression.** Run `cargo test -p openmm --lib goblinwatch_round_trip -- --ignored`. It starts a fresh party and dispatches OUTE3 101, Janice's G3/G4, D01 buttons, chest 1 and D01 51. The fixture checks locked entry, failed hand-in, non-active key and code holders, initial unlock, departure, re-entry, the six door groups and five chained checkpoints. It reloads into a fresh ECS world, checks messages against NPCText, verifies the reward and finds G5 on the next visit. It never writes to the original saves directory.
+**Goblinwatch · executable inspection and installed campaign regression.** Run `cargo test --workspace --lib goblinwatch -- --include-ignored`. It starts a fresh party and dispatches OUTE3 101, Town Hall entry via OUTE3 28, Janice's G3/G4/G5, D01 buttons, chest 1 and D01 51. The fixture checks locked entry, failed hand-in, non-active key and code holders, initial unlock, departure, re-entry, the six door groups and five chained checkpoints. It reloads into a fresh ECS world, checks messages against NPCText, verifies the reward and accepts G5 on the next visit without repeating the reward. It never writes to the original saves directory.
 
 Observation | Executable evidence
 ---|---
@@ -168,8 +168,12 @@ Single face activation | 0x420880 rejects packed depth at or above 512 units. 0x
 Door and chest | 0x43DD0A reads door ID and action separately. 0x43FC60 searches 80-byte door records by ID. Action 0 returns toward state 0, action 1 moves toward state 2. State 2 is the displaced, passable position for the puzzle despite the Rust name Closed. At 0x43DD1E a false chest result ends the invocation.
 Map locals | 0x44035D reads an unsigned byte. Set at 0x44107A truncates, Add at 0x441E79 saturates, Subtract at 0x4429B0 wraps. See map_register_arithmetic_matches_native_byte_operations.
 Map persistence | 0x44FB27 copies 0x3E80 bytes of door headers followed by door data. 0x44FB65 saves 200 bytes at 0x5B22FC. 0x46DD5F and 0x48C357 restore the block. OpenMM retains the 100 script registers separately from decoration selectors and stores door state and elapsed time by map and slot in openmm.ron.
+Message scroll | 0x46806B loads scroll.txt. 0x459ADC–0x459B05 indexes items 500 through 552 from 500. 0x458ECC and 0x458F4E supply a width of 468 and inset of 12. 0x459010 reads the body table at 0x6A86A8. Font pointers at 0x41813B–0x41816C and 0x459017–0x459023 identify create and smallnum. OpenMM joins Mscroll items to nonempty rows by ID. The inventory uses a paged parchment panel.
+Combat | 0x421520–0x421585 divides monster XP among eligible members. The ambush test checks an XP increase and persistence. It bypasses attack delays and does not establish exact XP division or timing.
 
-The test drives the dispatcher directly. Walking, aiming, native save interchange, refill resets and a matched original-engine run are separate checks.
+The installed-data tests verify clickable BLV faces for events 19–34 and 41–51, run the map reload handler, check M's destination and advance the clock one day to check event 65 resets the event 64 latch. Event 47 opens chest 7 and summons three monsters once. A melee kill and checkpoint leave one corpse and two survivors. The scroll tests round-trip 82 messages and render the complete A–P code using the original fonts.
+
+The tests drive the dispatcher directly. Walking, aiming, native save interchange, refill resets and a matched original-engine run are separate checks.
 
 ## C16
 

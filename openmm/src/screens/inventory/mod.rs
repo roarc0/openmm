@@ -1,6 +1,7 @@
 //! Input is in 640x480 reference space. A drag leaves the original record intact until release.
 mod art;
 pub(super) mod details;
+mod scroll;
 use super::{REF_H, REF_W, runtime::ScreenLayers};
 use crate::{
     assets::GameAssets,
@@ -37,6 +38,7 @@ pub(super) struct Sheet {
     rings: bool,
     hits: Vec<Option<Location>>,
     drag: Option<Drag>,
+    reading: Option<scroll::Reading>,
 }
 struct Layout {
     toggle: Rect,
@@ -121,6 +123,7 @@ fn release(
     cell_at(p - origin - d.offset + Vec2::splat(CELL / 2.)).map(Destination::Cell)
 }
 pub(super) fn update(
+    fonts: Res<crate::screens::fonts::GameFonts>,
     layers: Res<ScreenLayers>,
     save: Res<ActiveSave>,
     party: Res<Party>,
@@ -154,6 +157,9 @@ pub(super) fn update(
         return;
     };
     let mut dirty = layers.is_changed() || save.is_changed() || state.hits.is_empty() || party.active != state.member;
+    if targeting || layers.input_screen("chdetails_inventory").is_none() || state.member != party.active {
+        dirty |= state.reading.take().is_some();
+    }
     if dirty {
         state.member = party.active;
         state.drag = None;
@@ -176,7 +182,17 @@ pub(super) fn update(
         .cursor_position()
         .map(|p| p * Vec2::new(REF_W / window.width(), REF_H / window.height()));
     let left = MouseButton::Left;
-    if let Some(p) = pos
+    if let Some(book) = state.reading.as_mut() {
+        if mouse.just_released(left) {
+            if !book.next() {
+                state.reading = None;
+            }
+            dirty = true;
+        } else if mouse.just_pressed(MouseButton::Right) {
+            state.reading = None;
+            dirty = true;
+        }
+    } else if let Some(p) = pos
         && !dirty
     {
         let hit = state.hit(p).and_then(|loc| {
@@ -207,12 +223,20 @@ pub(super) fn update(
                 if let Some(destination) =
                     release(d, p, grid, &Layout { toggle, doll }, &layers, state.rings, &assets, c)
                 {
-                    commands.write(Command {
-                        member: state.member,
-                        from: d.from,
-                        id: d.id,
-                        destination,
-                    });
+                    if matches!(destination, Destination::Use(_))
+                        && matches!(d.from, Location::Pack(_))
+                        && let Some(message) = scroll::Reading::open(&assets, &fonts, d.id)
+                    {
+                        state.reading = Some(message);
+                        ui.footer.clear();
+                    } else {
+                        commands.write(Command {
+                            member: state.member,
+                            from: d.from,
+                            id: d.id,
+                            destination,
+                        });
+                    }
                 }
                 state.drag = None;
                 dirty = true;
@@ -268,7 +292,12 @@ pub(super) fn update(
             return;
         };
         let painter = art::Painter::new(&assets, db, c, state.drag.map(|d| d.from));
-        let (surface, hits) = painter.render(&Layout { toggle, doll }, state.rings, grid);
+        let (surface, hits) = painter.render(
+            &Layout { toggle, doll },
+            state.rings,
+            grid,
+            state.reading.as_ref().map(|r| (r, &*fonts)),
+        );
         state.hits = hits;
         image.image = images.add(surface);
         *visible = Visibility::Inherited;

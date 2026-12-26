@@ -103,7 +103,13 @@ impl<'a> Painter<'a> {
         self.gear(Slot::Amulet, Some([493, 91]));
         self.gear(Slot::Gloves, Some([586, 88]));
     }
-    pub fn render(mut self, layout: &Layout, rings: bool, grid: Option<Vec2>) -> (Image, Vec<Option<Location>>) {
+    pub fn render(
+        mut self,
+        layout: &Layout,
+        rings: bool,
+        grid: Option<Vec2>,
+        reading: Option<(&scroll::Reading, &crate::screens::fonts::GameFonts)>,
+    ) -> (Image, Vec<Option<Location>>) {
         self.doll();
         if rings {
             self.jewelry()
@@ -117,6 +123,9 @@ impl<'a> Painter<'a> {
                     self.paint(&info.pic_file, point(origin + cell_offset(i)), Some(Location::Pack(i)));
                 }
             }
+        }
+        if let Some((book, fonts)) = reading {
+            book.paint(self.assets, fonts, &mut self.canvas);
         }
         let mut image = crate::assets::dynamic_to_bevy_image(image::DynamicImage::ImageRgba8(self.canvas));
         image.sampler = bevy::image::ImageSampler::nearest();

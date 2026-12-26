@@ -62,3 +62,22 @@ impl Plugin for EventDispatchPlugin {
             .add_systems(Update, dispatch::process_events.run_if(in_state(GameState::Game)));
     }
 }
+
+#[cfg(test)]
+pub(crate) fn spawn_pending_groups(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce;
+    if !world.contains_resource::<summons::Cursor>() {
+        world.init_resource::<summons::Cursor>();
+        world.run_system_once(summons::reset).unwrap();
+    }
+    world.run_system_once(summons::spawn).unwrap();
+}
+
+#[cfg(test)]
+pub(crate) fn trap_timer(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce;
+    world.init_resource::<timers::MapTimers>();
+    world.run_system_once(timers::register).unwrap();
+    world.resource_mut::<crate::game::state::GameTime>().advance_hours(24.);
+    world.run_system_once(timers::update).unwrap();
+}

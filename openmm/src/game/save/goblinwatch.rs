@@ -41,6 +41,12 @@ fn scene(w: &mut World) {
     );
     if map.is_indoor() {
         let blv = Blv::load(assets.assets(), &map.filename()).unwrap();
+        for id in (19..=34).chain(41..=51) {
+            assert!(
+                blv.faces.iter().any(|f| f.event_id == id && f.is_clickable()),
+                "missing clickable face for {id}"
+            );
+        }
         let mut doors = Dlv::new(assets.assets(), &map.to_string(), blv.door_count, blv.doors_data_size)
             .unwrap()
             .doors;
@@ -52,12 +58,23 @@ fn scene(w: &mut World) {
         w.remove_resource::<BlvDoors>();
     }
     commands.apply(w);
+    if map.is_indoor() {
+        w.run_system_once(crate::game::events::scripting::dispatch::dispatch_on_map_reload)
+            .unwrap();
+        w.run_system_once(process_events).unwrap();
+    }
     w.insert_resource(CurrentMap(map));
     w.resource_mut::<UiState>().mode = UiMode::World;
 }
 
 fn start(save: ActiveSave, assets: GameAssets) -> World {
-    let mut w = World::new();
+    let mut app = App::new();
+    app.add_plugins(crate::game::actors::combat::ActorCombatPlugin);
+    let mut w = std::mem::take(app.world_mut());
+    w.insert_resource(State::new(GameState::Game));
+    w.init_resource::<Messages<crate::game::player::party::turns::Command>>();
+    w.init_resource::<crate::system::config::GameConfig>();
+    w.init_resource::<Assets<crate::game::sprites::material::SpriteMaterial>>();
     let mut state = WorldState::default();
     let mut party = Party::default();
     let mut time = GameTime::default();
@@ -93,8 +110,21 @@ fn local(w: &mut World, id: u16) {
 }
 
 fn speak(w: &mut World) -> u16 {
-    w.resource_mut::<UiState>().mode = UiMode::Building;
-    w.resource_mut::<EventQueue>().speak_to(291);
+    let hall = &w.resource::<MapEvents>().houses.as_ref().unwrap().houses[&89];
+    let hour = w.resource::<GameTime>().hour();
+    let wait = (0..24).find(|h| hall.open_at((hour + h) % 24)).unwrap();
+    if wait > 0 {
+        local(w, 28);
+        assert!(matches!(w.resource::<UiState>().mode, UiMode::World));
+        w.resource_mut::<GameTime>().advance_hours(wait as f32);
+    }
+    local(w, 28);
+    assert!(matches!(w.resource::<UiState>().mode, UiMode::Building));
+    let house = w.resource::<crate::game::ui::HouseProfile>();
+    assert_eq!(house.id, 89);
+    let id = house.residents.iter().find(|(_, name)| name == "Janice").unwrap().0;
+    assert_eq!(id, 291);
+    w.resource_mut::<EventQueue>().speak_to(id);
     w.run_system_once(process_events).unwrap();
     let npc = w.resource::<NpcProfile>();
     assert_eq!(npc.name, "Janice");
@@ -144,6 +174,12 @@ impl Drop for Copies {
     }
 }
 fn reload(mut w: World, copies: &mut Copies) -> World {
+    w.run_system_once(
+        |mut save: ResMut<ActiveSave>, map: Res<CurrentMap>, live: actors::LiveActors| {
+            save.session.actors.record(&map.0, &live);
+        },
+    )
+    .unwrap();
     if let Some(doors) = w.remove_resource::<BlvDoors>() {
         let map = w.resource::<CurrentMap>().0.clone();
         w.resource_mut::<ActiveSave>().record_doors(&map, &doors);
@@ -268,7 +304,19 @@ fn goblinwatch_round_trip() {
     w.write_message(chest::Take { chest: 1, cell, item });
     w.run_system_once(chest::handle).unwrap();
     assert!(owns(&w, 543));
+    assert!(
+        w.resource::<ActiveSave>().party.characters[1]
+            .item_ids()
+            .any(|id| id == 543)
+    );
     w = reload(w, &mut copies);
+    assert!(
+        !w.resource::<ActiveSave>()
+            .loaded_chest(&w.resource::<CurrentMap>().0, 1)
+            .unwrap()
+            .items()
+            .any(|(_, id)| id == 543)
+    );
     local(&mut w, 51);
     cross(&mut w, "oute3.odm");
     w.resource_mut::<Party>().active = 0;
@@ -289,4 +337,94 @@ fn goblinwatch_round_trip() {
         assert_eq!(c.experience, xp[i] + 2000);
     }
     assert_eq!(speak(&mut w), 5);
+    topic(&mut w, 5, 7);
+    let vars = &w.resource::<WorldState>().game_vars;
+    assert!(vars.has_qbit(84));
+    assert_eq!(vars.gold, before.gold + 2000);
+    assert_eq!(w.resource::<NpcProfile>().topics[0].0, 6);
+}
+
+#[test]
+#[ignore = "uses the installed D01 chest, enemy sprites, combat and party data"]
+fn goblinwatch_ambush_survives_combat_and_checkpoint() {
+    use crate::game::{
+        actors::{Actor, combat::ActorDead},
+        events::scripting::spawn_pending_groups,
+        player::{Player, party::turns::Command},
+    };
+    let mut copies = Copies::default();
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    save.update_map(&MapName::try_from("d01.blv").unwrap());
+    let mut w = start(save, assets);
+    local(&mut w, 47);
+    if !w.contains_resource::<chest::Open>() {
+        local(&mut w, 47);
+    }
+    assert_eq!(w.resource::<chest::Open>().id, 7);
+    assert_eq!(w.resource::<WorldState>().game_vars.map_vars[19], 1);
+    spawn_pending_groups(&mut w);
+    local(&mut w, 47);
+    spawn_pending_groups(&mut w);
+    assert_eq!(w.query::<&Actor>().iter(&w).count(), 3);
+    let (target, pos) = w
+        .query::<(Entity, &actors::Origin, &Actor, &Transform)>()
+        .iter(&w)
+        .find(|(_, id, a, _)| **id == actors::Origin::Summoned(0, 0) && a.hostile)
+        .map(|(e, _, _, tf)| (e, tf.translation))
+        .unwrap();
+    w.resource_mut::<UiState>().mode = UiMode::World;
+    let xp = w.resource::<Party>().members.each_ref().map(|m| m.experience);
+    let eye = w.resource::<PlayerSettings>().eye_height;
+    let feet = pos.y - w.get::<Actor>(target).unwrap().sprite_half_height;
+    w.spawn((Player, Transform::from_xyz(pos.x, feet + eye, pos.z + 10.)));
+    w.entity_mut(target).insert(GlobalTransform::from_translation(pos));
+    // Skip only the wait between attempts. Damage, hit checks, death and XP
+    // all use the live combat systems and the installed monster's profile.
+    for _ in 0..128 {
+        if w.get::<Actor>(target).unwrap().hp <= 0 {
+            break;
+        }
+        w.resource_mut::<ActiveSave>().party.characters[0].recovery_delay = 0;
+        w.write_message(Command::Attack(Some(target)));
+        w.run_schedule(Update);
+        w.run_schedule(PostUpdate);
+    }
+    assert_eq!(w.get::<Actor>(target).unwrap().hp, 0);
+    let after = w.resource::<Party>().members.each_ref().map(|m| m.experience);
+    assert!(after.iter().zip(xp).any(|(new, old)| *new > old));
+    w = reload(w, &mut copies);
+    local(&mut w, 47);
+    spawn_pending_groups(&mut w);
+    assert_eq!(w.query::<&Actor>().iter(&w).count(), 3);
+    let mut dead = w.query_filtered::<&actors::Origin, With<ActorDead>>();
+    assert_eq!(dead.iter(&w).count(), 1);
+    assert!(dead.iter(&w).any(|origin| *origin == actors::Origin::Summoned(0, 0)));
+    assert_eq!(w.resource::<Party>().members.each_ref().map(|m| m.experience), after);
+}
+
+#[test]
+#[ignore = "uses the installed D01 teleport and trap timer"]
+fn goblinwatch_teleport_and_trap_reset() {
+    use crate::game::{events::scripting::trap_timer, player::Player};
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    save.update_map(&MapName::try_from("d01.blv").unwrap());
+    let mut w = start(save, assets);
+    let player = w.spawn((Player, Transform::default())).id();
+    local(&mut w, 31);
+    assert!(!w.contains_resource::<LoadRequest>());
+    let eye = w.resource::<PlayerSettings>().eye_height;
+    assert_eq!(
+        w.get::<Transform>(player).unwrap().translation,
+        Vec3::new(9000., eye - 767., -1916.)
+    );
+    local(&mut w, 19);
+    local(&mut w, 64);
+    assert_eq!(w.resource::<WorldState>().game_vars.map_vars[13], 1);
+    trap_timer(&mut w);
+    w.run_system_once(process_events).unwrap();
+    assert_eq!(w.resource::<WorldState>().game_vars.map_vars[13], 0);
 }

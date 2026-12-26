@@ -33,35 +33,35 @@ impl ScrollTable {
         Self::try_from(raw.as_slice())
     }
 
-    fn parse(text: &str) -> Self {
+    // A quoted field may contain LF, while CRLF separates records. In
+    // particular, the first physical line of item 543 has no readable text.
+    fn parse(text: &str) -> Result<Self, Box<dyn Error>> {
         let mut entries = Vec::new();
-        for line in text.lines().skip(1) {
-            let line = line.trim_end_matches('\r');
-            if line.trim().is_empty() {
+        let mut table = csv::ReaderBuilder::new()
+            .delimiter(b'\t')
+            .flexible(true)
+            .from_reader(text.as_bytes());
+        for record in table.records() {
+            let row = record?;
+            let Some(id) = row.get(0).and_then(|s| s.trim().parse::<u16>().ok()) else {
                 continue;
-            }
-            let fields: Vec<&str> = line.splitn(4, '\t').collect();
-            let id: u16 = match fields.first().and_then(|s| s.trim().parse().ok()) {
-                Some(v) => v,
-                None => continue,
             };
-            let text_val = fields
-                .get(1)
-                .map(|s| s.trim().trim_matches('"').to_string())
-                .unwrap_or_default();
-            let dungeon = fields.get(2).map(|s| s.trim().to_string()).unwrap_or_default();
-            let notes = fields
-                .get(3)
-                .map(|s| s.trim().trim_matches('"').to_string())
-                .unwrap_or_default();
             entries.push(ScrollEntry {
                 id,
-                text: text_val,
-                dungeon,
-                notes,
+                text: row.get(1).unwrap_or_default().to_owned(),
+                dungeon: row.get(2).unwrap_or_default().trim().to_owned(),
+                notes: row.get(3).unwrap_or_default().to_owned(),
             });
         }
-        Self { entries }
+        Ok(Self { entries })
+    }
+
+    pub fn message(&self, item: &crate::assets::items::ItemInfo) -> Option<&str> {
+        if !item.equip_stat.eq_ignore_ascii_case("Mscroll") {
+            return None;
+        }
+        let text = self.get(item.id)?.text.trim();
+        (!text.is_empty()).then_some(text)
     }
 
     /// Look up a scroll by item ID.
@@ -78,18 +78,25 @@ impl TryFrom<&[u8]> for ScrollTable {
             Ok(d) => d.data,
             Err(_) => data.to_vec(),
         };
-        let text = String::from_utf8_lossy(&data);
-        Ok(Self::parse(&text))
+        let text = encoding_rs::WINDOWS_1252.decode_without_bom_handling(&data).0;
+        Self::parse(&text)
     }
 }
 
 impl LodSerialise for ScrollTable {
     fn to_bytes(&self) -> Vec<u8> {
-        let mut out = String::from("Item#\tmessage text\t dungeon #\tNotes\r\n");
-        for e in &self.entries {
-            out.push_str(&format!("{}\t{}\t{}\t{}\r\n", e.id, e.text, e.dungeon, e.notes));
+        let mut out = csv::WriterBuilder::new()
+            .delimiter(b'\t')
+            .terminator(csv::Terminator::CRLF)
+            .from_writer(Vec::new());
+        out.write_record(["Item#", "message text", " dungeon #", "Notes"])
+            .unwrap();
+        for row in &self.entries {
+            out.write_record([&row.id.to_string(), &row.text, &row.dungeon, &row.notes])
+                .unwrap();
         }
-        out.into_bytes()
+        let text = String::from_utf8(out.into_inner().unwrap()).unwrap();
+        encoding_rs::WINDOWS_1252.encode(&text).0.into_owned()
     }
 }
 
@@ -115,5 +122,44 @@ mod tests {
         let Some(table) = load() else { return };
         let e = table.get(501).expect("scroll 501 missing");
         assert_eq!(e.dungeon, "T6");
+    }
+}
+
+#[test]
+fn quoted_scroll_fields_preserve_line_breaks_and_windows_punctuation() {
+    let table =
+        ScrollTable::try_from(&b"Item#\tmessage text\tdungeon\tNotes\r\n1\t\"a\x92b\nc\"\tD\t\"\"\r\n"[..]).unwrap();
+    assert_eq!(table.get(1).unwrap().text, "a’b\nc");
+    assert_eq!(
+        ScrollTable::try_from(table.to_bytes().as_slice())
+            .unwrap()
+            .get(1)
+            .unwrap()
+            .text,
+        "a’b\nc"
+    );
+}
+
+#[test]
+#[ignore = "uses the installed MM6 scrolls and items"]
+fn goblinwatch_code_is_a_complete_message() {
+    let a = crate::test_lod().unwrap();
+    let table = a.data().scroll_table.as_ref().unwrap();
+    let items = a.data().items_table.as_ref().unwrap();
+    let row = table.get(543).unwrap();
+    assert_eq!(row.dungeon, "D1");
+    let message = table.message(items.get(543).unwrap()).unwrap();
+    for letter in 'A'..='P' {
+        assert!(
+            message
+                .lines()
+                .any(|line| line.trim_start().starts_with(&format!("{letter}."))),
+            "{letter}"
+        );
+    }
+    assert_eq!(table.entries.len(), 82);
+    let copy = ScrollTable::try_from(table.to_bytes().as_slice()).unwrap();
+    for row in &table.entries {
+        assert_eq!(copy.get(row.id).unwrap().text, row.text);
     }
 }

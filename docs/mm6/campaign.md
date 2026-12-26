@@ -73,10 +73,12 @@ Dump lines 123442–123460 and 123788–123808 independently check a Hive map co
 
 ### Goblinwatch route
 
-[Installed campaign test and executable checks](checks.md#c15). Start in New Sorpigal. NPCData places Janice (291) in house 89. Her first topic runs G3, gives the key (489), sets Q83 and replaces slot zero with G4. Before collecting the code, G4 shows message 5 and leaves the quest active.
+[Installed campaign test and executable checks](checks.md#c15). Start in New Sorpigal. NPCData places Janice (291) in Town Hall (house 89, OUTE3 28). Its 2DEvents row admits the party from 10:00 until 14:00. Her first topic runs G3, gives the key (489), sets Q83 and replaces slot zero with G4. Before collecting the code, G4 shows message 5 and leaves the quest active.
 
 OUTE3 101 checks Q300 before looking for the key. A locked party sees local string 18. A successful first entry consumes the key, sets Q300 and enters D01. D01 51 returns to OUTE3. Subsequent visits bypass the key check.
 
-D01 41 opens chest 1. Its contents include item 543. The code is the turn-in condition. Solving the vault is optional. The letter controls use local hints. P resets 13 latches, textures and 14 door panels. N, I, L, B, O, G displace the six door groups in order. A triggers a spell and M teleports within the map. A repeated button does nothing until reset.
+D01 41 opens chest 1. Its contents include item 543. Click the code in the backpack to read it. Left-click to advance or close the last page. Right-click closes it early. Reading keeps the item. The code is the turn-in condition. Solving the vault is optional. The letter controls use local hints. P resets 13 latches, textures and 14 door panels. N, I, L, B, O, G displace the six door groups in order. A triggers a spell and M teleports within the map. A repeated button does nothing until reset.
 
-Back at Janice, G4 finds the code anywhere in the party and keeps it. Message 6 accompanies award 53 and 2,000 XP per character. Gold increases by 2,000 and the reputation register by 50 once. Q83 clears, NPC 296 moves to 0, NPC 43 moves to 486 and the next offer becomes G5.
+Opening chest 7 triggers event 47. A failed opening stops before the ambush. Once the chest opens, a map register prevents the group from spawning again. The separate trap in event 64 uses a latch reset by timer 65. On re-entry, event 66 restores button textures from the map registers. Its two consecutive checks of register 0x6B are in D01.EVT itself.
+
+Back at Janice, G4 finds the code anywhere in the party and keeps it. Message 6 accompanies award 53 and 2,000 XP per character. Gold increases by 2,000 and the reputation register by 50 once. Q83 clears, NPC 296 moves to 0, NPC 43 moves to 486 and the next offer becomes G5. Accepting G5 displays message 7, sets Q84 and advances to G6.
