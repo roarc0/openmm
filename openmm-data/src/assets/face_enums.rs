@@ -21,9 +21,9 @@ bitflags! {
         const INVISIBLE            = 0x00002000;
         const ANIMATED             = 0x00004000;
         const ALIGN_RIGHT          = 0x00008000;
-        const MOVES_BY_DOOR        = 0x00010000;
+        const MOVES_BY_DOOR        = 0x00040000;
         const ALTERNATE_SOUND      = 0x00020000;
-        const SKY                  = 0x00040000;
+        const SKY                  = 0x00400000;
         const CLICKABLE            = 0x02000000;
         const EVENT_BY_TOUCH       = 0x04000000;
         const EVENT_BY_MONSTER     = 0x08000000;

@@ -334,8 +334,7 @@ pub struct BlvDoorFaceMesh {
     /// Built from the union of vertex_ids across ALL doors that include this face,
     /// so cross-door shared faces are correctly marked as fully moving.
     pub is_moving: Vec<bool>,
-    /// UV change per unit of door displacement for moving vertices.
-    /// Only applied when some vertices are fixed (reveal/frame faces).
+    /// UV gradient along the door direction, in texture repeats per world unit.
     pub uv_rate: [f32; 2],
     /// Whether this face has the MOVES_BY_DOOR (FACE_TexMoveByDoor) attribute.
     /// Controls whether UV scrolling is applied during door animation.

@@ -396,7 +396,6 @@ impl Blv {
             }
 
             // Compute UV rate: how much U and V change per unit of door displacement.
-            // Only used for reveal/frame faces (some vertices fixed, some moving).
             let uv_rate = Self::compute_face_uv_rate(face, &self.vertices, &door.direction, tex_w_f, tex_h_f);
 
             let mut mesh = BlvDoorFaceMesh {

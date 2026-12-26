@@ -954,3 +954,20 @@ fn indoor_light_operands_use_native_indices() {
     }
     assert_eq!(total, 312);
 }
+
+#[test]
+#[ignore = "requires installed MM6 Goblinwatch geometry and door data"]
+fn goblinwatch_door_art_moves_but_trim_stays_fixed() {
+    let assets = Assets::new(crate::get_data_path()).unwrap();
+    let blv = Blv::load(&assets, "d01.blv").unwrap();
+    let dlv = crate::dlv::Dlv::new(&assets, "d01.blv", blv.door_count, blv.doors_data_size).unwrap();
+    let meshes = blv.door_face_meshes(&dlv.doors, &Default::default());
+    // Test both the rising panel and a sideways panel, including their jambs.
+    for (index, id, moves) in [(1444, 1, true), (1445, 1, false), (1431, 2, true), (1580, 2, false)] {
+        let mesh = meshes.iter().find(|m| m.face_index == index).unwrap();
+        assert_eq!(dlv.doors[mesh.door_index].door_id, id);
+        assert!(mesh.is_moving.contains(&true) && mesh.is_moving.contains(&false));
+        assert_eq!(mesh.moves_by_door, moves, "D01 face {index}");
+        assert!(!blv.faces[index].is_sky());
+    }
+}

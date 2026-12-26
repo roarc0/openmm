@@ -202,33 +202,17 @@ pub(crate) fn door_animation_system(
             }
         }
 
-        // Update UVs for faces where texture must track geometry deformation.
-        //
-        // Three cases based on which vertices move:
-        // 1. Pure panel (all vertices moving): no correction needed — the texture is carried
-        //    rigidly with the mesh. UVs stay correct without any update.
-        // 2. MOVES_BY_DOOR flag (reveal/frame face): fixed vertices anchor the texture while
-        //    moving vertices pull it. Scroll OPPOSITE to motion: base - rate*distance.
-        // 3. Hybrid face (some vertices move, no flag): deforming geometry. Moving vertices
-        //    need UV correction to stay aligned: base + rate*distance.
-        let all_moving = face.is_moving_vertex.iter().all(|&m| m);
-        if !all_moving
-            && face.uv_rate != [0.0, 0.0]
+        // A vertex moves relative to the texture only when one travels and the other stays put.
+        // On a sliding panel, keep the moving edge's UV and scroll the fixed edge under the lintel.
+        // On stationary trim the moving edge instead samples farther along the wall.
+        if face.uv_rate != [0.0, 0.0]
             && let Some(VertexAttributeValues::Float32x2(uvs)) = mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
         {
-            for (vi, uv) in uvs.iter_mut().enumerate() {
-                if face.is_moving_vertex.get(vi).copied().unwrap_or(false)
-                    && let Some(base) = face.base_uvs.get(vi)
-                {
-                    if face.moves_by_door {
-                        // Frame face: scroll texture counter to motion so it doesn't stretch.
-                        uv[0] = base[0] - face.uv_rate[0] * distance;
-                        uv[1] = base[1] - face.uv_rate[1] * distance;
-                    } else {
-                        // Hybrid face: advance UV with the moving vertex to cancel deformation.
-                        uv[0] = base[0] + face.uv_rate[0] * distance;
-                        uv[1] = base[1] + face.uv_rate[1] * distance;
-                    }
+            let travel = if face.moves_by_door { -distance } else { distance };
+            let offset = Vec2::from(face.uv_rate) * travel;
+            for ((uv, base), &moving) in uvs.iter_mut().zip(&face.base_uvs).zip(&face.is_moving_vertex) {
+                if moving != face.moves_by_door {
+                    *uv = (Vec2::from(*base) + offset).into();
                 }
             }
         }
@@ -327,4 +311,66 @@ pub(crate) fn door_animation_system(
         }
         colliders.dynamic_ceilings = new_ceilings;
     }
+}
+
+#[test]
+fn sliding_door_carries_panel_art_past_a_fixed_lintel() {
+    use bevy::mesh::PrimitiveTopology;
+
+    // The bottom rises 32 units under a fixed top. Both faces start one tile tall.
+    let mut app = App::new();
+    let mut meshes = Assets::<Mesh>::default();
+    let mut spawn = |moves_by_door| {
+        let face = DoorFace {
+            door_index: 0,
+            is_moving_vertex: vec![true, true, false],
+            base_positions: vec![[0., 0., 0.], [64., 0., 0.], [0., 128., 0.]],
+            base_uvs: vec![[0., 1.], [0.5, 1.], [0., 0.]],
+            uv_rate: [0., -1. / 128.],
+            moves_by_door,
+        };
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, default())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, face.base_positions.clone())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, face.base_uvs.clone());
+        let handle = meshes.add(mesh);
+        app.world_mut().spawn((face, Mesh3d(handle.clone())));
+        handle
+    };
+    let panel = spawn(true);
+    let frame = spawn(false);
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(250));
+    app.insert_resource(time)
+        .insert_resource(meshes)
+        .insert_resource(BlvDoors {
+            doors: vec![DoorRuntime {
+                door_id: 1,
+                direction: [0., 0., 1.],
+                move_length: 128,
+                open_speed: 128,
+                close_speed: 128,
+                state: DoorState::Closing,
+                time_since_triggered_ms: 0.,
+            }],
+        })
+        .add_systems(Update, door_animation_system);
+    app.update();
+    let check = |app: &App, height: f32, panel_v: [f32; 2], frame_v: [f32; 2]| {
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        for (handle, expected) in [(&panel, panel_v), (&frame, frame_v)] {
+            let mesh = meshes.get(handle).unwrap();
+            let Some(VertexAttributeValues::Float32x3(p)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                panic!()
+            };
+            let Some(VertexAttributeValues::Float32x2(uv)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else {
+                panic!()
+            };
+            assert_eq!([p[0][1], p[2][1]], [height, 128.]);
+            assert_eq!([uv[0][1], uv[2][1]], expected);
+        }
+    };
+    check(&app, 32., [1., 0.25], [0.75, 0.]);
+    trigger_door(&mut app.world_mut().resource_mut::<BlvDoors>(), 1, 0);
+    app.update();
+    check(&app, 0., [1., 0.], [1., 0.]);
 }
