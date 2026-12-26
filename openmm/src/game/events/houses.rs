@@ -350,6 +350,10 @@ pub(crate) fn handle(
                             y,
                             z,
                             direction: destination.heading,
+                            pitch: 0,
+                            vertical_speed: 0,
+                            house_id: 0,
+                            icon: 0,
                             map_name: destination.map.clone(),
                         });
                         ui.mode = UiMode::World;
@@ -763,7 +767,7 @@ fn native_services_use_the_live_world_and_existing_transition_queue() {
     assert_eq!(world.resource::<UiState>().mode, UiMode::World);
     let event = world.resource_mut::<EventQueue>().pop().unwrap();
     assert!(
-        matches!(&event.steps[0].event,GameEvent::MoveToMap{map_name,x:14317,y:2696,z:96,direction:1024} if map_name=="outd3.odm")
+        matches!(&event.steps[0].event,GameEvent::MoveToMap{map_name,x:14317,y:2696,z:96,direction:1024,..} if map_name=="outd3.odm")
     );
 
     let member = &mut world.resource_mut::<Party>().members[0];

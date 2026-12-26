@@ -74,9 +74,9 @@ pub struct SaveParty {
     pub reputation: i32,
     /// Total party deaths.
     pub deaths: i32,
-    /// Indices of set quest bits (from 512-bit field, LSB-first).
+    /// Indices of set quest bits (from 512-bit field, MSB-first, zero-based).
     pub quest_bits: Vec<i32>,
-    /// Indices of set autonote bits (from 128-bit field, LSB-first).
+    /// Indices of set autonote bits (from 128-bit field, MSB-first, one-based).
     pub autonote_bits: Vec<i32>,
     /// The four party members.
     pub characters: [SaveCharacter; 4],
@@ -94,13 +94,13 @@ fn write_i32(buf: &mut [u8], offset: usize, val: i32) {
     buf[offset..offset + 4].copy_from_slice(&val.to_le_bytes());
 }
 
-/// Extract indices of set bits from a byte array (LSB-first ordering).
-fn extract_set_bits(bytes: &[u8]) -> Vec<i32> {
+/// Extract indices of set bits from a byte array (MSB-first ordering).
+fn extract_set_bits(bytes: &[u8], first: i32) -> Vec<i32> {
     let mut result = Vec::new();
     for (byte_idx, &byte) in bytes.iter().enumerate() {
         for bit in 0..8 {
-            if byte & (1 << bit) != 0 {
-                result.push((byte_idx * 8 + bit) as i32);
+            if byte & (0x80 >> bit) != 0 {
+                result.push(first + (byte_idx * 8 + bit) as i32);
             }
         }
     }
@@ -108,13 +108,16 @@ fn extract_set_bits(bytes: &[u8]) -> Vec<i32> {
 }
 
 /// Pack set-bit indices back into a zeroed byte array of the given length.
-fn pack_bits(indices: &[i32], len: usize) -> Vec<u8> {
+fn pack_bits(indices: &[i32], len: usize, first: i32) -> Vec<u8> {
     let mut bytes = vec![0u8; len];
     for &idx in indices {
-        let byte_idx = idx as usize / 8;
-        let bit = idx as usize % 8;
+        let Some(idx) = idx.checked_sub(first).and_then(|v| usize::try_from(v).ok()) else {
+            continue;
+        };
+        let byte_idx = idx / 8;
+        let bit = idx % 8;
         if byte_idx < len {
-            bytes[byte_idx] |= 1 << bit;
+            bytes[byte_idx] |= 0x80 >> bit;
         }
     }
     bytes
@@ -154,8 +157,8 @@ impl SaveParty {
         let bank_gold = read_i32(data, BANK_GOLD_OFFSET);
         let deaths = read_i32(data, DEATHS_OFFSET);
 
-        let quest_bits = extract_set_bits(&data[QUEST_BITS_OFFSET..QUEST_BITS_OFFSET + QUEST_BITS_LEN]);
-        let autonote_bits = extract_set_bits(&data[AUTONOTE_BITS_OFFSET..AUTONOTE_BITS_OFFSET + AUTONOTE_BITS_LEN]);
+        let quest_bits = extract_set_bits(&data[QUEST_BITS_OFFSET..QUEST_BITS_OFFSET + QUEST_BITS_LEN], 0);
+        let autonote_bits = extract_set_bits(&data[AUTONOTE_BITS_OFFSET..AUTONOTE_BITS_OFFSET + AUTONOTE_BITS_LEN], 1);
 
         let characters = std::array::from_fn(|i| {
             let start = PLAYERS_OFFSET + i * CHARACTER_SIZE;
@@ -209,10 +212,10 @@ impl SaveParty {
         write_i32(&mut buf, BANK_GOLD_OFFSET, self.bank_gold);
         write_i32(&mut buf, DEATHS_OFFSET, self.deaths);
 
-        let qbits = pack_bits(&self.quest_bits, QUEST_BITS_LEN);
+        let qbits = pack_bits(&self.quest_bits, QUEST_BITS_LEN, 0);
         buf[QUEST_BITS_OFFSET..QUEST_BITS_OFFSET + QUEST_BITS_LEN].copy_from_slice(&qbits);
 
-        let anotes = pack_bits(&self.autonote_bits, AUTONOTE_BITS_LEN);
+        let anotes = pack_bits(&self.autonote_bits, AUTONOTE_BITS_LEN, 1);
         buf[AUTONOTE_BITS_OFFSET..AUTONOTE_BITS_OFFSET + AUTONOTE_BITS_LEN].copy_from_slice(&anotes);
 
         // Patch character data back.
@@ -282,4 +285,22 @@ mod tests {
         // Full byte-level round-trip.
         assert_eq!(bytes, data[..PARTY_BIN_SIZE]);
     }
+}
+
+#[test]
+fn native_bit_numbering_and_boundaries() {
+    let mut raw = vec![0; PARTY_BIN_SIZE];
+    raw[0xfd] = 0x81;
+    raw[0x107] = 0x40;
+    raw[0x13c] = 1;
+    raw[0x13d] = 0x80;
+    raw[0x14c] = 1;
+    let mut party = SaveParty::parse(&raw);
+    assert_eq!(party.quest_bits, [0, 7, 81, 511]);
+    assert_eq!(party.autonote_bits, [1, 128]);
+    party.quest_bits = vec![-1, 82, 512];
+    party.autonote_bits = vec![0, 8, 129];
+    let bytes = party.to_bytes();
+    assert_eq!(bytes[0x107], 0x20);
+    assert_eq!(bytes[0x13d], 1);
 }

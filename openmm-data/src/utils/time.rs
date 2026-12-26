@@ -4,7 +4,14 @@ pub const MINS_PER_HOUR: u64 = 60;
 pub const HOURS_PER_DAY: u64 = 24;
 pub const MINS_PER_DAY: u64 = MINS_PER_HOUR * HOURS_PER_DAY;
 
-pub const DAYS_IN_MONTH: [u32; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const DAYS_PER_MONTH: u64 = 28;
+const DAYS_PER_YEAR: u64 = 12 * DAYS_PER_MONTH;
+const EPOCH: u32 = 1000;
+const CAMPAIGN_YEAR: u32 = 1165;
+const TICKS_PER_MINUTE: u64 = 256;
+const TICKS_PER_SECOND: u64 = 128;
+pub const SECS_PER_GAME_MINUTE: f64 = TICKS_PER_MINUTE as f64 / TICKS_PER_SECOND as f64;
+
 pub const MONTH_NAMES: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
@@ -33,10 +40,6 @@ pub const DAY_NAMES: [&str; 7] = [
     "Sunday",
 ];
 
-pub fn is_leap_year(year: u32) -> bool {
-    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
-}
-
 pub fn to_12_hour(hour: u32) -> (u32, &'static str) {
     match hour {
         0 => (12, "am"),
@@ -61,33 +64,24 @@ pub fn day_of_week(total_minutes: u64) -> u32 {
 }
 
 pub fn date(total_minutes: u64) -> (u32, u32, u32) {
-    let mut remaining = total_minutes / MINS_PER_DAY;
+    let days = total_minutes / MINS_PER_DAY;
+    (
+        EPOCH.saturating_add(u32::try_from(days / DAYS_PER_YEAR).unwrap_or(u32::MAX)),
+        (days % DAYS_PER_YEAR / DAYS_PER_MONTH) as u32 + 1,
+        (days % DAYS_PER_MONTH) as u32 + 1,
+    )
+}
 
-    let mut year = 1000u32;
-    loop {
-        let days_in_year = if is_leap_year(year) { 366 } else { 365 };
-        if remaining < days_in_year {
-            break;
-        }
-        remaining -= days_in_year;
-        year += 1;
-    }
+/// Convert native zero-based months and days to the runtime timeline.
+pub fn calendar_minutes(year: u32, month_0: u32, day_0: u32, hour: u32, minute: u32) -> u64 {
+    let days =
+        u64::from(year.saturating_sub(EPOCH)) * DAYS_PER_YEAR + u64::from(month_0) * DAYS_PER_MONTH + u64::from(day_0);
+    days * MINS_PER_DAY + u64::from(hour) * MINS_PER_HOUR + u64::from(minute)
+}
 
-    let mut month = 1u32;
-    for (i, &days_in_month) in DAYS_IN_MONTH.iter().enumerate() {
-        let mut days = days_in_month as u64;
-        if i == 1 && is_leap_year(year) {
-            days = 29;
-        }
-        if remaining < days {
-            break;
-        }
-        remaining -= days;
-        month += 1;
-    }
-
-    let day = remaining as u32 + 1;
-    (year, month, day)
+/// Native playing time starts at midnight on 1 January 1165.
+pub fn save_minutes(ticks: i64) -> u64 {
+    calendar_minutes(CAMPAIGN_YEAR, 0, 0, 0, 0) + ticks.max(0) as u64 / TICKS_PER_MINUTE
 }
 
 /// Time-of-day greeting word for the given hour (0–23).
@@ -137,4 +131,10 @@ pub fn format_full(total_minutes: u64) -> String {
         month_name,
         y
     )
+}
+
+#[test]
+fn mm6_calendar_boundaries() {
+    assert_eq!(date(28 * MINS_PER_DAY), (1000, 2, 1));
+    assert_eq!(date(336 * MINS_PER_DAY), (1001, 1, 1));
 }

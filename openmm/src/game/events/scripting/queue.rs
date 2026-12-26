@@ -95,6 +95,7 @@ impl EventQueue {
                         event: GameEvent::Hint { .. }
                             | GameEvent::StatusText { .. }
                             | GameEvent::PlaySound { .. }
+                            | GameEvent::PlaySoundAt { .. }
                             | GameEvent::CharacterAnimation { .. }
                             | GameEvent::ShowFace { .. },
                         ..

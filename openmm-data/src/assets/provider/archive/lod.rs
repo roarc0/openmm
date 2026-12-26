@@ -14,6 +14,7 @@ use crate::assets::provider::archive::{Archive, ArchiveEntry};
 
 const FILE_HEADER_SIZE: usize = 32;
 const FILE_INDEX_OFFSET: u64 = 256;
+const DIRECTORY: usize = FILE_INDEX_OFFSET as usize + FILE_HEADER_SIZE;
 
 #[derive(Debug, Clone)]
 pub enum Version {
@@ -70,23 +71,23 @@ struct FileHeader {
     name_tail: [u8; 4],
     offset: i32,
     size: usize,
-    count: i32,
+    count: u16,
 }
 
 impl TryFrom<&[u8; FILE_HEADER_SIZE]> for FileHeader {
     type Error = Box<dyn Error>;
 
     fn try_from(data: &[u8; FILE_HEADER_SIZE]) -> Result<Self, Self::Error> {
-        let first_zero_idx = data.iter().position(|&x| x == 0).unwrap_or(data.len());
+        let first_zero_idx = data[..16].iter().position(|&x| x == 0).unwrap_or(16);
         let name: &str = std::str::from_utf8(&data[0..first_zero_idx])?;
         let name_tail: [u8; 4] = [data[12], data[13], data[14], data[15]];
 
         let mut cursor = Cursor::new(&data[16..]);
         let offset = cursor.read_i32::<LittleEndian>()?;
         let size_raw = cursor.read_i32::<LittleEndian>()?;
-        let size = if size_raw < 0 { 0usize } else { size_raw as usize };
+        let size = usize::try_from(size_raw).map_err(|_| "negative LOD member size")?;
         let _ = cursor.read_i32::<LittleEndian>()?;
-        let count = cursor.read_i32::<LittleEndian>()?;
+        let count = cursor.read_u16::<LittleEndian>()?;
         Ok(FileHeader {
             name: name.to_string(),
             name_tail,
@@ -104,7 +105,7 @@ pub struct LodArchive {
     pub version: Version,
     entries: Vec<ArchiveEntry>,
     lookup: HashMap<String, usize>,
-    _offsets: Vec<usize>, // Matches entries indices perfectly, used internally for offsets
+    offsets: Vec<usize>, // Matches entries indices perfectly, used internally for offsets
 }
 
 impl LodArchive {
@@ -128,8 +129,13 @@ impl LodArchive {
         reader.read_exact(&mut buf)?;
         let sentinel = FileHeader::try_from(&buf)?;
 
-        let initial_offset = sentinel.offset;
-        let num_files = sentinel.count as usize;
+        let initial_offset = usize::try_from(sentinel.offset)?;
+        let num_files = usize::from(sentinel.count);
+        if num_files > (data.len() - DIRECTORY) / FILE_HEADER_SIZE
+            || !(DIRECTORY..=data.len()).contains(&initial_offset)
+        {
+            return Err("invalid LOD directory".into());
+        }
 
         let mut entries = Vec::with_capacity(num_files);
         let mut offsets = Vec::with_capacity(num_files);
@@ -137,26 +143,22 @@ impl LodArchive {
 
         for i in 0..num_files {
             reader.read_exact(&mut buf)?;
-            let mut fh = FileHeader::try_from(&buf)?;
-            fh.offset += initial_offset;
-
-            // Preserve original case
-            let original_name = fh.name.clone();
-
-            let entry_offset = fh.offset as usize;
+            let fh = FileHeader::try_from(&buf)?;
+            let original_name = fh.name;
+            let entry_offset = initial_offset
+                .checked_add(usize::try_from(fh.offset)?)
+                .ok_or("LOD offset overflow")?;
             let entry_size = fh.size;
-
-            // Sanity check
-            if entry_offset + entry_size > data.len() {
-                log::error!(
-                    "LOD Index Error: '{}' (idx={}) out of bounds! offset=0x{:x} size={} archive_len=0x{:x}",
-                    original_name,
-                    i,
-                    entry_offset,
-                    entry_size,
-                    data.len()
-                );
-            } else if i < 10 {
+            if entry_offset < DIRECTORY + num_files * FILE_HEADER_SIZE
+                || entry_offset > data.len()
+                || entry_size > data.len() - entry_offset
+            {
+                return Err(format!(
+                    "LOD entry {i} '{original_name}' out of bounds at {entry_offset} size {entry_size}"
+                )
+                .into());
+            }
+            if i < 10 {
                 let preview = if entry_offset + 16 <= data.len() {
                     format!("{:02x?}", &data[entry_offset..entry_offset + 16])
                 } else {
@@ -192,7 +194,7 @@ impl LodArchive {
             version,
             entries,
             lookup,
-            _offsets: offsets,
+            offsets,
         })
     }
 
@@ -206,7 +208,7 @@ impl LodArchive {
     }
 
     fn read_bytes(&self, index: usize) -> Option<Vec<u8>> {
-        let offset = self._offsets[index];
+        let offset = self.offsets[index];
         let size = self.entries[index].size;
         let end = offset + size;
         if end > self.data.len() {
@@ -279,15 +281,14 @@ impl LodWriter {
     }
 
     pub fn write_to<W: Write>(&self, w: &mut W) -> Result<(), Box<dyn Error>> {
-        let n = self.entries.len();
-        let header_area = 256 + 32 * (1 + n);
-        let mut data_offsets: Vec<usize> = Vec::with_capacity(n);
-        let mut running = 0usize;
-        for (_, data) in &self.entries {
-            data_offsets.push(running);
-            running += data.len();
+        let count = u16::try_from(self.entries.len())?;
+        let directory_size = i32::from(count) * FILE_HEADER_SIZE as i32;
+        let mut size = directory_size;
+        for (_, bytes) in &self.entries {
+            size = size
+                .checked_add(i32::try_from(bytes.len())?)
+                .ok_or("LOD size overflow")?;
         }
-        let sentinel_offset = header_area as i32;
 
         w.write_all(b"LOD\0")?;
         let ver_str = self.version.version_str();
@@ -296,11 +297,12 @@ impl LodWriter {
         let pad = 252usize.saturating_sub(ver_bytes.len());
         w.write_all(&vec![0u8; pad])?;
 
-        write_file_header(w, "", sentinel_offset, 0, n as i32)?;
-
-        for (i, (name, data)) in self.entries.iter().enumerate() {
-            let rel_offset = data_offsets[i] as i32;
-            write_file_header(w, name, rel_offset, data.len() as i32, 0)?;
+        write_file_header(w, "", DIRECTORY as i32, size, i32::from(count))?;
+        let mut offset = directory_size;
+        for (name, data) in &self.entries {
+            let size = i32::try_from(data.len())?;
+            write_file_header(w, name, offset, size, 0)?;
+            offset += size;
         }
 
         for (_, data) in &self.entries {
@@ -316,30 +318,58 @@ impl LodWriter {
         P: AsRef<Path>,
         Q: AsRef<Path>,
     {
-        let original = LodArchive::open(src)?;
-        let mut writer = LodWriter::new(original.version.clone());
-
-        let override_map: HashMap<String, &Vec<u8>> = overrides
-            .iter()
-            .map(|(k, v)| (k.to_string(), v)) // Note: Case sensitive!
-            .collect();
-
-        for (i, entry) in original.entries.iter().enumerate() {
-            if let Some(ov) = override_map.get(&entry.name) {
-                writer.add_file(&entry.name, (*ov).clone());
-            } else {
-                writer.add_file(&entry.name, original.read_bytes(i).unwrap());
+        let mut original = LodArchive::open(src)?;
+        // Resolve names exactly as the reader does. A later duplicate (notably
+        // header.bin) may contain unrelated state and must remain untouched.
+        let mut members = vec![None; original.entries.len()];
+        let mut additions = Vec::new();
+        let mut resize = false;
+        for &(name, ref bytes) in overrides {
+            let key = name.to_lowercase();
+            let i = *original.lookup.entry(key).or_insert_with(|| {
+                additions.push(name);
+                members.push(None);
+                members.len() - 1
+            });
+            members[i] = Some(bytes.as_slice());
+            resize |= original.entries.get(i).is_none_or(|e| e.size != bytes.len());
+        }
+        if !resize {
+            // Fixed-size edits preserve every other byte, including padding.
+            for (i, payload) in members.into_iter().enumerate() {
+                if let Some(bytes) = payload {
+                    let start = original.offsets[i];
+                    original.data[start..start + bytes.len()].copy_from_slice(bytes);
+                }
             }
+            return Ok(std::fs::write(out, original.data)?);
         }
 
-        let original_keys: std::collections::HashSet<&String> = original.lookup.keys().collect();
-
-        for (name, data) in overrides {
-            if !original_keys.contains(&name.to_lowercase()) {
-                writer.add_file(name, data.to_vec());
+        // Retain original descriptors and recompute only the layout fields.
+        let end = DIRECTORY + original.entries.len() * FILE_HEADER_SIZE;
+        let mut result = original.data[..end].to_vec();
+        for name in additions {
+            if name.is_empty() || name.len() > 15 || name.contains('\0') {
+                return Err("invalid new LOD member name".into());
             }
+            write_file_header(&mut result, name, 0, 0, 0)?;
         }
-        writer.save(out)
+        result[272..276].copy_from_slice(&(DIRECTORY as u32).to_le_bytes());
+        result[284..286].copy_from_slice(&u16::try_from(members.len())?.to_le_bytes());
+        for (i, replacement) in members.into_iter().enumerate() {
+            let bytes = replacement.unwrap_or_else(|| {
+                let start = original.offsets[i];
+                &original.data[start..start + original.entries[i].size]
+            });
+            let desc = DIRECTORY + i * FILE_HEADER_SIZE;
+            let offset = i32::try_from(result.len() - DIRECTORY)?;
+            result[desc + 16..desc + 20].copy_from_slice(&offset.to_le_bytes());
+            result[desc + 20..desc + 24].copy_from_slice(&i32::try_from(bytes.len())?.to_le_bytes());
+            result.extend_from_slice(bytes);
+        }
+        let size = i32::try_from(result.len() - DIRECTORY)?;
+        result[276..280].copy_from_slice(&size.to_le_bytes());
+        Ok(std::fs::write(out, result)?)
     }
 }
 
@@ -360,4 +390,57 @@ fn write_file_header<W: Write>(
     w.write_i32::<LittleEndian>(0)?; // _skip
     w.write_i32::<LittleEndian>(count)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn patch_resizes_without_erasing_native_directory() {
+        let src = "../data/mm6/data/new.lod";
+        let dst = std::env::temp_dir().join(format!("openmm-resize-{}.lod", std::process::id()));
+        let before = LodArchive::open(src).unwrap();
+        LodWriter::patch(src, &dst, &[("IMAGE.PCX", vec![42]), ("extra.bin", vec![1, 2])]).unwrap();
+        let after = LodArchive::open(&dst).unwrap();
+        std::fs::remove_file(dst).unwrap();
+        assert!(after.get_file("image.pcx").unwrap() == [42]);
+        assert_eq!(after.get_file("extra.bin").unwrap(), [1, 2]);
+        assert_eq!(&after.data[..276], &before.data[..276]);
+        assert_eq!(&after.data[276..280], &((after.data.len() - 288) as u32).to_le_bytes());
+        for (i, e) in before.entries.iter().enumerate() {
+            let offset = 288 + i * 32;
+            assert_eq!(&before.data[offset..offset + 16], &after.data[offset..offset + 16]);
+            if !e.name.eq_ignore_ascii_case("image.pcx") {
+                assert!(before.read_bytes(i) == after.read_bytes(i));
+            }
+        }
+    }
+
+    #[test]
+    fn native_writer_uses_directory_relative_offsets() {
+        let mut writer = LodWriter::new(Version::MM6);
+        writer.add_file("a", vec![42]).add_file("b", vec![1, 2]);
+        let mut data = vec![];
+        writer.write_to(&mut data).unwrap();
+        for (pos, value) in [(272, 288_u32), (276, 67), (284, 2), (304, 64), (336, 65)] {
+            assert_eq!(data[pos..pos + 4], value.to_le_bytes());
+        }
+    }
+
+    #[test]
+    fn reject_invalid_directory_before_access() {
+        let path = std::env::temp_dir().join(format!("openmm-directory-{}.lod", std::process::id()));
+        let mut writer = LodWriter::new(Version::MM6);
+        writer.add_file("a", vec![1, 2, 3]);
+        let mut valid = vec![];
+        writer.write_to(&mut valid).unwrap();
+        for (offset, value) in [(304, 500_i32), (308, -1), (304, i32::MAX), (284, -1)] {
+            let mut bytes = valid.clone();
+            bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+            std::fs::write(&path, bytes).unwrap();
+            let result = LodArchive::open(&path);
+            std::fs::remove_file(&path).unwrap();
+            assert!(result.is_err());
+        }
+    }
 }

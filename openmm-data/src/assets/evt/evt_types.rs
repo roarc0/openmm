@@ -2,35 +2,98 @@
 
 use crate::assets::enums::{DoorAction, EvtTargetCharacter, EvtVariable};
 
+/// Shared MM6 timer operands. The last word has no confirmed interpretation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EvtTimer {
+    pub year: u8,
+    pub month: u8,
+    pub week: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    pub interval_half_minutes: u16,
+    pub reserved: u16,
+}
+impl EvtTimer {
+    pub(super) fn parse(data: &[u8]) -> Option<Self> {
+        let &[year, month, week, hour, minute, second, lo, hi, a, b, ..] = data else {
+            return None;
+        };
+        Some(Self {
+            year,
+            month,
+            week,
+            hour,
+            minute,
+            second,
+            interval_half_minutes: u16::from_le_bytes([lo, hi]),
+            reserved: u16::from_le_bytes([a, b]),
+        })
+    }
+}
+
 /// A parsed game event — the simplified result of executing an event script.
 #[derive(Debug, Clone)]
 pub enum GameEvent {
     /// Open a building UI. house_id indexes into 2devents.txt.
-    SpeakInHouse { house_id: u32 },
+    SpeakInHouse {
+        house_id: u32,
+    },
     /// Move to another map (dungeon entrance, map transition).
     MoveToMap {
         x: i32,
         y: i32,
         z: i32,
         direction: i32,
+        pitch: i32,
+        vertical_speed: i32,
+        house_id: u8,
+        icon: u8,
         map_name: String,
     },
     /// Open a chest.
-    OpenChest { id: u8 },
+    OpenChest {
+        id: u8,
+    },
     /// Show hint text (tooltip on mouseover). `text` is resolved from the .str table.
-    Hint { str_id: u8, text: String },
+    Hint {
+        str_id: u8,
+        text: String,
+    },
     /// Change a door's state (open/close/toggle).
-    ChangeDoorState { door_id: u8, action: DoorAction },
+    ChangeDoorState {
+        door_id: u8,
+        action: DoorAction,
+    },
     /// Play a sound effect. sound_id indexes into dsounds.bin.
-    PlaySound { sound_id: u32 },
+    PlaySound {
+        sound_id: u32,
+    },
+    PlaySoundAt {
+        sound_id: u32,
+        x: i32,
+        y: i32,
+    },
     /// Show status bar text. Uses same .str table as Hint.
-    StatusText { str_id: u32, text: String },
+    StatusText {
+        str_id: u32,
+        text: String,
+    },
     /// Show a location name on the screen.
-    LocationName { str_id: u8, text: String },
+    LocationName {
+        str_id: u8,
+        text: String,
+    },
     /// Show a message box with text.
-    ShowMessage { str_id: u32, text: String },
+    ShowMessage {
+        str_id: u32,
+        text: String,
+    },
     /// Play a Smacker video by name. Transitions to GameState::Video; returns to Game when done.
-    PlayVideo { name: String, skippable: bool },
+    PlayVideo {
+        name: String,
+        skippable: bool,
+    },
     /// Exit/stop processing this event sequence.
     Exit,
 
@@ -43,21 +106,38 @@ pub enum GameEvent {
         jump_step: u8,
     },
     /// Jump unconditionally to step.
-    Jmp { target_step: u8 },
+    Jmp {
+        target_step: u8,
+    },
     /// Set target character for subsequent operations.
-    ForPartyMember { player: u8 },
+    ForPartyMember {
+        player: u8,
+    },
 
     // ── Variable operations ─────────────────────────────────────────────
     /// Add value to variable.
-    Add { var: EvtVariable, value: i32 },
+    Add {
+        var: EvtVariable,
+        value: i32,
+    },
     /// Subtract value from variable.
-    Subtract { var: EvtVariable, value: i32 },
+    Subtract {
+        var: EvtVariable,
+        value: i32,
+    },
     /// Set variable to value.
-    Set { var: EvtVariable, value: i32 },
+    Set {
+        var: EvtVariable,
+        value: i32,
+    },
 
     // ── NPC / item operations ───────────────────────────────────────────
     /// Give an item to the party.
-    GiveItem { strength: u8, item_type: u8, item_id: u32 },
+    GiveItem {
+        strength: u8,
+        item_type: u8,
+        item_id: u32,
+    },
     /// Set an NPC dialogue topic.
     SetNPCTopic {
         npc_id: i32,
@@ -65,40 +145,73 @@ pub enum GameEvent {
         event_id: i32,
     },
     /// Move an NPC to a new location.
-    MoveNPC { npc_id: i32, map_id: i32 },
+    MoveNPC {
+        npc_id: i32,
+        map_id: i32,
+    },
     /// Speak to an NPC by id.
-    SpeakNPC { npc_id: i32 },
-    /// Change the event associated with a face/object.
-    ChangeEvent { target: i32, new_event_id: i32 },
+    SpeakNPC {
+        npc_id: i32,
+    },
+    /// Replace the triggering decoration’s event.
+    ChangeEvent {
+        new_event_id: i32,
+    },
     /// Set an NPC greeting.
-    SetNPCGreeting { npc_id: i32, greeting_id: i32 },
+    SetNPCGreeting {
+        npc_id: i32,
+        greeting_id: i32,
+    },
 
     // ── World operations ────────────────────────────────────────────────
     /// Set or clear face attribute bits.
-    SetFacesBit { face_id: i32, bit: i32, on: u8 },
-    /// Toggle an actor flag.
-    ToggleActorFlag { actor_id: i32, flag: i32, on: u8 },
+    SetFacesBit {
+        face_id: i32,
+        bit: i32,
+        on: u8,
+    },
+    /// Apply a mask to an outdoor model facet. A facet of -1 targets the whole model.
+    SetFacetBitOutdoors {
+        model: i32,
+        facet: i32,
+        mask: u32,
+        on: u8,
+    },
     /// Set a texture on a face.
-    SetTexture { face_id: i32, texture_name: String },
+    SetTexture {
+        face_id: i32,
+        texture_name: String,
+    },
     /// Set a sprite on a decoration.
-    SetSprite { decoration_id: i32, sprite_name: String },
+    SetSprite {
+        visibility: u8,
+        decoration_id: i32,
+        sprite_name: String,
+    },
     /// Toggle an indoor light.
-    ToggleIndoorLight { light_id: i32, on: u8 },
+    ToggleIndoorLight {
+        light_id: i32,
+        on: u8,
+    },
     /// Set snow/weather state.
-    SetSnow { on: u8 },
+    SetSnow {
+        effect: u8,
+        on: u8,
+    },
     /// Summon monsters.
     SummonMonsters {
-        monster_id: i32,
-        count: i32,
+        pool: u8,
+        tier: u8,
+        count: u8,
         x: i32,
         y: i32,
         z: i32,
     },
     /// Cast a spell.
     CastSpell {
-        spell_id: i32,
-        skill_level: i32,
-        skill_mastery: i32,
+        spell_id: u8,
+        skill_level: u8,
+        skill_mastery: u8,
         from_x: i32,
         from_y: i32,
         from_z: i32,
@@ -107,22 +220,22 @@ pub enum GameEvent {
         to_z: i32,
     },
     /// Receive damage.
-    ReceiveDamage { damage_type: i32, amount: i32 },
+    ReceiveDamage {
+        player: u8,
+        damage_type: u8,
+        amount: i32,
+    },
     /// Show a character face animation.
-    ShowFace { player: u8, expression: i32 },
+    ShowFace {
+        player: u8,
+        expression: i32,
+    },
 
     // ── Timer / conditional ─────────────────────────────────────────────
     /// Timer-based event (fires after delay).
-    OnTimer {
-        year: u16,
-        month: u8,
-        week: u8,
-        day: u16,
-        hour: u8,
-        minute: u8,
-    },
-    /// Long timer (date-based).
-    OnLongTimer { timer_data: Vec<u8> },
+    OnTimer(EvtTimer),
+    /// Map refill timer.
+    OnLongTimer(EvtTimer),
     /// Map reload hook.
     OnMapReload,
     /// Map leave hook.
@@ -130,11 +243,16 @@ pub enum GameEvent {
 
     // ── Dialogue ────────────────────────────────────────────────────────
     /// Check if dialog item can be shown (compare variant).
-    OnCanShowDialogItemCmp { var: EvtVariable, value: i32 },
+    OnCanShowDialogItemCmp {
+        var: EvtVariable,
+        value: i32,
+    },
     /// End can-show dialog item block.
     EndCanShowDialogItem,
     /// Set can-show dialog item flag.
-    SetCanShowDialogItem { on: u8 },
+    SetCanShowDialogItem {
+        on: u8,
+    },
 
     // ── Misc ────────────────────────────────────────────────────────────
     /// Check if an actor group is killed.
@@ -146,15 +264,29 @@ pub enum GameEvent {
     /// Check skill level.
     CheckSkill {
         skill_id: u8,
-        skill_level: u8,
+        mastery: u8,
+        skill_level: i32,
         jump_step: u8,
     },
     /// Random goto — jump to one of several steps randomly.
-    RandomGoTo { steps: Vec<u8> },
-    /// Summon an item at a location.
-    SummonItem { item_id: i32, x: i32, y: i32, z: i32 },
+    RandomGoTo {
+        steps: Vec<u8>,
+    },
+    /// Launch one or more objects by object type.
+    SummonObject {
+        object_type: i32,
+        speed: i32,
+        count: u8,
+        random_angle: u8,
+        x: i32,
+        y: i32,
+        z: i32,
+    },
     /// Character animation.
-    CharacterAnimation { player: u8, anim_id: u8 },
+    CharacterAnimation {
+        player: u8,
+        anim_id: u8,
+    },
     /// Wait for key press.
     PressAnyKey,
     /// Set texture on an outdoor BSP model face (MM6 opcode 0x0C).
@@ -165,45 +297,106 @@ pub enum GameEvent {
         texture_name: String,
     },
     /// Check items count.
-    CheckItemsCount { item_id: i32, count: i32, jump_step: u8 },
+    CheckItemsCount {
+        item_id: i32,
+        count: i32,
+        jump_step: u8,
+    },
     /// Remove items from inventory.
-    RemoveItems { item_id: i32, count: i32 },
+    RemoveItems {
+        item_id: i32,
+        count: i32,
+    },
 
     // ── Remaining opcodes (parsed with params, not yet executed) ──────
     /// Input string prompt (MM6-era text input).
-    InputString { params: Vec<u8> },
+    InputString {
+        question: u32,
+        answers: [u32; 2],
+        jump_step: u8,
+    },
     /// Set NPC group news.
-    SetNPCGroupNews { npc_group: i32, news_id: i32 },
+    SetNPCGroupNews {
+        npc_group: i32,
+        news_id: i32,
+    },
     /// Set actor to a group.
-    SetActorGroup { actor_id: i32, group_id: i32 },
+    SetActorGroup {
+        actor_id: i32,
+        group_id: i32,
+    },
     /// Give or take an item from an NPC.
-    NPCSetItem { npc_id: i32, item_id: i32, on: u8 },
+    NPCSetItem {
+        npc_id: i32,
+        item_id: i32,
+        on: u8,
+    },
     /// Can-show dialog variant of IsActorKilled.
-    CanShowTopicIsActorKilled { actor_group: i32, count: i32 },
+    CanShowTopicIsActorKilled {
+        actor_group: i32,
+        count: i32,
+    },
     /// Change monster group.
-    ChangeGroup { old_group: i32, new_group: i32 },
+    ChangeGroup {
+        old_group: i32,
+        new_group: i32,
+    },
     /// Change monster group ally.
-    ChangeGroupAlly { group_id: i32, ally_group: i32 },
+    ChangeGroupAlly {
+        group_id: i32,
+        ally_group: i32,
+    },
     /// Check season (0=winter, 1=spring, 2=summer, 3=autumn).
-    CheckSeason { season: i32, jump_step: u8 },
+    CheckSeason {
+        season: i32,
+        jump_step: u8,
+    },
     /// Toggle a flag on all actors in a group.
-    ToggleActorGroupFlag { group_id: i32, flag: i32, on: u8 },
+    ToggleActorGroupFlag {
+        group_id: i32,
+        flag: i32,
+        on: u8,
+    },
     /// Toggle a chest flag.
-    ToggleChestFlag { chest_id: i32, flag: i32, on: u8 },
+    ToggleChestFlag {
+        chest_id: i32,
+        flag: i32,
+        on: u8,
+    },
     /// Give or take an item on a specific actor.
-    SetActorItem { actor_id: i32, item_id: i32, on: u8 },
+    SetActorItem {
+        actor_id: i32,
+        item_id: i32,
+        on: u8,
+    },
     /// Date timer trigger.
-    OnDateTimer { timer_data: Vec<u8> },
+    OnDateTimer {
+        timer_data: Vec<u8>,
+    },
     /// Enable/disable a date timer.
-    EnableDateTimer { timer_id: i32, on: u8 },
+    EnableDateTimer {
+        timer_id: i32,
+        on: u8,
+    },
     /// Stop a decoration animation.
-    StopAnimation { decoration_id: i32 },
+    StopAnimation {
+        decoration_id: i32,
+    },
     /// Special jump (e.g. to another event).
-    SpecialJump { jump_value: i32 },
+    SpecialJump {
+        jump_value: i32,
+    },
     /// Check if total bounty hunting award is in range.
-    IsTotalBountyHuntingAwardInRange { min: i32, max: i32, jump_step: u8 },
+    IsTotalBountyHuntingAwardInRange {
+        min: i32,
+        max: i32,
+        jump_step: u8,
+    },
     /// Check if NPC is in party.
-    IsNPCInParty { npc_id: i32, jump_step: u8 },
+    IsNPCInParty {
+        npc_id: i32,
+        jump_step: u8,
+    },
 
     /// Unhandled opcode — unknown or truly unparseable.
     Unhandled {
@@ -218,18 +411,24 @@ impl std::fmt::Display for GameEvent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::SpeakInHouse { house_id } => write!(f, "SpeakInHouse(house={})", house_id),
-            Self::MoveToMap {
-                x,
-                y,
-                z,
-                direction,
-                map_name,
-            } => write!(f, "MoveToMap('{}' pos=({},{},{}) dir={})", map_name, x, y, z, direction),
             Self::OpenChest { id } => write!(f, "OpenChest({})", id),
             Self::Hint { text, .. } => write!(f, "Hint('{}')", text),
             Self::ChangeDoorState { door_id, action } => {
                 write!(f, "ChangeDoorState(door={} action={})", door_id, action)
             }
+            Self::MoveToMap { .. }
+            | Self::ChangeEvent { .. }
+            | Self::SetFacetBitOutdoors { .. }
+            | Self::SetSprite { .. }
+            | Self::SetSnow { .. }
+            | Self::SummonMonsters { .. }
+            | Self::ReceiveDamage { .. }
+            | Self::OnTimer(_)
+            | Self::OnLongTimer(_)
+            | Self::CheckSkill { .. }
+            | Self::SummonObject { .. }
+            | Self::InputString { .. }
+            | Self::PlaySoundAt { .. } => write!(f, "{self:?}"),
             Self::PlaySound { sound_id } => write!(f, "PlaySound({})", sound_id),
             Self::StatusText { text, .. } => write!(f, "StatusText('{}')", text),
             Self::LocationName { text, .. } => write!(f, "LocationName('{}')", text),
@@ -297,38 +496,16 @@ impl std::fmt::Display for GameEvent {
             ),
             Self::MoveNPC { npc_id, map_id } => write!(f, "MoveNPC(npc={} map={})", npc_id, map_id),
             Self::SpeakNPC { npc_id } => write!(f, "SpeakNPC(npc={})", npc_id),
-            Self::ChangeEvent { target, new_event_id } => {
-                write!(f, "ChangeEvent(target={} event={})", target, new_event_id)
-            }
             Self::SetNPCGreeting { npc_id, greeting_id } => {
                 write!(f, "SetNPCGreeting(npc={} greeting={})", npc_id, greeting_id)
             }
             Self::SetFacesBit { face_id, bit, on } => {
                 write!(f, "SetFacesBit(face={} bit=0x{:x} on={})", face_id, bit, on)
             }
-            Self::ToggleActorFlag { actor_id, flag, on } => {
-                write!(f, "ToggleActorFlag(actor={} flag=0x{:x} on={})", actor_id, flag, on)
-            }
             Self::SetTexture { face_id, texture_name } => {
                 write!(f, "SetTexture(face={} tex='{}')", face_id, texture_name)
             }
-            Self::SetSprite {
-                decoration_id,
-                sprite_name,
-            } => write!(f, "SetSprite(deco={} sprite='{}')", decoration_id, sprite_name),
             Self::ToggleIndoorLight { light_id, on } => write!(f, "ToggleIndoorLight(light={} on={})", light_id, on),
-            Self::SetSnow { on } => write!(f, "SetSnow(on={})", on),
-            Self::SummonMonsters {
-                monster_id,
-                count,
-                x,
-                y,
-                z,
-            } => write!(
-                f,
-                "SummonMonsters(id={} count={} pos=({},{},{}))",
-                monster_id, count, x, y, z
-            ),
             Self::CastSpell {
                 spell_id,
                 skill_level,
@@ -339,23 +516,7 @@ impl std::fmt::Display for GameEvent {
                 "CastSpell(spell={} level={} mastery={})",
                 spell_id, skill_level, skill_mastery
             ),
-            Self::ReceiveDamage { damage_type, amount } => {
-                write!(f, "ReceiveDamage(type={} amount={})", damage_type, amount)
-            }
             Self::ShowFace { player, expression } => write!(f, "ShowFace(player={} expr={})", player, expression),
-            Self::OnTimer {
-                year,
-                month,
-                week,
-                day,
-                hour,
-                minute,
-            } => write!(
-                f,
-                "OnTimer(y={} m={} w={} d={} h={} min={})",
-                year, month, week, day, hour, minute
-            ),
-            Self::OnLongTimer { timer_data } => write!(f, "OnLongTimer(data={:02x?})", timer_data),
             Self::OnMapReload => write!(f, "OnMapReload"),
             Self::OnMapLeave => write!(f, "OnMapLeave"),
             Self::OnCanShowDialogItemCmp { var, value } => write!(f, "OnCanShowDialogItemCmp({} == {}?)", var, value),
@@ -370,17 +531,7 @@ impl std::fmt::Display for GameEvent {
                 "IsActorKilled(group={} count={} else step {})",
                 actor_group, count, jump_step
             ),
-            Self::CheckSkill {
-                skill_id,
-                skill_level,
-                jump_step,
-            } => write!(
-                f,
-                "CheckSkill(skill={} level={} else step {})",
-                skill_id, skill_level, jump_step
-            ),
             Self::RandomGoTo { steps } => write!(f, "RandomGoTo(steps={:?})", steps),
-            Self::SummonItem { item_id, x, y, z } => write!(f, "SummonItem(id={} pos=({},{},{}))", item_id, x, y, z),
             Self::CharacterAnimation { player, anim_id } => {
                 write!(f, "CharacterAnimation(player={} anim={})", player, anim_id)
             }
@@ -406,7 +557,6 @@ impl std::fmt::Display for GameEvent {
                 item_id, count, jump_step
             ),
             Self::RemoveItems { item_id, count } => write!(f, "RemoveItems(item={} count={})", item_id, count),
-            Self::InputString { params } => write!(f, "InputString(params={:02x?})", params),
             Self::SetNPCGroupNews { npc_group, news_id } => {
                 write!(f, "SetNPCGroupNews(group={} news={})", npc_group, news_id)
             }

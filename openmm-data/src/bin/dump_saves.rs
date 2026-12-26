@@ -89,7 +89,7 @@ fn dump_save(save: &SaveFile, out_root: &Path) {
         }
     }
 
-    let total_minutes = (header.playing_time / 7680) as u64;
+    let total_minutes = openmm_data::utils::time::save_minutes(header.playing_time);
     let formatted_time = openmm_data::utils::time::format(total_minutes);
 
     info!(

@@ -105,8 +105,7 @@ impl SaveCharacter {
 
         // Name: 16 bytes, null-terminated.
         let name_bytes = &data[NAME_OFFSET..NAME_OFFSET + NAME_LEN];
-        let name_end = name_bytes.iter().position(|&b| b == 0).unwrap_or(NAME_LEN);
-        let name = String::from_utf8_lossy(&name_bytes[..name_end]).into_owned();
+        let name = super::header::read_fixed_str(name_bytes);
 
         let sex = data[SEX_OFFSET];
         let class = data[CLASS_OFFSET];
@@ -155,11 +154,7 @@ impl SaveCharacter {
 
         buf[FACE_OFFSET] = self.face;
 
-        // Name: write up to 15 chars, pad with zeroes + null terminator.
-        let name_bytes = self.name.as_bytes();
-        let copy_len = name_bytes.len().min(NAME_LEN - 1);
-        buf[NAME_OFFSET..NAME_OFFSET + NAME_LEN].fill(0);
-        buf[NAME_OFFSET..NAME_OFFSET + copy_len].copy_from_slice(&name_bytes[..copy_len]);
+        super::header::write_fixed_str(&mut buf[NAME_OFFSET..NAME_OFFSET + NAME_LEN], &self.name);
 
         buf[SEX_OFFSET] = self.sex;
         buf[CLASS_OFFSET] = self.class;

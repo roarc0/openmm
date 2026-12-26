@@ -11,7 +11,7 @@ System | Mechanics and required work | Coverage tables
 Archives, new game, persistence | [LOD and save compatibility](persistence.md) | [Map files and deltas](maps.md)
 Party and advancement | [Character rules and leveling](party.md) | [18 classes, 31 skills, 10 training halls](progression-tables.md)
 Combat, AI and magic | [Combat and magic](combat.md) | [173 monster rows](bestiary.md) · [99 spells](spells.md)
-Scripts and variables | [Event execution and parser defects](events.md) | [43 opcodes and 127 used selectors](opcodes.md)
+Scripts and variables | [Event execution and decoder tests](events.md) | [43 opcodes and 127 used selectors](opcodes.md)
 Quests and ending | [Campaign and worked quests](campaign.md) | [52 journal objectives and 208 referenced bits](quest-index.md) · [278 global events](global-events.md)
 Items, NPCs and towns | [Inventory, services and hirelings](economy.md) | [NPC topic owners](global-events.md) · [557 houses and 77 professions](services.md)
 Maps and simulation | [World, movement and time](world.md) | [67 maps](maps.md) · [36 routes and 6 portals](travel.md)
@@ -25,11 +25,9 @@ Use the [map index](maps.md) to jump directly to a map. The individual tables co
 
 Priority | Finding | What it breaks | Proof to require
 --- | --- | --- | ---
-P0 | Quest masks run in reverse within each byte in the current save reader. Autonotes also have a different index origin. | Imported quest log and flags | Check raw masks against known quest outcomes and reload in both engines.
-P0 | Five EVT length guards alone exclude 612 records in this edition. | Damage, summoned encounters, spells, expressions, one-use decorations | Decode every record and preserve unsupported operands. Check [fixtures](events.md).
-P0 | Outdoor face opcode 0x18 currently reaches actor logic. | Switches may change an unrelated actor | OUTC3 220 changes model 4, leaves actors unchanged.
-P0 | Empty or non-UTF-8 STR entries are filtered before indexing. | Hints and messages can drift together | Decode by original slot with a Windows-1252 fixture.
-P0 | Calendar helpers mix Gregorian months with the game's 28-day months. | Training, holidays, timers, travel, respawns | One authoritative timeline, boundary tests and one-week waits.
+P0 | The decoder retains all 14,477 records, including 612 previously dropped instructions. Several effects still have stub handlers. | Damage, encounters, spells, one-use decorations | Exercise [fixtures](events.md) through gameplay.
+P0 | Outdoor face opcode 0x18 now decodes separately from actor flags. | Model changes still need rendering and collision support | Verify OUTC3 220 changes model 4 and leaves actors unchanged.
+P0 | Quest and note masks, native archive edits and time conversion have byte-level coverage. | Full campaign persistence | Check a quest in both engines, including travel and a reload.
 P0 | An event item count, party inventory and shop records can diverge. | Duplicated rewards or missing quest items | Move item 505 across members and turn it in once. Save and reopen.
 P1 | Attack animation and click-to-kill bypass full combat resolution. | Difficulty, experience, loot and death | Deterministic accuracy, damage, recovery and a persistent corpse.
 

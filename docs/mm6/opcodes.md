@@ -24,12 +24,12 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 10 | Add | 1076 | 5 | CD1 18 | var8, value32 | Apply correct numeric or membership operation
 11 | Subtract | 326 | 5 | CD1 8 | var8, value32 | Consume exact item or clear bit where applicable
 12 | Set | 940 | 5 | CD1 59 | var8, value32 | Set value or insert membership
-13 | SummonMonsters | 272 | 15 | CD1 18 | pool8, tier8, count8, xyz | Current 20-byte minimum loses these
+13 | SummonMonsters | 272 | 15 | CD1 18 | pool8, tier8, count8, xyz | Covered by native operand tests
 14 | Cmd14 | 7 | 5 | ZNWC 71 | unknown32, unknown8 | Trace ZNWC 71 before assigning meaning
-15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Current 36-byte minimum loses these
+15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Covered by native operand tests
 16 | SpeakNPC | 15 | 4 | D02 14 | npc32 | Resolve fixed or runtime actor and dialogue context
 17 | SetFacetBit | 32 | 9 | CD2 33 | id32, mask32, on8 | Update render, collision and interaction together
-18 | SetFacetBitOutdoors | 6 | 13 | OUTC3 220 | model32, face32, mask32, on8 | Correct erroneous actor flag interpretation
+18 | SetFacetBitOutdoors | 6 | 13 | OUTC3 220 | model32, face32, mask32, on8 | Apply decoded mask to outdoor geometry
 19 | RandomGoTo | 88 | 6 | D05 10 | six jump bytes | Roll valid branches, verify zero and duplicate handling
 1A | Question | 19 | 13 | CD1 69 | question32, answerA32, answerB32, jump8 | Suspend and compare typed answer
 1B | Cmd1B | 1 | 2 | D09 21 | two unknown bytes | Trace D09 21
@@ -47,7 +47,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 27 | SetNPCTopic | 132 | 9 | G1 | npc32, slot8, event32 | Persist topic replacement or removal
 28 | MoveNPC | 29 | 8 | G4 | npc32, house32 | Update residence, remove old link, handle zero
 29 | GiveItem | 80 | 6 | CD2 61 | strength8, type8, item32 | Generate or grant item with legal placement
-2A | ChangeEvent | 41 | 4 | G411 | new event32 | Use triggering decoration, current eight-byte minimum loses these
+2A | ChangeEvent | 41 | 4 | G411 | new event32 | Apply to the triggering decoration
 2B | CheckSkill | 1 | 7 | T7 1 | skill8, mastery8, level32, jump8 | Read full threshold and final jump byte
 
 ## Variable operands

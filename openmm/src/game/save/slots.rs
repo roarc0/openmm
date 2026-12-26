@@ -10,9 +10,6 @@ use crate::screens::PropertySource;
 /// Number of save slots visible at once in the load/save UI.
 const VISIBLE_SLOTS: usize = 7;
 
-/// MM6 ticks per second (128). 1 game minute = 128 * 60 = 7680 ticks.
-const MM6_TICKS_PER_MINUTE: i64 = 7680;
-
 /// Directory where OpenMM-specific save files are stored.
 pub fn local_saves_dir() -> PathBuf {
     PathBuf::from("data/Saves")
@@ -230,7 +227,7 @@ pub fn update_save_registry(
                 }
             });
 
-            let total_minutes = (header.playing_time / MM6_TICKS_PER_MINUTE) as u64;
+            let total_minutes = openmm_data::utils::time::save_minutes(header.playing_time);
             selected_time = openmm_data::utils::time::format(total_minutes);
         }
     }

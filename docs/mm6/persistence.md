@@ -15,7 +15,7 @@ The current entry points are `openmm-data/src/assets/provider/archive/lod.rs`, `
 
 ## Container rules
 
-The observed MM6 directory starts at 0x100 with a 32-byte root descriptor. For these archives the entry area starts at 0x120. Each 32-byte entry has a 16-byte name field, relative offset at +16, size at +20 and two more fields at +24/+28. Use the root descriptor and archive version when resolving actual offsets. Preserve directory order, name casing, unknown fields and bytes after NUL. The existing loader uses the name tail in some save heuristics. The explicit current map in a valid header should be checked first.
+The observed MM6 directory starts at 0x100 with a 32-byte root descriptor. For these archives the entry area starts at 0x120. Each 32-byte entry has a 16-byte name field, relative offset at +16, size at +20 and two more fields at +24/+28. Use the root descriptor and archive version when resolving actual offsets. Preserve directory order, name casing, unknown fields and bytes after NUL. The first matching header supplies the map. A unique matching directory tail is a fallback for an unusable map name.
 
 - [ ] Validate file length, count, nesting, duplicate names, signed lengths, overflow, member bounds and decompression limits. Report file, member and offset on failure. Distinguish bare data, LOD compression wrappers, image records and empty members.
 - [ ] Verify case-insensitive lookup on case-sensitive systems. Preserve lookup precedence between installation, user data and the active save. Never sort archive files before interpreting route indices.
@@ -23,7 +23,9 @@ The observed MM6 directory starts at 0x100 with a 32-byte root descriptor. For t
 
 ## Template inventory
 
-The inspected new.lod has 78 members. Its header starts with an empty slot name and its first character is Alec. Byte 0x107 of party.bin is zero, so Q81 is absent in this template even before considering the bit-order problem. The repository also recognizes a separate NEWSORPI variant. Test initialization independently of template copying. The 67 deltas are 15 DDM and 52 DLV. There are five BIN members and six PCX members. Actual saves may carry different preview sets.
+The inspected NEWSORPI new.lod has 79 directory entries with 78 unique names. The first header.bin contains the slot name and current map. The second has an empty name. Reading into a dictionary that keeps the last entry hides this difference. This template contains an advanced party in year 1173 and lacks Q81. Preserve it on import. A new campaign requires independent initialization. The 67 deltas comprise 15 DDM and 52 DLV entries.
+
+Run `cargo test -p openmm-data --lib save::` and `cargo test -p openmm-data --lib archive::lod`. Tests use temporary output files. They compare a fixed-size edit to native bytes, check duplicate headers and unchanged directory fields, resize a member and reopen the result. If the sibling Saves directory exists, native slots also exercise calendar, map and party round trips. Running the original executable on an edited copy remains a separate interoperability check.
 
 Member | Decompressed size | Work
 --- | ---: | ---
@@ -53,9 +55,9 @@ Offset | Meaning | Required validation
 02C4 | Four characters, stride 0x161C | Never use MM7 character layout.
 Later data | Hirelings, refill deadlines, merchant and guild stock, additional state | Locate by independent reference and byte diffs. Preserve all unowned fields.
 
-### Critical bit-order defect
+### Quest and autonote bit order
 
-The reviewed `save/party.rs` reads and writes by shifting 1 **left** by the bit index. Dump lines 13731–13747 and 54879–54896 use 0x80 shifted **right** for QBits. Lines 13907–13920 subtract one first for autonotes. MMExtension declares both as reverse-order bit arrays. A symmetric serializer round-trip can pass while assigning the wrong quests.
+The reader and writer now use MSB-first storage. Dump lines 13731–13747 and 54879–54896 use 0x80 shifted **right** for QBits. Lines 13907–13920 subtract one first for autonotes. MMExtension declares both as reverse-order bit arrays. A symmetric serializer round-trip can pass while assigning the wrong quests.
 
 `byte = base + floor(index / 8)` and `mask = 0x80 >> (index mod 8)`. For QBits use the script index. For notes use ID minus one after checking bounds.
 

@@ -4,7 +4,7 @@
 
 ## A single calendar
 
-MMExtension Core/ConstAndBits gives 128 engine ticks per real second and 256 ticks per game minute. One game minute therefore takes two real seconds at the reference rate. The reviewed `game/state/time.rs` uses one second. Treat accelerated time as an explicit setting and measure the original under ordinary play, turn mode and rest.
+MMExtension Core/ConstAndBits gives 128 engine ticks per real second and 256 ticks per game minute. One game minute therefore takes two real seconds at the reference rate. OpenMM now uses that rate while retaining ten lighting samples per real second. Test ordinary play, turn mode and rest separately.
 
 Unit | Ticks | Test
 --- | ---: | ---
@@ -16,7 +16,7 @@ Week | 2,580,480 | Travel schedule repeats
 28-day month | 10,321,920 | Monthly encounters, bounties, refresh
 336-day year | 123,863,040 | Year rollover, birthdays, festivals
 
-Dump lines 18964–19002 use a remainder of 28 days and 12 months. The reference calendar stores months 0–11, weeks 0–3 and days 0–27. Current `openmm-data/src/utils/time.rs` has Gregorian months and leap years while event day-of-year code uses 28. Choose one MM6 calendar for simulation, loading, saving, HUD, quest checks and shops. Confirm the epoch and weekday against a dated original fixture. Calendar weekdays feed Monday-first transport masks and Sunday-first ProfText through separate conversions.
+Dump lines 18964–19002 use a remainder of 28 days and 12 months. The reference calendar stores months 0–11, weeks 0–3 and days 0–27. Calendar conversions in `openmm-data/src/utils/time.rs` use fixed 28-day months. Save ticks start on 1 January 1165. The runtime keeps its internal year 1000 origin. A native slot with 660,225 ticks reads 2 January 1165 at 18:59. Verify the weekday separately. Calendar weekdays feed Monday-first transport masks and Sunday-first ProfText through separate conversions.
 
 - [ ] Advance one integral game clock. Derive dates, moon phases, seasons, sunrise, sunset and holidays. Verify month and day numbering at EVT boundaries and resolve the two altar quests Q118/Q119 against actual timestamps.
 - [ ] Process deadlines in chronological order across waits, travel, training, prison, death and large time jumps. Define same-tick order, catch-up, one-shot events and rewinds explicitly. Validate 23:59 on day 28, month 12, then one minute later.

@@ -4,17 +4,14 @@ use crate::GameState;
 use crate::screens::PropertySource;
 use openmm_data::utils::time;
 
-// ── Time scale ────────────────────────────────────────────────────────────────
-
-/// 1 real second = 1 in-game minute, so a full day passes in 24 real minutes.
-const SECS_PER_GAME_MINUTE: f64 = 1.0;
+use time::SECS_PER_GAME_MINUTE;
 
 // ── Resource ──────────────────────────────────────────────────────────────────
 
 /// Authoritative in-game clock.
 ///
-/// Runs at 1 real second = 1 in-game minute. A full 24-hour game day passes
-/// in 24 real minutes. The clock pauses while `UiMode` is not `World`
+/// Runs at two real seconds per game minute. A full 24-hour game day passes
+/// in 48 real minutes. The clock pauses while `UiMode` is not `World`
 /// (inventory, dialogue, chests, etc.) or when explicitly stopped via the
 /// console commands `time stop` / `time start`.
 ///
@@ -59,10 +56,11 @@ impl GameTime {
         self.start_minute as f64 + self.elapsed_secs / SECS_PER_GAME_MINUTE
     }
 
-    /// Ten lighting samples per game minute (one real second at normal speed).
+    /// Keep lighting updates at ten samples per real second.
     pub(crate) fn lighting_time(&self) -> f32 {
         let minutes = self.fractional_minutes() % time::MINS_PER_DAY as f64;
-        ((minutes * 10.0).floor() / (10 * time::MINS_PER_DAY) as f64) as f32
+        let samples = 10.0 * SECS_PER_GAME_MINUTE;
+        ((minutes * samples).floor() / (samples * time::MINS_PER_DAY as f64)) as f32
     }
 
     /// Minute within the current hour (0–59).
@@ -110,18 +108,7 @@ impl GameTime {
     /// `month_0` is 0-indexed (0=Jan), `day_0` is 0-indexed (from party.bin).
     /// Epoch: midnight Jan 1, Year 1000.
     pub fn from_calendar(year: u32, month_0: u32, day_0: u32, hour: u32, minute: u32) -> Self {
-        let mut total_days: u64 = 0;
-        for y in 1000..year {
-            total_days += if time::is_leap_year(y) { 366 } else { 365 };
-        }
-        for m in 0..month_0 {
-            total_days += time::DAYS_IN_MONTH[m as usize] as u64;
-            if m == 1 && time::is_leap_year(year) {
-                total_days += 1;
-            }
-        }
-        total_days += day_0 as u64;
-        let total_minutes = total_days * 1440 + (hour as u64) * 60 + minute as u64;
+        let total_minutes = time::calendar_minutes(year, month_0, day_0, hour, minute);
         Self {
             start_minute: total_minutes,
             elapsed_secs: 0.0,
@@ -228,6 +215,15 @@ pub(crate) fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_minute_rolls_over_to_next_year() {
+        let mut clock = GameTime::from_calendar(1165, 11, 27, 23, 59);
+        clock.elapsed_secs = 1.99;
+        assert_eq!(clock.to_calendar(), (1165, 11, 27, 23, 59));
+        clock.elapsed_secs = 2.0;
+        assert_eq!(clock.to_calendar(), (1166, 0, 0, 0, 0));
+    }
 
     #[test]
     fn lighting_updates_ten_times_per_second_and_tracks_clock_jumps() {

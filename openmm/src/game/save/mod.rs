@@ -63,9 +63,6 @@ impl ActiveSave {
         let spawn_position = mm6_to_bevy_position(&party.position);
         let spawn_yaw = mm6_to_bevy_yaw(party.direction);
 
-        // Detect current map from LOD directory name_tail matching.
-        // MM6 doesn't store the map name explicitly — the DDM/DLV written in
-        // the same save cycle as party.bin shares its name_tail bytes.
         let map_stem = save_file
             .detect_current_map()
             .ok_or_else(|| format!("could not detect current map from save '{}'", path.display()))?;

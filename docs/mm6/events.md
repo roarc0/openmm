@@ -12,25 +12,27 @@ Record layout is size byte, little-endian u16 event ID, byte step, byte opcode, 
 
 Current implementation lives in `openmm-data/src/assets/{evt/mod.rs,event_enums.rs}` and `openmm/src/game/{events/scripting,state/variables.rs}`. The dispatcher has a program counter and a 500-iteration safety bound. Several handlers only log or manipulate UI state. An enum variant by itself gives no evidence that the game effect runs.
 
-## Exact decoder tests to add first
+## Decoder regressions
 
-Opcode | Installed payload | Current failure | Required test
+Run `cargo test -p openmm-data --lib assets::evt` with the original MM6 archives. The tests independently walk the length-prefixed records in 67 map scripts and GLOBAL.EVT. They compare 2,860 event groups, repeated labels and the nine opaque instructions with their original payloads. The exact counts are for the installation documented here. A mod or another edition may require a separate baseline.
+
+Opcode | Installed payload | Former minimum | Regression case
 --- | --- | --- | ---
-08 | 2 bytes × 47 | Requires 5 | Expression byte belongs to the selected member.
-09 | 6 × 123 | Requires 8 | T7 event 1 encodes active target 4, fire type 2, amount 50.
-13 | 15 × 272 | Requires 20 | CD1 event 18 selects MapStats pool 3, tier 3, count 5, XYZ −2194, 4048, 225.
-15 | 27 × 129 | Requires 36 | CD1 event 70 casts ID 6, raw mastery 0, skill 10 along a coordinate segment.
-2A | 4 × 41 | Requires 8 | Replace the originating decoration's event, including zero, and retain across reload.
+08 | 2 bytes × 47 | Required 5 | Expression byte belongs to the selected member.
+09 | 6 × 123 | Required 8 | T7 event 1 encodes active target 4, fire type 2, amount 50.
+13 | 15 × 272 | Required 20 | CD1 event 18 selects MapStats pool 3, tier 3, count 5, XYZ −2194, 4048, 225.
+15 | 27 × 129 | Required 36 | CD1 event 70 casts ID 6, raw mastery 0, skill 10 along a coordinate segment.
+2A | 4 × 41 | Required 8 | Replace the originating decoration's event, including zero, and retain across reload.
 
-Together these guards reject **612 instructions** before execution. Recount after any concurrent parser change. Additional errors can survive a successful parse.
+These five corrections restore **612 instructions**. The checks below distinguish parsing from runtime behavior.
 
 - [ ] **18** has 13 bytes. OUTC3 220 step 2 encodes model 4, facet −1, mask 0x2000, off. Step 5 reverses it. Verify the all-facets convention and test collision, visibility and triggers. Reject the MM7 monster-flag interpretation in MM6.
-- [ ] **2B** has seven bytes. T7 event 1 uses skill 26 (Perception), raw mastery 0, threshold 8 and jump 4. Current decoding treats the mastery byte as the level and the low byte of the threshold as the branch. Compare 7 and 8, normal and higher mastery. Reference describes zero as accepting any mastery and higher values as exact matches.
+- [ ] **2B** has seven bytes. T7 event 1 uses skill 26 (Perception), raw mastery 0, threshold 8 and jump 4. The decoder reads the full level and branch. Tests compare ranks 7 and 8 with and without mastery bits. Verify party selection in play. Reference describes zero as accepting any mastery and higher values as exact matches.
 - [ ] **0A** has independent effect and switch bytes. OUTC1 211 is 00 01 and OUTD3 203 is 01 00. **0D** carries a visibility byte before the sprite name. Verify invisible replacements.
 - [ ] **06** retains pitch, vertical velocity and the two transition bytes before the filename. Test a literal 0 destination, a same-map teleport, fall momentum, cancelled entrance and a different map.
 - [ ] **22** carries motion, multiplicity and random-angle controls beyond position. Resolve the correct MM6 object namespace. **03** includes coordinates in addition to the sound ID.
-- [ ] **19** currently chooses by step modulo branch count. Sample actual valid destinations using a simulation RNG. Verify padding, repeated targets, branch weights and the all-zero case.
-- [ ] Preserve every NUL-separated STR position. Filtering empty or invalid UTF-8 entries before indexing shifts subsequent text. Test bytes for an empty field, an ellipsis and a final nonempty field. Use the archive decoder instead of locating an arbitrary zlib signature inside a useful payload.
+- [ ] **19** samples nonzero destinations with fastrand, preserving repeated targets. An empty list falls through. Verify the weighting and original RNG sequence in play.
+- [x] STR decoding preserves empty Windows-1252 slots. The regression includes an ellipsis between empty and nonempty fields. EVT loading uses the archive compression headers.
 - [ ] Investigate Cmd14 in ZNWC 71 and Cmd1B/1C in D09 21 and 39. Preserve their bytes and identify whether execution reaches them.
 
 ## Interpreter contract to implement
@@ -53,6 +55,6 @@ Membership | Quest, autonote, award and character bits test membership. Set/Add 
 Map variables 0x69–0xCC | 100 scoped indices. Confirm storage width, signedness and overflow against delta bytes. Isolate maps and test reset at refill.
 Calendar and special predicates | Hour, weekday, month, day of year, base-vs-effective stats, NPC profession, days elapsed and skill points. Validate equality, threshold and bit predicates independently.
 
-**Timer fixture.** OnTimer and OnRefillTimer each use ten bytes. Three recurrence flags are followed by hour, minute, second, a little-endian u16 interval in half-minutes and two reserved bytes. CD1 event 70 starts with interval 20, a ten-minute cadence. The current year/month/day decoding does not describe that record. Test one tick before and after the deadline, a full rest, several skipped cycles, map leave/re-entry and a save exactly on the deadline. Establish catch-up and refill behavior separately.
+**Timer fixture.** OnTimer and OnRefillTimer each use ten bytes. Three recurrence flags are followed by hour, minute, second, a little-endian u16 interval in half-minutes and two reserved bytes. CD1 event 70 starts with interval 20, a ten-minute cadence. Both timer variants expose this layout. Scheduling remains separate. Test one tick before and after the deadline, a full rest, several skipped cycles, map leave/re-entry and a save exactly on the deadline. Establish catch-up and refill behavior separately.
 
 **Exit criterion.** For every row of the opcode inventory, record the number of source records, decoded records, executed fixtures, persistently correct outcomes and deliberately unresolved records. Report metadata separately. Never silently turn a failed check into unconditional execution.
