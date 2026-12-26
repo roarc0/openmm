@@ -124,7 +124,7 @@ pub(super) fn spawn_npc_actors(
             origin: crate::game::save::actors::Origin::Placed(actor.source_index),
             native: Some(actor),
             group_id: actor.group,
-            hostile: false,
+            hostile: actor.combat.hostile,
         };
         if spawn_actor(commands, ctx, &params, Some(terrain_entity)).is_some() {
             *spawned += 1;

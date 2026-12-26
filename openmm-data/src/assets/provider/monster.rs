@@ -266,7 +266,9 @@ pub struct MonsterEntry {
     pub palette_id: u16,
     /// Variant derived from internal_name suffix: 1=A, 2=B, 3=C.
     pub variant: u8,
-    /// Full internal name from dmonlist.bin (e.g. "GoblinA"). Used for monsters.txt HP lookup.
+    pub combat: crate::assets::monsters::combat::Combat,
+    pub max_hp: Option<i16>,
+    /// Full internal name from dmonlist.bin (e.g. "GoblinA").
     pub internal_name: String,
     pub is_peasant: bool,
     pub is_female: bool,
@@ -377,7 +379,7 @@ pub fn resolve_entry(monlist_id: u8, game_data: &GameData, assets: &Assets) -> O
         .map(|(n, _)| n)
         .unwrap_or_else(|| dy_group.to_lowercase());
     // Look up per-variant stats from monsters.txt for behavior parameters.
-    let stats = game_data.monsters.entries.get(&desc.internal_name);
+    let stats = game_data.monsters.by_monlist_id(monlist_id);
     let aggro_range = stats
         .map(|s: &crate::assets::monsters::MonsterStats| s.aggro_range())
         .unwrap_or(2560.0);
@@ -387,6 +389,8 @@ pub fn resolve_entry(monlist_id: u8, game_data: &GameData, assets: &Assets) -> O
     let can_fly = stats.map(|s| s.can_fly).unwrap_or(false);
     let ai_type = stats.map(|s| s.ai_type.clone()).unwrap_or_default();
     Some(MonsterEntry {
+        combat: stats.map(|s| s.combat()).unwrap_or_default(),
+        max_hp: stats.map(|s| s.hp),
         standing_sprite,
         walking_sprite,
         attacking_sprite,

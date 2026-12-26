@@ -120,6 +120,7 @@ pub fn spawn_actor(
     });
     if let Some(native) = params.native {
         actor.attributes = native.attributes;
+        actor.fleeing = native.fleeing;
         actor.max_hp = native.max_hp;
         actor.effects = openmm_data::assets::ddm::effects::ActorEffects::from_slots(&native.spell_buffs);
     }

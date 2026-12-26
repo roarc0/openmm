@@ -171,14 +171,50 @@ fn saved_actor_preserves_full_hp_and_omits_removed_slots() {
     let gd = game_data(&assets);
     let mut ddm = Ddm::load(&assets, "oute3.odm").unwrap();
     ddm.actors[0].ai_state = AIState::Removed as u16;
-    ddm.actors[1].ai_state = AIState::Standing as u16;
+    ddm.actors[1].ai_state = AIState::Fleeing as u16;
     ddm.actors[1].hp = 4;
+    ddm.actors[1].common_props.hostile_type = 4;
     ddm.actors[1].common_props.full_hp = 57;
     ddm.actors[1].spell_buffs[6].expire_time = 1000;
     ddm.actors[2].ai_state = AIState::Dying as u16;
     let actors = Actors::from_raw_actors(&assets, "oute3.odm", &ddm.actors, None, &gd).unwrap();
     let first = &actors.get_actors()[0];
+    assert!(first.combat.hostile && first.fleeing);
+    assert_eq!(first.aggro_range, crate::assets::monsters::behavior::PURSUIT);
     assert_eq!((first.source_index, first.hp, first.max_hp), (1, 4, 57));
     assert_eq!(first.spell_buffs[6].expire_time, 1000);
     assert_eq!(actors.get_actors()[1].hp, 0);
+}
+
+#[test]
+#[ignore = "requires installed MM6 maps and actor tables"]
+fn placed_actor_factions() {
+    use crate::assets::{ddm::Ddm, dlv::Dlv};
+    let assets = test_lod().unwrap();
+    let mut count = 0;
+    let mut hostile_npcs = 0;
+    for file in assets.files_in("games").unwrap() {
+        let raw = if file.to_lowercase().ends_with(".ddm") {
+            Ddm::load(&assets, &file).unwrap().actors
+        } else if file.to_lowercase().ends_with(".dlv") {
+            Dlv::try_from(assets.get_bytes(format!("games/{file}")).unwrap().as_slice())
+                .unwrap()
+                .actors
+        } else {
+            continue;
+        };
+        let roster = Actors::from_raw_actors(&assets, &file, &raw, None, assets.data()).unwrap();
+        for a in roster.get_actors() {
+            let row = &raw[a.source_index];
+            let h = row.common_props.hostile_type;
+            assert!(a.combat.faction.is_some(), "{file} slot {}", a.source_index);
+            assert_eq!(a.combat.hostile, h != 0);
+            assert_eq!(a.aggro_range > 0., h != 0);
+            count += 1;
+            if a.is_npc() && h != 0 {
+                hostile_npcs += 1;
+            }
+        }
+    }
+    assert_eq!((count, hostile_npcs), (342, 5));
 }

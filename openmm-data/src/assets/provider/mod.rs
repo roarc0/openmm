@@ -102,8 +102,8 @@ impl StaticGameData {
                 ))
             })
             .collect();
-        for desc in &monlist.monsters {
-            if let Some(stats) = monsters_txt.entries.get_mut(&desc.internal_name) {
+        for stats in monsters_txt.entries.values_mut() {
+            if let Some(desc) = stats.id.checked_sub(1).and_then(|id| monlist.get(usize::from(id))) {
                 stats.animation_ticks = [2, 3, 5].map(|index| {
                     lengths
                         .get(&desc.sprite_names[index].to_ascii_lowercase())

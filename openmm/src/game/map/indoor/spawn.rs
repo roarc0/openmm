@@ -391,6 +391,6 @@ pub(crate) fn monster_params(
         origin,
         native: Some(mon),
         group_id: mon.group,
-        hostile: mon.is_monster() && mon.combat.hostile,
+        hostile: mon.combat.hostile,
     }
 }

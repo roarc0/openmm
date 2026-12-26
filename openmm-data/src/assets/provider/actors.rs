@@ -52,6 +52,7 @@ pub struct Actor {
     pub sound_ids: [u16; 4],
     /// Actor attribute bitflags (DDM Bits field). Controls behavior (flee, NPC flags, etc.).
     pub attributes: u32,
+    pub fleeing: bool,
     /// Range-attack type indicator from DDM (0 = melee only).
     pub range_attack: i16,
     /// Secondary monster type ID from DDM (Id2).
@@ -68,7 +69,7 @@ pub struct Actor {
     pub can_fly: bool,
     /// AI behaviour type: "Normal", "Aggress", "Wimp", "Suicidal" (from monsters.txt ai_type).
     pub ai_type: String,
-    /// Aggro detection radius in MM6 world units (derived from hostile_type in monsters.txt).
+    /// Detection radius from the placed actor or generated monster profile.
     pub aggro_range: f32,
     /// Attack recovery in seconds (derived from recovery ticks in monsters.txt).
     pub recovery_secs: f32,
@@ -159,11 +160,15 @@ impl Actors {
                 (None, None, raw.name.clone())
             };
 
-            let prefix = entry.internal_name.trim_end_matches(|c: char| c.is_ascii_uppercase());
+            // A saved map can carry hostility different from the template.
+            let hostility = raw.common_props.hostile_type;
+            let mut combat = entry.combat;
+            combat.hostile = hostility != 0;
+            combat.treasure = combat.treasure.placed(raw);
             let full_hp = i16::try_from(raw.common_props.full_hp)
                 .ok()
                 .filter(|hp| *hp > 0)
-                .or_else(|| game_data.monsters.max_hp(prefix, entry.variant))
+                .or(entry.max_hp)
                 .unwrap_or(1);
             let hp = if is_dead {
                 0
@@ -174,16 +179,7 @@ impl Actors {
             };
 
             actors.push(Actor {
-                combat: game_data
-                    .monsters
-                    .entries
-                    .get(&entry.internal_name)
-                    .map(|s| {
-                        let mut c = s.combat();
-                        c.treasure = c.treasure.placed(raw);
-                        c
-                    })
-                    .unwrap_or_default(),
+                combat,
                 source_index: idx,
                 street_label: generated_npc.as_ref().map(|_| raw.name.clone()),
                 generated_npc,
@@ -210,13 +206,14 @@ impl Actors {
                 to_hit_radius: entry.to_hit_radius,
                 sound_ids: raw.sound_ids,
                 attributes: raw.attributes,
+                fleeing: ai_state == Some(AIState::Fleeing),
                 range_attack: raw.range_attack,
                 monster_id_type: raw.monster_id_type,
                 group: raw.group,
                 ally: raw.ally,
                 spell_buffs: raw.spell_buffs,
                 schedules: raw.schedules,
-                aggro_range: entry.aggro_range,
+                aggro_range: crate::assets::monsters::MonsterStatsTable::aggro_range_for_hostile_type(hostility),
                 recovery_secs: entry.recovery_secs,
                 can_fly: entry.can_fly,
                 ai_type: entry.ai_type.clone(),
@@ -267,6 +264,7 @@ impl Actors {
                 to_hit_radius: m.body_radius,
                 sound_ids: m.sound_ids,
                 attributes: 0,
+                fleeing: false,
                 range_attack: 0,
                 monster_id_type: 0,
                 group: 0,

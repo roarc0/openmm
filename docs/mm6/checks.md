@@ -229,6 +229,8 @@ OpenMM uses the camera direction for a free shot. Neutral actors never enter the
 
 MM6.exe calls 0x432550 on hits (0x4038D9) and deaths (0x40318B). Actor families use three consecutive one-based monster IDs each. Families 40, 41 and 44 share alerts. The routine checks eligibility at 0x409170 and uses the integer XYZ estimate at 0x445360 with a strict limit of 4096. It does not read EVT groups or trace a sight ray. OpenMM saves the resulting full hostility and checks sight during acquisition. The faction_alert tests cover the radius, family exceptions, paralysis, deaths and reputation.
 
+The installed DDM and DLV audit (`placed_actor_factions`) resolves 342 placed actors. Five hostile indoor actors also carry NPC IDs. Hostility comes from the map record at +0x3E. DMONLIST indexes map to one-based MONSTERS.TXT IDs, including Peasantf1C and zDemonQueen whose names differ in case. The Hive campaign tests check the spawned bosses, Queen spell profile and death events.
+
 Run these library tests with installed data and ignored tests enabled.
 
 - `untargeted_arrow_can_provoke_a_passing_civilian` launches a bow into empty space before moving a civilian into the flight path. It bypasses the random armor roll, checks one penalty over two hits, and restores the profile for AI acquisition.

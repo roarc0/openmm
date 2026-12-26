@@ -41,6 +41,20 @@ fn enter() -> App {
         None,
     );
     queue.apply(app.world_mut());
+    let world = app.world_mut();
+    let mut bosses = world.query::<(
+        &Boss,
+        &crate::game::actors::Actor,
+        &crate::game::actors::damage::CombatProfile,
+    )>();
+    assert_eq!(bosses.iter(world).count(), 2);
+    for (boss, actor, profile) in bosses.iter(world) {
+        assert!(actor.hostile && actor.aggro_range > 0.);
+        assert_eq!(profile.0.experience, 11000);
+        if *boss == Boss::Queen {
+            assert!(profile.0.spell.is_some());
+        }
+    }
     app.insert_resource(indoor::build_blv_doors(&dlv.doors));
     app
 }
