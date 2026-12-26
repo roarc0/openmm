@@ -255,6 +255,7 @@ struct FlightScene<'w, 's> {
     walls: Option<ResMut<'w, OccluderFaces>>,
     terrain: Option<Res<'w, TerrainHeightMap>>,
     buildings: Option<Res<'w, BuildingColliders>>,
+    trails: Option<ResMut<'w, trail::Trails>>,
 }
 
 // 46293D / 462FE7 halve vertical speed on floors. 462C90 and
@@ -274,7 +275,6 @@ fn advance(
     time: Res<Time>,
     assets: Res<GameAssets>,
     mut shots: MovingShots,
-    mut trails: Option<ResMut<trail::Trails>>,
     scene: FlightScene,
     mut arrived: MessageWriter<Arrival>,
     mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
@@ -286,6 +286,7 @@ fn advance(
         mut walls,
         terrain,
         buildings,
+        mut trails,
     } = scene;
     let table = &assets.data().projectiles;
     for (entity, mut tf, mut visual, flight, drop_item) in &mut shots {
@@ -461,6 +462,13 @@ fn glow([r, g, b]: [u8; 3]) -> image::RgbaImage {
     })
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct VisualAssets<'w> {
+    meshes: ResMut<'w, Assets<Mesh>>,
+    images: ResMut<'w, Assets<Image>>,
+    materials: ResMut<'w, Assets<SpriteMaterial>>,
+}
+
 struct Frame {
     mesh: Handle<Mesh>,
     material: Handle<SpriteMaterial>,
@@ -472,9 +480,11 @@ fn render(
     visuals: Query<(Entity, &Visual, Option<&Mesh3d>)>,
     assets: Res<GameAssets>,
     mut cache: Local<Art>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<SpriteMaterial>>,
+    VisualAssets {
+        mut meshes,
+        mut images,
+        mut materials,
+    }: VisualAssets,
 ) {
     let data = assets.data();
     for (entity, v, previous) in &visuals {

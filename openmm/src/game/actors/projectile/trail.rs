@@ -77,9 +77,11 @@ pub(super) fn render(
     time: Res<Time>,
     mut trails: ResMut<Trails>,
     mut art: Local<Art>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<SpriteMaterial>>,
+    VisualAssets {
+        mut meshes,
+        mut images,
+        mut materials,
+    }: VisualAssets,
     mut transforms: Query<&mut Transform>,
 ) {
     trails.0.retain_mut(|p| {

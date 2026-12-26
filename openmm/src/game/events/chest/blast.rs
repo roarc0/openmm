@@ -37,14 +37,24 @@ impl Blast {
     }
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct Targets<'w, 's> {
+    clock: Option<Res<'w, GameTime>>,
+    save: ResMut<'w, ActiveSave>,
+    party: ResMut<'w, Party>,
+    player: Query<'w, 's, &'static Transform, With<Player>>,
+}
+
 pub(crate) fn advance(
     mut commands: Commands,
     time: Res<Time>,
-    clock: Option<Res<GameTime>>,
-    mut save: ResMut<ActiveSave>,
-    mut party: ResMut<Party>,
+    Targets {
+        clock,
+        mut save,
+        mut party,
+        player,
+    }: Targets,
     assets: Res<GameAssets>,
-    player: Query<&Transform, With<Player>>,
     mut reactions: MessageWriter<Reaction>,
     mut random: Local<Option<SplitMix64>>,
 ) {

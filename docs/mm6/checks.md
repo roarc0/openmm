@@ -323,7 +323,7 @@ The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale 
 
 ## Startup movie interruption
 
-MM6.exe 0x453441 checks -nomovie. At 0x4A6B45–0x4A6B80 the shared interrupt flag bypasses the rest of 3DO, JVC and MM6Intro. A second Wine launch still played the intro. OpenMM preserves independent skip_logo and skip_intro options. In separate live 960×540 runs, A during 3DO or MM6Intro went straight to the full-window menu. Any-key support is an OpenMM convenience. Wine did not confirm the original key set. Audio was unavailable on the test device.
+MM6.exe 0x453441 checks -nomovie. At 0x4A6B45–0x4A6B80 the shared interrupt flag bypasses the rest of 3DO, JVC and MM6Intro. A second Wine launch still played the intro. OpenMM preserves independent skip_logo and skip_intro options. In separate live 960×540 runs, A during 3DO or MM6Intro went straight to the full-window menu. Borderless 2560×1440 checks also showed the intro, loading screen and outdoor HUD covering the display. The screen editor exposes the separate on_skip actions. Any-key support is an OpenMM convenience. Wine did not confirm the original key set. Audio was unavailable on the test device.
 
 ## Delayed chest traps
 

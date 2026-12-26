@@ -920,19 +920,19 @@ fn draw_image_actions(ui: &mut egui::Ui, editor: &mut EditorScreen, sel: usize) 
 }
 
 fn draw_video_actions(ui: &mut egui::Ui, editor: &mut EditorScreen, sel: usize) {
-    if editor.screen.elements[sel].as_video().is_none() {
+    let Some(video) = editor.screen.elements[sel].as_video_mut() else {
         return;
-    }
-
+    };
     ui.separator();
     ui.heading("Actions");
     ui.heading("On End");
-    let mut ends = editor.screen.elements[sel].as_video().unwrap().on_end.clone();
-    let mut dirty = false;
-    super::editor_panel::action_list_editor(ui, &mut ends, &mut dirty);
-    if dirty {
-        editor.screen.elements[sel].as_video_mut().unwrap().on_end = ends;
-        editor.dirty = true;
+    super::editor_panel::action_list_editor(ui, &mut video.on_end, &mut editor.dirty);
+    if video.skippable {
+        ui.heading("On Skip");
+        ui.label("Leave empty for Escape to run On End. Add actions to allow any key.");
+        ui.push_id("video_skip", |ui| {
+            super::editor_panel::action_list_editor(ui, &mut video.on_skip, &mut editor.dirty);
+        });
     }
 }
 
