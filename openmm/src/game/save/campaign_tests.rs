@@ -238,7 +238,37 @@ fn stable_reward_changes_on_the_31st_midnight() {
         topic(&mut app, 14, 79, 94, 80);
         reload(&mut app);
         topic(&mut app, 14, 80, 95, 80);
-        app.world_mut().resource_mut::<WorldState>().game_vars.set_qbit(117);
+        use crate::game::{
+            events::houses::{HouseAction, handle},
+            ui::{HouseProfile, house::Service},
+        };
+        app.add_message::<HouseAction>()
+            .add_systems(Update, handle.after(process_events));
+        for house_id in 48..=56 {
+            if house_id == 52 {
+                reload(&mut app);
+            }
+            app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
+            app.world_mut()
+                .resource_mut::<EventQueue>()
+                .push_single(openmm_data::evt::GameEvent::SpeakInHouse { house_id });
+            app.update();
+            let house = app.world().resource::<HouseProfile>();
+            assert_eq!(house.id, house_id);
+            let slot = house
+                .services
+                .iter()
+                .position(|row| matches!(row.action, Service::FixPrices) && row.label == "Price Fixing")
+                .unwrap();
+            app.world_mut().write_message(HouseAction::Choose(slot));
+            app.update();
+            let house = app.world().resource::<HouseProfile>();
+            assert!(house.services[slot].label.is_empty());
+            assert!(house.reply.as_deref().unwrap().contains("Loretta"));
+            let vars = &app.world().resource::<WorldState>().game_vars;
+            assert!(vars.has_qbit(house_id as i32 + 99));
+            assert_eq!(vars.has_qbit(117), house_id == 56);
+        }
         app.world_mut().resource_mut::<GameTime>().advance_hours(hours);
         reload(&mut app);
         topic(&mut app, 14, 80, 96, 81);
@@ -659,4 +689,31 @@ fn sword_failure_only_appears_on_an_unsuccessful_attempt() {
         Some("a sword in a stone")
     );
     assert_eq!(label.as_deref().or(empty.display_name.as_deref()), Some("rock"));
+}
+
+#[test]
+#[ignore = "installed MM6 NPC data and Games.lod"]
+fn regional_news_survives_a_checkpoint_without_replacing_quest_topics() {
+    let mut app = campaign();
+    let speak = |app: &mut App| {
+        let w = app.world_mut();
+        w.resource_mut::<UiState>().mode = UiMode::World;
+        w.resource_mut::<EventQueue>()
+            .push_single(openmm_data::evt::GameEvent::SpeakNPC { npc_id: 2 });
+        app.update();
+        let profile = app.world().resource::<NpcProfile>();
+        assert!(profile.topics.iter().any(|(id, _)| *id == 8));
+        let row = app
+            .world()
+            .resource::<ActiveSave>()
+            .npcs
+            .iter()
+            .find(|r| r.id == 2)
+            .unwrap();
+        assert_ne!(row.news_slot, 0);
+        (row.news_slot, profile.news.clone().unwrap())
+    };
+    let before = speak(&mut app);
+    reload(&mut app);
+    assert_eq!(before, speak(&mut app));
 }

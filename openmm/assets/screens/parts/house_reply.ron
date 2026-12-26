@@ -1,5 +1,5 @@
 (
-    id: "tavern_news",
+    id: "house_reply",
     elements: [
         Image((
             id: "dialogue_background", position: (8.0, 240.0), size: (460.0, 112.0), z: 35,

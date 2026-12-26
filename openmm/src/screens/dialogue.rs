@@ -234,7 +234,7 @@ pub(super) fn update(
     for (element, mut node, mut image, mut visibility) in &mut panels {
         let panel_height = match element.screen_id.as_str() {
             "npc_speak" => panel_heights[0],
-            "tavern" => panel_heights[1],
+            "tavern" | "travel" => panel_heights[1],
             _ => continue,
         };
         match element.element_id.as_str() {

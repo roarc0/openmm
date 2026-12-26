@@ -48,7 +48,11 @@ mod tests {
 const FIRST_STABLE: u32 = 48;
 pub const FIRST_BOAT: u32 = 57;
 const FREE_BOAT: u32 = 59;
-const LAST_SCHEDULED_BOAT: u32 = 67; // The Enterprise has a separate destination selector.
+const ENTERPRISE: u32 = 68;
+// OUTC2 event 52 reaches the ordinary boat dispatch. The selector at
+// 0x49d13b and purchase at 0x49d6fd alias the first weapon table bytes.
+// Preserve these observed indices without treating arbitrary stock as routes.
+const ENTERPRISE_SLOTS: [u8; 3] = [1, 0, 20];
 const SLOT_BASE: usize = 0xc43a0;
 const SLOTS: usize = 3;
 const ROUTE_BASE: usize = 0xc3f20;
@@ -122,9 +126,13 @@ impl HouseServices {
         let Some(files) = assets.files_in("games") else {
             return table;
         };
-        for id in FIRST_STABLE..=LAST_SCHEDULED_BOAT {
+        for id in FIRST_STABLE..=ENTERPRISE {
             let start = SLOT_BASE + (id - FIRST_STABLE) as usize * SLOTS;
-            let Some(indices) = data.get(start..start + SLOTS) else {
+            let indices = if id == ENTERPRISE {
+                &ENTERPRISE_SLOTS[..]
+            } else if let Some(slots) = data.get(start..start + SLOTS) {
+                slots
+            } else {
                 break;
             };
             for (slot, &index) in indices.iter().enumerate() {
@@ -424,6 +432,13 @@ fn scheduled_routes_and_training_limits_match_executable() {
     assert_eq!(trainer.training_cost(4, 0, 0), 40);
     assert_eq!(trainer.training_cost(4, 1, 0x44), 61);
     assert_eq!(trainer.training_cost(4, 2, 0xbf), 40);
+    let lake = services.routes(ENTERPRISE);
+    assert_eq!(
+        lake.iter().map(|r| r.map.as_str()).collect::<Vec<_>>(),
+        ["oute3.odm", "outd3.odm", "oute3.odm"]
+    );
+    assert!(!lake[2].offered(6, |_| false));
+    assert!(lake[2].offered(6, |bit| bit == 168));
     let mist = &services.routes(57)[0];
     assert_eq!(
         (&*mist.map, mist.days, mist.xyz, mist.heading),

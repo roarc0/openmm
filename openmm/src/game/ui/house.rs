@@ -14,6 +14,7 @@ pub(crate) enum Service {
     Browse(Stock),
     Food { days: i32, price: i32 },
     Travel { route: usize, price: i32 },
+    FixPrices,
     Train,
     Pack(ItemService),
     Room(i32),
@@ -23,30 +24,6 @@ pub(crate) enum Service {
     Drink,
     Tip,
 }
-impl Service {
-    fn label(self) -> Label {
-        match self {
-            Self::Food { .. } => Label::FillPacks,
-            Self::Travel { .. } => Label::Route,
-            Self::Train => Label::Train,
-            Self::Pack(ItemService::Sell) => Label::Sell,
-            Self::Pack(ItemService::Repair) => Label::Repair,
-            Self::Pack(ItemService::Identify) => Label::Identify,
-            Self::Room(_) => Label::Room,
-            Self::Study(_) => Label::Study,
-            Self::Heal => Label::Heal,
-            Self::Drink => Label::Drink,
-            Self::Tip => Label::Tip,
-            Self::Donate => Label::Donate,
-            Self::Bank(true) => Label::Deposit,
-            Self::Bank(false) => Label::Withdraw,
-            Self::Browse(Stock::Standard) => Label::Buy,
-            Self::Browse(Stock::Special) => Label::Special,
-            Self::Browse(Stock::Guild) => Label::BuySpells,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Quote {
     Price(i32),
@@ -163,28 +140,29 @@ impl HouseProfile {
     }
 
     pub(crate) fn init_services(&mut self, screen: &str, text: &GlobalText) {
-        let actions = match screen {
-            "bank" => vec![Service::Bank(true), Service::Bank(false)],
-            "weapon_shop" | "armor_shop" | "magic_shop" => {
-                vec![
-                    Service::Browse(Stock::Standard),
-                    Service::Browse(Stock::Special),
-                    Service::Pack(ItemService::Sell),
-                    Service::Pack(ItemService::Identify),
-                    Service::Pack(ItemService::Repair),
-                ]
-            }
-            "general_store" => vec![
-                Service::Browse(Stock::Standard),
-                Service::Pack(ItemService::Sell),
-                Service::Pack(ItemService::Identify),
+        let actions: &[(Service, Label)] = match screen {
+            "bank" => &[
+                (Service::Bank(true), Label::Deposit),
+                (Service::Bank(false), Label::Withdraw),
             ],
-            "guild" if (119..=140).contains(&self.id) => vec![Service::Browse(Stock::Guild)],
-            _ => Vec::new(),
+            "weapon_shop" | "armor_shop" | "magic_shop" => &[
+                (Service::Browse(Stock::Standard), Label::Buy),
+                (Service::Browse(Stock::Special), Label::Special),
+                (Service::Pack(ItemService::Sell), Label::Sell),
+                (Service::Pack(ItemService::Identify), Label::Identify),
+                (Service::Pack(ItemService::Repair), Label::Repair),
+            ],
+            "general_store" => &[
+                (Service::Browse(Stock::Standard), Label::Buy),
+                (Service::Pack(ItemService::Sell), Label::Sell),
+                (Service::Pack(ItemService::Identify), Label::Identify),
+            ],
+            "guild" if (119..=140).contains(&self.id) => &[(Service::Browse(Stock::Guild), Label::BuySpells)],
+            _ => &[],
         };
         self.services.clear();
-        for action in actions {
-            self.add_service(action, text.get(action.label()).unwrap_or_default().into());
+        for &(action, label) in actions {
+            self.add_service(action, text.get(label).unwrap_or_default().into());
         }
         if screen == "bank" {
             self.balance_label = text.get(Label::Balance).unwrap_or_default().into();

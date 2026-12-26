@@ -2,7 +2,7 @@
 
 [MM6 guide](README.md) · [Evidence and method](evidence.md)
 
-Scheduled houses 48–67 have three route slots beginning at 0xC43A0. The selector at dump line 189955 uses (house − 48) × 3 + slot. Each zero-based index selects a 32-byte record at 0xC3F20. A repeated slot must not be blindly sold as another destination. House 68 (The Enterprise) has a separate selector according to the current house service reader. Check that interaction separately. Do not interpret bytes beyond the normal table as valid routes. See [world](world.md).
+Scheduled houses 48–67 have three route slots beginning at 0xC43A0. The selector at dump line 189955 uses (house − 48) × 3 + slot. Each zero-based index selects a 32-byte record at 0xC3F20. A repeated slot must not be blindly sold as another destination. OUTC2.EVT event 52 opens house 68 (Enterprise). Its 2DEvents note describes a free destination picker. In the installed executable the regular slot read at 0x49D13B and purchase at 0x49D6FD both address 0x4C43DC for the first choice, overlapping weapon stock. OpenMM uses the three observed indices explicitly to avoid coupling routes to weapon data. Verify these choices in a live original session. See [world](world.md).
 
 House | Type | Region | Raw slots
 --- | --- | --- | ---
@@ -26,7 +26,7 @@ House | Type | Region | Raw slots
 65 | Boats | E1,N isle | 33, 33, 33
 66 | Boats | D2,R isle | 34, 34, 34
 67 | Boats | D2,L isle | 35, 35, 35
-68 | Boats | C2, Lake | Special selector, verify
+68 | Boats | C2, Lake | 1, 0, 20 (overlap)
 
 ## Routes
 

@@ -443,3 +443,9 @@ Check a disabled speaker at a shop and tavern (0x49A856, 0x49EDE2), then switch 
 Advanced is an OpenMM addition. The layout test uses the installed calendar art and fonts. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover save and cancel, independent map boundaries and preservation of unrelated settings.
 
 For a live comparison, select Classic, walk with the cursor free, hover a door and click it away from center. Check that the pointer stays visible after leaving. Repeat indoors and outdoors with F3, then compare the attack and inspection targets. Check the boundary lines separately with the debug HUD on.
+
+### Stable agreements
+
+After accepting Lady Fleise’s quest, check Price Fixing (NPCtopic 99) at houses 48–56, including on days with no departures. MM6 0x4992AA requires Q116 and a missing agreement bit (house + 99). Command 74 at 0x49D575 shows NPCtext 136 and records the agreement. Only the ninth unlocks Q117. The campaign test stable_reward_changes_on_the_31st_midnight now visits each stable, checkpoints midway and verifies both deadline rewards through GLOBAL.EVT. For the lake boat, see [transport](travel.md).
+
+For fixed NPCs, regional_news_survives_a_checkpoint_without_replacing_quest_topics checks Maria’s saved news and quest topic in the same conversation.

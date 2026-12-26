@@ -510,6 +510,20 @@ pub(crate) fn handle(
                         house.services[index].label = training_label(member, entry, limit, &assets, &save);
                         play(HouseCue::Training, &mut sfx);
                     }
+                    Service::FixPrices => {
+                        let vars = &mut state.game_vars;
+                        let Some(bit) = stable_agreement(house_id, vars) else {
+                            continue;
+                        };
+                        // 0x49d575 sets the local agreement, then checks all nine before
+                        // enabling Lady Fleise's GLOBAL.EVT turn-in.
+                        vars.set_qbit(bit);
+                        if (147..=155).all(|n| vars.has_qbit(n)) {
+                            vars.set_qbit(117);
+                        }
+                        house.reply = assets.npctext().and_then(|t| t.get(136)).map(|r| r.text.clone());
+                        house.services[index].label.clear();
+                    }
                     Service::Travel { route, price } => {
                         let Some(destination) = db.services.routes(house_id).get(route) else {
                             continue;
@@ -836,6 +850,15 @@ fn guild_notice(house: &mut HouseProfile, member: &PartyMember, assets: &GameAss
     }
 }
 
+// 0x4992aa tests stable type, the accepted quest and house + 99.
+fn stable_agreement(id: u32, vars: &GameVariables) -> Option<i32> {
+    if !(48..=56).contains(&id) || !vars.has_qbit(116) {
+        return None;
+    }
+    let bit = id as i32 + 99;
+    (!vars.has_qbit(bit)).then_some(bit)
+}
+
 fn requires_speaker(screen: &str) -> bool {
     matches!(
         screen,
@@ -968,6 +991,11 @@ pub(super) fn add_services(
             } else {
                 label(Label::Fare).replace("%d", &price.to_string())
             };
+            if stable_agreement(entry.id, vars).is_some()
+                && let Some(topic) = assets.npctopic().and_then(|t| t.get(99))
+            {
+                profile.add_service(Service::FixPrices, topic.topic.clone());
+            }
         }
         _ => {}
     }
