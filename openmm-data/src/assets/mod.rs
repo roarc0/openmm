@@ -36,6 +36,7 @@ pub mod font;
 pub mod global_text;
 pub mod house_services;
 pub mod image;
+pub mod interface;
 pub mod items;
 pub mod lod_data;
 pub mod mapstats;

@@ -1,5 +1,5 @@
 //! Class growth and attribute effects from MM6.exe, used by 0x481ea0 and 0x482090.
-use crate::{Assets, save::character::SaveCharacter};
+use crate::save::character::SaveCharacter;
 
 #[test]
 #[ignore = "requires installed MM6.exe"]
@@ -19,6 +19,7 @@ fn class_and_endurance_change_maxima() {
 }
 
 pub struct Growth {
+    skills: [[u8; 31]; 6],
     hp: [u8; 6],
     sp: [u8; 6],
     hp_factor: [u8; 18],
@@ -26,12 +27,13 @@ pub struct Growth {
     effects: [(i16, i8); 29],
 }
 impl Growth {
-    pub(super) fn load(assets: &Assets) -> Option<Self> {
-        let path = crate::utils::find_path_case_insensitive(assets.game_dir().parent()?, "MM6.exe")?;
-        let data = std::fs::read(path).ok()?;
-        if !data.starts_with(b"MZ") {
-            return None;
-        }
+    pub fn can_learn(&self, class: u8, skill: usize) -> bool {
+        self.skills
+            .get(usize::from(class / 3))
+            .and_then(|row| row.get(skill))
+            .is_some_and(|v| *v != 0)
+    }
+    pub(super) fn read(data: &[u8]) -> Option<Self> {
         let thresholds = data.get(0xc2860..0xc2860 + 58)?;
         let bonuses = data.get(0xc289c..0xc289c + 29)?;
         let effects: [(i16, i8); 29] = std::array::from_fn(|i| {
@@ -44,6 +46,7 @@ impl Growth {
             return None;
         }
         Some(Self {
+            skills: std::array::from_fn(|i| data[0xc2694 + i * 31..0xc2694 + (i + 1) * 31].try_into().unwrap()),
             hp: data.get(0xc2630..0xc2636)?.try_into().ok()?,
             sp: data.get(0xc2638..0xc263e)?.try_into().ok()?,
             hp_factor: data.get(0xc2640..0xc2652)?.try_into().ok()?,

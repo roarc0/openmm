@@ -320,6 +320,9 @@ impl SaveCharacter {
         (self.raw[0x1578] as i8, self.raw[0x157a] as i8)
     }
     pub fn reset_progression(&mut self) {
+        for id in GUILD_AWARDS {
+            self.raw[AWARDS_OFFSET + usize::from(id / 8)] &= !(0x80 >> (id % 8));
+        }
         self.clear_conditions();
         self.raw[LEVEL_OFFSET + 2..LEVEL_OFFSET + 4].fill(0);
         self.raw[0x1578] = 0;
@@ -328,5 +331,103 @@ impl SaveCharacter {
         self.skill_points = 0;
         self.experience = 0;
         self.recovery_delay = 0;
+    }
+}
+
+#[test]
+fn guild_award_is_a_per_character_msb_first_bit() {
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    c.grant_guild_award(64);
+    assert_eq!(c.to_bytes()[0x87], 0x80);
+    assert!(c.has_guild_award(64));
+    assert!(!c.has_guild_award(65));
+    c.grant_guild_award(80);
+    c.reset_progression();
+    assert!(!c.has_guild_award(64));
+    assert!(!c.has_guild_award(80));
+}
+
+const GUILD_AWARDS: std::ops::RangeInclusive<u8> = 64..=80;
+const AWARDS_OFFSET: usize = 0x7f;
+impl SaveCharacter {
+    pub fn has_guild_award(&self, id: u8) -> bool {
+        GUILD_AWARDS.contains(&id) && self.raw[AWARDS_OFFSET + usize::from(id / 8)] & (0x80 >> (id % 8)) != 0
+    }
+    pub fn grant_guild_award(&mut self, id: u8) {
+        if GUILD_AWARDS.contains(&id) {
+            self.raw[AWARDS_OFFSET + usize::from(id / 8)] |= 0x80 >> (id % 8);
+        }
+    }
+}
+
+#[test]
+fn spell_flags_and_quick_spell_roundtrip() {
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    c.skills[13] = 1;
+    c.initialize_spells();
+    assert_eq!(c.spell_page(), Some(1));
+    assert!(c.knows_spell(12));
+    assert!(!c.knows_spell(11));
+    assert!(!c.set_ready_spell(13));
+    assert!(c.set_ready_spell(12));
+    let mut saved = SaveCharacter::parse(&c.to_bytes());
+    assert_eq!(saved.ready_spell(), 12);
+    assert!(saved.set_ready_spell(0));
+    assert_eq!(saved.ready_spell(), 0);
+}
+
+const SPELL_FLAGS: usize = 0xbf;
+const SPELL_PAGE: usize = 0x152e;
+const READY_SPELL: usize = 0x152f;
+pub const SCHOOLS: usize = 9;
+pub const PER_SCHOOL: usize = 11;
+const FIRST_MAGIC: usize = 12;
+impl SaveCharacter {
+    pub fn school_skill(&self, page: usize) -> u8 {
+        if page < SCHOOLS {
+            self.skills[FIRST_MAGIC + page]
+        } else {
+            0
+        }
+    }
+    pub fn spell_page(&self) -> Option<usize> {
+        let page = self.raw[SPELL_PAGE] as usize;
+        if self.school_skill(page) != 0 {
+            Some(page)
+        } else {
+            (0..SCHOOLS).find(|&p| self.school_skill(p) != 0)
+        }
+    }
+    pub fn select_school(&mut self, page: usize) -> bool {
+        if self.school_skill(page) == 0 {
+            return false;
+        }
+        self.raw[SPELL_PAGE] = page as u8;
+        true
+    }
+    pub fn knows_spell(&self, id: usize) -> bool {
+        (1..=PER_SCHOOL * SCHOOLS).contains(&id) && self.raw[SPELL_FLAGS + id - 1] != 0
+    }
+    pub fn ready_spell(&self) -> usize {
+        self.raw[READY_SPELL] as usize
+    }
+    pub fn set_ready_spell(&mut self, id: usize) -> bool {
+        if id != 0 && (!self.knows_spell(id) || self.school_skill((id - 1) / PER_SCHOOL) == 0) {
+            return false;
+        }
+        self.raw[READY_SPELL] = id as u8;
+        true
+    }
+    /// The initial spell of each starting school is at 0xbf + page * 11.
+    pub fn initialize_spells(&mut self) {
+        self.raw[SPELL_FLAGS..SPELL_FLAGS + PER_SCHOOL * SCHOOLS].fill(0);
+        self.raw[READY_SPELL] = 0;
+        self.raw[SPELL_PAGE] = 0;
+        for page in 0..SCHOOLS {
+            if self.school_skill(page) != 0 {
+                self.raw[SPELL_FLAGS + page * PER_SCHOOL] = 1;
+            }
+        }
+        self.raw[SPELL_PAGE] = self.spell_page().unwrap_or_default() as u8;
     }
 }

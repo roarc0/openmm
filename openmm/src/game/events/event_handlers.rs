@@ -82,22 +82,13 @@ pub(super) fn handle_speak_in_house(
         .as_ref()
         .is_some_and(|clock| !entry.open_at(clock.hour()))
     {
-        use crate::game::player::party::portrait::Speech;
-        let portrait = party.members[0].portrait;
+        use super::reactions::{Cue, Reaction};
+        audio.reactions.write(Reaction::house(0, Cue::Closed));
         ui.footer.set_status(
             &entry.closed_message(&game_assets.data().text),
             2.,
             time.elapsed_secs_f64(),
         );
-        if let Some(manager) = audio.sound_manager.as_deref()
-            && let Some(&variant) = portrait.available_variants(Speech::Closed, manager).first()
-        {
-            play_ui_sound_named(
-                &portrait.voice_name(Speech::Closed, variant),
-                Some(manager),
-                &mut audio.ui_sound,
-            );
-        }
         return;
     }
     ui.footer.dismiss_status();
@@ -118,7 +109,6 @@ pub(super) fn handle_speak_in_house(
         .or_else(|| movie.map(|m| m.portrait).filter(|id| *id != 0));
     let mut profile = HouseProfile {
         id: house_id,
-        multiplier: entry.val,
         balance: vars.bank_gold,
         movie: movie.map(|m| m.name.clone()),
         panel: movie.and_then(|m| game_assets.load_icon(&format!("EVPAN{:03}", m.panel), images)),

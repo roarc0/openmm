@@ -64,11 +64,13 @@ pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
             }
             let fragment = dir.join("parts").join(format!("{part}.ron"));
             let extra: Screen = ron::from_str(&read(&fragment)?).map_err(|e| format!("Part {part} for {id}: {e}"))?;
-            for element in extra.elements {
-                if screen.elements.iter().any(|e| e.id() == element.id()) {
-                    return Err(format!("Duplicate element {} for {id}", element.id()));
+            for template in extra.elements {
+                for element in expand_grid(template)? {
+                    if screen.elements.iter().any(|e| e.id() == element.id()) {
+                        return Err(format!("Duplicate element {} for {id}", element.id()));
+                    }
+                    screen.elements.push(element);
                 }
-                screen.elements.push(element);
             }
             screen.keys.extend(extra.keys);
             screen.on_load.extend(extra.on_load);
@@ -178,4 +180,36 @@ pub fn load_texture_with_transparency(
             _ => false,
         });
     })
+}
+
+/// Expand a rectangular image grid once at load time. All copies are ordinary
+/// editable elements with the cell number substituted in IDs, bindings and actions.
+fn expand_grid(element: super::ScreenElement) -> Result<Vec<super::ScreenElement>, String> {
+    let Some(img) = element.as_image() else {
+        return Ok(vec![element]);
+    };
+    let Some(grid) = img.bindings.get("grid") else {
+        return Ok(vec![element]);
+    };
+    let (cols, rows) = grid
+        .split_once('x')
+        .and_then(|(w, h)| Some((w.parse::<usize>().ok()?, h.parse::<usize>().ok()?)))
+        .filter(|(w, h)| *w > 0 && *h > 0 && w.saturating_mul(*h) <= 1024)
+        .ok_or_else(|| format!("Invalid grid {grid} for {}", img.id))?;
+    let mut result = Vec::with_capacity(cols * rows);
+    for i in 0..cols * rows {
+        let mut cell = img.clone();
+        cell.position.0 += (i % cols) as f32 * cell.size.0;
+        cell.position.1 += (i / cols) as f32 * cell.size.1;
+        cell.bindings.remove("grid");
+        for value in std::iter::once(&mut cell.id)
+            .chain(cell.bindings.values_mut())
+            .chain(cell.on_click.iter_mut())
+            .chain(cell.on_hover.iter_mut())
+        {
+            *value = value.replace("{index}", &i.to_string());
+        }
+        result.push(super::ScreenElement::Image(cell));
+    }
+    Ok(result)
 }

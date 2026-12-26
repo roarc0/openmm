@@ -26,6 +26,10 @@
             source: "npc.name", fit_width: true, font: "smallnum", color: "white", align: "center",
         )),
         Text((
+            id: "invitation", position: (485.0, 126.0), size: (144.0, 17.0), z: 41,
+            source: "npc.invitation", fit_width: true, font: "smallnum", color: "gold", align: "center",
+        )),
+        Text((
             id: "topic_0", position: (485.0, 153.0), size: (144.0, 18.0), z: 41,
             source: "npc.topic_0", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
             hover_color: Some("yellow"), on_click: ["NpcTopic(\"0\")"],

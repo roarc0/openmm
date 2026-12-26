@@ -34,6 +34,14 @@ impl Plugin for ScreenRuntimePlugin {
         app.add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()
             .add_message::<CreationAction>()
+            .add_message::<super::spellbook::Command>()
+            .add_systems(
+                Update,
+                super::spellbook::update
+                    .after(process_pending_actions)
+                    .before(text_update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .init_resource::<ScreenLayers>()
             .init_resource::<crate::game::ui::journal::Journal>()
             .add_systems(

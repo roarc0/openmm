@@ -2,6 +2,7 @@
 //! own game state mutations.
 use crate::screens::PropertySource;
 use bevy::prelude::*;
+use openmm_data::save::inventory::{ItemService, PackItem};
 use openmm_data::{
     assets::global_text::{GlobalText, Label},
     save::inventory::Stock,
@@ -14,6 +15,9 @@ pub(crate) enum Service {
     Food { days: i32, price: i32 },
     Travel { route: usize, price: i32 },
     Train(usize),
+    Pack(ItemService),
+    Room(i32),
+    Study(usize),
     Heal(usize),
     Donate,
 }
@@ -23,6 +27,11 @@ impl Service {
             Self::Food { .. } => Label::FillPacks,
             Self::Travel { .. } => Label::Route,
             Self::Train(_) => Label::Train,
+            Self::Pack(ItemService::Sell) => Label::Sell,
+            Self::Pack(ItemService::Repair) => Label::Repair,
+            Self::Pack(ItemService::Identify) => Label::Identify,
+            Self::Room(_) => Label::Room,
+            Self::Study(_) => Label::Study,
             Self::Heal(_) => Label::Heal,
             Self::Donate => Label::Donate,
             Self::Bank(true) => Label::Deposit,
@@ -34,11 +43,17 @@ impl Service {
     }
 }
 
+pub(crate) struct PackOffer {
+    pub image: Handle<Image>,
+    pub item: PackItem,
+    pub price: i32,
+    pub name: String,
+}
 pub(crate) struct Offer {
     pub image: Handle<Image>,
     pub name: String,
     pub size: (usize, usize),
-    pub price: i32,
+    pub value: i32,
     pub id: u16,
 }
 #[derive(Default)]
@@ -48,6 +63,16 @@ pub(crate) enum Page {
     Amount {
         deposit: bool,
         digits: String,
+    },
+    Study {
+        skill: usize,
+        names: [String; 4],
+    },
+    Pack {
+        service: ItemService,
+        items: Vec<Option<PackOffer>>,
+        recipient: usize,
+        names: [String; 4],
     },
     Goods {
         stock: Stock,
@@ -62,8 +87,8 @@ pub(crate) enum Page {
 pub struct HouseProfile {
     pub id: u32,
     pub(crate) trained: bool,
+    pub(crate) direct_dialogue: bool,
     pub(crate) notice: String,
-    pub multiplier: f32,
     pub balance: i32,
     pub(crate) page: Page,
     pub(crate) services: Vec<ServiceRow>,
@@ -85,6 +110,12 @@ pub(crate) struct ServiceRow {
 }
 
 impl HouseProfile {
+    pub(crate) fn sole_resident(&self) -> Option<i32> {
+        match self.residents.as_slice() {
+            [(id, _)] if self.services.is_empty() && self.owner_name.trim().is_empty() => Some(*id),
+            _ => None,
+        }
+    }
     pub(crate) fn add_service(&mut self, action: Service, label: String) {
         self.services.push(ServiceRow { action, label });
     }
@@ -120,9 +151,20 @@ impl HouseProfile {
         let actions = match screen {
             "bank" => vec![Service::Bank(true), Service::Bank(false)],
             "weapon_shop" | "armor_shop" | "magic_shop" => {
-                vec![Service::Browse(Stock::Standard), Service::Browse(Stock::Special)]
+                vec![
+                    Service::Browse(Stock::Standard),
+                    Service::Browse(Stock::Special),
+                    Service::Pack(ItemService::Sell),
+                    Service::Pack(ItemService::Identify),
+                    Service::Pack(ItemService::Repair),
+                ]
             }
-            "general_store" => vec![Service::Browse(Stock::Standard)],
+            "general_store" => vec![
+                Service::Browse(Stock::Standard),
+                Service::Pack(ItemService::Sell),
+                Service::Pack(ItemService::Identify),
+            ],
+            "guild" if (119..=140).contains(&self.id) => vec![Service::Browse(Stock::Guild)],
             _ => Vec::new(),
         };
         self.services.clear();
@@ -158,17 +200,20 @@ impl PropertySource for HouseProfile {
         let indexed = |prefix: &str| path.strip_prefix(prefix)?.parse::<usize>().ok();
         if let Some(i) = indexed("service_") {
             return match &self.page {
+                Page::Study { names, .. } => names.get(i).cloned(),
                 Page::Main => self.services.get(i).map(|row| row.label.clone()),
                 Page::Amount { deposit, .. } if i == 0 => {
                     self.services.get(usize::from(!deposit)).map(|row| row.label.clone())
                 }
-                Page::Goods { names, recipient, .. } => names.get(i).map(|name| {
-                    if i == *recipient {
-                        format!("> {name} <")
-                    } else {
-                        name.clone()
-                    }
-                }),
+                Page::Pack { names, recipient, .. } | Page::Goods { names, recipient, .. } => {
+                    names.get(i).map(|name| {
+                        if i == *recipient {
+                            format!("> {name} <")
+                        } else {
+                            name.clone()
+                        }
+                    })
+                }
                 _ => None,
             };
         }
@@ -190,4 +235,21 @@ impl PropertySource for HouseProfile {
             _ => None,
         }
     }
+}
+
+#[test]
+fn one_resident_without_a_proprietor_goes_directly_to_dialogue() {
+    let mut profile = HouseProfile {
+        residents: vec![(7, "Resident".into())],
+        ..default()
+    };
+    assert_eq!(profile.sole_resident(), Some(7));
+    profile.services.push(ServiceRow {
+        action: Service::Bank(true),
+        label: "Deposit".into(),
+    });
+    assert_eq!(profile.sole_resident(), None);
+    profile.services.clear();
+    profile.residents.push((8, "Other".into()));
+    assert_eq!(profile.sole_resident(), None);
 }

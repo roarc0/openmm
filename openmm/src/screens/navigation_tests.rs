@@ -299,3 +299,18 @@ fn shop_racks_follow_mm6_rows_and_bank_owns_enter() {
         assert_eq!(layers.binds_key(bevy::prelude::KeyCode::Enter), id == "bank");
     }
 }
+
+#[test]
+fn shop_grid_expands_to_native_backpack_cells() {
+    let screens = screens();
+    for id in ["armor_shop", "general_store", "weapon_shop", "magic_shop"] {
+        let grid: Vec<_> = screens[id]
+            .elements
+            .iter()
+            .filter(|e| e.id().starts_with("pack_cell_"))
+            .collect();
+        assert_eq!(grid.len(), 126);
+        assert_eq!(grid[125].position(), (431., 272.));
+        assert_eq!(grid[125].on_click()[0], r#"ServiceItem("125")"#);
+    }
+}

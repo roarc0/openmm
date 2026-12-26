@@ -6,6 +6,7 @@
         Image((id: "book", position: (8.0, 8.0), size: (460.0, 344.0), z: 40, states: {"default": (texture: "icons/book")}, )),
         Image((id: "tabexit", position: (360.0, 332.0), size: (55.0, 17.0), z: 45, states: {"default": (texture: "icons/tabexit")}, transparent_color: "cyan", on_click: ["CloseWindow()"],)),
         Image((id: "overview", position: (97.0, 49.0), size: (265.0, 264.0), z: 41, states: {"default": (texture: "icons/pagemask")}, bindings: {"source": "map.overview"},)),
+        Image((id: "player_marker", position: (0.0, 0.0), size: (7.0, 7.0), z: 43, hidden: true, bindings: {"source": "map.player"},)),
         Image((id: "mapbordr", position: (75.0, 22.0), size: (309.0, 306.0), z: 42, states: {"default": (texture: "icons/mapbordr")}, transparent_color: "cyan",)),
         Text((id: "location", source: "player.map_name", position: (8.0, 20.0), size: (460.0, 30.0), z: 44, font: "book2", color: "black", align: "center")),
     ],

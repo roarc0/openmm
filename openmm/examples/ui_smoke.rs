@@ -37,6 +37,8 @@ fn exercise(
         KeyCode::Escape,
         KeyCode::KeyZ,
         KeyCode::Escape,
+        KeyCode::KeyC,
+        KeyCode::Escape,
         KeyCode::KeyI,
         KeyCode::Escape,
     ];

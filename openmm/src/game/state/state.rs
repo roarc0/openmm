@@ -88,6 +88,7 @@ impl Default for PlayerRuntimeState {
 
 #[derive(Clone)]
 pub struct MapRuntimeState {
+    pub display_name: Option<String>,
     pub name: MapName,
     pub map_x: char,
     pub map_y: char,
@@ -114,6 +115,7 @@ impl Default for MapRuntimeState {
     fn default() -> Self {
         Self {
             name: MapName::Outdoor(OdmName::default()),
+            display_name: None,
             map_x: 'e',
             map_y: '3',
         }
@@ -222,9 +224,11 @@ impl PropertySource for WorldState {
             "flying" => Some(self.game_vars.flying.to_string()),
             "npcs_in_party" => Some(self.game_vars.npcs_in_party.to_string()),
             "circus_prize" => Some(self.game_vars.total_circus_prize.to_string()),
-            "map_name" => Some(match &self.map.name {
-                MapName::Outdoor(odm) => odm.base_name(),
-                MapName::Indoor(name) => name.clone(),
+            "map_name" => self.map.display_name.clone().or_else(|| {
+                Some(match &self.map.name {
+                    MapName::Outdoor(odm) => odm.base_name(),
+                    MapName::Indoor(name) => name.clone(),
+                })
             }),
             "map_x" => Some(self.map.map_x.to_string()),
             "map_y" => Some(self.map.map_y.to_string()),

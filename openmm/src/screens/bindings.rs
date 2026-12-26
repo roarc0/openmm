@@ -134,6 +134,8 @@ fn house_interior(
 
 #[derive(Component)]
 pub(super) enum StockArt {
+    Pack,
+    PackItem(usize),
     Shelf,
     Item(usize),
 }
@@ -158,7 +160,20 @@ fn stock_art(
         return;
     }
     for (art, element, mut node, mut vis, mut rect) in &mut nodes {
+        use crate::game::ui::house::Page;
+        if matches!(art, StockArt::Pack) {
+            *vis = if matches!(profile.page, Page::Pack { .. }) {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            continue;
+        }
         let image = match art {
+            StockArt::PackItem(i) => match &profile.page {
+                Page::Pack { items, .. } => items.get(*i).and_then(Option::as_ref).map(|item| &item.image),
+                _ => None,
+            },
             StockArt::Shelf if matches!(profile.page, crate::game::ui::house::Page::Goods { .. }) => {
                 shelf.as_ref().map(|s| &s.image)
             }
@@ -171,7 +186,7 @@ fn stock_art(
         };
         node.image = image.clone();
         *vis = Visibility::Inherited;
-        if let StockArt::Item(_) = art
+        if matches!(art, StockArt::Item(_) | StockArt::PackItem(_))
             && let Some(texture) = images.get(image)
             && let Some(layout) = layers
                 .screens
@@ -181,7 +196,12 @@ fn stock_art(
         {
             let size = texture.size().as_vec2();
             let mut pos = Vec2::from(layout.position);
-            pos.x -= (size.x / 2.).floor();
+            if matches!(art, StockArt::PackItem(_)) {
+                let cell = Vec2::from(layout.size);
+                pos += (((size / cell).ceil() * cell - size) * 0.5).floor();
+            } else {
+                pos.x -= (size.x / 2.).floor();
+            }
             if layout.bindings.get("anchor").is_some_and(|a| a == "bottom") {
                 pos.y -= size.y;
             }
@@ -273,6 +293,11 @@ fn compass_scroll(
 
 // ── Minimap ────────────────────────────────────────────────────────────────
 
+fn map_location(position: Vec3) -> Vec2 {
+    let span = 128. * openmm_data::odm::ODM_TILE_SCALE;
+    Vec2::new(position.x, position.z) / span + Vec2::splat(0.5)
+}
+
 /// Load minimap texture and scroll based on player position.
 fn minimap_scroll(
     player_q: Query<&Transform, With<Player>>,
@@ -283,6 +308,8 @@ fn minimap_scroll(
     cfg: Res<GameConfig>,
     mut query: Query<(&CroppedImage, &MinimapBinding, &mut Node, &mut ImageNode)>,
     mut overview: Query<(&mut ImageNode, &mut Visibility), (With<MapOverview>, Without<MinimapBinding>)>,
+    mut markers: Query<(&OverviewMarker, &mut Node, &mut Visibility), (Without<MinimapBinding>, Without<MapOverview>)>,
+    layers: Res<super::runtime::ScreenLayers>,
     mut last_map: Local<String>,
     mut map_handle: Local<Option<Handle<Image>>>,
 ) {
@@ -319,6 +346,25 @@ fn minimap_scroll(
         }
     }
 
+    let overview_layout = layers
+        .screens
+        .values()
+        .flat_map(|screen| &screen.elements)
+        .filter_map(|element| element.as_image())
+        .find(|img| img.bindings.get("source").is_some_and(|s| s == "map.overview"));
+    for (marker, mut node, mut vis) in &mut markers {
+        *vis = Visibility::Hidden;
+        if map_handle.is_some()
+            && let Some(layout) = overview_layout
+            && let Ok(player) = player_q.single()
+        {
+            let pos = Vec2::from(layout.position)
+                + map_marker(map_location(player.translation), layout.size.into(), marker.0);
+            node.left = Val::Percent(pos.x / REF_W * 100.);
+            node.top = Val::Percent(pos.y / REF_H * 100.);
+            *vis = Visibility::Inherited;
+        }
+    }
     let Some(handle) = map_handle.as_ref() else {
         // Indoor or no map — hide the minimap.
         let offscreen = Val::Px(-9999.0);
@@ -332,11 +378,7 @@ fn minimap_scroll(
 
     let Ok(player_tf) = player_q.single() else { return };
 
-    use openmm_data::odm::ODM_TILE_SCALE;
-    let terrain_size = 128.0 * ODM_TILE_SCALE;
-    let half = terrain_size / 2.0;
-    let nx = (player_tf.translation.x + half) / terrain_size;
-    let nz = (player_tf.translation.z + half) / terrain_size;
+    let Vec2 { x: nx, y: nz } = map_location(player_tf.translation);
 
     for (crop, minimap, mut node, mut img_node) in &mut query {
         let crop_w_px = crop.crop_w * sx;
@@ -551,3 +593,18 @@ pub(super) fn frame_animation_tick(
         }
     }
 }
+
+#[test]
+fn overview_centers_marker_and_clamps_it_to_the_page() {
+    let size = Vec2::new(265., 264.);
+    let arrow = Vec2::splat(7.);
+    assert_eq!(map_marker(Vec2::splat(0.5), size, arrow), Vec2::new(129., 129.));
+    assert_eq!(map_marker(Vec2::new(-1., 1.), size, arrow), Vec2::new(0., 257.));
+}
+fn map_marker(location: Vec2, size: Vec2, arrow: Vec2) -> Vec2 {
+    (location * size - arrow * 0.5)
+        .round()
+        .clamp(Vec2::ZERO, (size - arrow).max(Vec2::ZERO))
+}
+#[derive(Component)]
+pub(super) struct OverviewMarker(pub Vec2);

@@ -1,1 +1,1 @@
-Compose(base: "building", parts: ["shop_services", "weapon_rack"])
+Compose(base: "building", parts: ["shop_services", "weapon_rack", "pack"])

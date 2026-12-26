@@ -13,6 +13,7 @@ pub(crate) mod property_source;
 pub(crate) mod runtime;
 pub(crate) mod scripting;
 mod setup;
+pub(crate) mod spellbook;
 pub mod ui_assets;
 mod video;
 

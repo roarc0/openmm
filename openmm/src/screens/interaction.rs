@@ -572,6 +572,7 @@ pub(super) struct ScreenActionParams<'w, 's> {
     pub cursor_query: Query<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
     pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
     pub map_events: Option<Res<'w, crate::game::events::MapEvents>>,
+    pub spells: MessageWriter<'w, super::spellbook::Command>,
     pub house_commands: MessageWriter<'w, crate::game::events::houses::HouseAction>,
     pub house: Option<ResMut<'w, crate::game::ui::HouseProfile>>,
     pub journal: ResMut<'w, crate::game::ui::journal::Journal>,
@@ -690,8 +691,31 @@ pub(super) fn process_pending_actions(
                     let Some(npc) = params.npc.as_mut() else {
                         continue;
                     };
+                    use crate::game::events::houses::HouseAction;
+                    if npc.membership.is_some() {
+                        let choice = match action {
+                            Action::NpcTopic(i) => Some(i),
+                            Action::DayTopic => Some(3),
+                            _ => None,
+                        };
+                        if let Some(i) = choice {
+                            params.house_commands.write(HouseAction::Join(i));
+                            continue;
+                        }
+                    }
                     match action {
                         Action::NpcTopic(index) => {
+                            if let Some((id, _)) = npc.topics.get(index)
+                                && params
+                                    .game_assets
+                                    .data()
+                                    .houses
+                                    .as_ref()
+                                    .is_some_and(|db| db.services.membership(*id).is_some())
+                            {
+                                params.house_commands.write(HouseAction::Membership(*id));
+                                continue;
+                            }
                             if let Some((id, _)) = npc.topics.get(index)
                                 && let Some(global) = params.map_events.as_ref().and_then(|me| me.global.as_ref())
                                 && let Some(queue) = params.event_queue.as_mut()
@@ -710,6 +734,9 @@ pub(super) fn process_pending_actions(
                         }
                     }
                 }
+                Action::Spell(command) => {
+                    params.spells.write(command);
+                }
                 Action::House(command) => {
                     params.house_commands.write(command);
                 }
@@ -724,6 +751,11 @@ pub(super) fn process_pending_actions(
                 Action::TurnPage(delta) => params.journal.turn(delta),
                 Action::Journal(section) => params.journal.select(section),
                 Action::ShowScreen(id) => {
+                    if matches!(id.as_str(), "ingame_menu_map" | "spellbook")
+                        && let Some(mut ui) = ui_action_set.p0()
+                    {
+                        ui.footer.dismiss_status();
+                    }
                     info!("action: ShowScreen(\"{}\")", id);
                     show_screen(
                         &id,
@@ -810,7 +842,15 @@ pub(super) fn process_pending_actions(
                                 queue.take_dialogue();
                             }
                             if ui_mode == Some(UiMode::NpcDialogue)
-                                && params.house.is_some()
+                                && let Some(npc) = params.npc.as_mut()
+                                && npc.membership.take().is_some()
+                            {
+                                npc.invitation = None;
+                                npc.greeting_text = None;
+                                continue;
+                            }
+                            if ui_mode == Some(UiMode::NpcDialogue)
+                                && params.house.as_ref().is_some_and(|h| !h.direct_dialogue)
                                 && let Some(mut ui) = ui_action_set.p0()
                             {
                                 commands.remove_resource::<crate::game::actors::npc_dialogue::NpcPortrait>();

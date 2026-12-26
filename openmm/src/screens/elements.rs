@@ -468,6 +468,14 @@ pub(super) fn spawn_image_element(
                     });
                 }
             }
+            Some("house.pack") => {
+                entity.insert(super::bindings::StockArt::Pack);
+            }
+            Some("house.pack_item") => {
+                if let Some(index) = img.bindings.get("slot").and_then(|s| s.parse().ok()) {
+                    entity.insert(super::bindings::StockArt::PackItem(index));
+                }
+            }
             Some("house.shelf") => {
                 entity.insert(super::bindings::StockArt::Shelf);
             }
@@ -484,6 +492,20 @@ pub(super) fn spawn_image_element(
             }
             Some("house.portrait") => {
                 entity.insert(super::bindings::HouseArt::Portrait);
+            }
+            Some(kind @ ("spell.icon" | "spell.tab")) => {
+                if let Some(i) = img
+                    .bindings
+                    .get("slot")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .filter(|i| *i <= 11)
+                {
+                    use super::spellbook::Art;
+                    entity.insert(if kind == "spell.tab" { Art::Tab(i) } else { Art::Icon(i) });
+                }
+            }
+            Some("map.player") => {
+                entity.insert((ArrowBinding, super::bindings::OverviewMarker(img.size.into())));
             }
             Some("map.overview") => {
                 entity.insert(super::bindings::MapOverview);

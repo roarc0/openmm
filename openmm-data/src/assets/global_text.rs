@@ -7,6 +7,13 @@ use std::collections::HashMap;
 pub enum Label {
     Balance = 25,
     Buy = 33,
+    Sell = 540,
+    Identify = 541,
+    Repair = 542,
+    SelectSell = 199,
+    SelectIdentify = 197,
+    SelectRepair = 198,
+    Room = 178,
     Deposit = 60,
     Donate = 68,
     Heal = 104,
@@ -23,6 +30,9 @@ pub enum Label {
     Train = 228,
     Withdraw = 244,
     BuySpells = 400,
+    Study = 402,
+    AlreadyKnows = 403,
+    Ineligible = 544,
     CreationError = 412,
     Route = 404,
     Fare = 405,
@@ -66,4 +76,16 @@ fn bank_labels_match_global_table() {
     };
     assert_eq!(assets.data().text.get(Label::Deposit), Some("Deposit"));
     assert_eq!(assets.data().text.get(Label::Withdraw), Some("Withdraw"));
+}
+
+impl GlobalText {
+    pub fn skill_name(&self, index: usize) -> Option<&str> {
+        let id = match index {
+            0..=15 | 21..=30 => 271 + index,
+            16..=18 => 273 + index,
+            19..=20 => 268 + index,
+            _ => return None,
+        };
+        self.0.get(&(id as u16)).map(String::as_str)
+    }
 }

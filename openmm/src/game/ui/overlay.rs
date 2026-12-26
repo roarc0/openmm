@@ -66,11 +66,22 @@ impl Plugin for OverlayPlugin {
 /// Sync the active overlay screen with the current UiMode.
 /// Hides the old screen and shows the new one when the mode changes.
 fn sync_overlay(
+    mut commands: Commands,
     ui: Res<UiState>,
     mut overlay: ResMut<ActiveOverlay>,
     mut actions: Option<bevy::ecs::message::MessageWriter<ScreenActions>>,
     building_screen: Option<Res<super::BuildingScreen>>,
+    profile: Option<ResMut<super::HouseProfile>>,
+    mut queue: ResMut<crate::game::events::EventQueue>,
 ) {
+    if ui.mode == UiMode::Building
+        && let Some(mut house) = profile
+        && house.is_added()
+        && let Some(id) = house.sole_resident()
+    {
+        house.direct_dialogue = true;
+        queue.speak_to(id);
+    }
     let desired: String = if ui.mode == UiMode::Building {
         building_screen
             .as_ref()
@@ -102,6 +113,15 @@ fn sync_overlay(
             batch.push(format!(r#"HideScreen("{old}")"#));
         }
     }
+    if ui.mode == UiMode::World
+        && overlay.0.as_ref().is_some_and(|(_, mode)| *mode == UiMode::NpcDialogue)
+        && let Some(screen) = building_screen
+    {
+        batch.push(format!(r#"HideScreen("{}")"#, screen.0));
+    }
+    if ui.mode == UiMode::World {
+        commands.remove_resource::<super::BuildingScreen>();
+    }
     if !returning && overlay.0.as_ref().is_none_or(|(old, _)| old != &desired) {
         batch.push(format!(r#"ShowScreen("{desired}")"#));
     }
@@ -131,6 +151,7 @@ mod tests {
         app.add_plugins(bevy::state::app::StatesPlugin)
             .init_state::<GameState>()
             .init_resource::<UiState>()
+            .init_resource::<crate::game::events::EventQueue>()
             .add_message::<ScreenActions>()
             .add_plugins(OverlayPlugin);
 

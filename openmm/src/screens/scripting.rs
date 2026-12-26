@@ -34,6 +34,7 @@ pub enum Action {
     Resident(usize),
     House(crate::game::events::houses::HouseAction),
     NpcTopic(usize),
+    Spell(super::spellbook::Command),
     DayTopic,
     MoreDialogue,
     /// Close the active UI overlay and return to World mode.
@@ -64,6 +65,23 @@ pub fn parse_action(input: &str) -> Action {
         return Action::Unknown(s.into());
     }
 
+    use super::spellbook::Command as Spell;
+    if s == "OpenSpellbook()" {
+        return Action::Spell(Spell::Open);
+    }
+    if s == "ReadySpell()" {
+        return Action::Spell(Spell::Ready);
+    }
+    for (name, ctor) in [
+        ("Caster", Spell::Caster as fn(usize) -> Spell),
+        ("School", Spell::School),
+        ("SelectSpell", Spell::Select),
+        ("InspectSpell", Spell::Inspect),
+    ] {
+        if let Some(index) = parse_string_arg(s, name).and_then(|s| s.parse().ok()) {
+            return Action::Spell(ctor(index));
+        }
+    }
     // evt: prefix -> proxy to EVT system
     if let Some(rest) = s.strip_prefix("evt:") {
         return Action::EvtProxy(rest.to_string());
@@ -85,6 +103,8 @@ pub fn parse_action(input: &str) -> Action {
         ("HouseService", H::Choose as fn(usize) -> H),
         ("InspectStock", H::Inspect),
         ("BuyStock", H::Buy),
+        ("ServiceItem", H::ServiceItem),
+        ("InspectItem", H::InspectItem),
     ] {
         if let Some(i) = parse_string_arg(s, name).and_then(|i| i.parse().ok()) {
             return Action::House(ctor(i));

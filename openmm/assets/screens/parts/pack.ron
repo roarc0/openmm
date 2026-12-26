@@ -1,0 +1,15 @@
+(
+    id: "pack",
+    elements: [
+        Image((
+            id: "pack_frame", position: (15.0, 16.0), size: (449.0, 289.0), z: 31,
+            states: {"default": (texture: "icons/fr_inven")},
+            hidden: true, bindings: {"source": "house.pack"},
+        )),
+        Image((
+            id: "pack_cell_{index}", position: (15.0, 16.0), size: (32.0, 32.0), z: 32,
+            hidden: true, bindings: {"source": "house.pack_item", "slot": "{index}", "grid":"14x9"},
+            on_hover: ["InspectItem(\"{index}\")"], on_click: ["ServiceItem(\"{index}\")"],
+        )),
+    ],
+)

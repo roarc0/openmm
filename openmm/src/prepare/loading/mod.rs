@@ -202,6 +202,11 @@ fn loading_setup(
 
     // Keep world_state in sync so spawn_world sees the correct map name
     world_state.map.name = map_name.clone();
+    world_state.map.display_name = assets
+        .data()
+        .mapstats
+        .get(&map_name.to_string())
+        .map(|map| map.name.clone());
     if let MapName::Outdoor(ref odm) = map_name {
         world_state.map.map_x = odm.x;
         world_state.map.map_y = odm.y;

@@ -20,7 +20,7 @@ pub struct Party {
 
 impl Party {
     /// Resolve a target to a list of member indices.
-    fn target_indices(&self, target: EvtTargetCharacter) -> Vec<usize> {
+    pub(crate) fn target_indices(&self, target: EvtTargetCharacter) -> Vec<usize> {
         match target {
             EvtTargetCharacter::Player1 => vec![0],
             EvtTargetCharacter::Player2 => vec![1],

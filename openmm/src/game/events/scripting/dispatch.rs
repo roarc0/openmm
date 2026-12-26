@@ -8,6 +8,7 @@ use openmm_data::evt::{EvtStep, GameEvent};
 use crate::GameState;
 use crate::assets::GameAssets;
 use crate::game::actors::Actor;
+use crate::game::events::reactions::{Kind, Reaction};
 use crate::game::interaction::DecorationInfo;
 use crate::game::map::outdoor::ApplyTextureOutdoors;
 use crate::game::optional::OptionalWrite;
@@ -53,6 +54,7 @@ pub(crate) struct MapEntityParams<'w, 's> {
 /// Bundles audio + mesh assets + game_time to stay within Bevy's 16-param limit.
 #[derive(SystemParam)]
 pub(crate) struct AudioParams<'w> {
+    pub reactions: MessageWriter<'w, Reaction>,
     pub ui_sound: Option<bevy::ecs::message::MessageWriter<'w, PlayUiSoundEvent>>,
     pub texture_outdoors: bevy::ecs::message::MessageWriter<'w, ApplyTextureOutdoors>,
     pub sound_manager: Option<Res<'w, SoundManager>>,
@@ -212,13 +214,26 @@ pub(crate) fn process_events(
                 }
             }
             GameEvent::ShowFace { player, expression } => {
-                debug!("ShowFace: player={} expr={} (no portrait UI)", player, expression);
+                if let Some(target) = openmm_data::enums::EvtTargetCharacter::from_u8(*player)
+                    && let Ok(id) = u8::try_from(*expression)
+                {
+                    for member in party.target_indices(target) {
+                        audio.reactions.write(Reaction {
+                            member,
+                            kind: Kind::Expression(id),
+                        });
+                    }
+                }
             }
             GameEvent::CharacterAnimation { player, anim_id } => {
-                debug!(
-                    "CharacterAnimation: player={} anim={} (no portrait UI)",
-                    player, anim_id
-                );
+                if let Some(target) = openmm_data::enums::EvtTargetCharacter::from_u8(*player) {
+                    for member in party.target_indices(target) {
+                        audio.reactions.write(Reaction {
+                            member,
+                            kind: Kind::Animation(*anim_id),
+                        });
+                    }
+                }
             }
             GameEvent::PlayVideo { name, skippable: _ } => {
                 // TODO: wire PlayVideo through the screen system (InlineVideo).

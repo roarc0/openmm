@@ -386,16 +386,7 @@ impl EvtFile {
                         None
                     }
                 }
-                Some(EvtOpcode::ShowFace) => {
-                    if params.len() >= 5 {
-                        Some(GameEvent::ShowFace {
-                            player: params[0],
-                            expression: i32_at(params, 1),
-                        })
-                    } else {
-                        None
-                    }
-                }
+                Some(EvtOpcode::ShowFace) => face_expression(params),
                 // ── Timer / conditional ─────────────────────────────────
                 Some(EvtOpcode::OnTimer) => {
                     if params.len() >= 8 {
@@ -704,4 +695,22 @@ fn npc_topics_use_full_width_text_indices() {
             event_id: 2
         }
     )));
+}
+
+#[test]
+fn face_expression_has_two_byte_parameters() {
+    assert!(matches!(
+        face_expression(&[2, 25]),
+        Some(GameEvent::ShowFace {
+            player: 2,
+            expression: 25
+        })
+    ));
+    assert!(face_expression(&[2]).is_none());
+}
+fn face_expression(params: &[u8]) -> Option<GameEvent> {
+    Some(GameEvent::ShowFace {
+        player: *params.first()?,
+        expression: i32::from(*params.get(1)?),
+    })
 }

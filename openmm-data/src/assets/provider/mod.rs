@@ -26,6 +26,7 @@ pub use lod_decoder::LodDecoder;
 
 /// Global game data loaded once at startup — map-independent, shared across all maps.
 pub struct StaticGameData {
+    pub interface: crate::assets::interface::Interface,
     pub text: crate::assets::global_text::GlobalText,
     pub growth: Option<crate::assets::progression::Growth>,
     pub houses: Option<std::sync::Arc<crate::TwoDEvents>>,
@@ -105,11 +106,19 @@ impl StaticGameData {
         let passwords_table = crate::assets::passwords::PasswordsTable::load(assets).ok();
         let merchant_table = crate::assets::merchant::MerchantTable::load(assets).ok();
 
+        let exe = assets
+            .game_dir()
+            .parent()
+            .and_then(|p| crate::utils::find_path_case_insensitive(p, "MM6.exe"))
+            .and_then(|path| std::fs::read(path).ok())
+            .filter(|data| data.starts_with(b"MZ"))
+            .unwrap_or_default();
         let quests = crate::assets::quests::QuestNames::load(assets).unwrap_or_default();
 
         Ok(Self {
             text: crate::assets::global_text::GlobalText::load(assets).unwrap_or_default(),
-            growth: crate::assets::progression::Growth::load(assets),
+            interface: crate::assets::interface::Interface::load(assets, &exe),
+            growth: crate::assets::progression::Growth::read(&exe),
             houses: crate::TwoDEvents::parse(assets)
                 .map(std::sync::Arc::new)
                 .map_err(|e| log::warn!("2devents: {e}"))

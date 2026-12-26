@@ -51,7 +51,7 @@ const SPECIAL: usize = 0x91288c - 0x908c70;
 const GUILD: usize = 0x91663c - 0x908c70;
 const FIRST_GUILD: u32 = 119;
 const LAST_GUILD: u32 = 140;
-const LAST_SHOP: u32 = 46;
+const LAST_SHOP: u32 = 47;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stock {
@@ -71,7 +71,7 @@ impl Stock {
         }
         let (base, row) = match (self, house) {
             (Self::Standard, 1..=LAST_SHOP) => (STANDARD, house),
-            (Self::Special, 1..=LAST_SHOP) => (SPECIAL, house),
+            (Self::Special, 1..=46) => (SPECIAL, house),
             (Self::Guild, FIRST_GUILD..=LAST_GUILD) => (GUILD, house - FIRST_GUILD),
             _ => return None,
         };
@@ -137,5 +137,99 @@ impl SaveCharacter {
             self.raw[at..at + 4].copy_from_slice(&link.to_le_bytes());
         }
         Some(())
+    }
+}
+
+#[test]
+fn services_operate_on_one_backpack_record_only() {
+    let mut c = SaveCharacter::parse(&[0; super::character::CHARACTER_SIZE]);
+    let mut item = [0; ITEM_SIZE];
+    item[0] = 23;
+    item[20] = 0x82;
+    c.insert_item(&item, (2, 2)).unwrap();
+    c.insert_item(&item, (1, 1)).unwrap();
+    assert!(c.pack_item(1).is_none());
+    let first = c.pack_item(0).unwrap();
+    assert!(c.service_item(first, ItemService::Repair));
+    assert!(!c.service_item(first, ItemService::Sell));
+    let first = c.pack_item(0).unwrap();
+    assert_eq!(first.flags, 0x80);
+    assert!(c.service_item(first, ItemService::Identify));
+    let first = c.pack_item(0).unwrap();
+    assert!(c.service_item(first, ItemService::Sell));
+    assert_eq!((c.cell(0), c.cell(1), c.cell(14), c.cell(15)), (0, 0, 0, 0));
+    assert_eq!(c.pack_item(2).unwrap().flags, 0x82);
+    assert_eq!(c.item_ids().count(), 1);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemService {
+    Sell,
+    Identify,
+    Repair,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PackItem {
+    pub id: u16,
+    pub cell: usize,
+    record: usize,
+    flags: u32,
+}
+impl PackItem {
+    pub fn identified(self) -> bool {
+        self.flags & 1 != 0
+    }
+    pub fn broken(self) -> bool {
+        self.flags & 2 != 0
+    }
+    pub fn accepts(self, action: ItemService) -> bool {
+        match action {
+            ItemService::Sell => true,
+            ItemService::Identify => !self.identified(),
+            ItemService::Repair => self.broken(),
+        }
+    }
+}
+const FLAGS: usize = 20;
+impl SaveCharacter {
+    pub const PACK_CELLS: usize = ROWS * COLS;
+    /// Only positive anchors are actionable. Equipment has no backpack anchor.
+    pub fn pack_item(&self, cell: usize) -> Option<PackItem> {
+        if cell >= Self::PACK_CELLS {
+            return None;
+        }
+        let record = usize::try_from(self.cell(cell)).ok()?.checked_sub(1)?;
+        if record >= ITEM_COUNT {
+            return None;
+        }
+        let at = ITEMS + record * ITEM_SIZE;
+        let bytes = &self.raw[at..at + ITEM_SIZE];
+        Some(PackItem {
+            id: number(bytes)?,
+            cell,
+            record,
+            flags: u32::from_le_bytes(bytes[FLAGS..FLAGS + 4].try_into().ok()?),
+        })
+    }
+    pub fn service_item(&mut self, item: PackItem, action: ItemService) -> bool {
+        if self.pack_item(item.cell) != Some(item) || !item.accepts(action) {
+            return false;
+        }
+        let at = ITEMS + item.record * ITEM_SIZE;
+        match action {
+            ItemService::Identify => self.raw[at + FLAGS] |= 1,
+            ItemService::Repair => self.raw[at + FLAGS] &= !2,
+            ItemService::Sell => {
+                self.raw[at..at + ITEM_SIZE].fill(0);
+                for i in 0..Self::PACK_CELLS {
+                    if i == item.cell || self.cell(i) == -(item.cell as i32 + 1) {
+                        let ptr = GRID + i * 4;
+                        self.raw[ptr..ptr + 4].fill(0);
+                    }
+                }
+            }
+        }
+        true
     }
 }

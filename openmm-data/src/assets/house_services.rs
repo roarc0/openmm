@@ -9,6 +9,9 @@ mod tests {
     use super::*;
     #[test]
     fn merchant_rank_and_service_floor() {
+        assert_eq!(purchase_price(100, 1.5, 1), 135);
+        assert_eq!(purchase_price(100, 1.1, 0x85), 100);
+        assert_eq!(purchase_price(0, 1.0, 0), 1);
         assert_eq!(discount(100, 0), 100);
         assert_eq!(discount(100, 1), 90);
         assert_eq!(discount(100, 0x44), 77);
@@ -88,6 +91,8 @@ impl Route {
 
 #[derive(Default)]
 pub struct HouseServices {
+    awards: HashMap<u32, u8>,
+    fees: Vec<i32>,
     routes: HashMap<u32, Vec<Route>>,
     limits: HashMap<u32, u16>,
 }
@@ -101,6 +106,7 @@ impl HouseServices {
     }
     pub(super) fn load(data: &[u8], assets: &Assets) -> Self {
         let mut table = Self::default();
+        table.load_guilds(data);
         for id in TRAINERS {
             let at = TRAINING_BASE + id as usize * 2;
             if let Some(word) = data.get(at..at + 2) {
@@ -132,7 +138,7 @@ impl HouseServices {
 }
 
 // 0x485340, before follower bonuses. House services cap the reduction at two thirds.
-fn discount(price: i32, skill: u8) -> i32 {
+fn merchant_percent(skill: u8) -> i32 {
     let rank = i32::from(skill & 0x3f);
     let factor = if skill & 0x80 != 0 {
         5
@@ -141,7 +147,18 @@ fn discount(price: i32, skill: u8) -> i32 {
     } else {
         3
     };
-    let percent = if rank == 0 { 0 } else { 7 + rank * factor };
+    if rank == 0 { 0 } else { 7 + rank * factor }
+}
+/// MM6 0x49ea80 truncates the markup before applying Merchant and floors at item value.
+pub fn purchase_price(value: i32, multiplier: f32, merchant: u8) -> i32 {
+    let marked = (value as f32 * multiplier) as i32;
+    (marked.saturating_mul(100 - merchant_percent(merchant)) / 100)
+        .max(value)
+        .max(1)
+}
+
+fn discount(price: i32, skill: u8) -> i32 {
+    let percent = merchant_percent(skill);
     (price.saturating_mul(100 - percent) / 100).max(price / 3)
 }
 
@@ -193,4 +210,142 @@ pub fn donation_reputation(house: u32, reputation: i32) -> i32 {
         reputation
     };
     if house == BAA && next > -800 { next - 200 } else { next }
+}
+
+#[test]
+fn shop_quotes_match_native_service_divisors() {
+    use crate::save::inventory::ItemService::*;
+    assert_eq!(service_price(Sell, 350, 1.5, 0), 100);
+    assert_eq!(service_price(Repair, 450, 1.5, 0), 100);
+    assert_eq!(service_price(Identify, 0, 1.5, 0), 75);
+    assert_eq!(service_price(Sell, 350, 1.5, 1), 135);
+    assert_eq!(service_price(Repair, 450, 1.5, 1), 90);
+}
+
+use crate::save::inventory::ItemService;
+/// 0x49ea20, 0x49ead0, 0x49eb30. Merchant adds a share of the item's
+/// value on sale, but discounts the shop fee on repairs and identification.
+pub fn service_price(service: ItemService, value: i32, multiplier: f32, merchant: u8) -> i32 {
+    match service {
+        ItemService::Sell => {
+            let base = (value as f32 / (multiplier + 2.)) as i32;
+            let bonus = value.saturating_mul(merchant_percent(merchant)) / 100;
+            base.saturating_add(bonus).min(value)
+        }
+        ItemService::Identify => discount((multiplier * 50.) as i32, merchant),
+        ItemService::Repair => discount((value as f32 / (6. - multiplier)) as i32, merchant),
+    }
+    .max(1)
+}
+impl HouseEntry {
+    /// Native shop categories at 0x485120.
+    pub fn accepts_item(&self, item: &super::items::ItemInfo) -> bool {
+        if item.value == 0 || item.id >= 450 {
+            return false;
+        }
+        let kind = item.equip_stat.to_ascii_lowercase();
+        match self.id {
+            1..=14 => kind.starts_with("weapon") || kind == "missile",
+            15..=28 => matches!(
+                kind.as_str(),
+                "armor" | "shield" | "helm" | "belt" | "cloak" | "gauntlets" | "boots"
+            ),
+            29..=41 => (436..=445).contains(&item.id) || item.skill_group.eq_ignore_ascii_case("misc"),
+            42..=47 => true,
+            _ => false,
+        }
+    }
+    pub fn room_price(&self, merchant: u8) -> i32 {
+        discount((self.val * self.val * 0.1) as i32, merchant)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Membership {
+    pub award: u8,
+    pub fee: i32,
+    pub introduction: u16,
+    pub invitation: u16,
+}
+impl HouseServices {
+    pub fn guild_award(&self, house: u32) -> Option<u8> {
+        self.awards.get(&house).copied()
+    }
+    pub fn membership(&self, topic: u16) -> Option<Membership> {
+        let index = topic.checked_sub(381)?;
+        let fee = *self.fees.get(index as usize)?;
+        Some(Membership {
+            award: 64 + index as u8,
+            fee,
+            introduction: 138 + index,
+            invitation: 155 + index,
+        })
+    }
+    fn load_guilds(&mut self, data: &[u8]) {
+        const FEES: usize = 0xc3e10;
+        const AWARDS: usize = 0xc3e94;
+        let word = |at: usize| Some(i32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?));
+        let Some(fees) = (0..17)
+            .map(|i| word(FEES + i * 4).filter(|n| (1..=10000).contains(n)))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        self.fees = fees;
+        for i in 0..34 {
+            if let Some(award) = word(AWARDS + i * 4).filter(|n| (64..=80).contains(n)) {
+                self.awards.insert(119 + i as u32, award as u8);
+            }
+        }
+    }
+}
+
+impl HouseEntry {
+    /// 0x49c4cd handles mundane guilds. Magic guild study uses the integer
+    /// part of Val before the multiplication in the shop command handler.
+    pub fn study_price(&self, merchant: u8) -> i32 {
+        match self.id {
+            119..=140 => (self.val as i32) * 500,
+            141..=146 => discount((100. * self.val) as i32, merchant),
+            147..=152 => discount((250. * self.val) as i32, merchant),
+            _ => 0,
+        }
+    }
+    pub fn guild_skills(&self) -> Vec<usize> {
+        match self.id {
+            119..=136 => vec![12 + (self.id - 119) as usize / 2],
+            137 | 138 => (12..16).collect(),
+            139 | 140 => (16..19).collect(),
+            141..=152 => self
+                .shop_a
+                .split_once('=')
+                .into_iter()
+                .flat_map(|(_, list)| list.split(','))
+                .filter_map(|s| {
+                    Some(match s.trim() {
+                        "Staff" => 0,
+                        "Sword" => 1,
+                        "Dagger" => 2,
+                        "Axe" => 3,
+                        "Spear" => 4,
+                        "Bow" => 5,
+                        "Mace" => 6,
+                        "Shield" => 8,
+                        "Leather" => 9,
+                        "Chain" => 10,
+                        "Plate" => 11,
+                        "Identify" => 21,
+                        "Merchant" => 22,
+                        "Repair Item" => 23,
+                        "Body Building" => 24,
+                        "Perception" => 26,
+                        "Diplomacy" => 27,
+                        "Disarm Trap" => 29,
+                        _ => return None,
+                    })
+                })
+                .collect(),
+            _ => vec![],
+        }
+    }
 }
