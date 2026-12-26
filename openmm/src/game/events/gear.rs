@@ -1,8 +1,16 @@
 //! Commit a completed inventory gesture only while its owner and item still match.
-use super::reactions::{Cue, Reaction};
+use super::reactions::{Cue, Kind, Reaction};
 use crate::{
     assets::GameAssets,
-    game::{player::party::Party, save::ActiveSave, state::WorldState, ui::UiState},
+    game::{
+        actors::projectile,
+        player::{PlayerCamera, party::Party},
+        save::ActiveSave,
+        sound::effects::Feedback,
+        state::WorldState,
+        ui::UiState,
+    },
+    screens::{FeedbackSound, runtime::ScreenActions},
 };
 use bevy::prelude::*;
 use openmm_data::{
@@ -31,7 +39,30 @@ pub(crate) enum Destination {
     Mix(openmm_data::save::inventory::PackItem),
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct MixingFeedback<'w, 's> {
+    commands: Commands<'w, 's>,
+    camera: Query<'w, 's, &'static GlobalTransform, With<PlayerCamera>>,
+    sounds: Feedback<'w>,
+    screens: MessageWriter<'w, ScreenActions>,
+}
+
+impl MixingFeedback<'_, '_> {
+    fn explosion(&mut self) {
+        use openmm_data::save::inventory::use_item::{BLAST_DISTANCE, BLAST_OBJECT};
+        self.sounds.play(FeedbackSound::PotionExploded);
+        self.screens.write(ScreenActions {
+            actions: vec![r#"HideScreen("chdetails")"#.into()],
+        });
+        if let Ok(eye) = self.camera.single() {
+            let center = eye.translation() + eye.forward() * BLAST_DISTANCE;
+            projectile::flash(&mut self.commands, BLAST_OBJECT, center, 0.);
+        }
+    }
+}
+
 pub(crate) fn handle(
+    mut mixing: MixingFeedback,
     mut commands: MessageReader<Command>,
     mut party: ResMut<Party>,
     clock: Res<crate::game::state::GameTime>,
@@ -92,7 +123,7 @@ pub(crate) fn handle(
                 continue;
             }
             Destination::Mix(other) => {
-                use openmm_data::save::inventory::use_item::Mix;
+                use openmm_data::save::inventory::use_item::{BLAST_REACTION, MIX_REACTION, Mix};
                 let Some(held) = item else { continue };
                 if !party.capable(member) {
                     continue;
@@ -107,6 +138,10 @@ pub(crate) fn handle(
                 world.game_vars.remove_item(other.id.into(), 1);
                 match outcome {
                     Mix::Made(result) => {
+                        reactions.write(Reaction {
+                            member,
+                            kind: Kind::Animation(MIX_REACTION),
+                        });
                         world.game_vars.give_item(result.into(), 1);
                         if id > 163 && other.id > 163 {
                             world.game_vars.give_item(163, 1);
@@ -121,7 +156,8 @@ pub(crate) fn handle(
                         let mut rng = crate::game::player::party::creation::SplitMix64::seeded();
                         c.hp = m.hp.into();
                         c.sp = m.sp.into();
-                        save.party.blast(
+                        use openmm_data::save::inventory::use_item::BlastOutcome;
+                        let outcome = save.party.blast(
                             member,
                             tier,
                             &mut m.conditions,
@@ -132,8 +168,24 @@ pub(crate) fn handle(
                         let c = &save.party.characters[member];
                         m.hp = c.hp as i16;
                         m.sp = c.sp as i16;
-                        ui.footer
-                            .set_status("The mixture exploded!", 2., time.elapsed_secs_f64());
+                        let message = match outcome {
+                            BlastOutcome::Eradicated => format!("{} was eradicated!", m.name),
+                            BlastOutcome::Fire(lost) => {
+                                if lost > 0 {
+                                    reactions.write(Reaction {
+                                        member,
+                                        kind: Kind::Animation(openmm_data::assets::monsters::combat::DAMAGED),
+                                    });
+                                }
+                                format!("The mixture exploded! {} lost {lost} HP.", m.name)
+                            }
+                        };
+                        mixing.explosion();
+                        reactions.write(Reaction {
+                            member,
+                            kind: Kind::Animation(BLAST_REACTION),
+                        });
+                        ui.footer.set_status(&message, 2., time.elapsed_secs_f64());
                     }
                 }
                 continue;
@@ -248,21 +300,22 @@ pub(crate) fn handle(
     }
 }
 
-#[test]
-#[ignore = "installed MM6 inventory and spells"]
-fn inspect_potion_heals_recipient_and_returns_bottle_to_owner() {
+#[cfg(test)]
+fn inventory_app(items: &[u16]) -> App {
+    use crate::game::sound::effects::{PlayUiSoundEvent, test_hud};
+    use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::from_file(crate::game::save::slots::new_game_template()).unwrap();
     let c = &mut save.party.characters[0];
-    *c = openmm_data::save::character::SaveCharacter::parse(&[0; openmm_data::save::character::CHARACTER_SIZE]);
-    assert!(c.receive_item(assets.assets(), 164));
-    let mut party = Party::default();
-    party.members[2].hp = 4;
-    party.members[2].max_hp = 20;
+    *c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    for &id in items {
+        assert!(c.receive_item(assets.assets(), id));
+    }
     let mut app = App::new();
     app.insert_resource(save)
         .insert_resource(assets)
-        .insert_resource(party)
+        .init_resource::<Party>()
+        .insert_resource(test_hud())
         .init_resource::<crate::game::state::GameTime>()
         .init_resource::<WorldState>()
         .init_resource::<UiState>()
@@ -270,7 +323,19 @@ fn inspect_potion_heals_recipient_and_returns_bottle_to_owner() {
         .add_message::<Command>()
         .add_message::<super::casting::Command>()
         .add_message::<Reaction>()
+        .add_message::<PlayUiSoundEvent>()
+        .add_message::<ScreenActions>()
         .add_systems(Update, handle);
+    app
+}
+
+#[test]
+#[ignore = "installed MM6 inventory and spells"]
+fn inspect_potion_heals_recipient_and_returns_bottle_to_owner() {
+    let mut app = inventory_app(&[164]);
+    let mut party = app.world_mut().resource_mut::<Party>();
+    party.members[2].hp = 4;
+    party.members[2].max_hp = 20;
     let command = Command {
         member: 0,
         from: Location::Pack(0),
@@ -285,4 +350,99 @@ fn inspect_potion_heals_recipient_and_returns_bottle_to_owner() {
         assert_eq!(saved.characters[2].hp, 14);
         assert_eq!(saved.characters[0].pack_item(0).unwrap().id, 163);
     }
+}
+
+#[cfg(test)]
+fn mix_red_with(target: u16) -> App {
+    use openmm_data::save::character::SaveCharacter;
+    let mut app = inventory_app(&[164, target]);
+    let world = app.world_mut();
+    let c = &world.resource::<ActiveSave>().party.characters[0];
+    let other = (0..SaveCharacter::PACK_CELLS)
+        .filter_map(|cell| c.pack_item(cell))
+        .find(|p| p.id == target)
+        .unwrap();
+    world.resource_mut::<Party>().members[0].hp = 1;
+    world.spawn((PlayerCamera, GlobalTransform::IDENTITY));
+    for _ in 0..2 {
+        world.write_message(Command {
+            member: 0,
+            from: Location::Pack(0),
+            id: 164,
+            destination: Destination::Mix(other),
+        });
+    }
+    app.update();
+    app
+}
+
+#[test]
+#[ignore = "installed MM6 recipes"]
+fn successful_potion_mix_keeps_inventory_open_without_a_blast() {
+    let app = mix_red_with(165);
+    let w = app.world();
+    assert_eq!(w.resource::<Party>().members[0].hp, 1);
+    assert!(w.resource::<Messages<ScreenActions>>().is_empty());
+    assert!(
+        w.resource::<Messages<crate::game::sound::effects::PlayUiSoundEvent>>()
+            .is_empty()
+    );
+    let mut reactions = w.resource::<Messages<Reaction>>().iter_current_update_messages();
+    assert!(matches!(reactions.next().unwrap().kind, Kind::Animation(16)));
+    assert!(reactions.next().is_none());
+}
+
+#[test]
+#[ignore = "installed MM6 recipes, portraits, sprites and Audio.snd"]
+fn potion_blast_commits_once_with_sound_reaction_and_impact() {
+    use crate::game::sound::{SoundManager, effects::PlayUiSoundEvent};
+    use bevy::audio::Decodable;
+    let mut app = mix_red_with(168);
+    let w = app.world_mut();
+    let mixer = &w.resource::<Party>().members[0];
+    assert!((-19..=-9).contains(&mixer.hp));
+    assert_ne!(mixer.conditions & (1 << 14), 0);
+    let saved = &w.resource::<ActiveSave>().party.characters[0];
+    assert_eq!(saved.hp, i32::from(mixer.hp));
+    assert_eq!(saved.item_ids().count(), 0);
+    let sounds: Vec<_> = w
+        .resource::<Messages<PlayUiSoundEvent>>()
+        .iter_current_update_messages()
+        .map(|s| s.sound_id)
+        .collect();
+    assert_eq!(sounds, [8]);
+    let assets = w.resource::<GameAssets>();
+    let data = assets.data();
+    use openmm_data::save::inventory::use_item::{BLAST_OBJECT, BLAST_REACTION, MIX_REACTION};
+    assert_eq!(data.interface.reaction(MIX_REACTION, 0), (Some(22), Some(38)));
+    assert_eq!(data.interface.reaction(BLAST_REACTION, 0), (Some(12), Some(41)));
+    assert_eq!(BLAST_OBJECT, 1051);
+    let impact = data.projectiles.get(BLAST_OBJECT).unwrap();
+    assert!(impact.seconds() > 0. && !impact.frames(&data.dsft).is_empty());
+    let mut manager = SoundManager::from_game_assets(assets).unwrap();
+    let mut audio = Assets::<AudioSource>::default();
+    let clip = manager.load_sound(sounds[0], &mut audio).unwrap();
+    assert!(audio.get(&clip).unwrap().decoder().any(|s| s.abs() > 0.001));
+    let animations: Vec<_> = w
+        .resource::<Messages<Reaction>>()
+        .iter_current_update_messages()
+        .filter_map(|r| match r.kind {
+            super::reactions::Kind::Animation(id) => Some((r.member, id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(animations, [(0, 24), (0, 17)]);
+    let actions = w
+        .resource::<Messages<ScreenActions>>()
+        .iter_current_update_messages()
+        .next()
+        .unwrap();
+    assert_eq!(actions.actions, [r#"HideScreen("chdetails")"#]);
+    assert_eq!(
+        w.query::<&Transform>()
+            .iter(w)
+            .filter(|tf| tf.translation == Vec3::NEG_Z * 64.)
+            .count(),
+        1
+    );
 }

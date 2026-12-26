@@ -60,12 +60,14 @@ mod tests {
             assert_eq!(c.pack_item(0).map(|p| p.id), (left > 163).then_some(163));
             assert_eq!(c.mix(held, target, &a), None);
         }
-        let mut c = pair(164, 168);
-        assert_eq!(
-            c.mix(c.pack_item(0).unwrap(), c.pack_item(1).unwrap(), &a),
-            Some(Mix::Explosion(1))
-        );
-        assert_eq!(c.item_ids().count(), 0);
+        for (held, target, tier) in [(164, 168, 1), (164, 170, 2), (164, 178, 3), (170, 178, 4)] {
+            let mut c = pair(held, target);
+            assert_eq!(
+                c.mix(c.pack_item(0).unwrap(), c.pack_item(1).unwrap(), &a),
+                Some(Mix::Explosion(tier))
+            );
+            assert_eq!(c.item_ids().count(), 0);
+        }
     }
     #[test]
     fn inspect_explosion_respects_fire_resistance_and_breaks_gear() {
@@ -79,10 +81,47 @@ mod tests {
         assert_eq!(c.hp, 97);
         assert!(c.pack_item(0).unwrap().broken());
         assert!(!c.pack_item(1).unwrap().broken());
-        p.blast(0, 4, &mut mask, 10, None, || 0);
+        p.characters[0].sp = 40;
+        p.blast(0, 4, &mut mask, 10, None, || panic!("eradication needs no rolls"));
+        assert_eq!((p.characters[0].hp, p.characters[0].sp), (0, 0));
         assert_ne!(mask & (1 << 16), 0);
         assert!(p.characters[0].pack_item(1).unwrap().broken());
     }
+    #[test]
+    fn potion_blast_checks_party_fire_protection_at_mix_time() {
+        use crate::save::buffs::PartyBuff;
+        let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+        p.characters[0].hp = 30;
+        p.grant_protection(PartyBuff::Fire, 76, 3, 10);
+        // 10 + 30 % 11 = 18. Four successful resistance rolls leave one point.
+        assert_eq!(p.blast(0, 1, &mut 0, 9, None, || 30), BlastOutcome::Fire(1));
+        assert_eq!(p.blast(0, 1, &mut 0, 10, None, || 30), BlastOutcome::Fire(18));
+        assert_eq!(p.characters[0].hp, 11);
+    }
+
+    #[test]
+    fn potion_blast_rolls_with_replacement_and_only_hurts_the_mixer() {
+        for (tier, roll, damage) in [
+            (1, 0, 10),
+            (1, 10, 20),
+            (2, 0, 30),
+            (2, 70, 100),
+            (3, 0, 50),
+            (3, 200, 250),
+        ] {
+            let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+            p.characters[0].hp = 25;
+            p.characters[1] = pair(1, 134);
+            p.characters[1].hp = 300;
+            p.blast(1, tier, &mut 0, 10, None, || roll);
+            assert_eq!(p.characters[0].hp, 25);
+            let c = &p.characters[1];
+            assert_eq!(c.hp, 300 - damage);
+            assert_eq!(c.pack_item(0).unwrap().broken(), tier > 1);
+            assert!(!c.pack_item(1).unwrap().broken());
+        }
+    }
+
     #[test]
     fn inspect_rest_removes_temporary_bonuses_only() {
         let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
@@ -241,6 +280,18 @@ impl SaveCharacter {
     }
 }
 
+// MM6 0x410C9D, 0x410F57 and 0x410F6E. The impact is cosmetic.
+pub const BLAST_DISTANCE: f32 = 64.;
+pub const BLAST_OBJECT: i16 = 1051;
+pub const BLAST_REACTION: u8 = 17;
+pub const MIX_REACTION: u8 = 16;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum BlastOutcome {
+    Fire(i16),
+    Eradicated,
+}
+
 impl SaveParty {
     pub fn blast(
         &mut self,
@@ -250,13 +301,13 @@ impl SaveParty {
         now: u64,
         growth: Option<&crate::assets::progression::Growth>,
         mut next: impl FnMut() -> u64,
-    ) {
+    ) -> BlastOutcome {
         let (damage, count) = match tier {
             1 => (10 + (next() % 11) as i16, 0),
             2 => (30 + (next() % 71) as i16, 1),
             3 => (50 + (next() % 201) as i16, 5),
             4 => (0, ITEM_COUNT),
-            _ => return,
+            _ => return BlastOutcome::Fire(0),
         };
         let damage = if damage > 0 {
             self.resist_spell(member, now, growth, "Fire", damage, &mut next)
@@ -272,14 +323,27 @@ impl SaveParty {
         } else {
             c.wound(damage, mask, now);
         }
-        let mut records: Vec<_> = (0..ITEM_COUNT)
-            .map(|i| ITEMS + i * ITEM_SIZE)
-            .filter(|&at| matches!(number(&c.raw[at..]), Some(1..=134)) && c.raw[at + FLAGS] & 2 == 0)
-            .collect();
-        for _ in 0..count.min(records.len()) {
-            let at = records.swap_remove((next() % records.len() as u64) as usize);
-            c.raw[at + FLAGS] |= 2;
+        if count == 0 {
+            return BlastOutcome::Fire(damage);
         }
+        // 0x410970 samples the same list on every roll, including broken gear.
+        let records: Vec<_> = (0..ITEM_COUNT)
+            .map(|i| ITEMS + i * ITEM_SIZE)
+            .filter(|&at| matches!(number(&c.raw[at..]), Some(1..=134)))
+            .collect();
+        if tier == 4 {
+            for at in records {
+                c.raw[at + FLAGS] |= 2;
+            }
+            return BlastOutcome::Eradicated;
+        }
+        if !records.is_empty() {
+            for _ in 0..count {
+                let at = records[(next() % records.len() as u64) as usize];
+                c.raw[at + FLAGS] |= 2;
+            }
+        }
+        BlastOutcome::Fire(damage)
     }
 }
 
