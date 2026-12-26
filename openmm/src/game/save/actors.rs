@@ -6,6 +6,7 @@ use crate::game::{
 };
 use crate::prepare::loading::LoadRequest;
 use bevy::prelude::*;
+use openmm_data::assets::monsters::behavior::STAND_GROUND;
 use openmm_data::{assets::ddm::effects::ActorEffects, utils::MapName};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -143,6 +144,10 @@ pub(crate) struct Snapshot {
     hostile: bool,
     #[serde(default)]
     alerted: bool,
+    #[serde(default)]
+    fleeing: bool,
+    #[serde(default)]
+    stand_ground: bool,
     group: i32,
     aggro: bool,
     wander: f32,
@@ -172,6 +177,8 @@ impl Snapshot {
             yaw: actor.facing_yaw,
             hostile: actor.hostile,
             alerted: actor.at_full_hostility(),
+            fleeing: actor.fleeing,
+            stand_ground: actor.attributes & STAND_GROUND != 0,
             group: actor.group_id,
             aggro: mode == MonsterAiMode::Aggro,
             wander: actor.wander_timer,
@@ -199,6 +206,8 @@ impl Snapshot {
             yaw,
             hostile,
             alerted,
+            fleeing,
+            stand_ground,
             group,
             aggro,
             wander,
@@ -227,6 +236,10 @@ impl Snapshot {
         actor.guarding_position = Vec3::from_array(*guard);
         actor.wander_target = Vec3::from_array(*target);
         actor.facing_yaw = *yaw;
+        actor.fleeing = *fleeing;
+        if *stand_ground {
+            actor.attributes |= STAND_GROUND;
+        }
         if *alerted && *hostile {
             actor.alert();
         } else {

@@ -173,6 +173,7 @@ pub(super) fn monster_ai_system(
             }
         }
 
+        actor.fleeing = afraid && actor.move_speed >= 1.;
         if actor.move_speed < 1. {
             continue;
         }

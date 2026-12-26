@@ -22,6 +22,7 @@ pub use openmm_data::assets::monsters::behavior::Temperament as MonsterAiType;
 #[derive(Component)]
 pub struct Actor {
     pub(crate) attributes: u32,
+    pub(crate) fleeing: bool,
     pub(crate) missile_user: bool,
     pub(crate) sight_blocked: bool,
     pub(super) route: super::ai::Route,
@@ -142,6 +143,7 @@ impl Actor {
         Self {
             name: p.name,
             attributes: 0,
+            fleeing: false,
             missile_user: false,
             sight_blocked: false,
             route: default(),

@@ -371,3 +371,32 @@ fn pursuit_backs_out_of_a_dead_end_before_closing_to_melee() {
         w.get::<Transform>(id).unwrap().translation
     );
 }
+
+#[test]
+#[ignore = "uses the installed MM6 goblin profile"]
+fn a_second_strike_during_flight_makes_the_monster_turn_and_fight() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 700.);
+    {
+        let mut actor = w.get_mut::<Actor>(id).unwrap();
+        actor.hp = 100;
+        actor.max_hp = 100;
+        actor.ai_type = MonsterAiType::Normal;
+    }
+    let hit = |w: &mut World, damage| {
+        w.run_system_once(move |mut commands: Commands, mut actors: Query<&mut Actor>| {
+            actors.get_mut(id).unwrap().take_party_hit(id, damage, &mut commands);
+        })
+        .unwrap()
+    };
+    hit(&mut w, 90);
+    w.run_schedule(FixedUpdate);
+    let at = w.get::<Transform>(id).unwrap().translation.x;
+    assert!(w.get::<Actor>(id).unwrap().fleeing && at > 700.);
+    hit(&mut w, 0);
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.get::<Actor>(id).unwrap().hp, 10);
+    assert_eq!(w.get::<MonsterAiMode>(id), Some(&MonsterAiMode::Aggro));
+    assert!(w.get::<Transform>(id).unwrap().translation.x < at);
+}

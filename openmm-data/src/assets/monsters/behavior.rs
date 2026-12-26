@@ -33,6 +33,8 @@ fn faction_alert_boundaries() {
 }
 pub const MELEE: f32 = 307.2;
 pub const PURSUIT: f32 = 5120.;
+/// Set when the party strikes an actor already in flight (0x40375A).
+pub const STAND_GROUND: u32 = 0x20000;
 pub const FLEE_RANGE: f32 = 10240.;
 pub const MISSILE_HOLD: f32 = 1024.;
 
@@ -61,7 +63,10 @@ impl Temperament {
             Self::Aggress => 10,
             Self::Suicidal => 0,
         };
-        attributes & 0x20000 == 0 && distance < FLEE_RANGE && hp > 0 && i32::from(hp) * 100 < i32::from(max) * percent
+        attributes & STAND_GROUND == 0
+            && distance < FLEE_RANGE
+            && hp > 0
+            && i32::from(hp) * 100 < i32::from(max) * percent
     }
 }
 

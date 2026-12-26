@@ -28,7 +28,16 @@ pub(super) fn penalize_aggression(_: On<Provoked>, world: Option<ResMut<crate::g
 
 impl super::Actor {
     pub(crate) fn take_party_hit(&mut self, victim: Entity, damage: i16, commands: &mut Commands) {
-        if damage <= 0 || self.hp <= 0 {
+        if self.hp <= 0 {
+            return;
+        }
+        // 0x430EB2 and 0x4314EC check state 7 before the damage roll.
+        // Merely dropping below the morale threshold on this hit is insufficient.
+        if self.fleeing {
+            self.attributes |= openmm_data::assets::monsters::behavior::STAND_GROUND;
+            self.fleeing = false;
+        }
+        if damage <= 0 {
             return;
         }
         self.effects.break_charm();

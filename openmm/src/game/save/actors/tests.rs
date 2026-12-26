@@ -41,6 +41,7 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     let mut actor = monster();
     actor.hp = 31;
     actor.alert();
+    actor.attributes |= STAND_GROUND;
     actor.attack_timer = 2.5;
     actor.effects.paralyze_until(99);
     actor.group_id = 6;
@@ -86,6 +87,7 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     snapshots[&Origin::Placed(5)].restore(&mut restored, &mut pos, &mut mode);
     assert_eq!((restored.hp, restored.max_hp, restored.group_id), (31, 1000, 6));
     assert!(restored.at_full_hostility());
+    assert_ne!(restored.attributes & STAND_GROUND, 0);
     assert_eq!(restored.attack_timer, 2.5);
     assert!(restored.effects.incapacitated(98));
     assert_eq!(pos, position);
