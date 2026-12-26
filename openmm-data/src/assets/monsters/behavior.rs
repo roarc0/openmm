@@ -11,6 +11,9 @@ impl Faction {
             family => family,
         }))
     }
+    pub fn civilian(self) -> bool {
+        self.0 == 40
+    }
     pub fn responds_to(self, victim: Self, delta: [u32; 3]) -> bool {
         self == victim && crate::utils::approximate_distance(delta) < 4096
     }

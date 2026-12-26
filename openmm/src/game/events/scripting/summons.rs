@@ -16,10 +16,12 @@ use bevy::prelude::*;
 pub(super) struct Cursor {
     map: String,
     next: usize,
+    camps: usize,
 }
 pub(super) fn reset(mut cursor: ResMut<Cursor>, map: Res<crate::game::map::CurrentMap>) {
     cursor.map = map.0.to_string();
     cursor.next = 0;
+    cursor.camps = 0;
 }
 pub(super) fn spawn(
     mut commands: Commands,
@@ -33,10 +35,9 @@ pub(super) fn spawn(
     mut materials: ResMut<Assets<SpriteMaterial>>,
     mut cache: Local<SpriteCache>,
 ) {
-    let Some(groups) = world.game_vars.summons.get(&cursor.map) else {
-        return;
-    };
-    if cursor.next >= groups.len() {
+    let groups = world.game_vars.summons.get(&cursor.map).map_or(&[][..], Vec::as_slice);
+    let camps = save.camps(&cursor.map);
+    if cursor.next >= groups.len() && cursor.camps >= camps.len() {
         return;
     }
     let mut ctx = SpawnCtx {
@@ -61,4 +62,13 @@ pub(super) fn spawn(
         }
     }
     cursor.next = groups.len();
+    for (index, camp) in camps.iter().enumerate().skip(cursor.camps) {
+        if let Ok(actors) = camp.resolve(&cursor.map, game.assets()) {
+            for (member, actor) in actors.get_actors().iter().enumerate() {
+                let params = monster_params(actor, Origin::Ambush(index, member));
+                spawn_actor(&mut commands, &mut ctx, &params, None);
+            }
+        }
+    }
+    cursor.camps = camps.len();
 }

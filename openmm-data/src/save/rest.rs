@@ -104,3 +104,20 @@ impl SaveCharacter {
         Some((hp, sp, mask))
     }
 }
+
+/// 0x42C71F uses independent 1..=100 rolls and assigns the remainder to pool 3.
+pub fn encounter_pool(map: &crate::assets::mapstats::MapInfo, mut roll: impl FnMut() -> u8) -> Option<u8> {
+    if roll() >= map.encounter_chance {
+        return None;
+    }
+    let [a, b, _] = map.encounter_chances;
+    let r = roll();
+    let pool = if r < a {
+        1
+    } else if r < a.saturating_add(b) {
+        2
+    } else {
+        3
+    };
+    map.monster_for_index(pool).map(|_| pool as u8)
+}

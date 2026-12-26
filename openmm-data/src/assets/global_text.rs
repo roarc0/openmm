@@ -109,6 +109,7 @@ pub enum Label {
     RestBattle = 478,
     RestHere = 479,
     RestEnemies = 480,
+    RestAmbush = 481,
     RestFood = 482,
     RestExit = 81,
     RestHeal = 183,

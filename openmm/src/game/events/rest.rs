@@ -1,4 +1,5 @@
 //! One rest session, advanced in six-minute presentation steps like 0x41d330.
+mod ambush;
 use super::reactions::{Cue, Reaction};
 use crate::{
     assets::GameAssets,
@@ -147,7 +148,17 @@ pub(crate) struct Site<'w, 's> {
     buildings: Option<Res<'w, BuildingColliders>>,
     settings: Res<'w, PlayerSettings>,
     player: Query<'w, 's, (&'static Transform, &'static PlayerPhysics), With<Player>>,
-    enemies: Query<'w, 's, (&'static Transform, &'static Actor), (Without<ActorDead>, Without<DyingTimer>)>,
+    sounds: Option<MessageWriter<'w, crate::game::sound::effects::PlayUiSoundEvent>>,
+    enemies: Query<
+        'w,
+        's,
+        (
+            &'static Transform,
+            &'static Actor,
+            Option<&'static crate::game::actors::damage::CombatProfile>,
+        ),
+        (Without<ActorDead>, Without<DyingTimer>),
+    >,
 }
 impl Site<'_, '_> {
     fn cost(&self, flying: bool) -> Result<i32, Label> {
@@ -164,7 +175,7 @@ impl Site<'_, '_> {
         {
             return Err(Label::RestHere);
         }
-        if self.enemies.iter().any(|(t, a)| {
+        if self.enemies.iter().any(|(t, a, _)| {
             a.hostile
                 && a.hp > 0
                 && rest::near_enemy(
@@ -210,7 +221,7 @@ pub(crate) fn handle(
     mut commands: MessageReader<Command>,
     mut session: Local<Session>,
     layers: Res<ScreenLayers>,
-    site: Site,
+    mut site: Site,
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
     mut world: ResMut<WorldState>,
@@ -295,6 +306,18 @@ pub(crate) fn handle(
                 if world.game_vars.food < cost {
                     ui.footer.set_status(text(Label::RestFood), 2., time.elapsed_secs_f64());
                     continue;
+                }
+                if let Some(camp) = site.roll_camp(&assets, &world, &clock) {
+                    ambush::interrupt(camp, &mut party, &mut save, &mut clock, world.map.name.filename());
+                    if let Some(out) = site.sounds.as_mut() {
+                        out.write(crate::game::sound::effects::PlayUiSoundEvent { sound_id: 227 });
+                    }
+                    ui.footer
+                        .set_status(text(Label::RestAmbush), 2., time.elapsed_secs_f64());
+                    actions.write(ScreenActions {
+                        actions: vec!["CloseWindow()".into()],
+                    });
+                    return;
                 }
                 world.game_vars.food -= cost;
                 save.party.food = world.game_vars.food;

@@ -21,12 +21,13 @@ pub(crate) enum Origin {
     Placed(usize),
     Generated(usize),
     Summoned(usize, usize),
+    Ambush(usize, usize),
 }
 impl Origin {
     pub(crate) fn ddm_id(self) -> i32 {
         match self {
             Self::Placed(i) => i as i32,
-            Self::Generated(_) | Self::Summoned(..) => -1,
+            Self::Generated(_) | Self::Summoned(..) | Self::Ambush(..) => -1,
         }
     }
 }
@@ -52,6 +53,12 @@ pub(super) struct Refill {
 }
 
 impl ActiveSave {
+    pub(crate) fn camps(&self, map: &str) -> &[openmm_data::assets::provider::monster::Ambush] {
+        self.session.ambushes.get(map).map_or(&[], Vec::as_slice)
+    }
+    pub(crate) fn add_camp(&mut self, map: String, camp: openmm_data::assets::provider::monster::Ambush) {
+        self.session.ambushes.entry(map).or_default().push(camp);
+    }
     /// 0x48BEBE and 0x46DAC1 compare elapsed whole days with the
     /// MapStats interval. Ordinary visits do not move the deadline.
     pub(crate) fn enter_encounter_map(&mut self, map: &MapName, minutes: u64, interval: u16, crossing: bool) -> bool {
@@ -69,10 +76,11 @@ impl ActiveSave {
             return false;
         }
         refill.day = day;
+        self.session.ambushes.remove(&key);
         refill.generation = refill.generation.wrapping_add(1);
         // Keep placed quest actors, EVT summons, doors and quest progress.
         if let Some(rows) = self.session.actors.0.get_mut(&key) {
-            rows.retain(|origin, _| !matches!(origin, Origin::Generated(_)));
+            rows.retain(|origin, _| !matches!(origin, Origin::Generated(_) | Origin::Ambush(..)));
         }
         true
     }

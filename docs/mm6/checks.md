@@ -278,3 +278,7 @@ Run `cargo test --workspace --lib npc_reply -- --include-ignored` with MM6 insta
 ## Encounter refills
 
 MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x48BEBE and 0x46DAC1 elapsed days equal to the interval trigger regeneration. OpenMM regenerates generated encounter slots on return to a map in fresh campaigns. It preserves placed NPCs, quest summons, doors and quest state. The New Sorpigal test checks day 168, including serialization, early returns and same-map reload. All eight schedule records on each of the 342 installed actors are zero. No daily route is inferred from those records.
+
+## Interrupted camps
+
+MM6.exe 0x42C71F–0x42C83B and 0x454BD0 guide the encounter rolls, placement and wake-up. The New Sorpigal regression checks one awake member and group replay. Interrupted rest advances 60–65 minutes without healing or spending food. Placement uses engine collision and terrain checks. Exact sector matching and live parity remain unverified.

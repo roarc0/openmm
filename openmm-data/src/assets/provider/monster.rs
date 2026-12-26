@@ -457,6 +457,26 @@ pub fn resolve_entry(monlist_id: u8, game_data: &GameData, assets: &Assets) -> O
 #[path = "monster_tests.rs"] // relative to provider/
 mod tests;
 
+/// A camp encounter is rolled once, then replayed by stable member index.
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct Ambush {
+    pub pool: u8,
+    pub center: [i32; 3],
+    pub seed: u32,
+}
+impl Ambush {
+    pub fn resolve(&self, map: &str, assets: &Assets) -> Result<crate::assets::Actors, Box<dyn Error>> {
+        let point = SpawnPointRef {
+            position: self.center,
+            radius: 32,
+            spawn_type: 3,
+            monster_index: u16::from(self.pool),
+        };
+        let group = Monsters::from_spawn_points(&[point], map, assets.data(), assets, Some(self.seed))?;
+        Ok(crate::assets::Actors::from_monsters(&group))
+    }
+}
+
 /// Inputs retained for replaying an EVT-created group when the party returns.
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Summon {
