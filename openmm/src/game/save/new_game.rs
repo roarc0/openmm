@@ -27,7 +27,8 @@ impl ActiveSave {
     /// transitions. Old saves omit this seed and use the original slot order.
     pub(crate) fn spawn_seed(&self, map: &MapName) -> Option<u32> {
         self.session.spawn_seed.map(|seed| {
-            map.filename().bytes().fold(seed, |state, b| {
+            let generation = self.session.refills.get(&map.filename()).map_or(0, |r| r.generation);
+            map.filename().bytes().fold(seed.wrapping_add(generation), |state, b| {
                 state.wrapping_mul(16777619) ^ u32::from(b.to_ascii_lowercase())
             })
         })

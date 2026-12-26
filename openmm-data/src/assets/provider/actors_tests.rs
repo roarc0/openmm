@@ -206,6 +206,16 @@ fn placed_actor_factions() {
         let roster = Actors::from_raw_actors(&assets, &file, &raw, None, assets.data()).unwrap();
         for a in roster.get_actors() {
             let row = &raw[a.source_index];
+            // The installed MM6 maps reserve eight schedule records but
+            // provide no timetable to replay. Flag editions with real data.
+            for s in &a.schedules {
+                assert_eq!(
+                    (s.x, s.y, s.z, s.bits, s.action, s.hour, s.day, s.month),
+                    (0, 0, 0, 0, 0, 0, 0, 0),
+                    "{file} slot {}",
+                    a.source_index
+                );
+            }
             let h = row.common_props.hostile_type;
             assert!(a.combat.faction.is_some(), "{file} slot {}", a.source_index);
             assert_eq!(a.combat.hostile, h != 0);

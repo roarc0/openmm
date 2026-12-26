@@ -45,6 +45,38 @@ pub(super) type LiveActors<'w, 's> = Query<
     ),
 >;
 
+#[derive(Default, Clone, Serialize, Deserialize)]
+pub(super) struct Refill {
+    day: u64,
+    pub(super) generation: u32,
+}
+
+impl ActiveSave {
+    /// 0x48BEBE and 0x46DAC1 compare elapsed whole days with the
+    /// MapStats interval. Ordinary visits do not move the deadline.
+    pub(crate) fn enter_encounter_map(&mut self, map: &MapName, minutes: u64, interval: u16, crossing: bool) -> bool {
+        if !self.session.fresh_maps {
+            return false;
+        }
+        let key = map.filename();
+        let day = minutes / 1440 + 1;
+        let refill = self.session.refills.entry(key.clone()).or_default();
+        if refill.day == 0 {
+            refill.day = day;
+            return false;
+        }
+        if !crossing || day.saturating_sub(refill.day) < u64::from(interval) {
+            return false;
+        }
+        refill.day = day;
+        refill.generation = refill.generation.wrapping_add(1);
+        // Keep placed quest actors, EVT summons, doors and quest progress.
+        if let Some(rows) = self.session.actors.0.get_mut(&key) {
+            rows.retain(|origin, _| !matches!(origin, Origin::Generated(_)));
+        }
+        true
+    }
+}
 impl ActiveSave {
     pub(crate) fn remove_body(&mut self, map: &MapName, origin: Origin, actor: &Actor, pos: Vec3, mode: MonsterAiMode) {
         let mut row = Snapshot::capture(actor, pos, mode);

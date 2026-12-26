@@ -261,3 +261,7 @@ Run `cargo test --locked -p openmm --lib hive -- --include-ignored`. The two cam
 MM6.exe 0x497A2C–0x497B11 measures the reply in Arrus with a 458-pixel frame and 13-pixel inset. It adds seven pixels to the measured height and switches to Create when the top would pass y=8. Leather ends at y=352. The line advance is the font height minus three at 0x442EB8. The name uses Create at 0x49744E. The right-hand choices use Arrus in a 148-pixel column starting at x=483. The two paths at 0x4977DF and 0x43B9B2 divide the spare space in 174 pixels between visible choices and cap spacing at 32.
 
 Run `cargo test --workspace --lib npc_reply -- --include-ignored` with MM6 installed. NPCText 374 exercises the Windows-1252 en dash and 12-line reply. Entry 93 exercises the smaller font. The screen test uses two sample topics and checks their positions and the empty reply state. A matched live comparison of individual conversations is still pending.
+
+## Encounter refills
+
+MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x48BEBE and 0x46DAC1 elapsed days equal to the interval trigger regeneration. OpenMM regenerates generated encounter slots on return to a map in fresh campaigns. It preserves placed NPCs, quest summons, doors and quest state. The New Sorpigal test checks day 168, including serialization, early returns and same-map reload. All eight schedule records on each of the 342 installed actors are zero. No daily route is inferred from those records.

@@ -126,3 +126,34 @@ fn old_blv_damage_cannot_transfer_to_a_fixed_actor() {
     assert!(rows.contains_key(&Origin::Summoned(0, 0)));
     assert!(!rows.contains_key(&Origin::Placed(0)));
 }
+
+#[test]
+#[ignore = "uses the installed campaign and map table"]
+fn encounter_refills_use_elapsed_days_and_preserve_quest_slots() {
+    let assets = crate::assets::GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    let map = save.map_name.clone();
+    let interval = assets.data().mapstats.get(&map.filename()).unwrap().respawn_days;
+    assert_eq!(interval, 168);
+    let deadline = u64::from(interval) * 1440;
+    let seed = save.spawn_seed(&map);
+    assert!(!save.enter_encounter_map(&map, 540, interval, false));
+    let row = Snapshot::capture(&monster(), Vec3::ZERO, MonsterAiMode::Wander);
+    save.session.actors.0.insert(
+        map.filename(),
+        [Origin::Generated(0), Origin::Placed(0), Origin::Summoned(0, 0)]
+            .into_iter()
+            .map(|id| (id, row.clone()))
+            .collect(),
+    );
+    assert!(!save.enter_encounter_map(&map, deadline - 1, interval, true));
+    save.session = ron::from_str(&ron::to_string(&save.session).unwrap()).unwrap();
+    assert!(!save.enter_encounter_map(&map, deadline, interval, false));
+    assert_eq!(seed, save.spawn_seed(&map));
+    assert!(save.enter_encounter_map(&map, deadline, interval, true));
+    assert_ne!(seed, save.spawn_seed(&map));
+    assert!(!save.enter_encounter_map(&map, deadline + 1, interval, true));
+    let slots = save.actors_on(&map).unwrap();
+    assert!(!slots.contains_key(&Origin::Generated(0)));
+    assert!(slots.contains_key(&Origin::Placed(0)) && slots.contains_key(&Origin::Summoned(0, 0)));
+}

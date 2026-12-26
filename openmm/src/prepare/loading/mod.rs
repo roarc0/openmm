@@ -162,7 +162,7 @@ fn loading_setup(
     assets: Res<GameAssets>,
     mut commands: Commands,
     load_request: Option<Res<LoadRequest>>,
-    active_save: Res<crate::game::save::ActiveSave>,
+    mut active_save: ResMut<crate::game::save::ActiveSave>,
     cfg: Res<GameConfig>,
     mut world_state: ResMut<crate::game::state::WorldState>,
     mut party: ResMut<crate::game::player::party::Party>,
@@ -214,6 +214,10 @@ fn loading_setup(
     };
     if let Some(source) = source {
         world_state.game_vars.cross_map(source, &map_name);
+    }
+    let crossing = load_request.is_some() && source.is_some_and(|from| from != &map_name);
+    if let Some(info) = assets.data().mapstats.get(&map_name.filename()) {
+        active_save.enter_encounter_map(&map_name, game_time.total_minutes(), info.respawn_days, crossing);
     }
     // Keep world_state in sync so spawn_world sees the correct map name
     world_state.map.name = map_name.clone();

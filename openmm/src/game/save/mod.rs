@@ -42,6 +42,7 @@ struct Session {
     chests: chests::History,
     fresh_maps: bool,
     spawn_seed: Option<u32>,
+    refills: std::collections::BTreeMap<String, actors::Refill>,
     separate_indoor_rosters: bool,
     active: usize,
     variables: crate::game::state::state::GameVariables,
