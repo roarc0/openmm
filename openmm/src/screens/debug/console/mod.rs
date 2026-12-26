@@ -32,7 +32,7 @@ const CONSOLE_HEIGHT_FRACTION: f32 = 0.6;
 fn dropdown_size(settings: bool, width: f32, height: f32) -> (f32, f32) {
     if settings {
         // Keep the landscape visible while comparing sky and lighting changes.
-        (width.min(445.), height.min(204.))
+        (width.min(445.), height.min(234.))
     } else {
         (width, height * CONSOLE_HEIGHT_FRACTION)
     }
@@ -92,6 +92,7 @@ impl Plugin for ConsolePlugin {
                     console_input,
                     update_console_ui,
                     panel::refresh,
+                    panel::frame_stats,
                     toggle_debug_hud,
                     sync_config_to_scene,
                 )
@@ -393,7 +394,7 @@ fn execute_command(
         "windowed" | "window" => commands::cmd_windowed(state, cfg),
         "aspect" | "aspect_ratio" | "ar" => commands::cmd_aspect(state, cfg, arg),
         "vsync" => commands::cmd_vsync(state, cfg, arg),
-        "fps_cap" => commands::cmd_fps_cap(state, cfg, arg),
+        "fps" | "fps_cap" => commands::cmd_fps_cap(state, cfg, arg),
         "render_scale" | "rs" => commands::cmd_render_scale(state, cfg, arg),
 
         // Audio
@@ -504,7 +505,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  windowed         - Windowed mode",
     "  aspect <auto|4:3|16:9> - Set aspect ratio",
     "  vsync <auto|fast|off> - Set vsync",
-    "  fps_cap <N>      - Set FPS cap (0=unlimited)",
+    "  fps <N|uncapped> - Cap FPS (0=no limiter, uncapped also disables VSync)",
     "System:",
     "  debug [on|off]   - Toggle debug HUD",
     "  settings save    - Save config to disk",
@@ -672,15 +673,7 @@ fn sync_config_to_scene(
             window.mode = target_mode;
         }
 
-        let present_mode = if cfg.fps_cap == 0 {
-            bevy::window::PresentMode::Immediate
-        } else {
-            match cfg.vsync.as_str() {
-                "fast" => bevy::window::PresentMode::Mailbox,
-                "off" => bevy::window::PresentMode::Immediate,
-                _ => bevy::window::PresentMode::AutoVsync,
-            }
-        };
+        let present_mode = engine::present_mode(&cfg);
         window.present_mode = present_mode;
     }
 }

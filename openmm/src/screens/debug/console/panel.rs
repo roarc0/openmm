@@ -6,6 +6,7 @@ use crate::{
     system::config::{GameConfig, Profile, Weather},
 };
 use bevy::{
+    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     prelude::*,
     ui::{DeprecatedInteraction as Interaction, FocusPolicy},
 };
@@ -26,12 +27,38 @@ pub(super) enum Action {
     Shadows,
     Bloom,
     Lighting,
+    Cap(u32),
+    Vsync,
 }
 
 #[derive(Component)]
 pub(super) struct SettingsPage;
 #[derive(Component)]
 pub(super) struct Status;
+
+#[derive(Component)]
+pub(super) struct FrameStats;
+
+pub(super) fn frame_stats(
+    time: Res<Time<Real>>,
+    diagnostics: Res<DiagnosticsStore>,
+    mut label: Query<&mut Text, With<FrameStats>>,
+    mut last: Local<f32>,
+) {
+    let Ok(mut text) = label.single_mut() else { return };
+    let now = time.elapsed_secs();
+    if now - *last < 0.25 && !text.is_empty() {
+        return;
+    }
+    *last = now;
+    if let Some(ms) = diagnostics
+        .get(&FrameTimeDiagnosticsPlugin::FRAME_TIME)
+        .and_then(|d| d.average())
+        && ms > 0.
+    {
+        **text = format!("{:.0} FPS  {:.1} ms  ", 1000. / ms, ms);
+    }
+}
 
 fn label(value: &str) -> impl Bundle {
     (
@@ -115,6 +142,7 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, console: bool) {
             flex_grow: 1.,
             ..default()
         });
+        p.spawn((FrameStats, label("")));
         button(p, Action::Close, "Close");
     });
     parent
@@ -154,6 +182,17 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, console: bool) {
                 button(p, Action::Cycle(false), "Fixed noon");
                 button(p, Action::Sun, "Sun disc");
                 button(p, Action::Ssao, "SSAO");
+            });
+            p.spawn(row()).with_children(|p| {
+                p.spawn(label("FPS cap "));
+                for cap in [60, 120, 0] {
+                    button(
+                        p,
+                        Action::Cap(cap),
+                        &if cap == 0 { "Off".into() } else { cap.to_string() },
+                    );
+                }
+                button(p, Action::Vsync, "VSync");
             });
             p.spawn(row()).with_children(|p| {
                 button(p, Action::Save, "Save settings");
@@ -227,6 +266,11 @@ pub(super) fn interact(
                 let next = if cfg.visible_sun { "off" } else { "on" };
                 commands::cmd_sky(&mut state, &mut cfg, "sun", next);
             }
+            Action::Cap(cap) => commands::cmd_fps_cap(&mut state, &mut cfg, &cap.to_string()),
+            Action::Vsync => {
+                let next = if cfg.vsync == "off" { "auto" } else { "off" };
+                commands::cmd_vsync(&mut state, &mut cfg, next);
+            }
             Action::Shadows => commands::cmd_shadows(&mut state, &mut cfg, ""),
             Action::Bloom => commands::cmd_bloom(&mut state, &mut cfg, ""),
             Action::Lighting => {
@@ -267,6 +311,8 @@ pub(super) fn refresh(
             Action::Ssao => cfg.ssao,
             Action::Flicker => cfg.flicker,
             Action::Bloom => cfg.bloom,
+            Action::Cap(cap) => cfg.fps_cap == cap,
+            Action::Vsync => cfg.vsync != "off",
             Action::Shadows => cfg.shadows,
             Action::Lighting => cfg.lighting == "enhanced",
             _ => false,
@@ -330,6 +376,10 @@ fn settings_buttons_apply_in_place_without_a_console_tab() {
         app.update();
         app.world().resource::<GameConfig>().clone()
     };
+    assert_eq!(press(Action::Cap(0)).fps_cap, 0);
+    assert_eq!(press(Action::Vsync).vsync, "off");
+    assert_eq!(press(Action::Profile(Profile::Classic)).fps_cap, 0);
+    assert_eq!(press(Action::Profile(Profile::Modern)).vsync, "off");
     assert!(!press(Action::Profile(Profile::Modern)).bloom);
     let custom = press(Action::Weather(Weather::Fog));
     assert_eq!(custom.profile, Profile::Custom);
