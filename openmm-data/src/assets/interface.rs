@@ -25,6 +25,8 @@ fn installed_reactions_and_spell_layout() {
 
 #[derive(Default)]
 pub struct Interface {
+    pub(super) variants: Vec<u8>,
+    pub(super) priority: Vec<u8>,
     pub doll: Option<super::doll::Doll>,
     reactions: Vec<[u8; 8]>,
     frames: Vec<[u16; 5]>,
@@ -38,6 +40,14 @@ pub struct School {
 impl Interface {
     pub(super) fn load(assets: &Assets, exe: &[u8]) -> Self {
         let mut table = Self {
+            variants: exe.get(0xc20d0..0xc22f0).unwrap_or_default().to_vec(),
+            priority: exe
+                .get(0xc276c..0xc276c + 17 * 4)
+                .unwrap_or_default()
+                .chunks_exact(4)
+                .map(|row| row[0])
+                .filter(|i| *i < 17)
+                .collect(),
             doll: super::doll::Doll::read(exe),
             ..Self::default()
         };

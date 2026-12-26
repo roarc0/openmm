@@ -1,0 +1,134 @@
+//! MM6 party status and portrait rules. The ready gems and the active oval
+//! are independent draws (0x486840 and 0x4353f0).
+use super::interface::Interface;
+
+#[test]
+#[ignore = "uses installed MM6.exe, icons, sprites and sound tables"]
+fn native_portrait_art_and_voice() {
+    let assets = crate::assets::test_lod().unwrap();
+    let ui = &assets.data().interface;
+    assert_eq!(ui.voice_id(0, 9, 0), Some(5018));
+    assert_eq!(ui.voice_id(8, 9, 0), Some(5818));
+    assert_eq!(
+        assets
+            .dsounds()
+            .unwrap()
+            .get_by_id(5818)
+            .unwrap()
+            .name()
+            .unwrap()
+            .to_lowercase(),
+        "girla09b"
+    );
+    assert_eq!(ui.condition_group(1 << 2 | 1 << 1), Some(4));
+    assert_eq!(ui.condition_group(1 << 13 | 1 << 15), Some(12));
+    let frames = assets.data().dsft.group("aframe1");
+    assert_eq!(frames.len(), 6);
+    assert_eq!(frames[0].time_total, 6);
+    for f in frames {
+        assert_eq!(f.time, 1);
+        let img = assets.lod().sprite(&f.sprite_name().unwrap()).unwrap();
+        assert_eq!((img.width(), img.height()), (69, 91));
+    }
+    for name in ["buttgem", "buttyel", "buttred"] {
+        let img = assets.lod().icon(name).unwrap();
+        assert_eq!((img.width(), img.height()), (7, 10));
+    }
+}
+#[test]
+fn distance_includes_radius_and_native_rounding() {
+    assert_eq!(Threat::at([317, 0, 0], 10), Threat::Red);
+    assert_eq!(Threat::at([318, 0, 0], 10), Threat::Yellow);
+    assert_eq!(Threat::at([5119, 0, 0], 0), Threat::Yellow);
+    assert_eq!(Threat::at([5120, 0, 0], 0), Threat::Clear);
+    assert_eq!(Threat::at([100, 200, 230], 0), Threat::Yellow);
+    assert_eq!(idle_group(24), 13);
+    assert_eq!(idle_group(25), 14);
+    assert_eq!(idle_group(99), 30);
+}
+#[derive(Default, Copy, Clone, Ord, PartialOrd, Eq, PartialEq, Debug)]
+pub enum Threat {
+    #[default]
+    Clear,
+    Yellow,
+    Red,
+}
+impl Threat {
+    /// 0x40113b and 0x4013bd compare the approximate 3D distance (0x445420)
+    /// to the edge of a hostile actor, using strict bounds.
+    pub fn at(mut distances: [u32; 3], radius: u32) -> Self {
+        distances.sort_unstable();
+        let [z, y, x] = distances.map(u64::from);
+        let distance = (x + (z >> 2) + ((11 * y) >> 5)).saturating_sub(u64::from(radius));
+        if (distance as f64) < 307.2 {
+            Self::Red
+        } else if distance < 5120 {
+            Self::Yellow
+        } else {
+            Self::Clear
+        }
+    }
+}
+pub const FRAME_RATE: f64 = 32.;
+/// 0x484b5c rolls one idle variation in five, after 32–287 game ticks.
+pub fn idle_delay(roll: usize) -> f64 {
+    (32 + (roll & 255)) as f64 / 128.
+}
+pub fn idle_group(roll: usize) -> u8 {
+    match roll % 100 {
+        0..25 => 13,
+        25..31 => 14,
+        31..37 => 15,
+        37..43 => 16,
+        43..46 => 17,
+        46..52 => 18,
+        52..58 => 19,
+        58..64 => 20,
+        64..70 => 54,
+        70..76 => 55,
+        76..82 => 56,
+        82..88 => 57,
+        88..94 => 29,
+        _ => 30,
+    }
+}
+pub fn damage_group(group: u8) -> bool {
+    matches!(group, 34..=36)
+}
+impl Interface {
+    /// Original code uses numeric sound IDs. Some archives only contain the
+    /// 'b' take for a speech even when the program selects variant zero.
+    pub fn voice_id(&self, face: usize, speech: u8, roll: usize) -> Option<u32> {
+        const FACES: usize = 12;
+        if face >= FACES || speech == 0 {
+            return None;
+        }
+        let count = *self.variants.get(speech as usize * FACES + face)? as usize;
+        let variant = roll.checked_rem(count)?;
+        Some(5000 + 100 * face as u32 + 2 * u32::from(speech) + variant as u32)
+    }
+    pub fn condition_group(&self, conditions: u32) -> Option<u8> {
+        let id = self.priority.iter().copied().find(|&i| conditions & (1 << i) != 0)?;
+        Some(match id {
+            0..=5 => id + 2,
+            6 | 8 | 10 => 8,
+            7 | 9 | 11 => 9,
+            12 => 10,
+            13 => 11,
+            14 => 98,
+            15 => 12,
+            16 => 99,
+            _ => return None,
+        })
+    }
+}
+
+pub fn condition_image(mask: u32) -> Option<&'static str> {
+    if mask & (1 << 16) != 0 {
+        Some("ERADCATE")
+    } else if mask & (1 << 14) != 0 {
+        Some("DEAD")
+    } else {
+        None
+    }
+}

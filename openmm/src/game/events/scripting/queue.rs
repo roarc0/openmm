@@ -92,7 +92,11 @@ impl EventQueue {
                 && matches!(
                     seq.steps.as_slice(),
                     [EvtStep {
-                        event: GameEvent::Hint { .. } | GameEvent::StatusText { .. } | GameEvent::PlaySound { .. },
+                        event: GameEvent::Hint { .. }
+                            | GameEvent::StatusText { .. }
+                            | GameEvent::PlaySound { .. }
+                            | GameEvent::CharacterAnimation { .. }
+                            | GameEvent::ShowFace { .. },
                         ..
                     }]
                 )

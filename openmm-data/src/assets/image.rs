@@ -44,7 +44,15 @@ impl TryFrom<&[u8]> for Image {
         }
 
         let compressed_data = &data[BITMAP_HEADER_SIZE..data.len() - PALETTE_SIZE];
-        let uncompressed_data = crate::assets::zlib::decompress(compressed_data, compressed_size, uncompressed_size)?;
+        // Small HUD bitmaps such as BUTTGEM store literal palette indices.
+        let uncompressed_data = if uncompressed_size == 0
+            && compressed_data.len() == width * height
+            && compressed_size == compressed_data.len()
+        {
+            compressed_data.to_vec()
+        } else {
+            crate::assets::zlib::decompress(compressed_data, compressed_size, uncompressed_size)?
+        };
 
         let palette_slice = &data[data.len() - PALETTE_SIZE..];
         let palette: [u8; PALETTE_SIZE] = palette_slice.try_into()?;

@@ -10,6 +10,7 @@ mod interaction;
 mod inventory;
 mod loader;
 mod portrait_meters;
+mod portrait_status;
 pub(crate) mod property_source;
 pub(crate) mod runtime;
 pub(crate) mod scripting;

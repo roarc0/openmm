@@ -104,6 +104,12 @@ In each party.bin character record, the equipment table at 0x1428 has sixteen on
 
 Stats, skills and awards use live character data and installed strings. Up and Down scroll awards. RON text templates with `rows: Some((count, rows_per_column))` expand in column order using their rectangle for spacing and `{index}` for bindings.
 
+## Portrait feedback
+
+The HUD draws the six AFRAME sprites around the selected member (MM6 0x4353f0). Each capable member with no recovery delay has a separate ready gem (0x486840). Hostile creatures change all visible gems to yellow within 5120 units and red below 307.2 units. Distance uses MM6 rounding and the engine’s current collision radius.
+
+RON actions can use `evt:CharacterAnimation(active, 21)` for the learned-spell reaction or `evt:ShowFace(2, 25)` for a silent expression on the third portrait. Each member has an independent animation track. Frames use DPFT timing at 32 Hz and return to the highest-priority condition or idle animation. Voice selection uses the installed variant counts at 0x4c20d0 and the numeric sound IDs from 0x488ca0.
+
 ## Portrait meters
 
 The image sources `party.health` and `party.mana` take a zero-based `member` binding. The bottom of the RON rectangle stays fixed. Health uses the low, middle and default images at the quarter and half boundaries. Each band covers 19, 21 or 38 pixels of the 78-pixel range, following MM6 0x417df0. Mana uses a single linear strip. Empty meters hide their image.

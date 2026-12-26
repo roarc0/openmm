@@ -128,6 +128,21 @@ impl DSFTFrame {
 }
 
 impl DSFT {
+    pub fn group(&self, name: &str) -> &[DSFTFrame] {
+        let Some(start) = self
+            .frames
+            .iter()
+            .position(|f| f.group_name().is_some_and(|s| s.eq_ignore_ascii_case(name)))
+        else {
+            return &[];
+        };
+        let frames = &self.frames[start..];
+        let end = frames
+            .iter()
+            .position(|f| !f.is_not_group_end())
+            .map_or(frames.len(), |i| i + 1);
+        &frames[..end]
+    }
     /// Look up the scale factor for a sprite group name (case-insensitive).
     /// Returns the fixed-point 16.16 scale as f32, or 1.0 if not found or zero.
     pub fn scale_for_group(&self, group: &str) -> f32 {

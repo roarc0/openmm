@@ -54,6 +54,7 @@ pub mod odm;
 pub mod palette;
 pub mod passwords;
 pub mod pcx;
+pub mod portraits;
 pub mod proftext;
 pub mod progression;
 pub mod quests;

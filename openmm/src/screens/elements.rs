@@ -510,14 +510,11 @@ pub(super) fn spawn_image_element(
             Some("character.paper") => {
                 entity.insert(super::inventory::Canvas);
             }
-            Some("party.portrait") => {
-                if let Some(i) = img
-                    .bindings
-                    .get("member")
-                    .and_then(|s| s.parse().ok())
-                    .filter(|&i: &usize| i < 4)
+            Some(kind @ ("party.active" | "party.ready")) => {
+                if let Some(marker) =
+                    super::portrait_status::Marker::load(kind, img, ui_assets, game_assets, images, cfg)
                 {
-                    entity.insert((super::bindings::Portrait(i), Outline::default()));
+                    entity.insert(marker);
                 }
             }
             Some("map.player") => {

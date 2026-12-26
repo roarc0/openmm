@@ -99,7 +99,7 @@ impl PropertySource for PartyMemberSource {
         let m = &self.member;
         match path {
             "portrait" => Some(m.portrait.creation_texture().to_string()),
-            "face" => Some(m.portrait.expression_texture(m.expression)),
+            "face" => Some(m.portrait.status_texture(m.expression, m.conditions)),
             "class" => Some(m.class.name().to_string()),
             "class_icon" => Some(m.class.icon().to_string()),
             "class_color_knight" => Some(self.selected_class_color(Class::Knight(0)).to_string()),
@@ -216,11 +216,12 @@ impl PropertySource for CreationSource {
 
 /// System: sync party member data into the PropertyRegistry when Party or creation state changes.
 pub fn update_party_creation_registry(
+    state: Res<State<crate::GameState>>,
     party: Res<Party>,
     creation_state: Res<PartyCreationState>,
     mut registry: ResMut<crate::screens::PropertyRegistry>,
 ) {
-    if !party.is_changed() && !creation_state.is_changed() {
+    if !state.is_changed() && !party.is_changed() && !creation_state.is_changed() {
         return;
     }
     for (i, member) in party.members.iter().enumerate() {
@@ -239,7 +240,11 @@ pub fn update_party_creation_registry(
         }));
     }
     // Register "active" as alias for the currently selected member.
-    let active = creation_state.active_member;
+    let active = if *state.get() == crate::GameState::Game {
+        party.active
+    } else {
+        creation_state.active_member
+    };
     let active_member = &party.members[active];
     registry.register(Box::new(PartyMemberSource {
         index: ACTIVE_SOURCE_INDEX,

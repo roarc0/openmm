@@ -984,6 +984,34 @@ fn proxy_evt_action(evt_str: &str, event_queue: &mut crate::game::events::script
 
     let s = evt_str.trim();
 
+    for name in ["CharacterAnimation", "ShowFace"] {
+        if let Some((target, id)) = s
+            .strip_prefix(name)
+            .and_then(|v| v.strip_prefix('('))
+            .and_then(|v| v.strip_suffix(')'))
+            .and_then(|v| v.split_once(','))
+        {
+            use openmm_data::enums::EvtTargetCharacter;
+            let player = match target.trim() {
+                "active" => Some(EvtTargetCharacter::Active),
+                "party" => Some(EvtTargetCharacter::Party),
+                other => other.parse().ok().and_then(EvtTargetCharacter::from_u8),
+            };
+            if let (Some(target), Ok(id)) = (player, id.trim().parse::<u8>()) {
+                let player = target as u8;
+                event_queue.push_single(if name == "ShowFace" {
+                    GameEvent::ShowFace {
+                        player,
+                        expression: id.into(),
+                    }
+                } else {
+                    GameEvent::CharacterAnimation { player, anim_id: id }
+                });
+                return;
+            }
+        }
+    }
+
     // PlaySound(id)
     if let Some(rest) = s.strip_prefix("PlaySound(").and_then(|r| r.strip_suffix(')'))
         && let Ok(id) = rest.trim().parse::<u32>()
@@ -1110,4 +1138,32 @@ pub(crate) fn pixel_perfect_focus(
             bevy::ui::FocusPolicy::Pass
         };
     }
+}
+
+#[test]
+fn scripted_reactions_survive_a_modal_without_resuming_map_events() {
+    use crate::game::events::EventQueue;
+    use openmm_data::evt::GameEvent;
+    let mut q = EventQueue::default();
+    q.push_single(GameEvent::SpeakNPC { npc_id: 5 });
+    proxy_evt_action("CharacterAnimation(active, 21)", &mut q);
+    proxy_evt_action("ShowFace(2, 25)", &mut q);
+    proxy_evt_action("ShowFace(27, 999)", &mut q);
+    assert!(matches!(
+        q.pop_feedback().unwrap().steps[0].event,
+        GameEvent::CharacterAnimation { player: 4, anim_id: 21 }
+    ));
+    assert!(matches!(
+        q.pop_feedback().unwrap().steps[0].event,
+        GameEvent::ShowFace {
+            player: 2,
+            expression: 25
+        }
+    ));
+    assert!(q.pop_feedback().is_none());
+    assert!(matches!(
+        q.pop().unwrap().steps[0].event,
+        GameEvent::SpeakNPC { npc_id: 5 }
+    ));
+    assert!(q.pop().is_none());
 }

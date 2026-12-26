@@ -23,7 +23,13 @@ impl Plugin for EventDispatchPlugin {
             )
             .add_message::<super::houses::HouseAction>()
             .add_message::<super::reactions::Reaction>()
-            .add_systems(Update, super::reactions::update.run_if(in_state(GameState::Game)))
+            .add_systems(
+                Update,
+                super::reactions::update
+                    .after(dispatch::process_events)
+                    .after(super::houses::handle)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_systems(Update, super::houses::handle.run_if(in_state(GameState::Game)))
             .add_systems(OnExit(GameState::Game), |mut queue: ResMut<EventQueue>| queue.clear())
             .add_systems(OnEnter(GameState::Game), dispatch::dispatch_on_map_reload)

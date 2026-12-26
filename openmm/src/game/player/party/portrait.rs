@@ -120,6 +120,13 @@ impl PortraitId {
         Self::ALL.iter().find(|p| p.prefix() == s).copied()
     }
 
+    pub fn status_texture(self, expr: Expression, conditions: u32) -> String {
+        match openmm_data::assets::portraits::condition_image(conditions) {
+            Some(name) => format!("icons/{name}"),
+            None => self.expression_texture(expr),
+        }
+    }
+
     /// Get the in-game facial expression texture key for a given expression.
     /// Returns e.g. `"icons/MaleA01"` for `PortraitId::MaleA` + `Expression::Unk01`.
     pub fn expression_texture(self, expr: Expression) -> String {

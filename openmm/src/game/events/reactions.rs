@@ -4,7 +4,8 @@ use crate::{
     game::{
         player::party::{
             Party,
-            portrait::{Expression, Speech},
+            creation::SplitMix64,
+            portrait::{Expression, PortraitId, Speech},
         },
         sound::{SoundManager, effects::PlayUiSoundEvent},
     },
@@ -45,12 +46,66 @@ impl Reaction {
         }
     }
 }
+use openmm_data::assets::portraits::{FRAME_RATE, damage_group, idle_delay, idle_group};
+
 #[derive(Default)]
-pub(crate) struct Playback {
-    groups: [Option<(u8, f64)>; 4],
-    sequence: usize,
+struct Track {
+    action: Option<(u8, f64)>,
+    idle_at: f64,
 }
-pub(super) fn update(
+pub(crate) struct Playback {
+    faces: [Track; 4],
+    rng: SplitMix64,
+}
+impl Default for Playback {
+    fn default() -> Self {
+        Self {
+            faces: default(),
+            rng: SplitMix64::seeded(),
+        }
+    }
+}
+impl Track {
+    fn frame(
+        &mut self,
+        table: &openmm_data::assets::interface::Interface,
+        now: f64,
+        conditions: u32,
+        rng: &mut SplitMix64,
+    ) -> Expression {
+        let condition = table.condition_group(conditions);
+        if let Some((group, start)) = self.action {
+            let ticks = ((now - start) * FRAME_RATE) as u32;
+            if (condition.is_none() || damage_group(group))
+                && let Some(frame) = table.frame(group, ticks).and_then(Expression::from_index)
+            {
+                return frame;
+            }
+            self.action = None;
+            self.idle_at = 0.;
+        }
+        if let Some(group) = condition {
+            return table
+                .frame(group, 0)
+                .and_then(Expression::from_index)
+                .unwrap_or(Expression::Unk1);
+        }
+        if now >= self.idle_at {
+            if self.idle_at > 0. && rng.index(5) == 0 {
+                let group = idle_group(rng.index(100));
+                self.action = Some((group, now));
+                self.idle_at = 0.;
+                return table
+                    .frame(group, 0)
+                    .and_then(Expression::from_index)
+                    .unwrap_or(Expression::Unk1);
+            }
+            self.idle_at = now + idle_delay(rng.next_u64() as usize);
+        }
+        Expression::Unk1
+    }
+}
+pub(crate) fn update(
     mut events: MessageReader<Reaction>,
     mut playback: Local<Playback>,
     assets: Res<GameAssets>,
@@ -61,44 +116,100 @@ pub(super) fn update(
 ) {
     let table = &assets.data().interface;
     let now = time.elapsed_secs_f64();
+    let Playback { faces, rng } = &mut *playback;
     for event in events.read() {
         let Some(member) = party.members.get(event.member) else {
             continue;
         };
-        let seed = playback.sequence;
-        playback.sequence = seed.wrapping_add(1);
+        let seed = rng.next_u64() as usize;
         let (speech, group) = match event.kind {
             Kind::Animation(id) => table.reaction(id, seed),
             Kind::Expression(group) => (None, Some(group)),
         };
-        let voice = speech
-            .and_then(Speech::from_index)
-            .or_else(|| matches!(event.kind, Kind::Animation(3)).then_some(Speech::Closed));
-        if let (Some(manager), Some(voice)) = (manager.as_deref(), voice) {
-            let variants = member.portrait.available_variants(voice, manager);
-            if let Some(&v) = variants.get(seed % variants.len().max(1)) {
-                super::event_handlers::play_ui_sound_named(
-                    &member.portrait.voice_name(voice, v),
-                    Some(manager),
-                    &mut sounds,
+        if let (Some(manager), Some(voice), Some(writer)) =
+            (manager.as_deref(), speech.and_then(Speech::from_index), sounds.as_mut())
+        {
+            let face = PortraitId::ALL.iter().position(|p| *p == member.portrait);
+            let native = face
+                .and_then(|i| table.voice_id(i, voice.index(), rng.next_u64() as usize))
+                .filter(|&id| manager.dsounds.get_by_id(id).is_some());
+            let sound = native.or_else(|| {
+                let choices = member.portrait.available_variants(voice, manager);
+                let take = choices.get(seed % choices.len().max(1))?;
+                Some(
+                    manager
+                        .dsounds
+                        .get_by_name(&member.portrait.voice_name(voice, *take))?
+                        .sound_id,
+                )
+            });
+            if let Some(sound_id) = sound {
+                debug!(
+                    "portrait {} speech {} sound {} expression {:?}",
+                    event.member,
+                    voice.index(),
+                    sound_id,
+                    group
                 );
+                writer.write(PlayUiSoundEvent { sound_id });
             }
         }
-        if let Some(id) = group {
-            playback.groups[event.member] = Some((id, now));
+        if let Some(id) = group
+            && table.frame(id, 0).is_some()
+        {
+            faces[event.member].action = Some((id, now))
         }
     }
-    for (i, slot) in playback.groups.iter_mut().enumerate() {
-        let Some((id, start)) = *slot else { continue };
-        let frame = table
-            .frame(id, ((now - start) * 32.) as u32)
-            .and_then(Expression::from_index);
-        if frame.is_none() {
-            *slot = None;
-        }
-        let next = frame.unwrap_or(Expression::Unk1);
+    for (i, track) in faces.iter_mut().enumerate() {
+        let next = track.frame(table, now, party.members[i].conditions, rng);
         if next != party.members[i].expression {
-            party.members[i].expression = next;
+            party.members[i].expression = next
         }
     }
+}
+#[test]
+#[ignore = "uses the installed audio archive and portrait tables"]
+fn speech_and_face_share_the_target_and_reset() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut manager = SoundManager::from_game_assets(&assets).unwrap();
+    let mut audio = Assets::<AudioSource>::default();
+    for portrait in PortraitId::ALL {
+        let face = PortraitId::ALL.iter().position(|p| p == portrait).unwrap();
+        for speech in [9, 18, 20, 24] {
+            let id = assets.data().interface.voice_id(face, speech, 0).unwrap();
+            assert!(manager.load_sound(id, &mut audio).is_some(), "missing {id}");
+        }
+    }
+    let mut party = Party::default();
+    party.members[2].portrait = PortraitId::GirlA;
+    let mut app = App::new();
+    app.insert_resource(party)
+        .insert_resource(assets)
+        .insert_resource(manager)
+        .insert_resource(Time::<()>::default())
+        .add_message::<Reaction>()
+        .add_message::<PlayUiSoundEvent>()
+        .add_systems(Update, update);
+    app.world_mut().write_message(Reaction::house(2, Cue::Closed));
+    app.update();
+    let w = app.world_mut();
+    let ids = w
+        .resource_mut::<Messages<PlayUiSoundEvent>>()
+        .drain()
+        .map(|m| m.sound_id)
+        .collect::<Vec<_>>();
+    assert_eq!(ids, [5818]);
+    assert_eq!(
+        w.resource::<Party>().members.each_ref().map(|m| m.expression.index()),
+        [1, 1, 25, 1]
+    );
+    w.resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(130));
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[2].expression.index(), 26);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(400));
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[2].expression.index(), 1);
 }

@@ -333,3 +333,25 @@ fn character_rows_bind_to_unique_properties() {
         );
     }
 }
+
+#[test]
+fn active_oval_and_ready_lights_are_separate_native_draws() {
+    let all = screens();
+    for (i, x) in [22., 135., 248., 360.].into_iter().enumerate() {
+        let find = |id: String| {
+            all["ingame"]
+                .elements
+                .iter()
+                .find(|e| e.id() == id)
+                .unwrap()
+                .as_image()
+                .unwrap()
+        };
+        let gem = find(format!("ready_{i}"));
+        assert_eq!(gem.position, (x + 56., 378.));
+        assert_eq!(gem.size, (7., 10.));
+        let oval = find(format!("active_{i}"));
+        assert_eq!(oval.position, (x - 6., 376.));
+        assert_eq!(oval.size, (69., 91.));
+    }
+}

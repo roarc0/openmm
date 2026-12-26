@@ -50,7 +50,7 @@ impl Plugin for ScreenRuntimePlugin {
             )
             .add_systems(
                 Update,
-                super::bindings::portraits
+                super::portrait_status::update
                     .after(crate::game::player::party::turns::update)
                     .run_if(in_state(GameState::Game)),
             )
@@ -113,7 +113,10 @@ impl Plugin for ScreenRuntimePlugin {
             )
             .add_systems(
                 Update,
-                crate::game::ui::party_creation::update_party_creation_registry.run_if(screen_states.clone()),
+                crate::game::ui::party_creation::update_party_creation_registry
+                    .after(crate::game::events::reactions::update)
+                    .before(dynamic_texture_update)
+                    .run_if(screen_states.clone()),
             )
             .add_systems(
                 Update,
