@@ -205,7 +205,9 @@ pub(super) fn monster_ai_system(
                 {
                     steer_count += 1;
                 }
-                if !navigation.pursue(&mut actor, &mut transform.translation, player_pos, dt, &mut searches) {
+                // Route to the party's floor, not the camera's elevation.
+                let goal = player_pos.with_y(player_pos.y - settings.eye_height + actor.sprite_half_height);
+                if !navigation.pursue(&mut actor, &mut transform.translation, goal, dt, &mut searches) {
                     *anim_state = AnimationState::Idle;
                 }
             }

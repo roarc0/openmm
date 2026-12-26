@@ -1,5 +1,6 @@
 //! Local pursuit detours. Only blocked actors request a search. Every edge
 //! follows the same floor, water, door and wall rules as a live movement step.
+use super::super::physics::ACTOR_MAX_CLIMB;
 use super::{Actor, Navigation};
 use bevy::prelude::*;
 use std::{
@@ -52,14 +53,15 @@ impl Navigation<'_> {
                 actor.route.steps.clear();
             } else if actor.route.shortcut_delay <= 0. {
                 actor.route.shortcut_delay = 0.25;
-                if self.traverse(actor, *pos, target).is_some() {
+                if self.reaches(actor, *pos, target) {
                     actor.route.steps.clear();
                 }
             }
         }
         // Keep cheap local steering for open ground and simple wall slides.
         let moved = self.advance(actor, pos, target, dt);
-        if !moved || actor.cached_steer_offset.is_some() {
+        let different_floor = self.indoor_floors(actor).is_some() && (pos.y - target.y).abs() > ACTOR_MAX_CLIMB;
+        if !moved || actor.cached_steer_offset.is_some() || (different_floor && actor.route.steps.is_empty()) {
             actor.route.steps.clear();
             if actor.route.retry <= 0. && *searches > 0 {
                 *searches -= 1;
@@ -86,6 +88,11 @@ impl Navigation<'_> {
         Some(from)
     }
 
+    fn reaches(&self, actor: &Actor, from: Vec3, goal: Vec3) -> bool {
+        self.traverse(actor, from, goal)
+            .is_some_and(|at| self.indoor_floors(actor).is_none() || (at.y - goal.y).abs() <= ACTOR_MAX_CLIMB)
+    }
+
     fn detour(&self, actor: &Actor, start: Vec3, goal: Vec3) -> Vec<Vec3> {
         // A* on a grid anchored at the collision point. Keep the resolved
         // height per cell so the next probe starts on the correct floor.
@@ -93,8 +100,19 @@ impl Navigation<'_> {
             let d = (goal - p).xz().abs() / PITCH;
             (10. * d.max_element() + 4. * d.min_element()) as i32
         };
-        let mut open = BinaryHeap::from([Reverse((estimate(start), 0, (0, 0)))]);
-        let mut nodes = HashMap::from([((0, 0), (0, start, (0, 0)))]);
+        // The same horizontal cell may be visited under a bridge and on
+        // its deck. Keep the actual floor height for edge traversal.
+        let stacked = self.indoor_floors(actor).is_some();
+        let layer = |p: Vec3| {
+            if stacked {
+                ((p.y - start.y) / ACTOR_MAX_CLIMB).round() as i32
+            } else {
+                0
+            }
+        };
+        let root = (0, 0, 0);
+        let mut open = BinaryHeap::from([Reverse((estimate(start), 0, root))]);
+        let mut nodes = HashMap::from([(root, (0, start, root))]);
         for _ in 0..SEARCH_LIMIT {
             let Some(Reverse((_, cost, key))) = open.pop() else {
                 break;
@@ -103,10 +121,10 @@ impl Navigation<'_> {
             if cost != best {
                 continue;
             }
-            if (goal - at).xz().length_squared() <= PITCH * PITCH && self.traverse(actor, at, goal).is_some() {
+            if (goal - at).xz().length_squared() <= PITCH * PITCH && self.reaches(actor, at, goal) {
                 let mut path = Vec::new();
                 let mut cursor = key;
-                while cursor != (0, 0) {
+                while cursor != root {
                     let (_, point, prev) = nodes[&cursor];
                     path.push(point);
                     cursor = prev;
@@ -118,15 +136,19 @@ impl Navigation<'_> {
                     if dx == 0 && dz == 0 {
                         continue;
                     }
-                    let next = (key.0 + dx, key.1 + dz);
+                    let next = (key.0 + dx, key.1 + dz, 0);
                     let new_cost = cost + if dx == 0 || dz == 0 { 10 } else { 14 };
-                    if nodes.get(&next).is_some_and(|(known, _, _)| *known <= new_cost) {
+                    if !stacked && nodes.get(&next).is_some_and(|(known, _, _)| *known <= new_cost) {
                         continue;
                     }
                     let dest = start + Vec3::new(next.0 as f32, 0., next.1 as f32) * PITCH;
                     let Some(point) = self.traverse(actor, at, dest) else {
                         continue;
                     };
+                    let next = (next.0, next.1, layer(point));
+                    if stacked && nodes.get(&next).is_some_and(|(known, _, _)| *known <= new_cost) {
+                        continue;
+                    }
                     nodes.insert(next, (new_cost, point, key));
                     open.push(Reverse((new_cost + estimate(point), new_cost, next)));
                 }

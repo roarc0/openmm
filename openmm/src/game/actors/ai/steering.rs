@@ -20,6 +20,11 @@ pub(in crate::game::actors) struct Navigation<'w> {
 }
 
 impl Navigation<'_> {
+    pub(super) fn indoor_floors(&self, actor: &Actor) -> Option<&BuildingColliders> {
+        self.buildings
+            .as_deref()
+            .filter(|c| !actor.can_fly && self.terrain.is_none() && !c.floors.is_empty())
+    }
     pub(super) fn advance(&self, actor: &mut Actor, pos: &mut Vec3, target: Vec3, dt: f32) -> bool {
         let mut budget = actor.move_speed * dt;
         let start = *pos;
@@ -54,13 +59,27 @@ impl Navigation<'_> {
                 return from;
             }
         }
-        let y = snap_actor_y(
-            dest,
-            height,
-            actor.can_fly,
-            self.terrain.as_deref(),
-            self.buildings.as_deref(),
-        );
+        // A missing indoor floor is a ledge, not a continuation of the
+        // previous platform. Use the same step limit going down as going up.
+        let y = if let Some(floors) = self.indoor_floors(actor) {
+            let feet = from.y - height;
+            let climb = super::super::physics::ACTOR_MAX_CLIMB;
+            let Some(floor) = floors.floor_height_at(dest.x, dest.z, feet, climb) else {
+                return from;
+            };
+            if feet - floor > climb {
+                return from;
+            }
+            floor + height
+        } else {
+            snap_actor_y(
+                dest,
+                height,
+                actor.can_fly,
+                self.terrain.as_deref(),
+                self.buildings.as_deref(),
+            )
+        };
         if is_passable(actor, from.y, dest, y, self.water.as_deref()) {
             dest.with_y(y)
         } else {

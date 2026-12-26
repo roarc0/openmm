@@ -441,3 +441,57 @@ fn recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup() {
     let actor = w.get::<Actor>(id).unwrap();
     assert!(actor.winding.is_some() && actor.hit_remaining == 0.);
 }
+
+#[test]
+#[ignore = "uses the installed MM6 goblin profile"]
+fn pursuit_changes_floors_via_a_ramp_in_both_directions() {
+    use crate::game::map::collision::{BuildingColliders, CollisionTriangle};
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 0.);
+    *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
+    let mut scene = BuildingColliders::default();
+    let eye = w.resource::<PlayerSettings>().eye_height;
+    let mut strip = |x1: f32, x2: f32, z1: f32, z2: f32, h1: f32, h2: f32| {
+        let a = Vec3::new(x1, h1 - eye, z1);
+        let b = Vec3::new(x2, h2 - eye, z1);
+        let c = b.with_z(z2);
+        let d = a.with_z(z2);
+        scene
+            .floors
+            .extend([CollisionTriangle::new(a, b, c), CollisionTriangle::new(a, c, d)]);
+    };
+    strip(-48., 384., -48., 48., 0., 0.);
+    strip(384., 768., -48., 48., 0., 384.);
+    strip(768., 856., -48., 240., 384., 384.);
+    strip(-48., 768., 144., 240., 384., 384.);
+    strip(-48., 48., -48., 144., 384., 384.);
+    scene.build_grid();
+    w.insert_resource(scene);
+    for (from, to) in [(0., 384.), (384., 0.)] {
+        w.get_mut::<Transform>(id).unwrap().translation = Vec3::Y * from;
+        w.query_filtered::<&mut Transform, With<Player>>()
+            .single_mut(&mut w)
+            .unwrap()
+            .translation = Vec3::Y * to;
+        let mut crossed = false;
+        let mut used_ramp = false;
+        for _ in 0..600 {
+            w.run_schedule(FixedUpdate);
+            let at = w.get::<Transform>(id).unwrap().translation;
+            // floor_height_at accepts up to 16 units at triangle seams.
+            crossed |= at.x >= 768. - 16. && (65.0..128.0).contains(&at.z);
+            used_ramp |= (160.0..224.0).contains(&at.y);
+            if at.y > 1. && at.y < 383. {
+                assert!((at.y - (at.x - 384.)).abs() < 1., "left ramp at {at:?}");
+            }
+            if (at.y - to).abs() < 1. && at.xz().length() < 340. {
+                break;
+            }
+        }
+        let at = w.get::<Transform>(id).unwrap().translation;
+        assert!(
+            crossed && used_ramp && (at.y - to).abs() < 1. && at.xz().length() < 340.,
+            "from {from}, crossed {crossed}, used ramp {used_ramp}, ended at {at:?}"
+        );
+    }
+}
