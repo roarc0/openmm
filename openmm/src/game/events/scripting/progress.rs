@@ -269,14 +269,14 @@ pub(super) fn change(
                 npc.hired = false;
                 vars.npc_locations.insert(npc.id, npc.location);
             }
-            for slot in 0..2 {
+            for (slot, hire) in vars.hires.iter_mut().enumerate() {
                 if save
                     .party
                     .hireling(slot)
                     .is_some_and(|h| i32::from(h.profession) == value)
                 {
                     save.party.dismiss(slot);
-                    vars.hires[slot] = None;
+                    *hire = None;
                 }
             }
             vars.sync_followers(save);
