@@ -1,5 +1,6 @@
 //! EVT opens the native map record. A click revalidates the active chest
 //! and item before changing either the chest or a character's backpack.
+pub(crate) mod blast;
 use super::reactions::{Cue, Kind, Reaction};
 use crate::{
     assets::GameAssets,
@@ -55,7 +56,7 @@ pub(crate) fn open(
     save: &mut ActiveSave,
     party: &mut Party,
     assets: &GameAssets,
-    now: u64,
+    (eye, source): (Vec3, Vec3),
     rng: &mut SplitMix64,
     reactions: &mut MessageWriter<Reaction>,
     sounds: &mut Option<MessageWriter<PlayUiSoundEvent>>,
@@ -71,22 +72,9 @@ pub(crate) fn open(
     {
         chest.flags &= !1;
         if !disarm::passes(score, stats.lock, rng.next_u64()) {
-            // 0x41e667 chooses objects 811, 813, 812, 814. The trap fires
-            // once. The player can click again to open the cleared chest.
-            let element = ["fire", "elec", "cold", "pois"][rng.index(4)];
+            save.blasts_mut()
+                .push(blast::Blast::new(eye, source, stats.trap_d20_count, rng));
             sounds.try_write(PlayUiSoundEvent { sound_id: 8 });
-            for i in 0..4 {
-                if !SaveCharacter::can_receive_healing(party.members[i].conditions) {
-                    continue;
-                }
-                let raw = (0..stats.trap_d20_count).map(|_| 1 + rng.index(20) as i16).sum();
-                let damage = save
-                    .party
-                    .resist_spell(i, now, data.growth.as_ref(), element, raw, || rng.next_u64());
-                if damage > 0 {
-                    reactions.write(wound(party, save, i, damage, now));
-                }
-            }
             return false;
         }
         reactions.write(Reaction {
@@ -187,7 +175,7 @@ fn failed_disarm_then_reopen_and_pick_up_once() {
                 &mut save,
                 &mut party,
                 &assets,
-                1,
+                (Vec3::ZERO, Vec3::Z * 128.),
                 &mut SplitMix64::seeded(),
                 &mut reactions,
                 &mut sounds,

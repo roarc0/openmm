@@ -37,7 +37,7 @@ fn installed_spell_missile_and_impact_graphics() {
     assert_eq!(fb.impact_sound(), None);
     assert!(a.dsounds().unwrap().get_by_id(28).is_some());
     for id in [
-        500, 510, 520, 530, 540, 550, 560, 570, 580, 590, 1010, 1030, 1050, 1051, 3010, 4050,
+        500, 510, 520, 530, 540, 550, 560, 570, 580, 590, 811, 812, 813, 814, 1010, 1030, 1050, 1051, 3010, 4050,
     ] {
         let obj = table.get(id).unwrap();
         assert!(!obj.frames(&data.dsft).is_empty());

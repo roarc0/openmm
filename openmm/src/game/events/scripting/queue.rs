@@ -5,6 +5,7 @@ use openmm_data::evt::{EvtFile, EvtStep, GameEvent};
 /// An event sequence — a list of steps from one event_id, executed as a script.
 #[derive(Clone)]
 pub(crate) struct EventSequence {
+    pub origin: Option<bevy::prelude::Vec3>,
     pub decoration: Option<usize>,
     pub event_id: Option<u16>,
     pub steps: Vec<EvtStep>,
@@ -27,11 +28,18 @@ impl EventQueue {
         self.push_from(event_id, evt, 0);
     }
 
-    pub(crate) fn push_decoration(&mut self, id: u16, index: usize, global: &EvtFile) {
-        if let Some(steps) = global.events.get(&id).filter(|s| !s.is_empty()) {
+    pub(crate) fn push_interaction(
+        &mut self,
+        id: u16,
+        decoration: Option<usize>,
+        evt: &EvtFile,
+        point: bevy::prelude::Vec3,
+    ) {
+        if let Some(steps) = evt.events.get(&id).filter(|s| !s.is_empty()) {
             self.sequences.push_back(EventSequence {
                 event_id: Some(id),
-                decoration: Some(index),
+                origin: Some(point),
+                decoration,
                 steps: steps.clone(),
                 entry: 0,
             });
@@ -46,6 +54,7 @@ impl EventQueue {
     /// Enqueue a single synthesized event (not from an EvtFile).
     pub fn push_single(&mut self, event: GameEvent) {
         self.sequences.push_back(EventSequence {
+            origin: None,
             decoration: None,
             entry: 0,
             event_id: None,
@@ -59,6 +68,7 @@ impl EventQueue {
             && entry < steps.len()
         {
             self.sequences.push_back(EventSequence {
+                origin: None,
                 decoration: None,
                 event_id: Some(event_id),
                 steps: steps.clone(),
@@ -70,6 +80,7 @@ impl EventQueue {
     // A modal click may run one explicit dialogue sequence while map triggers stay paused.
     pub fn speak_to(&mut self, npc_id: i32) {
         self.dialogue = Some(EventSequence {
+            origin: None,
             decoration: None,
             entry: 0,
             event_id: None,
@@ -82,6 +93,7 @@ impl EventQueue {
 
     pub fn select_topic(&mut self, id: u16, global: &EvtFile) {
         self.dialogue = global.events.get(&id).map(|steps| EventSequence {
+            origin: None,
             decoration: None,
             entry: 0,
             event_id: Some(id),
@@ -131,6 +143,7 @@ mod tests {
     fn overlay_feedback_does_not_consume_map_script_steps() {
         let mut queue = EventQueue::default();
         queue.sequences.push_back(EventSequence {
+            origin: None,
             decoration: None,
             entry: 0,
             event_id: Some(7),

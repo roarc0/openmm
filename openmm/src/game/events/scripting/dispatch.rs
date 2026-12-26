@@ -383,14 +383,14 @@ pub(crate) fn process_events(
                 );
             }
             GameEvent::OpenChest { id } => {
-                let now = feedback.minutes(&transition.active_save);
+                let eye = entities.player.single().map(|tf| tf.translation).unwrap_or_default();
                 if !crate::game::events::chest::open(
                     *id,
                     &world_state.map.name,
                     &mut transition.active_save,
                     &mut party,
                     game_assets,
-                    now,
+                    (eye, sequence.origin.unwrap_or(eye)),
                     random,
                     &mut feedback.reactions,
                     &mut feedback.ui_sound,

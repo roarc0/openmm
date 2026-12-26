@@ -42,6 +42,7 @@ impl Plugin for ProjectilePlugin {
             Update,
             (
                 advance,
+                crate::game::events::chest::blast::advance,
                 (damage::landed, impact::landed, strike::landed, super::trap::landed),
                 render.run_if(resource_exists::<Assets<SpriteMaterial>>),
             )
@@ -87,6 +88,18 @@ struct Visual {
     id: i16,
     incoming: bool,
     age: f32,
+}
+
+pub(crate) fn flash(commands: &mut Commands, id: i16, position: Vec3, age: f32) {
+    commands.spawn((
+        InGame,
+        Transform::from_translation(position),
+        Visual {
+            id,
+            incoming: false,
+            age,
+        },
+    ));
 }
 
 pub(crate) fn launch(commands: &mut Commands, data: &GameData, id: i16, from: Vec3, to: Vec3, payload: Payload) {

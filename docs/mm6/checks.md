@@ -324,3 +324,7 @@ The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale 
 ## Startup movie interruption
 
 MM6.exe 0x453441 checks -nomovie. At 0x4A6B45–0x4A6B80 the shared interrupt flag bypasses the rest of 3DO, JVC and MM6Intro. A second Wine launch still played the intro. OpenMM preserves independent skip_logo and skip_intro options. In separate live 960×540 runs, A during 3DO or MM6Intro went straight to the full-window menu. Any-key support is an OpenMM convenience. Wine did not confirm the original key set. Audio was unavailable on the test device.
+
+## Delayed chest traps
+
+MM6.exe 0x41E667 chooses 811/813/812/814. The expiration path at 0x46398B checks eye distance ≤1024 and applies 5 plus map d20 rolls once before individual resistance (0x430A34–0x430A7E). OpenMM stores that roll at trigger time to preserve it across saves. Checks cover all four installed sprite sets, D01 reopening, a serialized mid-flight blast, one-time damage and the remote boundary. Unplaced EVT calls fall back to the eye. Exact random sequence, delayed voice and side-by-side gameplay remain unverified.

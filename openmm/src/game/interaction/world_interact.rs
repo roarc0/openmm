@@ -99,9 +99,9 @@ pub(crate) fn world_interact_system(
     // Find the single nearest hit across all interactable types.
     enum Hit {
         Item(Entity, u16),
-        Face(u16, Option<String>),
+        Face(u16, Option<String>, Vec3),
         /// Carries (event_id, billboard_index, display_name)
-        Decoration(u16, Option<u16>, usize, Option<String>),
+        Decoration(u16, Option<u16>, usize, Option<String>, Vec3),
         Npc(i16, String),
         Monster(Entity, String),
     }
@@ -118,7 +118,7 @@ pub(crate) fn world_interact_system(
                 let hit = origin + dir * t;
                 if point_in_polygon(hit, &face.vertices, face.normal) && nearest.as_ref().is_none_or(|n| t < n.0) {
                     let name = resolve_event_name(face.event_id, &params.map_events);
-                    nearest = Some((t, Hit::Face(face.event_id, name)));
+                    nearest = Some((t, Hit::Face(face.event_id, name, face.center())));
                 }
             }
         }
@@ -166,7 +166,7 @@ pub(crate) fn world_interact_system(
                 let name = resolve_event_name(info.event_id, &params.map_events).or_else(|| info.display_name.clone());
                 nearest = Some((
                     t,
-                    Hit::Decoration(info.event_id, info.global_event, info.billboard_index, name),
+                    Hit::Decoration(info.event_id, info.global_event, info.billboard_index, name, center),
                 ));
             }
             continue;
@@ -246,7 +246,7 @@ pub(crate) fn world_interact_system(
                 commands.entity(entity).despawn();
             }
         }
-        Some((dist, Hit::Face(event_id, name))) => {
+        Some((dist, Hit::Face(event_id, name, center))) => {
             if let Some(name) = name {
                 params.ui.footer.set_status(&name, 2.0, now);
             }
@@ -256,14 +256,14 @@ pub(crate) fn world_interact_system(
                     if let Some(me) = params.map_events.as_ref()
                         && let Some(evt) = me.evt.as_ref()
                     {
-                        params.event_queue.push_all(event_id, evt);
+                        params.event_queue.push_interaction(event_id, None, evt, center);
                     }
                 } else {
                     params.ui.footer.set_status_colored("Nothing here", "yellow", 2.0, now);
                 }
             }
         }
-        Some((dist, Hit::Decoration(event_id, global, billboard_idx, name))) => {
+        Some((dist, Hit::Decoration(event_id, global, billboard_idx, name, center))) => {
             if let Some(name) = name {
                 params.ui.footer.set_status(&name, 2.0, now);
             }
@@ -272,10 +272,12 @@ pub(crate) fn world_interact_system(
             {
                 if let Some(id) = global {
                     if let Some(evt) = &me.global {
-                        params.event_queue.push_decoration(id, billboard_idx, evt);
+                        params
+                            .event_queue
+                            .push_interaction(id, Some(billboard_idx), evt, center);
                     }
                 } else if let Some(evt) = &me.evt {
-                    params.event_queue.push_all(event_id, evt);
+                    params.event_queue.push_interaction(event_id, None, evt, center);
                 }
             }
         }

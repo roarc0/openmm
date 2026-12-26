@@ -87,7 +87,7 @@ impl Reach<'_, '_> {
             for face in &faces.faces {
                 if let Some(t) = intersect(face, origin, dir, limit) {
                     limit = t;
-                    selected = Some((face.event_id, None));
+                    selected = Some((face.event_id, None, face.center()));
                 }
             }
         }
@@ -114,6 +114,7 @@ impl Reach<'_, '_> {
                 selected = Some((
                     info.global_event.unwrap_or(info.event_id),
                     info.global_event.map(|_| info.billboard_index),
+                    center,
                 ));
             }
         }
@@ -132,7 +133,7 @@ impl Reach<'_, '_> {
             return Some(());
         }
         let map = self.map.as_ref()?;
-        let (id, source) = selected?;
+        let (id, source, center) = selected?;
         let evt = if source.is_some() {
             map.global.as_ref()?
         } else {
@@ -141,11 +142,7 @@ impl Reach<'_, '_> {
         if id == 0 || evt.events.get(&id)?.is_empty() {
             return None;
         }
-        if let Some(index) = source {
-            self.queue.as_mut()?.push_decoration(id, index, evt);
-        } else {
-            self.queue.as_mut()?.push_all(id, evt);
-        }
+        self.queue.as_mut()?.push_interaction(id, source, evt, center);
         Some(())
     }
 }
