@@ -5,6 +5,7 @@
 
 pub mod defeat;
 pub mod hire;
+mod quest;
 mod start;
 use super::character::{CHARACTER_SIZE, SaveCharacter};
 

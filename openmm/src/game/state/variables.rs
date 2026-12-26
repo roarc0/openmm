@@ -31,12 +31,6 @@ pub(in crate::game) fn get_variable(
         EvtVariable::NPCS => vars.npcs_in_party,
         EvtVariable::TOTAL_CIRCUS_PRIZE => vars.total_circus_prize,
         EvtVariable::SKILL_POINTS => party.get_member_var(party.active_target, var),
-        EvtVariable::DAYS_COUNTER1 => vars.days_counters[0],
-        EvtVariable::DAYS_COUNTER2 => vars.days_counters[1],
-        EvtVariable::DAYS_COUNTER3 => vars.days_counters[2],
-        EvtVariable::DAYS_COUNTER4 => vars.days_counters[3],
-        EvtVariable::DAYS_COUNTER5 => vars.days_counters[4],
-        EvtVariable::DAYS_COUNTER6 => vars.days_counters[5],
         EvtVariable::MONTH_IS => game_time.map(|t| t.calendar_date().1 as i32 - 1).unwrap_or(0),
         EvtVariable::HOUR_IS => game_time.map(|t| t.hour() as i32).unwrap_or(9),
         EvtVariable::DAY_OF_WEEK_IS => game_time.map(|t| t.day_of_week() as i32).unwrap_or(0),
@@ -102,12 +96,6 @@ pub(in crate::game) fn set_variable(vars: &mut GameVariables, party: &mut Party,
         EvtVariable::FLYING => vars.flying = value != 0,
         EvtVariable::NPCS => vars.npcs_in_party = value,
         EvtVariable::TOTAL_CIRCUS_PRIZE => vars.total_circus_prize = value,
-        EvtVariable::DAYS_COUNTER1 => vars.days_counters[0] = value,
-        EvtVariable::DAYS_COUNTER2 => vars.days_counters[1] = value,
-        EvtVariable::DAYS_COUNTER3 => vars.days_counters[2] = value,
-        EvtVariable::DAYS_COUNTER4 => vars.days_counters[3] = value,
-        EvtVariable::DAYS_COUNTER5 => vars.days_counters[4] = value,
-        EvtVariable::DAYS_COUNTER6 => vars.days_counters[5] = value,
         _ => {
             if is_character_var(var) {
                 let target = party.active_target;
@@ -149,12 +137,6 @@ pub(in crate::game) fn add_variable(vars: &mut GameVariables, party: &mut Party,
         EvtVariable::AUTONOTES_BITS => {
             vars.add_autonote(value);
         }
-        EvtVariable::DAYS_COUNTER1 => vars.days_counters[0] += value,
-        EvtVariable::DAYS_COUNTER2 => vars.days_counters[1] += value,
-        EvtVariable::DAYS_COUNTER3 => vars.days_counters[2] += value,
-        EvtVariable::DAYS_COUNTER4 => vars.days_counters[3] += value,
-        EvtVariable::DAYS_COUNTER5 => vars.days_counters[4] += value,
-        EvtVariable::DAYS_COUNTER6 => vars.days_counters[5] += value,
         EvtVariable::TOTAL_CIRCUS_PRIZE => vars.total_circus_prize += value,
         _ => {
             if is_character_var(var) {

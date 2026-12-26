@@ -175,3 +175,24 @@ fn direct_letter_delivery_searches_every_pack() {
         assert_eq!((vars.gold, vars.item_count(505)), (5200, 0));
     }
 }
+
+#[test]
+#[ignore = "uses the installed GLOBAL.EVT and campaign template"]
+fn stable_reward_changes_on_the_31st_midnight() {
+    for (hours, reward) in [(30. * 24. + 14., 25000), (30. * 24. + 15., 5000)] {
+        let mut app = campaign();
+        app.world_mut().resource_mut::<GameTime>().advance_hours(48.);
+        topic(&mut app, 14, 79, 94, 80);
+        reload(&mut app);
+        topic(&mut app, 14, 80, 95, 80);
+        app.world_mut().resource_mut::<WorldState>().game_vars.set_qbit(117);
+        app.world_mut().resource_mut::<GameTime>().advance_hours(hours);
+        reload(&mut app);
+        topic(&mut app, 14, 80, 96, 81);
+        reload(&mut app);
+        let vars = &app.world().resource::<WorldState>().game_vars;
+        assert_eq!(vars.gold, 200 + reward);
+        assert!(!vars.has_qbit(116));
+        assert_eq!(vars.npc_topics[&(14, 0)], 81);
+    }
+}

@@ -185,16 +185,14 @@ pub(crate) fn process_events(
 
         info!("  ▶ [step {}] {}", step, qb.annotate(&event.to_string()));
 
-        if let GameEvent::Add { var, value } | GameEvent::Set { var, value } | GameEvent::Subtract { var, value } =
-            event
+        if let GameEvent::Add { var, .. } | GameEvent::Set { var, .. } | GameEvent::Subtract { var, .. } = event
             && let Some(changed) = progress::change(
                 &mut world_state.game_vars,
                 &mut party,
                 &mut transition.active_save,
                 &game_assets,
                 event,
-                *var,
-                *value,
+                audio.game_time.as_deref(),
             )
         {
             use openmm_data::assets::portraits::{AWARD_REACTION, QUEST_REACTION, REWARD_SOUND};

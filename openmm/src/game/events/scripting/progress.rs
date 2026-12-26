@@ -38,7 +38,7 @@ fn chime_turn_in_removes_one_item_and_awards_the_whole_party() {
                 party.active_target = openmm_data::enums::EvtTargetCharacter::from_u8(player).unwrap()
             }
             GameEvent::Add { var, value } | GameEvent::Subtract { var, value } if reward => {
-                if change(&mut vars, &mut party, &mut save, &assets, &step.event, var, value).is_none() {
+                if change(&mut vars, &mut party, &mut save, &assets, &step.event, None).is_none() {
                     if matches!(step.event, GameEvent::Add { .. }) {
                         variables::add_variable(&mut vars, &mut party, var, value)
                     } else {
@@ -70,6 +70,12 @@ pub(super) fn compare(
     var: V,
     value: i32,
 ) -> bool {
+    if let Some(days) = save
+        .party
+        .quest_days(var, time.map_or_else(|| save.party.ticks(), GameTime::ticks))
+    {
+        return days >= value;
+    }
     match var {
         // 0x44032B compares the packed byte. The skipped Thievery slot
         // reaches 0x440195 with the dispatcher's initial value of -1.
@@ -129,11 +135,24 @@ pub(super) fn change(
     save: &mut ActiveSave,
     assets: &GameAssets,
     event: &GameEvent,
-    var: V,
-    value: i32,
+    time: Option<&GameTime>,
 ) -> Option<bool> {
+    let (GameEvent::Add { var, value } | GameEvent::Set { var, value } | GameEvent::Subtract { var, value }) = *event
+    else {
+        return None;
+    };
+
     let subtract = matches!(event, GameEvent::Subtract { .. });
     let set = matches!(event, GameEvent::Set { .. });
+    if (V::DAYS_COUNTER1.0..=V::DAYS_COUNTER6.0).contains(&var.0) {
+        let ticks = if subtract {
+            0
+        } else {
+            time.map_or_else(|| save.party.ticks(), GameTime::ticks)
+        };
+        save.party.set_quest_clock(var, ticks);
+        return Some(false);
+    }
     match var {
         // All three write dispatch tables skip variable 0x54.
         V::SKILL_THIEVERY => Some(false),
@@ -235,7 +254,7 @@ fn evt_skill_changes_follow_target_and_saved_slot() {
         party.members[1].skills[slot] = 1;
         let event = GameEvent::Set { var, value: 0x45 };
         assert_eq!(
-            change(&mut vars, &mut party, &mut save, &assets, &event, var, 0x45),
+            change(&mut vars, &mut party, &mut save, &assets, &event, None),
             Some(true)
         );
         assert_eq!(save.party.characters[1].skills[slot], 0x45);
@@ -252,8 +271,7 @@ fn evt_skill_changes_follow_target_and_saved_slot() {
             &mut save,
             &assets,
             &GameEvent::Add { var, value: 1 },
-            var,
-            1
+            None
         ),
         Some(false)
     );
