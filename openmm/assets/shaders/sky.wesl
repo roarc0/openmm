@@ -53,6 +53,21 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let fade = smoothstep(0.0, 0.15, abs(dir.y));
     color.a = fade;
 
+    // World-space stars stay fixed as the cloud texture scrolls past.
+    // Stereographic projection avoids a seam on the sky hemisphere.
+    if atmosphere.z > 0.0 && dir.y > 0.0 {
+        let grid = 50.0 * dir.xz / (1.0 + dir.y);
+        let cell = floor(grid);
+        var seed = fract(cell.xyx * vec3<f32>(0.1031, 0.1030, 0.0973));
+        seed += vec3<f32>(dot(seed, seed.yzx + vec3<f32>(33.33)));
+        let noise = fract((seed.xxy + seed.yzz) * seed.zyx);
+        let delta = fract(grid) - (0.15 + noise.xy * 0.7);
+        let point = 1.0 - smoothstep(0.0, 0.045 + 0.085 * noise.z, length(delta));
+        let visibility = atmosphere.z * smoothstep(0.07, 0.4, dir.y) * (1.0 - smoothstep(0.1, 0.4, grey));
+        let star = point * visibility * smoothstep(0.80, 1.0, noise.z);
+        color += vec4<f32>(0.55, 0.7, 1.0, 0.0) * star;
+    }
+
     // Visible sun disc — locked to the same direction the directional light uses,
     // so the disc on screen matches where shadows say the sun is.
     // Only draw when the sun is above the horizon and the fragment is on the

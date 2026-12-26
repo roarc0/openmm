@@ -51,10 +51,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
         water_uv.x += sin(water_uv.y * 6.0 + t * 2.0) * 0.015;
         water_uv.y += cos(water_uv.x * 5.0 + t * 1.5) * 0.015;
 
-        water_uv = fract(water_uv);
-        pbr_input.material.base_color = textureSample(water_texture, water_sampler, water_uv);
+        // Repeat in the sampler so derivatives stay continuous across tile edges.
         if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) != 0u {
-            pbr_input.material.base_color *= material.base_color;
+            pbr_input.material.base_color = textureSampleLevel(water_texture, water_sampler, water_uv, 0.0) * material.base_color;
+        } else {
+            pbr_input.material.base_color = textureSampleBias(water_texture, water_sampler, water_uv, -1.0);
         }
     }
 

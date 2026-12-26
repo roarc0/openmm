@@ -319,7 +319,7 @@ fn settings_buttons_apply_in_place_without_a_console_tab() {
         app.update();
         app.world().resource::<GameConfig>().clone()
     };
-    assert!(press(Action::Profile(Profile::Modern)).bloom);
+    assert!(!press(Action::Profile(Profile::Modern)).bloom);
     let custom = press(Action::Weather(Weather::Fog));
     assert_eq!(custom.profile, Profile::Custom);
     assert_eq!(custom.weather, Weather::Fog);

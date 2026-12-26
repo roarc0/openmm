@@ -33,7 +33,7 @@ impl GameConfig {
         self.visible_sun = modern;
         self.shadows = modern;
         self.fixed_sun = false;
-        self.bloom = modern;
+        self.bloom = false;
         self.weather = if modern { Weather::Auto } else { Weather::Clear };
     }
 }

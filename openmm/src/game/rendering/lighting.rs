@@ -110,7 +110,10 @@ fn sun_setup(mut commands: Commands, cfg: Res<GameConfig>, game_time: Res<GameTi
         if cfg.visible_sun { SunDisk::EARTH } else { SunDisk::OFF },
         CascadeShadowConfigBuilder {
             maximum_distance: 10000.0,
-            first_cascade_far_bound: 50.0,
+            // Two passes cover nearby architecture and the landscape. The old
+            // 50-unit split barely reached beyond the player capsule.
+            num_cascades: 2,
+            first_cascade_far_bound: 1600.0,
             overlap_proportion: 0.2,
             ..default()
         }

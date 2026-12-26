@@ -29,6 +29,15 @@ const MAX_OUTPUT_LINES: usize = 50;
 pub(super) const NEEDS_RELOAD: &str = "(run 'reload' to apply)";
 const CONSOLE_HEIGHT_FRACTION: f32 = 0.6;
 
+fn dropdown_size(settings: bool, width: f32, height: f32) -> (f32, f32) {
+    if settings {
+        // Keep the landscape visible while comparing sky and lighting changes.
+        (width.min(445.), height.min(204.))
+    } else {
+        (width, height * CONSOLE_HEIGHT_FRACTION)
+    }
+}
+
 /// Console state resource.
 #[derive(Resource, Default)]
 pub struct ConsoleState {
@@ -132,7 +141,7 @@ fn toggle_console(
     if state.open {
         let Ok(window) = windows.single() else { return };
         let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
-        let console_h = (vp_h * CONSOLE_HEIGHT_FRACTION).max(204.).min(window.height() - top);
+        let (vp_w, console_h) = dropdown_size(state.settings, vp_w, vp_h);
 
         commands
             .spawn((
@@ -546,7 +555,7 @@ fn update_console_ui(
 
     if let Ok(window) = windows.single() {
         let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
-        let console_h = (vp_h * CONSOLE_HEIGHT_FRACTION).max(204.).min(window.height() - top);
+        let (vp_w, console_h) = dropdown_size(state.settings, vp_w, vp_h);
         for mut node in console_q.iter_mut() {
             node.left = Val::Px(left);
             node.top = Val::Px(top);
@@ -608,7 +617,7 @@ fn sync_config_to_scene(
         if let Some(bloom) = engine::camera_bloom(&cfg) {
             camera.insert(bloom);
         } else {
-            camera.remove::<bevy::post_process::bloom::Bloom>();
+            camera.remove::<(bevy::post_process::bloom::Bloom, bevy::camera::Hdr)>();
         }
     }
 
@@ -660,4 +669,21 @@ fn console_toggle_leaves_tab_for_party_selection() {
     keys.reset_all();
     keys.press(KeyCode::F1);
     assert!(console_toggle_pressed(&keys));
+}
+
+#[test]
+fn disabling_bloom_restores_the_original_camera_format() {
+    use crate::game::player::PlayerCamera;
+    use bevy::{camera::Hdr, post_process::bloom::Bloom};
+    let mut app = App::new();
+    app.init_resource::<GameConfig>()
+        .add_systems(Update, sync_config_to_scene);
+    let player = app.world_mut().spawn((Camera3d::default(), PlayerCamera)).id();
+    for enabled in [false, true, false] {
+        app.world_mut().resource_mut::<GameConfig>().bloom = enabled;
+        app.update();
+        let camera = app.world().entity(player);
+        assert_eq!(camera.contains::<Bloom>(), enabled);
+        assert_eq!(camera.contains::<Hdr>(), enabled);
+    }
 }

@@ -746,7 +746,7 @@ mod tests {
 fn profiles_round_trip_in_both_formats() {
     let mut cfg = GameConfig::default();
     cfg.apply_profile(Profile::Modern);
-    assert!(cfg.bloom && cfg.visible_sun && cfg.shadows);
+    assert!(!cfg.bloom && cfg.visible_sun && cfg.shadows);
     for name in ["game.toml", "game.yaml", "game.yml"] {
         let path = std::path::Path::new(name);
         let file = GameConfig::decode(path, &cfg.encode(path).unwrap()).unwrap();
@@ -765,7 +765,7 @@ fn command_line_overrides_named_profile_and_preserves_unrelated_options() {
     let cli = Cli::try_parse_from(["openmm", "--profile", "modern", "--weather", "fog"]).unwrap();
     let cfg = GameConfig::resolve(cli, file, path);
     assert_eq!(cfg.profile, Profile::Custom);
-    assert!(cfg.shadows && cfg.bloom);
+    assert!(cfg.shadows && !cfg.bloom);
     assert_eq!(cfg.weather, Weather::Fog);
     assert_eq!(cfg.fps_cap, 90);
 }

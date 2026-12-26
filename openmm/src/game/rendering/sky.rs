@@ -180,7 +180,12 @@ fn update_sky_color(
     if weather_changed || last_sample.is_none_or(|(last, _, _)| openmm_data::utils::time::daylight(last) != day_amount)
     {
         for (_, sky) in materials.iter_mut() {
-            sky.atmosphere = Vec4::new(cloud, day_amount, 0., 0.);
+            let stars = if cfg.lighting == "enhanced" {
+                (1. - day_amount) * (1. - cloud)
+            } else {
+                0.
+            };
+            sky.atmosphere = Vec4::new(cloud, day_amount, stars, 0.);
         }
     }
     if weather_changed {

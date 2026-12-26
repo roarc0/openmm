@@ -52,11 +52,7 @@ pub(super) fn step_build_atlas(progress: &mut LoadingProgress, game_assets: &Gam
                 progress.water_mask = Some(water_mask_image(mask));
 
                 // Load water texture
-                progress.water_texture = game_assets.lod().bitmap("wtrtyl").map(|img| {
-                    let mut water_img = crate::assets::dynamic_to_bevy_image(img);
-                    water_img.sampler = crate::assets::repeat_sampler();
-                    water_img
-                });
+                progress.water_texture = game_assets.lod().bitmap("wtrtyl").map(water_mips);
 
                 progress.step = progress.step.next();
             }
@@ -240,4 +236,29 @@ mod tests {
         );
         assert_eq!(texture.data.unwrap(), [0, 255]);
     }
+}
+
+/// Keep the original tile at level zero. Downsample only this repeating
+/// texture, never the atlas where adjacent tiles would bleed together.
+fn water_mips(source: image::DynamicImage) -> Image {
+    let mut tile = source.into_rgba8();
+    let mut water = crate::assets::rgba8_to_bevy_image(tile.clone());
+    if let Some(data) = water.data.as_mut() {
+        while tile.width() > 1 || tile.height() > 1 {
+            tile = image::imageops::thumbnail(&tile, (tile.width() / 2).max(1), (tile.height() / 2).max(1));
+            data.extend_from_slice(tile.as_raw());
+            water.texture_descriptor.mip_level_count += 1;
+        }
+    }
+    water
+}
+
+#[test]
+fn water_keeps_native_tile_and_complete_mip_chain() {
+    let tile = image::RgbaImage::from_pixel(8, 4, image::Rgba([4, 8, 16, 255]));
+    let water = water_mips(tile.clone().into());
+    assert_eq!(water.texture_descriptor.mip_level_count, 4);
+    let bytes = water.data.unwrap();
+    assert_eq!(&bytes[..tile.len()], tile.as_raw());
+    assert_eq!(bytes.len(), (32 + 8 + 2 + 1) * 4);
 }

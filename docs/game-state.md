@@ -44,7 +44,17 @@ holds lighting at noon while weather follows the actual clock.
 
 Classic and Modern reset lighting, visible sun, fixed sun, shadows, bloom
 and weather. Both release fixed noon. Custom keeps the current values.
-Modern bloom disables MSAA through the camera's existing compatibility rule.
+Both presets leave bloom off. Enabling it in Custom turns on HDR and disables
+MSAA. Disabling it restores the camera format and configured antialiasing.
+At native scale the HUD camera must match the world camera's HDR and MSAA
+settings so Bevy composites them into the same texture. With scaled rendering
+the world already has its own texture, so the HUD can skip multisampling.
+
+Enhanced lighting draws stars in the existing sky pass. They stay fixed as
+clouds pass and fade in heavy weather and daylight. The animated water tile
+uses a mip chain for distant ripples. Classic always samples level zero.
+Sun shadows use two cascades with a split at 1,600 world units and the
+existing 10,000-unit maximum distance.
 Profiles leave the HUD, controls, reflective water, SSAO and other independent
 options alone. See the [world settings guide](../README.md#world-settings).
 

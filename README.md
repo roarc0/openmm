@@ -173,7 +173,7 @@ daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
 changes only the lighting. The game clock keeps its normal schedule.
 
 - **Classic** uses flat outdoor lighting, clear skies and no sun disc, sun shadows or bloom.
-- **Modern** uses dynamic lighting, a visible sun, shadows, bloom and automatic weather.
+- **Modern** uses dynamic lighting, a visible sun, shadows, stars, filtered distant water and automatic weather.
 - **Custom** keeps the current values for individual tuning. Existing configs without a profile keep their settings.
 
 The default file remains `openmm.toml`. For YAML, run
@@ -268,7 +268,7 @@ Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
 | `msaa <off\|2\|4\|8>` | Set MSAA sample count |
 | `wireframe` | Toggle wireframe mode |
 | `shadows` | Toggle shadows |
-| `bloom` | Toggle bloom |
+| `bloom on` / `bloom off` | Toggle optional HDR glow. Both presets start with it off. |
 | `ssao` | Toggle ambient occlusion |
 | `filtering <nearest\|linear>` | Set global texture filtering |
 | `tonemapping <none\|aces\|agx\|…>` | Set tonemapping operator |

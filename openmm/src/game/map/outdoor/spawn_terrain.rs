@@ -109,7 +109,10 @@ pub(super) fn prepare_terrain_textures(
     };
 
     // Water texture uses same filtering as terrain for visual consistency
-    let water_sampler = crate::assets::sampler_for_filtering(&cfg.terrain_filtering);
+    let mut water_sampler = crate::assets::sampler_for_filtering(&cfg.terrain_filtering);
+    if let bevy::image::ImageSampler::Descriptor(sampler) = &mut water_sampler {
+        sampler.mipmap_filter = bevy::image::ImageFilterMode::Linear;
+    }
     let water_tex_handle = if let Some(ref water_tex) = prepared.water_texture {
         let mut water = water_tex.clone();
         water.sampler = water_sampler;
