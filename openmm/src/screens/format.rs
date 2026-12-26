@@ -282,6 +282,16 @@ impl ScreenElement {
             Self::Text(e) => e.position,
         }
     }
+    pub fn as_video(&self) -> Option<&VideoElement> {
+        match self {
+            Self::Video(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(feature = "editor")]
+impl ScreenElement {
     pub fn set_position(&mut self, pos: (f32, f32)) {
         match self {
             Self::Image(e) => e.position = pos,
@@ -327,12 +337,6 @@ impl ScreenElement {
     pub fn as_image_mut(&mut self) -> Option<&mut ImageElement> {
         match self {
             Self::Image(e) => Some(e),
-            _ => None,
-        }
-    }
-    pub fn as_video(&self) -> Option<&VideoElement> {
-        match self {
-            Self::Video(e) => Some(e),
             _ => None,
         }
     }
@@ -634,6 +638,7 @@ impl Screen {
     }
 
     /// Highest z-order among all elements, or 0 if empty.
+    #[cfg(feature = "editor")]
     pub fn max_z(&self) -> i32 {
         self.elements.iter().map(|e| e.z()).max().unwrap_or(0)
     }

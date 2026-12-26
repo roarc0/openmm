@@ -82,18 +82,10 @@ fn only_top_modal_can_handle_keys() {
 fn overlay_modes_have_real_screens() {
     use crate::game::ui::{UiMode::*, overlay::screen_for_mode};
     let all = screens();
-    for mode in [
-        World,
-        Building,
-        NpcDialogue,
-        Chest,
-        Inventory,
-        Stats,
-        Rest,
-        Map,
-        TurnBattle,
-        Defeat,
-    ] {
+    for id in ["chdetails", "ingame_menu_rest", "ingame_menu_map"] {
+        assert!(all.contains_key(id), "{id}");
+    }
+    for mode in [World, Building, NpcDialogue, Chest, EventPrompt, TurnBattle, Defeat] {
         assert!(all.contains_key(screen_for_mode(mode)), "{mode:?}");
     }
 }
@@ -123,6 +115,28 @@ fn journal_routes_open_the_shared_view() {
         let playing = &all["playing"];
         let button = playing.elements.iter().find(|e| e.id() == id).unwrap();
         assert_eq!(playing.keys[key], button.on_click());
+    }
+}
+
+#[test]
+fn character_tab_buttons_switch_children_without_closing_the_sheet() {
+    let all = screens();
+    let sheet = &all["chdetails"];
+    let tabs = ["stats", "inventory", "skills", "awards"];
+    for tab in tabs {
+        let show = format!(r#"ShowScreen("chdetails_{tab}")"#);
+        let actions = sheet
+            .elements
+            .iter()
+            .map(|e| e.on_click())
+            .find(|a| a.last() == Some(&show))
+            .unwrap();
+        assert!(!actions.iter().any(|a| a == r#"HideScreen("chdetails")"#));
+        for other in tabs {
+            if other != tab {
+                assert!(actions.contains(&format!(r#"HideScreen("chdetails_{other}")"#)));
+            }
+        }
     }
 }
 

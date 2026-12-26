@@ -71,11 +71,6 @@ pub enum UiMode {
     NpcDialogue,
     Chest,
     EventPrompt,
-    Inventory,
-    Stats,
-    Rest,
-    /// Fullscreen map overlay (M key). Freezes time, blocks input.
-    Map,
     /// Turn-based combat mode. Freezes movement, shows combat UI.
     TurnBattle,
     Defeat,

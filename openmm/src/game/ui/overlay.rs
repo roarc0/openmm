@@ -4,9 +4,10 @@
 //! the previous overlay is hidden and the new one shown. `UiMode::World`
 //! means no overlay — just the ingame HUD.
 //!
-//! This is the single bridge between game state (UiMode) and the screen
+//! Character tabs, rest and map are managed directly by screen actions.
+//! This is the bridge between game state (UiMode) and the screen
 //! system (ShowScreen/HideScreen). Individual overlay modules (npc_dialogue,
-//! building, inventory, etc.) handle mode-specific logic like portrait
+//! building, etc.) handle mode-specific logic like portrait
 //! swapping or dynamic text, but this module owns the screen lifecycle.
 
 use bevy::prelude::*;
@@ -30,9 +31,6 @@ pub(crate) fn screen_for_mode(mode: UiMode) -> &'static str {
         UiMode::Building => "building",
         UiMode::EventPrompt => "event_prompt",
         UiMode::Chest => "chest",
-        UiMode::Inventory | UiMode::Stats => "chdetails",
-        UiMode::Rest => "ingame_menu_rest",
-        UiMode::Map => "ingame_menu_map",
         UiMode::TurnBattle => "turnbattle",
         UiMode::Defeat => "party_defeat",
     }
@@ -106,12 +104,7 @@ fn sync_overlay(
         if old == &desired && *mode == ui.mode {
             return;
         }
-        if old == &desired
-            && let Some(tab) = character_tab(*mode)
-        {
-            // Changing tabs must not close the parent and queue its on_close.
-            batch.push(format!(r#"HideScreen("{}")"#, tab));
-        } else if !entering {
+        if !entering {
             batch.push(format!(r#"HideScreen("{old}")"#));
         }
     }
@@ -127,19 +120,8 @@ fn sync_overlay(
     if !returning && overlay.0.as_ref().is_none_or(|(old, _)| old != &desired) {
         batch.push(format!(r#"ShowScreen("{desired}")"#));
     }
-    if let Some(tab) = character_tab(ui.mode) {
-        batch.push(format!(r#"ShowScreen("{tab}")"#));
-    }
     actions.try_write(ScreenActions { actions: batch });
     overlay.0 = Some((desired, ui.mode));
-}
-
-fn character_tab(mode: UiMode) -> Option<&'static str> {
-    match mode {
-        UiMode::Stats => Some("chdetails_stats"),
-        UiMode::Inventory => Some("chdetails_inventory"),
-        _ => None,
-    }
 }
 
 #[cfg(test)]
@@ -148,7 +130,7 @@ mod tests {
     use crate::GameState;
 
     #[test]
-    fn hud_returns_when_reentering_game_and_tabs_share_one_parent() {
+    fn hud_returns_when_reentering_game() {
         let mut app = App::new();
         app.add_plugins(bevy::state::app::StatesPlugin)
             .init_state::<GameState>()
@@ -173,24 +155,5 @@ mod tests {
         transition(&mut app, GameState::Loading);
         transition(&mut app, GameState::Game);
         assert_eq!(drain(&mut app), [r#"ShowScreen("playing")"#]);
-        app.world_mut().resource_mut::<UiState>().mode = UiMode::Inventory;
-        app.update();
-        assert_eq!(
-            drain(&mut app),
-            [
-                r#"HideScreen("playing")"#,
-                r#"ShowScreen("chdetails")"#,
-                r#"ShowScreen("chdetails_inventory")"#
-            ]
-        );
-        app.world_mut().resource_mut::<UiState>().mode = UiMode::Stats;
-        app.update();
-        assert_eq!(
-            drain(&mut app),
-            [
-                r#"HideScreen("chdetails_inventory")"#,
-                r#"ShowScreen("chdetails_stats")"#
-            ]
-        );
     }
 }
