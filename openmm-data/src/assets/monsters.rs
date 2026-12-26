@@ -10,6 +10,7 @@
 //!   21:Atk2Type  22:Atk2Dmg  23:Atk2Miss  24:Atk2%
 //!   25:Spell  26:Fire  27:Elec  28:Cold  29:Pois  30:Phys  31:Mag  32:Special
 
+pub mod bonus;
 pub mod combat;
 pub mod resist;
 use csv::ReaderBuilder;
@@ -54,7 +55,7 @@ pub struct MonsterStats {
     /// Preferred target class (0 = any). Column 15.
     pub preferred_target: u8,
     /// Bonus attack effect code (disease, paralyse, etc.). Column 16.
-    pub bonus_type: u8,
+    pub bonus_type: String,
     /// Attack 1 damage type ("Phys", "Fire", "Cold", …). Column 17.
     pub atk1_type: String,
     /// Attack 1 damage formula ("1D6+1"). Column 18.
@@ -144,7 +145,7 @@ impl MonsterStatsTable {
                 speed: col_u16(&rec, 13),
                 recovery: col_u16(&rec, 14),
                 preferred_target: col_u8(&rec, 15),
-                bonus_type: col_u8(&rec, 16),
+                bonus_type: col_str(&rec, 16),
                 atk1_type: col_str(&rec, 17),
                 atk1_damage: col_str(&rec, 18),
                 atk1_missile: col_str(&rec, 19),

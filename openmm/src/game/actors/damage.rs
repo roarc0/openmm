@@ -76,6 +76,7 @@ pub(super) struct Incoming<'w, 's> {
     assets: Res<'w, GameAssets>,
     clock: Res<'w, GameTime>,
     reactions: MessageWriter<'w, Reaction>,
+    sounds: MessageWriter<'w, crate::game::sound::effects::PlayUiSoundEvent>,
     walls: Option<ResMut<'w, OccluderFaces>>,
     random: Local<'s, Option<SplitMix64>>,
 }
@@ -83,7 +84,7 @@ pub(super) struct Incoming<'w, 's> {
 pub(super) fn landed(mut arrivals: MessageReader<Arrival>, mut incoming: Incoming) {
     for shot in arrivals.read() {
         if let Payload::Monster(m, divisor) = shot.payload {
-            incoming.hit(Attack::Projectile(m), divisor);
+            incoming.hit(Attack::Projectile(m), divisor, None);
         }
     }
 }
@@ -126,11 +127,11 @@ impl Incoming<'_, '_> {
                 Payload::Monster(missile, divisor),
             );
         } else {
-            self.hit(attack, divisor);
+            self.hit(attack, divisor, Some(enemy.0));
         }
         true
     }
-    fn hit(&mut self, source: Attack, divisor: i16) {
+    fn hit(&mut self, source: Attack, divisor: i16, melee: Option<Combat>) {
         let data = self.assets.data();
         let (Some(db), Some(growth)) = (&data.items_table, &data.growth) else {
             return;
@@ -149,6 +150,31 @@ impl Incoming<'_, '_> {
         if let Some(amount) = source.damage(&c, armor, growth, now, divisor, || rng.next_u64()) {
             let reaction = wound(&mut self.party, &mut self.save, i, amount, self.clock.total_minutes());
             self.reactions.write(reaction);
+            if let Some(effect) = melee.and_then(|m| {
+                m.melee_bonus(
+                    &c,
+                    growth,
+                    |id| self.save.party.has_profession(&self.save.npcs, id),
+                    || rng.next_u64(),
+                )
+            }) {
+                let member = &mut self.party.members[i];
+                let saved = &mut self.save.party.characters[i];
+                saved.sp = i32::from(member.sp);
+                if saved.apply_monster_bonus(effect, &mut member.conditions, now) {
+                    member.hp = saved.hp.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+                    member.sp = saved.sp as i16;
+                    let (animation, sound_id) = effect.feedback();
+                    if let Some(id) = animation {
+                        self.reactions.write(Reaction {
+                            member: i,
+                            kind: Kind::Animation(id),
+                        });
+                    }
+                    self.sounds
+                        .write(crate::game::sound::effects::PlayUiSoundEvent { sound_id });
+                }
+            }
         }
     }
 }

@@ -75,3 +75,82 @@ impl SaveCharacter {
         self.sync_conditions(*conditions, now_minutes);
     }
 }
+
+impl SaveCharacter {
+    /// Apply a failed monster bonus save, retaining the original onset on repeat hits.
+    pub fn apply_monster_bonus(
+        &mut self,
+        effect: crate::monsters::bonus::Effect,
+        conditions: &mut u32,
+        now: u64,
+    ) -> bool {
+        use crate::monsters::bonus::Effect::*;
+        let protection = match effect {
+            Disease1 | Disease2 | Disease3 => Some(18u32),
+            Insane => Some(19),
+            Paralyze => Some(20),
+            Poison1 | Poison2 | Poison3 => Some(21),
+            Sleep => Some(22),
+            Stone => Some(23),
+            _ => None,
+        };
+        if let Some(id) = protection {
+            for slot in Slot::ALL {
+                let Some(index) = self.link(slot) else { continue };
+                let start = ITEMS + index * ITEM_SIZE;
+                if self.raw[start + FLAGS] & 2 != 0 {
+                    continue;
+                }
+                if self.raw[start + 12..start + 16] == id.to_le_bytes()
+                    || (id == 21 && slot == Slot::Cloak && self.equipped(slot) == Some(410))
+                    || (id == 23 && matches!(slot, Slot::MainHand | Slot::OffHand) && self.equipped(slot) == Some(423))
+                {
+                    return false;
+                }
+            }
+        }
+        match effect {
+            Age => {
+                let age = i16::from_le_bytes([self.raw[0x36], self.raw[0x37]]);
+                self.raw[0x36..0x38].copy_from_slice(&age.wrapping_add(1).to_le_bytes());
+            }
+            DrainSp => self.sp = 0,
+            _ => {
+                let bit = 1u32 << (effect as u8);
+                if *conditions & bit != 0 {
+                    return false;
+                }
+                *conditions |= bit;
+                if matches!(effect, Unconscious | Dead | Eradicated) {
+                    self.hp = self.hp.min(0);
+                }
+                if matches!(effect, Dead | Eradicated) {
+                    self.sp = 0;
+                }
+                self.sync_conditions(*conditions, now);
+            }
+        }
+        true
+    }
+}
+
+#[test]
+fn melee_status_respects_worn_protection_and_survives_reload() {
+    use crate::monsters::bonus::Effect::*;
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    let mut mask = 0;
+    c.raw[Slot::Armor.offset()] = 1;
+    c.raw[ITEMS + 12] = 21;
+    assert!(!c.apply_monster_bonus(Poison2, &mut mask, 10));
+    c.raw[ITEMS + FLAGS] = 2;
+    assert!(c.apply_monster_bonus(Poison2, &mut mask, 10));
+    assert!(!c.apply_monster_bonus(Poison2, &mut mask, 20));
+    c.hp = 50;
+    c.sp = 30;
+    assert!(c.apply_monster_bonus(Dead, &mut mask, 25));
+    let loaded = SaveCharacter::parse(&c.to_bytes());
+    assert_eq!(
+        (loaded.hp, loaded.sp, loaded.condition_mask()),
+        (0, 0, (1 << 8) | (1 << 14))
+    );
+}

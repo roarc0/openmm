@@ -46,6 +46,7 @@ pub struct Combat {
     pub hostile: bool,
     level: u8,
     pub undead: bool,
+    bonus: Option<super::bonus::Bonus>,
     primary: Option<Attack>,
     secondary: Option<Attack>,
     chance: u8,
@@ -87,6 +88,7 @@ impl MonsterStats {
             level: self.level,
             // MM6.exe 0x45cf5c, monster families susceptible to Destroy Undead.
             undead: matches!(self.id.saturating_sub(1) / 3, 24 | 31 | 51),
+            bonus: super::bonus::Bonus::parse(&self.bonus_type, self.level),
             primary: Attack::new(self, &self.atk1_type, &self.atk1_missile, &self.atk1_damage),
             secondary: Attack::new(self, &self.atk2_type, &self.atk2_missile, &self.atk2_damage),
             chance: self.atk1_chance,
@@ -95,6 +97,15 @@ impl MonsterStats {
 }
 
 impl Combat {
+    pub fn melee_bonus(
+        self,
+        c: &crate::save::character::SaveCharacter,
+        growth: &crate::progression::Growth,
+        has_profession: impl Fn(i32) -> bool,
+        next: impl FnMut() -> u64,
+    ) -> Option<super::bonus::Effect> {
+        self.bonus?.roll(c, growth, has_profession, next)
+    }
     pub fn armor(self) -> u16 {
         self.armor.max(0) as u16
     }
