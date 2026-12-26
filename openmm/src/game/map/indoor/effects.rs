@@ -5,13 +5,10 @@ use openmm_data::{enums::FaceAttributes, evt::GameEvent};
 use std::collections::HashMap;
 
 #[derive(Component)]
-pub(super) struct StaticLight(pub usize);
-#[derive(Component)]
 pub(super) struct Facet(pub usize);
 
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Changes {
-    lights: HashMap<usize, bool>,
     textures: HashMap<usize, String>,
     masks: HashMap<usize, (u32, u32)>,
     outdoor: HashMap<(i32, i32), (u32, u32)>,
@@ -28,9 +25,6 @@ fn change(bits: &mut (u32, u32), mask: u32, on: u8) {
 impl Changes {
     pub(crate) fn record(&mut self, event: &GameEvent) {
         match event {
-            GameEvent::ToggleIndoorLight { light_id, on } if *light_id >= 0 => {
-                self.lights.insert(*light_id as usize, *on != 0);
-            }
             GameEvent::SetTexture { face_id, texture_name } if *face_id >= 0 => {
                 self.textures.insert(*face_id as usize, texture_name.clone());
             }
@@ -60,9 +54,8 @@ pub(super) fn refresh(mut commands: Commands) {
 pub(super) fn apply(
     mut commands: Commands,
     world: Res<WorldState>,
-    mut lights: Query<(&StaticLight, &mut Visibility)>,
     mut faces: Query<(&Facet, &mut MeshMaterial3d<StandardMaterial>)>,
-    mut outdoor: Query<(&super::super::outdoor::BspSubMesh, &mut Visibility), Without<StaticLight>>,
+    mut outdoor: Query<(&super::super::outdoor::BspSubMesh, &mut Visibility)>,
     prepared: Option<Res<PreparedIndoorWorld>>,
     game: Res<GameAssets>,
     cfg: Res<crate::system::config::GameConfig>,
@@ -93,11 +86,6 @@ pub(super) fn apply(
             }
         }
         return;
-    }
-    for (light, mut vis) in &mut lights {
-        if let Some(&on) = state.lights.get(&light.0) {
-            *vis = if on { Visibility::Inherited } else { Visibility::Hidden };
-        }
     }
     for (face, mut material) in &mut faces {
         let Some(name) = state.textures.get(&face.0) else {
@@ -161,11 +149,11 @@ fn map_changes_roundtrip_without_crossing_map_boundaries() {
         face_id: 4298,
         texture_name: "lavatyl".into(),
     });
-    state.record(&GameEvent::ToggleIndoorLight { light_id: 48, on: 0 });
+
     let vars: GameVariables = ron::from_str(&ron::to_string(&vars).unwrap()).unwrap();
     let state = &vars.map_effects["cd2"];
     assert_eq!(state.textures[&4298], "lavatyl");
-    assert!(!state.lights[&48]);
+
     assert!(state.blocks(Some(4523)));
     assert!(!vars.map_effects.contains_key("oracle"));
 }
@@ -181,13 +169,10 @@ fn mutable_faces_are_isolated_and_oracle_lights_resolve() {
     assert!(meshes.iter().any(|mesh| mesh.face_indices.len() > 1));
     let map = Blv::load(&assets, "oracle.blv").unwrap();
     let evt = EvtFile::parse(&assets, "oracle").unwrap();
-    let mut changes = Changes::default();
-    for step in &evt.events[&2] {
-        changes.record(&step.event);
-    }
-    assert!(changes.lights.contains_key(&48));
+    assert!(
+        evt.events[&2]
+            .iter()
+            .any(|s| matches!(s.event, GameEvent::ToggleIndoorLight { light_id: 48, .. }))
+    );
     assert!(map.lights[48].radius > 0);
-    for id in changes.lights.keys() {
-        assert!(*id < map.lights.len());
-    }
 }

@@ -187,7 +187,7 @@ impl Blv {
                     cursor.read_i16::<LittleEndian>()?,
                     cursor.read_i16::<LittleEndian>()?,
                 ],
-                attributes: cursor.read_u16::<LittleEndian>()?,
+                flags: cursor.read_u16::<LittleEndian>()?,
                 brightness: cursor.read_i16::<LittleEndian>()?,
                 radius: cursor.read_i16::<LittleEndian>()?,
             });
@@ -930,4 +930,27 @@ mod tests {
             bad
         );
     }
+}
+
+#[test]
+#[ignore = "uses the installed MM6 BLV and EVT archives"]
+fn indoor_light_operands_use_native_indices() {
+    use crate::evt::{EvtFile, GameEvent};
+    let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+    let mut total = 0;
+    for map in ["oracle", "pyramid", "sci-fi", "sewer", "t4"] {
+        let blv = Blv::load(&assets, &format!("{map}.blv")).unwrap();
+        let evt = EvtFile::parse(&assets, map).unwrap();
+        for step in evt.events.values().flatten() {
+            if let GameEvent::ToggleIndoorLight { light_id, .. } = step.event {
+                total += 1;
+                let light = blv
+                    .lights
+                    .get(light_id as usize)
+                    .unwrap_or_else(|| panic!("{map} {light_id} of {}", blv.lights.len()));
+                assert_eq!(light.enabled(), light.flags & 8 == 0);
+            }
+        }
+    }
+    assert_eq!(total, 312);
 }

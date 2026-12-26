@@ -31,6 +31,12 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
         .or_default()
         .insert(88);
     world.game_vars.map_vars[17] = 2;
+    world
+        .game_vars
+        .indoor_lights
+        .entry("oracle".into())
+        .or_default()
+        .insert(12, false);
     party.active = 2;
     world.game_vars.gold = 654;
     world.game_vars.bank_gold = 123;
@@ -66,6 +72,7 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     super::load::populate_state_from_save(&restored, &mut world, &mut party, &mut time);
     assert_eq!(party.active, 2);
     assert_eq!(world.game_vars.map_vars[17], 2);
+    assert!(!world.game_vars.indoor_lights["oracle"][&12]);
     assert!(world.game_vars.dead_actor_ids["oute3"].contains(&88));
     assert_eq!(world.game_vars.bank_gold, 123);
     assert_eq!(before, fs::read(source).unwrap());

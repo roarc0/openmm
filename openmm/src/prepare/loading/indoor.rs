@@ -308,12 +308,10 @@ pub(super) fn step_build_models_indoor(
     let blv_lights = blv
         .lights
         .iter()
-        .enumerate()
-        .filter(|(_, l)| l.radius > 0)
-        .map(|(index, l)| {
+        .map(|l| {
             let [x, y, z] = l.position;
             let pos = Vec3::from(mm6_position_to_bevy(x as i32, y as i32, z as i32));
-            (index, pos, l.radius, l.enabled())
+            (pos, l.radius.max(0) as u16, l.enabled())
         })
         .collect();
 

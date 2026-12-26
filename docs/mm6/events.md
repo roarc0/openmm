@@ -76,3 +76,9 @@ SetFacesBit can remove and restore static collision through DONT_BLOCK. Fluid an
 ### Summoned groups
 
 [SummonMonsters](checks.md#c10) uses the current map's pool and a forced tier. Store ordered groups per map with their original coordinates, count and tier. Give each member a distinct (group, member) origin so actor history can restore its HP and position independently of static slots. Initial spread follows the existing deterministic monster placement. Check original spread, placement rejection and refill behavior separately.
+
+### Light and sound events
+
+SetLight (0x20, executable 0x43d666) reads a zero-based BLV light slot. The 12-byte record holds flags at byte six. The executable clears bit 3 to turn a light on and sets it to turn it off. Preserve the full light table through preparation so dark slots never shift later IDs. Runtime switches restore the original point light intensity and checkpoint the override per map and slot. The installed archive test resolves all 312 references across ORACLE, PYRAMID, SCI-FI, SEWER and T4. The renderer still approximates MM6 light attenuation.
+
+PlaySound (0x03, executable 0x43df77) supplies two signed map coordinates. At 0x48f40f each zero component defaults independently to the party position. Seven installed records are centered. OUTE3 event 220 emits sound 26 at (-14600, 13500). OpenMM uses the listener's height and converts map Y to negative world Z for this spatial sound.

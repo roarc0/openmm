@@ -252,7 +252,7 @@ pub struct BlvDecoration {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct BlvLight {
     pub position: [i16; 3],
-    pub attributes: u16,
+    pub flags: u16,
     pub brightness: i16,
     pub radius: i16,
 }
@@ -260,7 +260,7 @@ pub struct BlvLight {
 impl BlvLight {
     pub fn enabled(&self) -> bool {
         // MM6.exe 0x43D6BF and 0x43D6E1 clear/set the off flag at +6.
-        self.attributes & 8 == 0
+        self.flags & 8 == 0
     }
 }
 
