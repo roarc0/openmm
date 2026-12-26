@@ -5,6 +5,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use crate::screens::debug::console::ConsoleState;
 use crate::screens::runtime::ScreenLayers;
 
+pub(crate) mod journal;
 pub mod npc_dialogue;
 pub mod overlay;
 pub mod party_creation;
@@ -103,6 +104,8 @@ pub struct BuildingScreen(pub String);
 pub struct HouseProfile {
     pub name: String,
     pub owner_name: String,
+    pub title: String,
+    pub hours: String,
 }
 
 /// Handle to the current map's overview image for the M-key fullscreen overlay.
@@ -209,6 +212,8 @@ impl PropertySource for HouseProfile {
         match path {
             "" | "name" => Some(self.name.clone()),
             "owner" => Some(self.owner_name.clone()),
+            "title" => Some(self.title.clone()),
+            "hours" => Some(self.hours.clone()),
             _ => None,
         }
     }

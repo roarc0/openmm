@@ -19,6 +19,7 @@ At reduced render scales, the camera reuses its GPU image across frames. A repla
 
 ### Text Layout
 
+- Negative bitmap glyph bearings are clipped at the left edge before indexing the output buffer.
 - Screen text elements are positioned from their declared `(position, size)` bounds.
 - Horizontal alignment follows `align` (`left`, `center`, `right`).
 - Vertical placement is centered within the text box height in runtime layout.
@@ -40,15 +41,38 @@ At reduced render scales, the camera reuses its GPU image across frames. A repla
 
 ## Layered Screens
 
-- Screen definitions can use `on_close` to tear down child overlays without runtime code changes.
-- `chdetails` is a modal parent layer with tab child screens (`stats`, `skills`, `inventory`, `award`).
-- **Opening with a specific tab**: include both `ShowScreen("chdetails")` and `ShowScreen("<tab>")` in the **same action batch**. Actions in one batch run in the same frame; the tab is shown right after the parent, before any `on_load` could fire.
-- **Never use `on_load` to set a default tab**: `on_load` fires on the next frame as a new `ScreenActions` message. If a caller also specifies a tab, the `on_load` tab would appear one frame later on top, leaving two tabs open.
-- Parent close behavior: `on_close` hides all tab screens so no child layer leaks.
-- Tab buttons switch atomically: hide all tab layers first, then show the selected tab.
-- Entry points: `playing.ron` binds `I/C/S/A` to open `chdetails` + `inventory/stats/skills/award` respectively. Portrait clicks open to `stats` by default.
-- `CloseWindow()` is UiMode-aware: when game UI mode is not `World` (building, npc_speak, chest, turnbattle, etc.), close transitions `UiMode` back to `World` first, and cursor capture follows UiMode (world = grabbed, overlay = free).
-- `ingame_menu_rest` date/time labels are live bindings from `GameTime`: `time.day`, `time.month`, `time.year`, and `time.hour_ampm`.
+Screen input follows insertion order from front to back. The top modal and the layers opened above it receive keys, hover actions and clicks. A covered button cannot fire a delayed action when its click animation finishes. Leaving the game clears the active overlay so the HUD can reopen after loading a map.
+
+- Open `chdetails` and one of `chdetails_stats`, `chdetails_skills`, `chdetails_inventory` or `chdetails_awards` in one batch. The parent closes the tabs with `on_close`. A default tab in `on_load` would arrive a frame late.
+- I opens inventory. C opens the spellbook. M, T and Q use the same routes as the corresponding map, calendar and quest buttons. R opens rest. On the title screen N and L follow the New and Load buttons.
+- The outdoor overview shares the minimap texture through `map.overview`. The calendar reads the current time, day, month and year.
+- Escape and the close button use the current screen actions. E, Enter and the south/east gamepad buttons also request `CloseWindow()` in building, chest and NPC modes.
+
+### MM6 book reference
+
+The local MM6 dump shows the following construction at 640×480. Offsets in the drawing routine address a 16-bit pixel buffer with a 1280-byte stride. Divide the offset by 1280 for Y and divide the remaining bytes by two for X.
+
+| Routine | Evidence |
+| --- | --- |
+| `0x40CFE0` | Loads Book, PageMask, TabExit and MapBordr. |
+| `0x40EBD0` | Draws Book at (8, 8) and TabExit at (360, 332) before dispatching the current page. |
+| `0x40D210` | Registers the exit region and 50×34 page targets at (415, 13) and (415, 48). |
+| `0x40E0E0` | Draws quest paper at (47, 22), tab art at X 418 and text starting at (48, 70) with width 360. |
+| `0x40E390` | Draws the autonote page with its own artwork and category tabs. |
+| `0x40E8D0` | Draws the map border at (75, 22). |
+| `0x40ED20` | Draws the calendar background, moon and time fields. |
+
+`QuestLog()` and `Autonotes()` select the journal section and open the modal in one batch. The journal filters the live event flags by player-facing text. The second tab-separated column of `icons/quests.txt` is the player text. The old text and notes columns remain available for event diagnostics only.
+
+The RON implementation is partial. It uses the installed book images and fonts. Text placement, pagination, pressed states and hit areas still need comparison against original frames. Category filtering, separators, moon phases, map navigation and most quick reference fields are missing. The existing reputation screen is a placeholder.
+
+### Shared building screens
+
+A RON file containing only `Template("building")` uses the full layout from `building.ron` under the variant's own file ID. References must point directly to a concrete screen. Saving a variant in the editor creates a standalone copy. Edit the base to update all linked variants.
+
+`SpeakInHouse` supplies the resolved interior image through `house.interior` and exposes the name, proprietor, title and hours from the house table. Only the background and existing exit control are shown by the shared template. The game-specific building panels, transactions and schedule enforcement are incomplete.
+
+Run `cargo test -p openmm --lib navigation_tests` to validate the shipped screen files, key names, screen references and modal routing. Run `cargo test -p openmm --lib journal_resolves_live_asset_labels -- --ignored` with local game data to check label lookup and removal. With a display and game data, `cargo run -p openmm --example ui_smoke -- --map oute3` cycles through HUD shortcuts and exits. This checks rendering manually and does not assert pixel equality.
 
 ## StatsBar
 

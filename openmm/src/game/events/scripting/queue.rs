@@ -2,8 +2,6 @@ use std::collections::VecDeque;
 
 use openmm_data::evt::{EvtFile, EvtStep, GameEvent};
 
-use crate::game::sound::effects::PlayUiSoundEvent;
-
 /// An event sequence — a list of steps from one event_id, executed as a script.
 #[derive(Clone)]
 pub(crate) struct EventSequence {
@@ -62,20 +60,59 @@ impl EventQueue {
         self.sequences.clear();
     }
 
-    /// Extract and play all PlaySound events, keeping everything else queued.
-    /// Used during UI overlays so sounds play but other events survive.
-    pub fn drain_sounds(&mut self, ui_sound: &mut bevy::ecs::message::MessageWriter<PlayUiSoundEvent>) {
-        for seq in &mut self.sequences {
-            seq.steps.retain(|step| {
-                if let GameEvent::PlaySound { sound_id } = &step.event {
-                    ui_sound.write(PlayUiSoundEvent { sound_id: *sound_id });
-                    false // remove from queue
-                } else {
-                    true // keep
-                }
-            });
-        }
-        // Remove empty sequences.
-        self.sequences.retain(|seq| !seq.steps.is_empty());
+    /// Only standalone UI feedback can bypass a paused script. A sound in
+    /// a map sequence may sit behind a conditional jump and never execute.
+    pub(crate) fn pop_feedback(&mut self) -> Option<EventSequence> {
+        let index = self.sequences.iter().position(|seq| {
+            seq.event_id.is_none()
+                && matches!(
+                    seq.steps.as_slice(),
+                    [EvtStep {
+                        event: GameEvent::Hint { .. } | GameEvent::StatusText { .. } | GameEvent::PlaySound { .. },
+                        ..
+                    }]
+                )
+        })?;
+        self.sequences.remove(index)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlay_feedback_does_not_consume_map_script_steps() {
+        let mut queue = EventQueue::default();
+        queue.sequences.push_back(EventSequence {
+            event_id: Some(7),
+            steps: vec![EvtStep {
+                step: 4,
+                event: GameEvent::PlaySound { sound_id: 1 },
+            }],
+        });
+        queue.push_single(GameEvent::SpeakNPC { npc_id: 5 });
+        queue.push_single(GameEvent::Hint {
+            str_id: 0,
+            text: "Exit".into(),
+        });
+        queue.push_single(GameEvent::PlaySound { sound_id: 2 });
+        assert!(matches!(
+            queue.pop_feedback().unwrap().steps[0].event,
+            GameEvent::Hint { .. }
+        ));
+        assert!(matches!(
+            queue.pop_feedback().unwrap().steps[0].event,
+            GameEvent::PlaySound { sound_id: 2 }
+        ));
+        assert!(queue.pop_feedback().is_none());
+        let script = queue.pop().unwrap();
+        assert_eq!(script.event_id, Some(7));
+        assert_eq!(script.steps[0].step, 4);
+        assert!(matches!(
+            queue.pop().unwrap().steps[0].event,
+            GameEvent::SpeakNPC { npc_id: 5 }
+        ));
+        assert!(queue.pop().is_none());
     }
 }

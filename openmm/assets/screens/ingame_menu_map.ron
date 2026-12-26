@@ -1,46 +1,12 @@
 (
     id: "ingame_menu_map",
     kind: Modal,
+    keys: {"Escape": ["CloseWindow()"], },
     elements: [
-        Image((
-            id: "placeholder",
-            position: (200.0, 150.0),
-            size: (240.0, 180.0),
-            z: 5,
-            states: {
-                "default": (
-                    texture: "icons/pending",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
-            transparent_color: "cyan",
-        )),
-        Image((
-            id: "icons/BUTTESC1",
-            position: (527.0, 308.0),
-            size: (61.0, 28.0),
-            z: 7,
-            states: {
-                "clicked": (
-                    texture: "icons/BUTTESC2",
-                ),
-                "default": (
-                    texture: "icons/BUTTESC1",
-                ),
-            },
-            on_click: [
-                "CloseWindow()",
-            ],
-            on_hover: [
-                "evt:Hint(\"close\")",
-            ],
-            bindings: {},
-            transparent_color: "cyan",
-        )),
+        Image((id: "book", position: (8.0, 8.0), size: (460.0, 344.0), z: 40, states: {"default": (texture: "icons/book")}, )),
+        Image((id: "tabexit", position: (360.0, 332.0), size: (55.0, 17.0), z: 45, states: {"default": (texture: "icons/tabexit")}, transparent_color: "cyan", on_click: ["CloseWindow()"],)),
+        Image((id: "overview", position: (97.0, 49.0), size: (265.0, 264.0), z: 41, states: {"default": (texture: "icons/pagemask")}, bindings: {"source": "map.overview"},)),
+        Image((id: "mapbordr", position: (75.0, 22.0), size: (309.0, 306.0), z: 42, states: {"default": (texture: "icons/mapbordr")}, transparent_color: "cyan",)),
+        Text((id: "location", source: "player.map_name", position: (8.0, 20.0), size: (460.0, 30.0), z: 44, font: "book2", color: "black", align: "center")),
     ],
-    keys: {
-        "Escape": ["CloseWindow()"],
-    },
 )

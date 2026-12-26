@@ -38,13 +38,7 @@ fn resolve_close_window_target(top_modal_id: Option<&str>, ui_mode: Option<UiMod
             // Building overlays use variant screen ids (armor_shop, temple, etc.).
             // Any non-options modal while in Building mode should close back to World.
             UiMode::Building => top_modal_id,
-            UiMode::NpcDialogue => Some("npc_speak"),
-            UiMode::Chest => Some("chest"),
-            UiMode::Inventory => Some("inventory"),
-            UiMode::Stats => Some("stats"),
-            UiMode::Rest => Some("rest"),
-            UiMode::Map => Some("map"),
-            UiMode::TurnBattle => Some("turnbattle"),
+            other => Some(crate::game::ui::overlay::screen_for_mode(other)),
         };
 
         if active_modal == top_modal_id || top_modal_id.is_none() {
@@ -212,8 +206,7 @@ pub(super) fn hover_actions(
     let any_hovered = all_query.iter().any(|(interaction, rt_elem)| {
         matches!(interaction, Interaction::Hovered | Interaction::Pressed)
             && layers
-                .screens
-                .get(&rt_elem.screen_id)
+                .input_screen(&rt_elem.screen_id)
                 .is_some_and(|screen| !screen.elements[rt_elem.index].on_hover().is_empty())
     });
     ui_hovered.0 = any_hovered;
@@ -223,7 +216,7 @@ pub(super) fn hover_actions(
         if *interaction != Interaction::Hovered {
             continue;
         }
-        let Some(screen) = layers.screens.get(&rt_elem.screen_id) else {
+        let Some(screen) = layers.input_screen(&rt_elem.screen_id) else {
             continue;
         };
         let hover_actions: Vec<String> = screen.elements[rt_elem.index].on_hover().to_vec();
@@ -315,7 +308,7 @@ pub(super) fn screen_click(
         if *interaction != Interaction::Pressed {
             continue;
         }
-        let Some(screen) = layers.screens.get(&rt_elem.screen_id) else {
+        let Some(screen) = layers.input_screen(&rt_elem.screen_id) else {
             continue;
         };
         let elem = &screen.elements[rt_elem.index];
@@ -397,15 +390,7 @@ pub(super) fn screen_keys(
         return;
     }
 
-    // Check keyboard shortcuts — Modal screens block lower-priority screens.
-    use crate::screens::ScreenKind;
-    let has_modal = layers.screens.values().any(|s| s.kind == ScreenKind::Modal);
-
-    for screen in layers.screens.values() {
-        // When a Modal screen is active, only Modal screens handle keys.
-        if has_modal && screen.kind != ScreenKind::Modal {
-            continue;
-        }
+    for screen in layers.keyboard_targets() {
         for (key_name, action_strings) in &screen.keys {
             if let Some(code) = crate::game::controls::parse_key_code(key_name)
                 && keys.just_pressed(code)
@@ -424,9 +409,11 @@ pub(super) fn screen_keys(
 pub(super) fn click_flash_tick(
     mut commands: Commands,
     time: Res<Time>,
+    layers: Res<ScreenLayers>,
     mut query: Query<
         (
             Entity,
+            &RuntimeElement,
             &mut ClickFlash,
             &mut Visibility,
             &Interaction,
@@ -455,6 +442,7 @@ pub(super) fn click_flash_tick(
 ) {
     for (
         entity,
+        element,
         mut flash,
         mut vis,
         interaction,
@@ -546,7 +534,7 @@ pub(super) fn click_flash_tick(
             let p_actions: Vec<String> = flash.pending_actions.drain(..).collect();
             commands.entity(entity).remove::<ClickFlash>();
 
-            if !p_actions.is_empty() {
+            if !p_actions.is_empty() && layers.input_screen(&element.screen_id).is_some() {
                 actions.try_write(ScreenActions { actions: p_actions });
             }
         }
@@ -579,6 +567,7 @@ pub(super) struct ScreenActionParams<'w, 's> {
     pub event_queue: Option<ResMut<'w, crate::game::events::scripting::EventQueue>>,
     pub sound_manager: Option<Res<'w, crate::game::sound::SoundManager>>,
     pub cursor_query: Query<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
+    pub journal: ResMut<'w, crate::game::ui::journal::Journal>,
     pub save_manager: ResMut<'w, crate::game::save::slots::SaveManager>,
 }
 
@@ -686,6 +675,8 @@ pub(super) fn process_pending_actions(
                         &mut actions,
                     );
                 }
+                Action::TurnPage(delta) => params.journal.turn(delta),
+                Action::Journal(section) => params.journal.select(section),
                 Action::ShowScreen(id) => {
                     info!("action: ShowScreen(\"{}\")", id);
                     show_screen(

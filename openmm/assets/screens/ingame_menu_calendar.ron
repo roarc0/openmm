@@ -1,46 +1,19 @@
 (
     id: "ingame_menu_calendar",
     kind: Modal,
+    keys: {"Escape": ["CloseWindow()"], },
     elements: [
-        Image((
-            id: "placeholder",
-            position: (200.0, 150.0),
-            size: (240.0, 180.0),
-            z: 5,
-            states: {
-                "default": (
-                    texture: "icons/pending",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
-            transparent_color: "cyan",
-        )),
-        Image((
-            id: "icons/BUTTESC1",
-            position: (527.0, 308.0),
-            size: (61.0, 28.0),
-            z: 7,
-            states: {
-                "clicked": (
-                    texture: "icons/BUTTESC2",
-                ),
-                "default": (
-                    texture: "icons/BUTTESC1",
-                ),
-            },
-            on_click: [
-                "CloseWindow()",
-            ],
-            on_hover: [
-                "evt:Hint(\"close\")",
-            ],
-            bindings: {},
-            transparent_color: "cyan",
-        )),
+        Image((id: "book", position: (8.0, 8.0), size: (460.0, 344.0), z: 40, states: {"default": (texture: "icons/book")}, )),
+        Image((id: "tabexit", position: (360.0, 332.0), size: (55.0, 17.0), z: 45, states: {"default": (texture: "icons/tabexit")}, transparent_color: "cyan", on_click: ["CloseWindow()"],)),
+        Image((id: "paper", position: (47.0, 22.0), size: (360.0, 300.0), z: 41, states: {"default": (texture: "icons/time_bg")}, )),
+        Text((id: "title", value: "Calendar", position: (8.0, 31.0), size: (460.0, 30.0), z: 44, font: "book2", color: "black", align: "center")),
+        Text((id: "hour_ampmLabel", value: "Time", position: (78.0, 63.0), size: (99.0, 25.0), z: 44, font: "book", color: "black", align: "left")),
+        Text((id: "hour_ampm", source: "time.hour_ampm", position: (188.0, 63.0), size: (218.0, 25.0), z: 44, font: "book", color: "black", align: "left")),
+        Text((id: "dayLabel", value: "Day", position: (78.0, 107.0), size: (99.0, 25.0), z: 44, font: "book", color: "black", align: "left")),
+        Text((id: "day", source: "time.day", position: (188.0, 107.0), size: (218.0, 25.0), z: 44, font: "book", color: "black", align: "left")),
+        Text((id: "monthLabel", value: "Month", position: (78.0, 151.0), size: (99.0, 25.0), z: 44, font: "book", color: "black", align: "left")),
+        Text((id: "month", source: "time.month", position: (188.0, 151.0), size: (218.0, 25.0), z: 44, font: "book", color: "black", align: "left")),
+        Text((id: "yearLabel", value: "Year", position: (78.0, 195.0), size: (99.0, 25.0), z: 44, font: "book", color: "black", align: "left")),
+        Text((id: "year", source: "time.year", position: (188.0, 195.0), size: (218.0, 25.0), z: 44, font: "book", color: "black", align: "left")),
     ],
-    keys: {
-        "Escape": ["CloseWindow()"],
-    },
 )

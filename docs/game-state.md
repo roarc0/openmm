@@ -78,8 +78,11 @@ Event loading order (entries from later files extend, not override, per event_id
 
 - `push_all(event_id, evt)` — push a full EVT script sequence
 - `push_single(GameEvent)` — push a synthesized single event
-- `push_front()` — for sub-events (depth-first, preserves ordering within a script)
+- `push_from(event_id, evt, start)` queues the steps after a lifecycle marker.
+- `pop_feedback()` finds the next standalone hint, status text or sound while a non-world UI mode is active. It leaves entire map scripts queued, including conditional sounds.
 - `clear()` — abort the entire queue
+
+Opening a chest enters `UiMode::Chest`. Returning to the world through the normal close action resumes queued scripts. Map transitions still clear obsolete sequences. A screen-only modal that keeps `UiMode::World` blocks gameplay input but does not suspend event dispatch.
 
 ## Save System
 

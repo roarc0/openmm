@@ -163,7 +163,10 @@ impl Font {
                         if px == 0 {
                             continue;
                         }
-                        let x = cursor_x as usize + col;
+                        // Some Book glyphs begin before the left edge.
+                        let Some(x) = col.checked_add_signed(cursor_x as isize) else {
+                            continue;
+                        };
                         let y = row;
                         if x >= total_w as usize {
                             continue;
@@ -274,6 +277,16 @@ mod tests {
         assert_eq!(&buf[4..8], &[0, 0, 0, 0]);
         // First pixel on second row is a shadow pixel (1 in glyph).
         assert_eq!(&buf[16..20], &[0, 0, 0, SHADOW_ALPHA]);
+    }
+
+    #[test]
+    fn negative_left_bearing_clips_only_the_overhang() {
+        let mut font = Font::parse(&make_test_font()).unwrap();
+        font.metrics[b'A' as usize].left_spacing = -1;
+        let (w, h, pixels) = font.render_text("A", [255; 4]);
+        assert_eq!((w, h), (3, 2));
+        assert_eq!(&pixels[..4], &[0; 4]);
+        assert_eq!(&pixels[4..8], &[255; 4]);
     }
 
     #[test]

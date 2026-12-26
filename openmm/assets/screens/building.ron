@@ -3,25 +3,14 @@
     kind: Modal,
     elements: [
         Image((
-            id: "placeholder",
-            position: (200.0, 150.0),
-            size: (240.0, 180.0),
-            z: 5,
-            states: {
-                "default": (
-                    texture: "icons/pending",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
-            transparent_color: "cyan",
+            id: "interior", position: (8.0, 8.0), size: (460.0, 344.0), z: 30,
+            states: {"default": (texture: "icons/evt02")}, bindings: {"source": "house.interior"},
         )),
         Image((
             id: "icons/BUTTESC1",
             position: (527.0, 308.0),
             size: (61.0, 28.0),
-            z: 7,
+            z: 33,
             states: {
                 "clicked": (
                     texture: "icons/BUTTESC2",

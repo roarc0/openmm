@@ -34,6 +34,14 @@ impl Plugin for ScreenRuntimePlugin {
             .add_message::<ScreenActions>()
             .add_message::<ScreenActionEvent>()
             .init_resource::<ScreenLayers>()
+            .init_resource::<crate::game::ui::journal::Journal>()
+            .add_systems(
+                Update,
+                crate::game::ui::journal::update
+                    .after(process_pending_actions)
+                    .before(text_update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .init_resource::<ScreenUiHovered>()
             .init_resource::<crate::game::save::slots::SaveManager>()
             .init_resource::<crate::screens::PropertyRegistry>()
@@ -211,6 +219,26 @@ pub struct ScreenLayers {
 impl ScreenLayers {
     pub fn has_modal(&self) -> bool {
         self.screens.values().any(|s| s.kind == super::ScreenKind::Modal)
+    }
+
+    /// The top modal and any child layers above it own pointer and keyboard input.
+    fn input_order(&self) -> &[String] {
+        let start = self
+            .order
+            .iter()
+            .rposition(|id| self.screens.get(id).is_some_and(|s| s.kind == super::ScreenKind::Modal))
+            .unwrap_or(0);
+        &self.order[start..]
+    }
+
+    pub(super) fn input_screen(&self, id: &str) -> Option<&Screen> {
+        self.screens
+            .get(id)
+            .filter(|_| self.input_order().iter().any(|key| key == id))
+    }
+
+    pub(super) fn keyboard_targets(&self) -> impl Iterator<Item = &Screen> {
+        self.input_order().iter().rev().filter_map(|id| self.screens.get(id))
     }
 
     /// Return the topmost visible modal screen id.

@@ -102,8 +102,7 @@ impl StaticGameData {
         let passwords_table = crate::assets::passwords::PasswordsTable::load(assets).ok();
         let merchant_table = crate::assets::merchant::MerchantTable::load(assets).ok();
 
-        let quests = crate::assets::quests::QuestNames::load(assets)
-            .unwrap_or_else(|_| crate::assets::quests::QuestNames { names: vec![] });
+        let quests = crate::assets::quests::QuestNames::load(assets).unwrap_or_default();
 
         Ok(Self {
             dsft,

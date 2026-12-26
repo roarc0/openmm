@@ -23,16 +23,15 @@ use super::{UiMode, UiState};
 /// - World → "playing" (buttons, food/gold labels, gameplay HUD)
 /// - NpcDialogue → "npc_speak" (panel, portrait, dialogue text)
 /// - Other modes → their respective screen .ron
-fn screen_for_mode(mode: UiMode) -> &'static str {
+pub(crate) fn screen_for_mode(mode: UiMode) -> &'static str {
     match mode {
         UiMode::World => "playing",
         UiMode::NpcDialogue => "npc_speak",
         UiMode::Building => "building",
         UiMode::Chest => "chest",
-        UiMode::Inventory => "inventory",
-        UiMode::Stats => "stats",
-        UiMode::Rest => "rest",
-        UiMode::Map => "map",
+        UiMode::Inventory | UiMode::Stats => "chdetails",
+        UiMode::Rest => "ingame_menu_rest",
+        UiMode::Map => "ingame_menu_map",
         UiMode::TurnBattle => "turnbattle",
     }
 }
@@ -40,13 +39,17 @@ fn screen_for_mode(mode: UiMode) -> &'static str {
 /// Tracks which overlay screen is currently shown.
 /// Starts empty — first sync will show "playing".
 #[derive(Resource, Default)]
-pub struct ActiveOverlay(Option<String>);
+pub struct ActiveOverlay(Option<(String, UiMode)>);
 
 pub struct OverlayPlugin;
 
 impl Plugin for OverlayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ActiveOverlay>()
+            // Screen teardown also removes the HUD. Recreate it after map changes.
+            .add_systems(OnExit(crate::GameState::Game), |mut overlay: ResMut<ActiveOverlay>| {
+                overlay.0 = None
+            })
             .add_systems(Update, sync_overlay.run_if(in_state(crate::GameState::Game)));
     }
 }
@@ -68,23 +71,86 @@ fn sync_overlay(
         screen_for_mode(ui.mode).to_string()
     };
 
-    if overlay.0.as_deref() == Some(desired.as_str()) {
-        return;
+    let mut batch = Vec::new();
+    if let Some((old, mode)) = &overlay.0 {
+        if old == &desired && *mode == ui.mode {
+            return;
+        }
+        if old == &desired
+            && let Some(tab) = character_tab(*mode)
+        {
+            // Changing tabs must not close the parent and queue its on_close.
+            batch.push(format!(r#"HideScreen("{}")"#, tab));
+        } else {
+            batch.push(format!(r#"HideScreen("{old}")"#));
+        }
     }
-
-    // Hide previous overlay.
-    if let Some(old_screen) = &overlay.0 {
-        info!("overlay: hiding '{}'", old_screen);
-        actions.try_write(ScreenActions {
-            actions: vec![format!("HideScreen(\"{}\")", old_screen)],
-        });
+    if overlay.0.as_ref().is_none_or(|(old, _)| old != &desired) {
+        batch.push(format!(r#"ShowScreen("{desired}")"#));
     }
+    if let Some(tab) = character_tab(ui.mode) {
+        batch.push(format!(r#"ShowScreen("{tab}")"#));
+    }
+    actions.try_write(ScreenActions { actions: batch });
+    overlay.0 = Some((desired, ui.mode));
+}
 
-    // Show new overlay.
-    info!("overlay: showing '{}'", desired);
-    actions.try_write(ScreenActions {
-        actions: vec![format!("ShowScreen(\"{}\")", desired)],
-    });
+fn character_tab(mode: UiMode) -> Option<&'static str> {
+    match mode {
+        UiMode::Stats => Some("chdetails_stats"),
+        UiMode::Inventory => Some("chdetails_inventory"),
+        _ => None,
+    }
+}
 
-    overlay.0 = Some(desired);
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::GameState;
+
+    #[test]
+    fn hud_returns_when_reentering_game_and_tabs_share_one_parent() {
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin)
+            .init_state::<GameState>()
+            .init_resource::<UiState>()
+            .add_message::<ScreenActions>()
+            .add_plugins(OverlayPlugin);
+
+        let transition = |app: &mut App, state| {
+            app.world_mut().resource_mut::<NextState<GameState>>().set(state);
+            app.update();
+        };
+        let drain = |app: &mut App| {
+            app.world_mut()
+                .resource_mut::<Messages<ScreenActions>>()
+                .drain()
+                .flat_map(|batch| batch.actions)
+                .collect::<Vec<_>>()
+        };
+        transition(&mut app, GameState::Game);
+        assert_eq!(drain(&mut app), [r#"ShowScreen("playing")"#]);
+        transition(&mut app, GameState::Loading);
+        transition(&mut app, GameState::Game);
+        assert_eq!(drain(&mut app), [r#"ShowScreen("playing")"#]);
+        app.world_mut().resource_mut::<UiState>().mode = UiMode::Inventory;
+        app.update();
+        assert_eq!(
+            drain(&mut app),
+            [
+                r#"HideScreen("playing")"#,
+                r#"ShowScreen("chdetails")"#,
+                r#"ShowScreen("chdetails_inventory")"#
+            ]
+        );
+        app.world_mut().resource_mut::<UiState>().mode = UiMode::Stats;
+        app.update();
+        assert_eq!(
+            drain(&mut app),
+            [
+                r#"HideScreen("chdetails_inventory")"#,
+                r#"ShowScreen("chdetails_stats")"#
+            ]
+        );
+    }
 }

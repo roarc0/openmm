@@ -2,12 +2,11 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use bevy::window::{CursorOptions, PrimaryWindow};
 
 use crate::GameState;
-use crate::game::events::EventQueue;
 use crate::game::sprites::loading::AlphaMask;
-use crate::game::ui::{OverlayImage, UiMode, UiState};
+use crate::game::ui::{UiMode, UiState};
+use crate::screens::runtime::ScreenActions;
 
 pub mod clickable;
 mod hint;
@@ -149,8 +148,7 @@ pub(crate) fn check_interact_input(
 }
 
 fn check_exit_input(keys: &ButtonInput<KeyCode>, gamepads: &Query<&Gamepad>) -> bool {
-    keys.just_pressed(KeyCode::Escape)
-        || keys.just_pressed(KeyCode::KeyE)
+    keys.just_pressed(KeyCode::KeyE)
         || keys.just_pressed(KeyCode::Enter)
         || gamepads.iter().any(|gp| {
             gp.just_pressed(bevy::input::gamepad::GamepadButton::East)
@@ -166,22 +164,19 @@ fn facing_rotation(cam_origin: Vec3, cam_forward: Vec3, center: Vec3) -> Quat {
 
 // --- Systems ---
 
-/// Handle exit input when an overlay UI is active.
-/// Clears the EventQueue to discard any events that were queued alongside the now-dismissed UI.
+/// Escape is owned by the active screen. Route alternate controls through
+/// the same close action so they respect nested modals and pending events.
 fn interaction_input(
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
-    mut view: ResMut<UiState>,
-    mut commands: Commands,
-    mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>,
-    mut event_queue: ResMut<EventQueue>,
+    mut actions: Option<MessageWriter<ScreenActions>>,
 ) {
-    if check_exit_input(&keys, &gamepads) {
-        event_queue.clear();
-        commands.remove_resource::<OverlayImage>();
-        commands.remove_resource::<crate::game::actors::npc_dialogue::NpcPortrait>();
-        commands.remove_resource::<crate::game::actors::npc_dialogue::NpcProfile>();
-        commands.remove_resource::<crate::game::ui::HouseProfile>();
-        crate::game::ui::set_ui_mode(&mut view, &mut cursor_query, UiMode::World);
+    if !keys.just_pressed(KeyCode::Escape)
+        && check_exit_input(&keys, &gamepads)
+        && let Some(ref mut actions) = actions
+    {
+        actions.write(ScreenActions {
+            actions: vec!["CloseWindow()".into()],
+        });
     }
 }

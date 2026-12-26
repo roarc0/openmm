@@ -1,0 +1,14 @@
+(
+    id: "quickref",
+    kind: Modal,
+    keys: {"Escape": ["CloseWindow()"], },
+    elements: [
+        Image((id: "leather", position: (8.0, 8.0), size: (460.0, 344.0), z: 40, states: {"default": (texture: "icons/leather")}, )),
+        Image((id: "quikref", position: (8.0, 8.0), size: (460.0, 346.0), z: 41, states: {"default": (texture: "icons/quikref")}, transparent_color: "cyan",)),
+        Text((id: "label", value: "Name", position: (22.0, 18.0), size: (60.0, 18.0), z: 44, font: "arrus", color: "white", align: "center")),
+        Text((id: "name0", source: "member0.name", position: (91.0, 18.0), size: (84.0, 18.0), z: 44, font: "arrus", color: "white", align: "center")),
+        Text((id: "name1", source: "member1.name", position: (185.0, 18.0), size: (84.0, 18.0), z: 44, font: "arrus", color: "white", align: "center")),
+        Text((id: "name2", source: "member2.name", position: (279.0, 18.0), size: (84.0, 18.0), z: 44, font: "arrus", color: "white", align: "center")),
+        Text((id: "name3", source: "member3.name", position: (373.0, 18.0), size: (84.0, 18.0), z: 44, font: "arrus", color: "white", align: "center")),
+    ],
+)

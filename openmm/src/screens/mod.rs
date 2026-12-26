@@ -23,3 +23,6 @@ pub use property_source::{PropertyRegistry, PropertySource, interpolate};
 #[derive(bevy::prelude::Component)]
 #[require(bevy::ui::DeprecatedInteraction, bevy::ui::FocusPolicy::Block)]
 struct ScreenButton;
+
+#[cfg(test)]
+mod navigation_tests;

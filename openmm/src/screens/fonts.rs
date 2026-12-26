@@ -47,6 +47,7 @@ pub const GOLD: [u8; 4] = [212, 175, 55, 255];
 /// Unknown names fall back to white so malformed screen data stays readable.
 pub fn resolve_text_color(name: &str) -> [u8; 4] {
     match name {
+        "black" => [0, 0, 0, 255],
         "yellow" => YELLOW,
         "gold" => GOLD,
         "red" => RED,

@@ -131,17 +131,13 @@ pub(crate) fn process_events(
     mut party: ResMut<Party>,
     time: Res<Time>,
     mut entities: MapEntityParams,
-    mut screen_actions: Option<bevy::ecs::message::MessageWriter<crate::screens::runtime::ScreenActions>>,
 ) {
-    // When a UI overlay is active, process sound events but keep everything else queued.
-    if !matches!(ui.mode, crate::game::ui::UiMode::World) {
-        if let Some(ref mut sound_writer) = audio.ui_sound {
-            event_queue.drain_sounds(sound_writer);
-        }
-        return;
-    }
-
-    let Some(sequence) = event_queue.pop() else {
+    let sequence = if ui.mode == crate::game::ui::UiMode::World {
+        event_queue.pop()
+    } else {
+        event_queue.pop_feedback()
+    };
+    let Some(sequence) = sequence else {
         return;
     };
 
@@ -235,12 +231,8 @@ pub(crate) fn process_events(
                 );
             }
             GameEvent::OpenChest { id } => {
-                event_handlers::handle_open_chest(*id, &mut audio);
-                if let Some(ref mut sa) = screen_actions {
-                    sa.write(crate::screens::runtime::ScreenActions {
-                        actions: vec!["ShowScreen(\"chest\")".to_string()],
-                    });
-                }
+                debug!("OpenChest(id={id})");
+                crate::game::ui::set_ui_mode(&mut ui, &mut cursor_query, crate::game::ui::UiMode::Chest);
             }
             GameEvent::MoveToMap {
                 x,

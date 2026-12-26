@@ -90,6 +90,7 @@ impl Plugin for BindingsPlugin {
                 compass_scroll,
                 sky_scroll,
                 minimap_scroll,
+                house_interior,
                 arrow_update,
                 tap_update,
                 frame_animation_tick,
@@ -97,6 +98,26 @@ impl Plugin for BindingsPlugin {
                 .run_if(in_state(GameState::Menu).or_else(in_state(GameState::Game))),
         )
         .add_systems(Update, loading_anim_update.run_if(in_state(GameState::Loading)));
+    }
+}
+
+#[derive(Component)]
+pub(super) struct HouseInterior;
+
+#[derive(Component)]
+pub(super) struct MapOverview;
+
+fn house_interior(
+    image: Option<Res<crate::game::ui::OverlayImage>>,
+    mut nodes: Query<&mut ImageNode, With<HouseInterior>>,
+) {
+    let Some(image) = image else {
+        return;
+    };
+    for mut node in &mut nodes {
+        if node.image != image.image {
+            node.image = image.image.clone();
+        }
     }
 }
 
@@ -178,6 +199,7 @@ fn minimap_scroll(
     mut images: ResMut<Assets<Image>>,
     cfg: Res<GameConfig>,
     mut query: Query<(&CroppedImage, &MinimapBinding, &mut Node, &mut ImageNode)>,
+    mut overview: Query<(&mut ImageNode, &mut Visibility), (With<MapOverview>, Without<MinimapBinding>)>,
     mut last_map: Local<String>,
     mut map_handle: Local<Option<Handle<Image>>>,
 ) {
@@ -201,6 +223,17 @@ fn minimap_scroll(
         } else {
             super::ui_assets::load_map_overview(&map_name, &game_assets, &mut images, &cfg)
         };
+    }
+
+    for (mut node, mut visibility) in &mut overview {
+        if let Some(handle) = map_handle.as_ref() {
+            if node.image != *handle {
+                node.image = handle.clone();
+            }
+            *visibility = Visibility::Inherited;
+        } else {
+            *visibility = Visibility::Hidden;
+        }
     }
 
     let Some(handle) = map_handle.as_ref() else {

@@ -24,8 +24,31 @@ pub fn screen_path(id: &str) -> PathBuf {
 }
 
 pub fn load_screen(id: &str) -> Result<Screen, String> {
-    let path = screen_path(id);
-    let contents = fs::read_to_string(&path).map_err(|e| format!("Read error {}: {e}", path.display()))?;
+    load_screen_in(Path::new(SCREENS_DIR), id)
+}
+
+/// A file can reference one complete screen as its starting layout. Saving
+/// an edited variant materializes it under its own ID, leaving the base intact.
+#[derive(serde::Deserialize)]
+enum LayoutRef {
+    Template(String),
+}
+
+pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
+    let path = dir.join(format!("{id}.ron"));
+    let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("Read error {}: {e}", path.display()));
+    let contents = read(&path)?;
+    if let Ok(LayoutRef::Template(base)) = ron::from_str(&contents) {
+        if base.is_empty() || !base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(format!("Invalid screen template {base:?} for {id}"));
+        }
+        let source = dir.join(format!("{base}.ron"));
+        // Decode as a concrete screen. Nested references and cycles are invalid.
+        let mut screen: Screen =
+            ron::from_str(&read(&source)?).map_err(|e| format!("Template {} for {id}: {e}", source.display()))?;
+        screen.id = id.to_owned();
+        return Ok(screen);
+    }
     ron::from_str(&contents).map_err(|e| format!("RON parse error {}: {e}", path.display()))
 }
 

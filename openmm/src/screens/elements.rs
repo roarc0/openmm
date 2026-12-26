@@ -427,6 +427,15 @@ pub(super) fn spawn_image_element(
             initial_vis,
             bevy::ui::FocusPolicy::Pass,
         ));
+        match binding {
+            Some("house.interior") => {
+                entity.insert(super::bindings::HouseInterior);
+            }
+            Some("map.overview") => {
+                entity.insert(super::bindings::MapOverview);
+            }
+            _ => {}
+        }
         // Dynamic texture: template contains placeholders resolved each frame.
         if is_dynamic {
             entity.insert(DynamicTexture {

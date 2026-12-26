@@ -29,6 +29,8 @@ pub enum Action {
     SaveScrollUp,
     SaveScrollDown,
     Quit,
+    Journal(crate::game::ui::journal::Section),
+    TurnPage(isize),
     /// Close the active UI overlay and return to World mode.
     CloseWindow,
     /// Play a UI sound by dsounds name (e.g. "click", "spell_01").
@@ -70,6 +72,15 @@ pub fn parse_action(input: &str) -> Action {
     }
     if let Some(expr) = parse_string_arg(s, "Compare") {
         return Action::Compare(expr.to_string());
+    }
+
+    use crate::game::ui::journal::Section;
+    match s {
+        "QuestLog()" => return Action::Journal(Section::Quests),
+        "Autonotes()" => return Action::Journal(Section::Notes),
+        "NextPage()" => return Action::TurnPage(1),
+        "PreviousPage()" => return Action::TurnPage(-1),
+        _ => {}
     }
 
     // Screen-native actions
@@ -259,7 +270,11 @@ pub fn execute_actions(action_strings: &[String], ctx: &ScriptContext) -> Vec<Ac
             }
             _ => {
                 if !in_block || condition_met {
+                    let open_journal = matches!(action, Action::Journal(_));
                     result.push(action);
+                    if open_journal {
+                        result.push(Action::ShowScreen("journal".into()));
+                    }
                 }
             }
         }

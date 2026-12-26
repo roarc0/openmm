@@ -5,6 +5,10 @@
         start_sec: 16.0,
         looping: true,
     ),
+    keys: {
+        "N": ["LoadScreen(\"segue\")"],
+        "L": ["LoadScreen(\"menu_load\")"],
+    },
     elements: [
         Image((
             id: "icons/Title.pcx",

@@ -24,7 +24,7 @@
             "ShowScreen(\"ingame_menu_map\")",
         ],
         "Q": [
-            "ShowScreen(\"quests\")",
+            "QuestLog()",
         ],
         "R": [
             "ShowScreen(\"ingame_menu_rest\")",
@@ -54,7 +54,7 @@
                 ),
             },
             on_click: [
-            	"ShowScreen(\"quests\")",
+                "QuestLog()",
             ],
             on_hover: [
                 "evt:Hint(\"Current Quests\")",
@@ -130,7 +130,7 @@
                 ),
             },
             on_click: [
-            	"ShowScreen(\"autonotes\")",
+                "Autonotes()",
             ],
             on_hover: [
                 "evt:Hint(\"Auto Notes\")",
@@ -151,7 +151,7 @@
                 ),
             },
             on_click: [
-            	"ShowScreen(\"maps\")",
+                "ShowScreen(\"ingame_menu_map\")",
             ],
             on_hover: [
                 "evt:Hint(\"Maps\")",
@@ -172,7 +172,7 @@
                 ),
             },
             on_click: [
-            	"ShowScreen(\"calendar\")",
+                "ShowScreen(\"ingame_menu_calendar\")",
             ],
             on_hover: [
                 "evt:Hint(\"Calendar\")",

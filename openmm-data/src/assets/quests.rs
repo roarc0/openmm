@@ -5,10 +5,13 @@ use crate::Assets;
 use crate::LodSerialise;
 
 /// Quest bit name table loaded from `icons/quests.txt`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct QuestNames {
     /// `names[i]` = label for QBit `(i+1)`, i.e. 0-indexed over 1-based IDs.
     pub names: Vec<Option<String>>,
+    /// Column 1 is the only player-facing text. Other fields are internal annotations.
+    #[serde(default)]
+    journal: Vec<Option<String>>,
 }
 
 impl QuestNames {
@@ -20,14 +23,26 @@ impl QuestNames {
     pub fn parse(text: &str) -> Self {
         let mut names = Vec::with_capacity(512);
 
+        let mut journal = Vec::new();
         for line in text.lines().skip(1) {
             // Strip Windows \r
             let line = line.trim_end_matches('\r');
             let fields: Vec<&str> = line.split('\t').collect();
+            journal.push(
+                fields
+                    .get(1)
+                    .map(|s| s.trim().trim_matches('"').trim())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.replace("\"\"", "\"")),
+            );
             names.push(pick_label(&fields).map(str::to_string));
         }
 
-        Self { names }
+        Self { names, journal }
+    }
+
+    pub fn journal_text(&self, id: u16) -> Option<&str> {
+        self.journal.get(usize::from(id.checked_sub(1)?))?.as_deref()
     }
 
     /// Return the label for a QBit ID (1-based), if one exists.
@@ -103,7 +118,8 @@ impl LodSerialise for QuestNames {
 
         for (i, name) in self.names.iter().enumerate() {
             let label = name.as_deref().unwrap_or("");
-            out.push_str(&format!("{}\t\t\t{}\r\n", i + 1, label));
+            let text = self.journal.get(i).and_then(Option::as_deref).unwrap_or("");
+            out.push_str(&format!("{}\t{}\t\t{}\r\n", i + 1, text, label));
         }
         out.into_bytes()
     }
@@ -167,9 +183,23 @@ mod tests {
 
     #[test]
     fn annotate_unknown_qbit_unchanged() {
-        let names = QuestNames { names: vec![] };
+        let names = QuestNames::default();
         let input = "Compare(QBit[9999] set? skip step 1)";
         let out = names.annotate(input);
         assert_eq!(out, input);
     }
+}
+
+#[test]
+fn journal_never_exposes_designer_notes() {
+    let table = QuestNames::parse("ID\tActual\tNotes\tOld\n1\t\tdebug\tprivate\n2\t\"Find it\"\tdebug\told");
+    assert_eq!(table.journal_text(1), None);
+    assert_eq!(table.journal_text(2), Some("Find it"));
+    assert_eq!(table.name(1), Some("private"));
+    assert_eq!(
+        QuestNames::try_from(table.to_bytes().as_slice())
+            .unwrap()
+            .journal_text(2),
+        Some("Find it")
+    );
 }

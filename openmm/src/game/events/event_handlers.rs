@@ -91,7 +91,13 @@ pub(super) fn handle_speak_in_house(
     {
         commands.insert_resource(HouseProfile {
             name: entry.name.clone(),
-            owner_name: "Armorer".to_string(),
+            owner_name: entry.proprietor.clone(),
+            title: entry.title.clone(),
+            hours: if entry.open_hour != entry.close_hour {
+                format!("{:02}:00 - {:02}:00", entry.open_hour, entry.close_hour)
+            } else {
+                String::new()
+            },
         });
     }
 
@@ -101,13 +107,10 @@ pub(super) fn handle_speak_in_house(
         .or_else(|| game_assets.load_icon("evt02", images));
     if let Some(image) = image {
         ui::set_overlay_mode(commands, ui, cursor_query, image, UiMode::Building);
+    } else {
+        commands.remove_resource::<ui::OverlayImage>();
+        ui::set_ui_mode(ui, cursor_query, UiMode::Building);
     }
-}
-
-/// Handle OpenChest: load chest screen, play sound.
-pub(super) fn handle_open_chest(_id: u8, _audio: &mut AudioParams) {
-    debug!("OpenChest(id={})", _id);
-    // Load chest screen via the screen system (handled in scripting.rs)
 }
 
 /// Handle MoveToMap: same-map teleport or cross-map transition.
