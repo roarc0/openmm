@@ -11,7 +11,7 @@ New.lod | Initial archive structure and state. Instantiate into a separate slot 
 Save slot | A .mm6 LOD stores character and party state, NPC records, clock, header, previews, overlays and modified maps. A fresh load replaces the previous session, including cleared topic slots and empty collections.
 Runtime | Own current mutable state once. Keep original member bytes for unknown fields. Save transitions must flush the current map even if it is about to be unloaded.
 
-The current entry points are `openmm-data/src/assets/provider/archive/lod.rs`, `openmm-data/src/save/`, `openmm/src/game/save/` and `game/state/`. Archive read/write primitives, template copying, slot discovery, hydration and partial serializers exist. Validate the entire round trip before claiming interchangeability.
+The current entry points are `openmm-data/src/assets/provider/archive/lod.rs`, `openmm-data/src/save/`, `openmm/src/game/save/` and `game/state/`. Archive read/write primitives, campaign reset, slot discovery, hydration and [local checkpoints](checks.md#c06) exist. Validate the entire round trip before claiming interchangeability.
 
 ## Container rules
 
@@ -23,7 +23,7 @@ The observed MM6 directory starts at 0x100 with a 32-byte root descriptor. For t
 
 ## Template inventory
 
-The inspected new.lod has 78 members. Its header starts with an empty slot name and its first character is Alec. Byte 0x107 of party.bin is zero, so Q81 is absent in this template even before considering the bit-order problem. The repository also recognizes a separate NEWSORPI variant. Test initialization independently of template copying. The 67 deltas are 15 DDM and 52 DLV. There are five BIN members and six PCX members. Actual saves may carry different preview sets.
+The installed new.lod contains 79 entries with 78 distinct names. Two header.bin entries occur in order, first NEWSORPI and then an empty slot name. Count both when enumerating the six BIN entries, six PCX files and 67 deltas (15 DDM and 52 DLV). The template contains an advanced party in year 1173 and lacks Q81. A new campaign resets the party and quest state. See [C01–C03](checks.md#c01). Other editions and actual saves can differ.
 
 Member | Decompressed size | Work
 --- | ---: | ---
@@ -53,9 +53,9 @@ Offset | Meaning | Required validation
 02C4 | Four characters, stride 0x161C | Never use MM7 character layout.
 Later data | Hirelings, refill deadlines, merchant and guild stock, additional state | Locate by independent reference and byte diffs. Preserve all unowned fields.
 
-### Critical bit-order defect
+### Journal bit order
 
-The reviewed `save/party.rs` reads and writes by shifting 1 **left** by the bit index. Dump lines 13731–13747 and 54879–54896 use 0x80 shifted **right** for QBits. Lines 13907–13920 subtract one first for autonotes. MMExtension declares both as reverse-order bit arrays. A symmetric serializer round-trip can pass while assigning the wrong quests.
+The reader and writer now use MSB-first masks. See [C02](checks.md#c02) for executable addresses and tests. Dump lines 13731–13747 and 54879–54896 use 0x80 shifted **right** for QBits. Lines 13907–13920 subtract one first for autonotes. MMExtension declares both as reverse-order bit arrays. A symmetric serializer round-trip can pass while assigning the wrong quests.
 
 `byte = base + floor(index / 8)` and `mask = 0x80 >> (index mod 8)`. For QBits use the script index. For notes use ID minus one after checking bounds.
 

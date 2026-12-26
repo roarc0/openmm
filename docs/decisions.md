@@ -1,0 +1,39 @@
+# Project decisions
+
+[Development guide](README.md) · [Status](status.md) · [Verification records](mm6/checks.md)
+
+These are project policies and design targets. Implementation progress belongs in the tracker. Use a new numbered entry when changing course and link it from the old one.
+
+## D01 · One engine, separate evidence for each game
+
+**Adopted.** Share archive infrastructure, typed assets, simulation services and rendering where semantics match. Keep game identity and edition explicit at the data boundary. Dispatch different record layouts, ID spaces, rules and content by game. Keep version checks out of widgets and shaders wherever possible.
+
+**Reason.** A familiar opcode can have a different meaning. MM6 outdoor facet operations illustrate the risk of copying later-game assumptions. See [EVT](mm6/events.md). A second game should add fixtures for both a shared case and a disagreement before replacing a VI-specific implementation.
+
+**Revisit** when a second edition exposes a real difference. Prefer a small typed adapter to a general framework designed from guesses.
+
+## D02 · Original feel is the baseline
+
+**Adopted.** Use original art and timing as the visual and behavioral reference. Keep enhancements such as reflective water and dynamic shadows selectable. An enhancement may change pixels. It must leave the underlying action and world state intact.
+
+**Reason.** Lighting can change visibility for the player, and widescreen can change what a player can target. Compare paired captures, aim at the edges and replay a timed interaction. Record the reason and fallback for intentional changes. See the [presentation checks](README.md#modern-presentation).
+
+## D03 · Simulation owns time and consequences
+
+**Adopted.** One gameplay clock drives calendar, timers, buffs, movement and recovery according to their respective pause rules. Rendering may interpolate between updates. A fixed sun controls lighting only. Frame count must never determine a combat result.
+
+**Reason.** Different GPUs, time skips and paused turns otherwise produce different campaigns. Compare a timed event across low and high frame rates, a rest and a reload. See [world](mm6/world.md).
+
+## D04 · Keep original saves recoverable
+
+**Adopted.** Import without modifying the source. Store new checkpoints separately, validate before publication and retain unknown bytes. Distinguish an OpenMM restart from original-engine interchange. Use a backup, verify its digest and test writes in a separate directory.
+
+**Reason.** A template can contain advanced progress and a save can contain duplicate headers. Resetting a new campaign and restoring a saved campaign are different operations. Preserve a documented migration path before changing the local format. See [persistence](mm6/persistence.md).
+
+## D05 · Require evidence proportional to the claim
+
+**Adopted.** A static executable check can close an exact constant or deterministic transformation. Gameplay, timing and player experience need matched observations in both games. A file inventory, another engine, a decompiler or a passing Rust test alone cannot establish gameplay parity. The [tracker](status.md) defines the labels.
+
+## New decision template
+
+Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

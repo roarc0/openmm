@@ -13,7 +13,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 05 | MazeInfo | 56 | 1 | CD1 1 | string8 | Resolve map information independently of hover
 06 | MoveToMap | 211 | 28, 33, 34, 35, 36, 37, 38 | CD1 13 | xyz, facing32, pitch32, vertical speed32, two UI bytes, name | Restore all transition parameters and same-map movement
 07 | OpenChest | 361 | 1 | CD1 30 | index8 | Bind the exact chest instance and trap
-08 | FaceExpression | 47 | 2 | D05 25 | player8, frame8 | Current five-byte minimum loses these
+08 | FaceExpression | 47 | 2 | D05 25 | player8, frame8 | Two-byte records retained, verify selected member
 09 | DamagePlayer | 123 | 6 | D04 27 | player8, type8, amount32 | Current eight-byte minimum loses these
 0A | SetSnow | 2 | 2 | OUTC1 211 | effect8, on8 | Use second byte for the switch
 0B | SetTexture | 215 | 10, 11, 12, 13, 14 | CD2 45 | face32, name | Update all matching faces and persist

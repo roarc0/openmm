@@ -4,27 +4,13 @@
 [![Release](https://github.com/roarc0/openmm/actions/workflows/release.yml/badge.svg)](https://github.com/roarc0/openmm/actions/workflows/release.yml)
 [![codecov](https://codecov.io/gh/roarc0/openmm/branch/main/graph/badge.svg)](https://codecov.io/gh/roarc0/openmm)
 
-Open-source reimplementation of the Might and Magic VI engine in Rust 🦀
+OpenMM is a Rust engine for playing Might and Magic with the original game data. **VI is in development. VII and VIII are planned.** The goal is to preserve the pace, controls, art, sound and gameplay of each game, with optional improvements for modern displays and GPUs such as reflective water, shadows and higher rendering resolutions.
 
-The goal is to reproduce original MM6 gameplay — movement, combat, dialogue, quests — with clean, maintainable code. Graphical improvements are welcome where they enhance the experience without compromising accuracy.
+Explore indoor and outdoor maps, start a party, talk to NPCs, fight, cast spells and save local checkpoints. These paths are under development. Full campaigns and save interchange with the original engine still need verification.
 
-> OpenMM is a fan project, not affiliated with Ubisoft or New World Computing. You must own a copy of Might and Magic VI to use it.
+[Development guide](docs/README.md) · [What works and what needs work](docs/status.md) · [MM6 mechanics](docs/mm6/README.md) · [MM6.exe checks](docs/mm6/checks.md) · [Demo video](https://www.youtube.com/watch?v=xBLvt3cBPcw)
 
-Demo video: [YouTube](https://www.youtube.com/watch?v=xBLvt3cBPcw)
-
-## Current Features
-
-- Terrain rendering with textures (outdoor maps / ODM files)
-- BSP model rendering (buildings) with textures
-- Billboards (decorations: trees, rocks, fountains) with sprite caching
-- NPCs and monsters with directional sprites, wander AI, and animation
-- Player entity with terrain-following movement and first-person camera
-- Loading screen with step-based map loader and sprite preloading
-- Splash screen and menu scaffolding
-- Developer console (F1 key) with commands: load, msaa, fullscreen, borderless, windowed, exit, time, and more
-- Seamless map boundary transitions between adjacent outdoor zones
-- Indoor map rendering (BLV files) with face-based geometry and collision
-- Indoor door interaction: clickable faces dispatch EVT events, door animation state machine
+> OpenMM is an independent fan project unaffiliated with Ubisoft or New World Computing. You must own a copy of Might and Magic VI to use it.
 
 ## Requirements
 

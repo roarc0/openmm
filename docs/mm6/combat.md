@@ -2,9 +2,9 @@
 
 [MM6 guide](README.md) · [Monster profiles](bestiary.md) · [Spell matrix](spells.md) · [Party](party.md)
 
-## What is running today
+## Implementation scope
 
-`openmm/src/game/actors/ai.rs` handles wander, aggro, pursuit, steering and return behavior. `combat.rs` has attack timers, animations, sound throttling, click-to-kill, dying and corpse transitions. These are useful presentation and movement foundations. The reviewed attack path stops after animation and audio. Replace the direct kill path for ordinary input. Keep any debug kill behind an explicit developer command.
+At `2111f1e` OpenMM has pursuit, physical and ranged attacks, spell damage, recovery, death, XP and persistent actor state. Compare actual rolls, timing, turn order and reload behavior with the original. See [FIGHT, AI and MAGIC](../status.md#vi-tracker) and the [spell inventory](spells.md).
 
 ## One action, from input to recovery
 
