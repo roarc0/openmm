@@ -67,15 +67,17 @@ impl AlphaMask {
     }
 }
 
-/// Cache for loaded sprite materials to avoid duplicate texture loading.
+type Directions = [Handle<SpriteMaterial>; 5];
+type Masks = [Arc<AlphaMask>; 5];
+type SpriteFrames = (Vec<Directions>, Vec<Masks>, f32, f32);
+type DecorationFrame = (Directions, Masks, f32, f32);
+
+/// Cache complete groups so repeated frames and groups longer than six
+/// frames survive preloading with their original material and hit masks.
 #[derive(Resource, Default, Clone)]
 pub struct SpriteCache {
-    /// Maps "root_name + frame_letter + direction" to material handle
-    materials: HashMap<String, Handle<SpriteMaterial>>,
-    /// Maps cache key to (width, height)
-    dimensions: HashMap<String, (f32, f32)>,
-    /// Alpha masks keyed identically to `materials`.
-    masks: HashMap<String, Arc<AlphaMask>>,
+    groups: HashMap<(String, bool), SpriteFrames>,
+    decorations: HashMap<(String, bool), DecorationFrame>,
 }
 
 impl SpriteCache {
@@ -295,28 +297,30 @@ pub fn load_sprite_frames(
     min_h: u32,
     palette_id: u16,
     selflit: bool,
-) -> (Vec<[Handle<SpriteMaterial>; 5]>, Vec<[Arc<AlphaMask>; 5]>, f32, f32) {
-    let root = root.trim_end_matches(|c: char| c.is_ascii_digit());
-    let key = cache_key(root, variant, min_w, min_h, palette_id);
-
-    if let Some(c) = cache.as_ref()
-        && let Some(&(w, h)) = c.dimensions.get(&key)
-    {
-        let (frames, masks) = rebuild_from_cache(&key, c);
-        if !frames.is_empty() {
-            return (frames, masks, w, h);
-        }
+) -> SpriteFrames {
+    // Numbered DSFT sequences like ReaSta00 are exact image names.
+    // Strip a direction suffix only when the full key is absent.
+    let root = if root.ends_with(|c: char| c.is_ascii_digit()) && !assets.lod_contains("sprites", root) {
+        root.trim_end_matches(|c: char| c.is_ascii_digit())
+    } else {
+        root
+    };
+    let key = (cache_key(root, variant, min_w, min_h, palette_id), selflit);
+    if let Some(group) = cache.as_ref().and_then(|c| c.groups.get(&key)) {
+        return group.clone();
     }
 
     // Try progressively shorter root names (e.g. "gobla" -> "gobl" -> "gob")
     let mut try_root = root;
     while try_root.len() >= 3 {
-        let (frames, frame_masks, w, h) = decode_sprite_frames(
+        let group = decode_sprite_frames(
             try_root, assets, images, materials, variant, min_w, min_h, palette_id, selflit,
         );
-        if !frames.is_empty() {
-            store_in_cache(&key, &frames, &frame_masks, w, h, cache);
-            return (frames, frame_masks, w, h);
+        if !group.0.is_empty() {
+            if let Some(cache) = cache.as_mut() {
+                cache.groups.insert(key, group.clone());
+            }
+            return group;
         }
         try_root = &try_root[..try_root.len() - 1];
     }
@@ -337,56 +341,6 @@ pub fn sprite_to_material_with_mask(
     (mat, mask)
 }
 
-fn store_in_cache(
-    key: &str,
-    frames: &[[Handle<SpriteMaterial>; 5]],
-    frame_masks: &[[Arc<AlphaMask>; 5]],
-    w: f32,
-    h: f32,
-    cache: &mut Option<&mut SpriteCache>,
-) {
-    if let Some(cache) = cache.as_mut() {
-        cache.dimensions.insert(key.to_string(), (w, h));
-        for (fi, (dirs, masks)) in frames.iter().zip(frame_masks.iter()).enumerate() {
-            let frame_letter = (b'a' + fi as u8) as char;
-            for di in 0..5 {
-                let mat_key = format!("{}{}{}", key, frame_letter, di);
-                cache.materials.insert(mat_key.clone(), dirs[di].clone());
-                cache.masks.insert(mat_key, masks[di].clone());
-            }
-        }
-    }
-}
-
-fn rebuild_from_cache(key: &str, cache: &SpriteCache) -> (Vec<[Handle<SpriteMaterial>; 5]>, Vec<[Arc<AlphaMask>; 5]>) {
-    let mut frames = Vec::new();
-    let mut mask_frames = Vec::new();
-    let fallback_mask = Arc::new(AlphaMask {
-        width: 1,
-        height: 1,
-        data: vec![true],
-    });
-    for fi in 0..6 {
-        let frame_letter = (b'a' + fi) as char;
-        let key0 = format!("{}{}0", key, frame_letter);
-        if let Some(mat0) = cache.materials.get(&key0) {
-            let mask0 = cache.masks.get(&key0).cloned().unwrap_or_else(|| fallback_mask.clone());
-            let mut dirs: [Handle<SpriteMaterial>; 5] = Default::default();
-            let mut masks: [Arc<AlphaMask>; 5] = std::array::from_fn(|_| fallback_mask.clone());
-            for di in 0..5 {
-                let mat_key = format!("{}{}{}", key, frame_letter, di);
-                dirs[di] = cache.materials.get(&mat_key).cloned().unwrap_or_else(|| mat0.clone());
-                masks[di] = cache.masks.get(&mat_key).cloned().unwrap_or_else(|| mask0.clone());
-            }
-            frames.push(dirs);
-            mask_frames.push(masks);
-        } else {
-            break;
-        }
-    }
-    (frames, mask_frames)
-}
-
 /// Decode sprite frames from the LOD, apply variant tinting, and pad to uniform size.
 /// When `palette_id > 0` and `variant > 1`, uses the DSFT palette directly
 /// (sprite file header palettes use a different numbering system).
@@ -400,7 +354,7 @@ fn decode_sprite_frames(
     min_h: u32,
     palette_id: u16,
     selflit: bool,
-) -> (Vec<[Handle<SpriteMaterial>; 5]>, Vec<[Arc<AlphaMask>; 5]>, f32, f32) {
+) -> SpriteFrames {
     // First pass: collect all raw sprites and find max dimensions.
     let mut raw_sprites: Vec<Vec<Option<DynamicImage>>> = Vec::new();
     let mut max_w = min_w;
@@ -410,19 +364,29 @@ fn decode_sprite_frames(
     // suffix (e.g. "arc1diq" — the DSFT sprite_name IS the file name). Detect
     // this by attempting to load the root itself before the frame-letter loop.
     let root_lower = root.to_lowercase();
-    let root_img = assets.lod().sprite(root);
-    let single_frame_root = root_img.is_some()
-        && !assets.lod_contains("sprites", &format!("{}a0", root_lower))
-        && !assets.lod_contains("sprites", &format!("{}a", root_lower));
-
-    if single_frame_root {
-        // Load the single image for all 5 directional slots.
-        let img = root_img;
-        if let Some(ref i) = img {
-            max_w = max_w.max(i.width());
-            max_h = max_h.max(i.height());
+    if !assets.lod_contains("sprites", &format!("{}a0", root_lower))
+        && !assets.lod_contains("sprites", &format!("{}a", root_lower))
+        && let Some(root_img) = assets.lod().sprite(root)
+    {
+        // A single-angle group can hold many images and repeat a frame.
+        // Follow the indexed DSFT order rather than synthesizing filenames.
+        let mut push = |img: DynamicImage| {
+            max_w = max_w.max(img.width());
+            max_h = max_h.max(img.height());
+            raw_sprites.push(vec![Some(img), None, None, None, None]);
+        };
+        push(root_img);
+        if let Some((first, rest)) = assets.data().dsft.group(root).split_first()
+            && first.sprite_name().is_some_and(|name| name.eq_ignore_ascii_case(root))
+            && first.is_image1()
+            && rest.iter().all(|f| f.is_image1())
+        {
+            for frame in rest {
+                if let Some(img) = frame.sprite_name().and_then(|name| assets.lod().sprite(&name)) {
+                    push(img);
+                }
+            }
         }
-        raw_sprites.push(vec![img, None, None, None, None]);
     } else {
         for frame_char in b'a'..=b'f' {
             let frame_letter = frame_char as char;
@@ -709,32 +673,10 @@ pub fn load_decoration_directions(
     materials: &mut Assets<SpriteMaterial>,
     cache: &mut Option<&mut SpriteCache>,
     selflit: bool,
-) -> ([Handle<SpriteMaterial>; 5], [Arc<AlphaMask>; 5], f32, f32) {
-    let key = format!("dec:{}", root);
-    if let Some(c) = cache.as_ref()
-        && let Some(&(w, h)) = c.dimensions.get(&key)
-    {
-        let mut dirs: [Handle<SpriteMaterial>; 5] = Default::default();
-        let fallback = Arc::new(AlphaMask {
-            width: 1,
-            height: 1,
-            data: vec![true],
-        });
-        let mut masks: [Arc<AlphaMask>; 5] = std::array::from_fn(|_| fallback.clone());
-        let mut found = true;
-        for di in 0..5 {
-            let mat_key = format!("{}a{}", key, di);
-            if let Some(mat) = c.materials.get(&mat_key) {
-                dirs[di] = mat.clone();
-                masks[di] = c.masks.get(&mat_key).cloned().unwrap_or_else(|| fallback.clone());
-            } else {
-                found = false;
-                break;
-            }
-        }
-        if found {
-            return (dirs, masks, w, h);
-        }
+) -> DecorationFrame {
+    let key = (root.to_owned(), selflit);
+    if let Some(frame) = cache.as_ref().and_then(|c| c.decorations.get(&key)) {
+        return frame.clone();
     }
 
     // Load all direction sprites and find max dimensions
@@ -785,22 +727,54 @@ pub fn load_decoration_directions(
         }
     }
 
-    // Store in cache
-    if let Some(c) = cache.as_mut() {
-        c.dimensions.insert(key.clone(), (max_w as f32, max_h as f32));
-        for di in 0..5 {
-            let mat_key = format!("{}a{}", key, di);
-            c.materials.insert(mat_key.clone(), dirs[di].clone());
-            c.masks.insert(mat_key, dir_masks[di].clone());
-        }
+    let frame = (dirs, dir_masks, max_w as f32, max_h as f32);
+    if let Some(cache) = cache.as_mut() {
+        cache.decorations.insert(key, frame.clone());
     }
-
-    (dirs, dir_masks, max_w as f32, max_h as f32)
+    frame
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "uses the installed MM6 DSFT, sprites and Hive monster descriptors"]
+    fn hive_reactor_keeps_numbered_frames_and_holds_after_preload() {
+        let assets = DataAssets::new(openmm_data::get_data_path()).unwrap();
+        let reactor = openmm_data::provider::monster::resolve_entry(172, assets.data(), &assets).unwrap();
+        let mut images = Assets::default();
+        let mut materials = Assets::default();
+        let mut cache = SpriteCache::default();
+        let mut first = None;
+        for _ in 0..2 {
+            let (states, masks, width, height) = load_entity_sprites(
+                &reactor.standing_sprite,
+                &reactor.walking_sprite,
+                &reactor.attacking_sprite,
+                &reactor.dying_sprite,
+                &assets,
+                &mut images,
+                &mut materials,
+                &mut Some(&mut cache),
+                reactor.variant,
+                reactor.palette_id,
+                false,
+            );
+            assert!(width > 0. && height > 0.);
+            // The attack holds ReaAT06 for four consecutive DSFT entries.
+            assert_eq!(states.iter().map(Vec::len).collect::<Vec<_>>(), [6, 6, 15, 7]);
+            assert_eq!(masks.iter().map(Vec::len).collect::<Vec<_>>(), [6, 6, 15, 7]);
+            for frame in states.iter().flatten() {
+                assert!(frame.iter().all(|m| m == &frame[0] && materials.contains(m)));
+            }
+            if let Some(ref cached) = first {
+                assert_eq!(cached, &states);
+            } else {
+                first = Some(states);
+            }
+        }
+    }
 
     fn make_mask(width: u32, height: u32, opaque: &[(u32, u32)]) -> AlphaMask {
         let mut data = vec![false; (width * height) as usize];
