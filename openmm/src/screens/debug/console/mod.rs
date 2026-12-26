@@ -1,4 +1,4 @@
-//! Drop-down developer console (Quake-style, toggled with Tab).
+//! Drop-down developer console (Quake-style, toggled with F1).
 //!
 //! Renders a semi-transparent overlay at the top of the viewport with scrollable
 //! output lines and a text input prompt. Uses Bevy native text for crisp rendering.
@@ -78,7 +78,11 @@ impl Plugin for ConsolePlugin {
     }
 }
 
-/// Toggle console open/close with Tab.
+fn console_toggle_pressed(keys: &ButtonInput<KeyCode>) -> bool {
+    keys.just_pressed(KeyCode::F1)
+}
+
+/// F1 toggles the console. Escape only closes it.
 fn toggle_console(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<ConsoleState>,
@@ -88,17 +92,9 @@ fn toggle_console(
     cfg: Res<GameConfig>,
     ui_assets: Res<UiAssets>,
 ) {
-    let tab = keys.just_pressed(KeyCode::Tab) && cfg.console;
+    let toggle = console_toggle_pressed(&keys) && cfg.console;
     let escape_close = keys.just_pressed(KeyCode::Escape) && state.open;
-    if !tab && !escape_close {
-        return;
-    }
-    // Escape only closes; Tab toggles
-    if escape_close && !tab {
-        state.open = false;
-        for entity in existing.iter() {
-            commands.entity(entity).despawn();
-        }
+    if !toggle && !escape_close {
         return;
     }
 
@@ -248,7 +244,7 @@ fn console_input(
                     state.generation += 1;
                 }
             }
-            KeyCode::Tab => {}
+            KeyCode::F1 => {}
             // Readline-style shortcuts
             k if (keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight)) => {
                 let changed = match k {
@@ -608,4 +604,14 @@ fn sync_config_to_scene(
         };
         window.present_mode = present_mode;
     }
+}
+
+#[test]
+fn console_toggle_leaves_tab_for_party_selection() {
+    let mut keys = ButtonInput::default();
+    keys.press(KeyCode::Tab);
+    assert!(!console_toggle_pressed(&keys));
+    keys.reset_all();
+    keys.press(KeyCode::F1);
+    assert!(console_toggle_pressed(&keys));
 }

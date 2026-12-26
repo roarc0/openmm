@@ -31,7 +31,7 @@ struct Cli {
     #[arg(long)]
     debug: Option<bool>,
 
-    /// Enable developer console (Tab key)
+    /// Enable developer console (F1 key)
     #[arg(long)]
     console: Option<bool>,
 
@@ -304,7 +304,7 @@ pub struct GameConfig {
     pub skip_intro: bool,
     pub skip_logo: bool,
     pub debug: bool,
-    /// Enable developer console (Tab key)
+    /// Enable developer console (F1 key)
     pub console: bool,
     pub crosshair: bool,
     pub wireframe: bool,

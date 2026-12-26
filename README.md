@@ -21,7 +21,7 @@ Demo video: [YouTube](https://www.youtube.com/watch?v=xBLvt3cBPcw)
 - Player entity with terrain-following movement and first-person camera
 - Loading screen with step-based map loader and sprite preloading
 - Splash screen and menu scaffolding
-- Developer console (Tab key) with commands: load, msaa, fullscreen, borderless, windowed, exit, time, and more
+- Developer console (F1 key) with commands: load, msaa, fullscreen, borderless, windowed, exit, time, and more
 - Seamless map boundary transitions between adjacent outdoor zones
 - Indoor map rendering (BLV files) with face-based geometry and collision
 - Indoor door interaction: clickable faces dispatch EVT events, door animation state machine
@@ -192,11 +192,12 @@ Use `--reflective-water false` to override the config for one run.
 | **CapsLock** | Toggle run / walk (run is 25% faster) |
 | **F3** | Toggle mouse look |
 | **ESC** | Release / grab mouse cursor |
-| **Tab** | Open developer console |
+| **Tab** | Cycle through ready party members |
+| **F1** | Toggle developer console |
 
 ## Developer Console
 
-Press **Tab** to open the console (requires `console = true` in `openmm.toml`).
+Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
 
 **Navigation**
 
