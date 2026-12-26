@@ -133,7 +133,7 @@ impl Plugin for InteractionPlugin {
 // --- Helpers ---
 
 pub(crate) fn gamepad_interact(pad: &Gamepad) -> bool {
-    pad.any_just_pressed([GamepadButton::West, GamepadButton::East, GamepadButton::RightThumb])
+    pad.any_just_pressed([GamepadButton::West, GamepadButton::East])
 }
 
 pub(crate) fn check_interact_input(
@@ -192,7 +192,7 @@ fn gamepad_interaction_reaches_the_world_picker_once_per_press() {
         pad.digital_mut().press(button);
         assert_eq!(
             world.run_system_once(interact).unwrap(),
-            button != GamepadButton::RightTrigger
+            matches!(button, GamepadButton::West | GamepadButton::East)
         );
         world.get_mut::<Gamepad>(id).unwrap().digital_mut().clear();
         assert!(!world.run_system_once(interact).unwrap());

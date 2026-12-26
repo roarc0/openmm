@@ -39,6 +39,7 @@ pub(super) struct Sheet {
     hits: Vec<Option<Location>>,
     drag: Option<Drag>,
     reading: Option<scroll::Reading>,
+    closing_scroll: bool,
 }
 struct Layout {
     toggle: Rect,
@@ -122,6 +123,14 @@ fn release(
     cell_at(p - origin)?;
     cell_at(p - origin - d.offset + Vec2::splat(CELL / 2.)).map(Destination::Cell)
 }
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct InventoryActions<'w> {
+    gear: MessageWriter<'w, Command>,
+    selection: ResMut<'w, crate::game::events::item_magic::Selection>,
+    casting: MessageWriter<'w, crate::game::events::casting::Command>,
+    inspect: MessageWriter<'w, super::inspection::Inspect>,
+}
+
 pub(super) fn update(
     fonts: Res<crate::screens::fonts::GameFonts>,
     layers: Res<ScreenLayers>,
@@ -135,9 +144,7 @@ pub(super) fn update(
     mut ui: ResMut<UiState>,
     mut canvas: Query<(&mut ImageNode, &mut Visibility), With<Canvas>>,
     mut held: Query<(&mut ImageNode, &mut Node, &mut Visibility), (With<Held>, Without<Canvas>)>,
-    mut commands: MessageWriter<Command>,
-    mut selection: ResMut<crate::game::events::item_magic::Selection>,
-    mut casting: MessageWriter<crate::game::events::casting::Command>,
+    mut actions: InventoryActions,
 ) {
     let targeting = layers.top_modal_id() == Some("item_target");
     let screen = if targeting { "item_target" } else { "chdetails" };
@@ -182,6 +189,9 @@ pub(super) fn update(
         .cursor_position()
         .map(|p| p * Vec2::new(REF_W / window.width(), REF_H / window.height()));
     let left = MouseButton::Left;
+    if !mouse.pressed(MouseButton::Right) {
+        state.closing_scroll = false;
+    }
     if let Some(book) = state.reading.as_mut() {
         if mouse.just_released(left) {
             if !book.next() {
@@ -189,6 +199,7 @@ pub(super) fn update(
             }
             dirty = true;
         } else if mouse.just_pressed(MouseButton::Right) {
+            state.closing_scroll = true;
             state.reading = None;
             dirty = true;
         }
@@ -202,19 +213,28 @@ pub(super) fn update(
             };
             Some((loc, db.get(id)?))
         });
-        if targeting {
+        if mouse.pressed(MouseButton::Right) && state.drag.is_none() {
+            if !state.closing_scroll
+                && let Some((location, _)) = hit
+                && let Some(item) = c.inspect_item(location)
+            {
+                actions
+                    .inspect
+                    .write(super::inspection::Inspect(super::inspection::Subject::Item(item), p));
+            }
+        } else if targeting {
             if let Some((Location::Pack(i), info)) = hit
                 && let Some(item) = c.pack_item(i)
             {
                 ui.footer.set(&info.name);
                 if mouse.just_pressed(left) {
-                    casting.write(selection.choose(item));
+                    actions.casting.write(actions.selection.choose(item));
                 }
             } else if let Some(spell) = assets
                 .data()
                 .spells_table
                 .as_ref()
-                .and_then(|table| table.get(selection.id as u16))
+                .and_then(|table| table.get(actions.selection.id as u16))
             {
                 ui.footer.set(&spell.name);
             }
@@ -230,7 +250,7 @@ pub(super) fn update(
                         state.reading = Some(message);
                         ui.footer.clear();
                     } else {
-                        commands.write(Command {
+                        actions.gear.write(Command {
                             member: state.member,
                             from: d.from,
                             id: d.id,

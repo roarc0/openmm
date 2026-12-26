@@ -18,6 +18,21 @@ mod tests {
         c
     }
     #[test]
+    fn inspection_follows_the_record_from_pack_to_equipment_without_mutating_it() {
+        let mut c = character(2);
+        let loc = Location::Pack(0);
+        c.raw[ITEMS + FLAGS] = 3;
+        let before = c.to_bytes();
+        let item = c.inspect_item(loc).unwrap();
+        assert_eq!(item.id, 2);
+        assert!(item.identified() && item.broken());
+        assert_eq!(c.to_bytes(), before);
+        c.clear_anchor(0);
+        c.raw[Slot::MainHand.offset()] = 1;
+        assert_eq!(c.inspect_item(Location::Worn(Slot::MainHand)), Some(item));
+        assert_eq!(c.inspect_item(loc), None);
+    }
+    #[test]
     fn move_is_atomic_and_roundtrips_links() {
         let mut c = character(66);
         let before = c.to_bytes();
@@ -161,6 +176,25 @@ pub enum Failure {
     Broken,
 }
 
+/// Snapshot of a single item instance. Equipment and backpack links share these records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InspectedItem {
+    pub id: u16,
+    pub(super) bytes: [u8; ITEM_SIZE],
+}
+
+impl InspectedItem {
+    pub fn identified(self) -> bool {
+        self.bytes[FLAGS] & 1 != 0
+    }
+    pub fn broken(self) -> bool {
+        self.bytes[FLAGS] & 2 != 0
+    }
+    pub fn charges(self) -> u32 {
+        u32::from_le_bytes(self.bytes[16..20].try_into().unwrap())
+    }
+}
+
 impl ItemInfo {
     fn gear_skill(&self) -> Option<usize> {
         const SKILLS: [&str; 12] = [
@@ -198,6 +232,19 @@ impl ItemInfo {
     }
 }
 impl SaveCharacter {
+    pub fn inspect_item(&self, location: Location) -> Option<InspectedItem> {
+        let record = match location {
+            Location::Pack(i) => self.pack_item(i)?.record,
+            Location::Worn(slot) => self.link(slot)?,
+        };
+        let start = ITEMS + record * ITEM_SIZE;
+        let bytes = self.raw.get(start..start + ITEM_SIZE)?;
+        Some(InspectedItem {
+            id: number(bytes)?,
+            bytes: bytes.try_into().ok()?,
+        })
+    }
+
     fn link(&self, slot: Slot) -> Option<usize> {
         let at = slot.offset();
         let index = (u32::from_le_bytes(self.raw[at..at + 4].try_into().ok()?) as usize).checked_sub(1)?;

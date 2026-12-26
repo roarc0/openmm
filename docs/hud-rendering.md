@@ -107,6 +107,12 @@ Run `cargo test -p openmm --lib -- --ignored` with installed game data for nativ
 
 Run `cargo test -p openmm --lib navigation_tests` to validate the shipped screen files, key names, screen references and modal routing. Run `cargo test -p openmm --lib journal_resolves_live_asset_labels -- --ignored` with local game data to check label lookup and removal. With a display and game data, `cargo run -p openmm --example ui_smoke -- --map oute3` cycles through HUD shortcuts and exits. This checks rendering manually and does not assert pixel equality.
 
+## Inspection
+
+Hold the right mouse button over an enemy, backpack item or equipped gear to see details. R3 inspects enemies at the crosshair. The panel follows the target and disappears on release. The game continues running. The panel uses bitmap fonts and the dark `parchment` texture.
+
+Inventory inspection uses the same pixel map as dragging. An equipment slot or backpack anchor resolves to one 28-byte record. Identification and breakage come from the flags at offset 20. Standard enchantments use the index at offset 4 and strength at 8. Special enchantments use the index at 12. Wands show charges from offset 16. Unidentified items hide the description, stats and price. Weapon damage shows the item's base dice and flat bonus before character skills and situational modifiers.
+
 ## Party selection and inventory
 
 Keys 1–4 and the four portraits select a party member. Clicking the active portrait opens inventory. Tab cycles through ready members. The character view can inspect recovering members. EVT Active resolves to the same selection, while ForPartyMember remains a separate script target. Enter toggles the first turn mode implementation. Space or the animated hand passes a turn. When nobody is ready, actor simulation runs until recovery makes someone available. Attacks, initiative and movement phases still need combat integration.
@@ -302,7 +308,7 @@ Static audit of the original 54 screens and seven fragments. The event prompt wa
 - [ ] Check full-backpack behavior during multi-step quest rewards and compare random equipment modifiers.
 - [ ] Persist indoor discovery and check height shading. Check panning, zoom, note categories and calendar phases.
 - [ ] Compare busy building panels with MM6. Services can occupy all visible resident rows. Check overflow, bounty and circus interactions, jail, library and throne scripts behind the shared building template.
-- [ ] Verify monster inspection, right-click item and spell details, active-effect timers and condition colors. Hover currently supplies a monster name. Check damage and reputation colors on Quick Reference.
+- [ ] Verify monster inspection, right-click item and spell details, active-effect timers and condition colors. Check damage and reputation colors on Quick Reference.
 - [ ] Compare the two sets of inventory and combat controls with the original. Playing binds Space to the Pending sound while turn battle binds it to PassTurn. Verify the world interaction using keyboard and mouse.
 
 ### Portrait and voice IDs

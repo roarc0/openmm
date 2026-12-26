@@ -61,6 +61,57 @@ fn quoted_value(record: &[u8], assets: &Assets) -> Option<i32> {
     i32::try_from(value(record, base as usize, assets)?).ok()
 }
 
+#[test]
+#[ignore = "installed item and bonus tables"]
+fn inspection_reads_enchantment_and_value_from_the_same_item() {
+    let a = crate::test_lod().unwrap();
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    let mut record = [0; ITEM_SIZE];
+    record[0] = 1;
+    record[4] = 1;
+    record[8] = 3;
+    record[FLAGS] = 1;
+    c.insert_item(&record, (1, 1)).unwrap();
+    let item = c.inspect_item(super::equipment::Location::Pack(0)).unwrap();
+    assert_eq!(item.enchantment(&a).as_deref(), Some("+3 Might"));
+    assert_eq!(item.value(&a), Some(350));
+    c.raw[ITEMS + 4] = 0;
+    c.raw[ITEMS + 12] = 1;
+    let item = c.inspect_item(super::equipment::Location::Pack(0)).unwrap();
+    assert!(item.enchantment(&a).unwrap().contains("Resistances"));
+    assert_eq!(item.value(&a), Some(1050));
+}
+
+impl super::equipment::InspectedItem {
+    pub fn value(&self, assets: &Assets) -> Option<i32> {
+        quoted_value(&self.bytes, assets)
+    }
+
+    pub fn enchantment(&self, assets: &Assets) -> Option<String> {
+        let standard = field(&self.bytes, 4);
+        let (file, id) = if standard > 0 {
+            ("stditems", standard)
+        } else {
+            ("spcitems", field(&self.bytes, 12))
+        };
+        let index = id.checked_sub(1)?;
+        let raw = assets.get_decompressed(format!("icons/{file}.txt")).ok()?;
+        let row = rows(&raw).nth(index)?;
+        let effect = String::from_utf8_lossy(row.first()?)
+            .trim()
+            .trim_matches('"')
+            .to_owned();
+        if effect.is_empty() {
+            return None;
+        }
+        Some(if standard > 0 {
+            format!("+{} {effect}", field(&self.bytes, 8))
+        } else {
+            effect
+        })
+    }
+}
+
 impl super::SaveParty {
     pub fn shop_value(&self, house: u32, stock: super::Stock, slot: usize, a: &Assets) -> Option<i32> {
         let at = stock.offset(house, slot)?;

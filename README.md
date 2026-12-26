@@ -234,6 +234,7 @@ Use `--reflective-water false` to override the config for one run.
 | **Left / Right Arrow** | Rotate left / right |
 | **Mouse** | Look around (when mouse look is active) |
 | **E / Enter / Left Click** | Interact (talk to NPC, open door, enter building) |
+| **Hold right mouse button** | Inspect the enemy under the crosshair or free cursor, or an item in the backpack or on the character |
 | **Space** | Jump |
 | **Home** | Toggle fly mode |
 | **Insert / PageUp** | Fly up / fly down (in fly mode) |
@@ -250,7 +251,8 @@ Use `--reflective-water false` to override the config for one run.
 | Xbox | PlayStation | Action |
 |------|-------------|--------|
 | Left / right stick | Left / right stick | Move / look |
-| X, B or right stick click | Square, Circle or R3 | Interact with the target at the center of the screen |
+| X or B | Square or Circle | Interact with the target at the center of the screen |
+| Hold right stick click | Hold R3 | Inspect the enemy under the crosshair |
 | RB or RT | R1 or R2 | Attack |
 | LB or LT | L1 or L2 | Cast the ready spell |
 | Y | Triangle | Cycle through ready party members |
