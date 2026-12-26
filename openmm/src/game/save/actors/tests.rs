@@ -78,10 +78,13 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     let snapshots = loaded.actors_on(&map).unwrap();
     assert_eq!(snapshots[&Origin::Generated(5)].hp, 0);
     let mut restored = monster();
+    restored.hostile = false;
+    restored.aggro_range = 0.;
     let mut pos = Vec3::ZERO;
     let mut mode = MonsterAiMode::Wander;
     snapshots[&Origin::Placed(5)].restore(&mut restored, &mut pos, &mut mode);
     assert_eq!((restored.hp, restored.max_hp, restored.group_id), (31, 1000, 6));
+    assert!(restored.hostile && restored.aggro_range > 0.);
     assert_eq!(restored.attack_timer, 2.5);
     assert!(restored.effects.incapacitated(98));
     assert_eq!(pos, position);

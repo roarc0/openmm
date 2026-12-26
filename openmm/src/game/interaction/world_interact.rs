@@ -33,6 +33,7 @@ pub(crate) struct WorldInteractParams<'w, 's> {
             Option<&'static SpriteSheet>,
         ),
     >,
+    pub living: Query<'w, 's, &'static crate::game::actors::Actor, Without<crate::game::actors::combat::ActorDead>>,
     pub npcs: Query<'w, 's, (&'static NpcInteractable, &'static GlobalTransform, &'static SpriteSheet)>,
     pub monsters: Query<
         'w,
@@ -191,7 +192,11 @@ pub(crate) fn world_interact_system(
                 && t < MAX_INTERACT_RANGE
                 && nearest.as_ref().is_none_or(|n| t < n.0)
             {
-                nearest = Some((t, Hit::Npc(info.npc_id, info.name.clone())));
+                let hit = match params.living.get(entity) {
+                    Ok(actor) if !actor.hostile && actor.hp > 0 => Hit::Npc(info.npc_id, info.name.clone()),
+                    _ => Hit::Monster(entity, info.name.clone()),
+                };
+                nearest = Some((t, hit));
             }
             continue;
         }

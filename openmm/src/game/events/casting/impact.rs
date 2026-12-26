@@ -2,7 +2,7 @@
 use super::*;
 use crate::game::actors::projectile::{self, Arrival, Payload};
 use crate::game::{
-    actors::damage::{Enemy, wound},
+    actors::damage::{CombatProfile, wound},
     player::Player,
 };
 use bevy::ecs::system::SystemParam;
@@ -15,13 +15,13 @@ type Victims<'w, 's> = Query<
         Entity,
         &'static mut Actor,
         &'static GlobalTransform,
-        Option<&'static Enemy>,
+        Option<&'static CombatProfile>,
     ),
 >;
 
 #[derive(SystemParam)]
 pub(crate) struct Impact<'w, 's> {
-    pub(super) targets: ParamSet<'w, 's, (HostileTarget<'w, 's>, Victims<'w, 's>)>,
+    pub(super) targets: ParamSet<'w, 's, (CombatTargets<'w, 's>, Victims<'w, 's>)>,
     sounds: Option<MessageWriter<'w, crate::game::sound::effects::PlayOnceSoundEvent>>,
     commands: Commands<'w, 's>,
     player: Query<'w, 's, &'static Transform, With<Player>>,
@@ -51,7 +51,8 @@ impl Impact<'_, '_> {
         let caster = party.active;
         let c = save.party.characters[caster].empowered(now);
         let bonus = c.attack_bonus(data.items_table.as_ref()?, data.growth.as_ref()?, true);
-        let origin = self.player.single().ok()?.translation;
+        let player = self.player.single().ok()?;
+        let origin = player.translation;
         let shot = Shot {
             attack,
             id: spell.index,
@@ -66,14 +67,25 @@ impl Impact<'_, '_> {
         let (target, center) = if attack.centered_on_party() {
             (None, origin)
         } else {
-            let target = self.targets.p0().nearest()?;
-            let victims = self.targets.p1();
-            let (_, _, at, enemy) = victims.get(target).ok()?;
-            if attack.undead_only() && !enemy.is_some_and(|e| e.0.undead) {
-                return None;
-            }
-            let point = at.translation();
-            if let Some(id) = data.projectiles.spell(spell.index) {
+            let missile = data.projectiles.spell(spell.index);
+            let free_aim = missile.is_some() && !attack.undead_only() && !matches!(spell.index, 9 | 22);
+            let (target, forward) = if free_aim {
+                self.targets.p0().aim(None, player)
+            } else {
+                (Some(self.targets.p0().nearest()?), Vec3::ZERO)
+            };
+            let point = if let Some(target) = target {
+                let victims = self.targets.p1();
+                let (_, _, at, enemy) = victims.get(target).ok()?;
+                if attack.undead_only() && !enemy.is_some_and(|e| e.0.undead) {
+                    return None;
+                }
+                at.translation()
+            } else {
+                let obj = data.projectiles.get(missile?)?;
+                origin - Vec3::Y * 20. + forward * (f32::from(obj.speed) * obj.seconds())
+            };
+            if let Some(id) = missile {
                 let count = attack.shots();
                 for i in 0..count {
                     let (from, to) = trajectory(origin, point, spell.index, i, count);
@@ -81,7 +93,7 @@ impl Impact<'_, '_> {
                 }
                 return Some(spell.name.clone());
             }
-            (Some(target), point)
+            (target, point)
         };
         self.resolve(
             shot, spell, target, center, &visible, party, save, data, now, rng, reactions,
@@ -112,7 +124,7 @@ impl Impact<'_, '_> {
         let mut report = spell.name.clone();
         let radius = attack.radius().map(f32::from).unwrap_or_default();
         for (entity, mut actor, tf, enemy) in &mut victims {
-            if !actor.hostile || actor.hp <= 0 {
+            if actor.hp <= 0 || (!actor.hostile && Some(entity) != target) {
                 continue;
             }
             if actor.effects.stoned(now * openmm_data::utils::time::TICKS_PER_MINUTE)
@@ -137,10 +149,7 @@ impl Impact<'_, '_> {
                 conditions,
                 || rng.next_u64(),
             );
-            if damage > 0 {
-                actor.effects.break_charm();
-            }
-            actor.hp = actor.hp.saturating_sub(damage).max(0);
+            actor.take_party_hit(damage, &mut self.commands);
             if actor.hp == 0 {
                 self.kills.write(KillActorEvent(entity));
             } else if damage > 0

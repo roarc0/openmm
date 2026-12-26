@@ -31,7 +31,7 @@ use crate::{
 
 use openmm_data::assets::monsters::behavior::MELEE;
 
-fn setup() -> World {
+pub(super) fn setup() -> World {
     let mut app = App::new();
     let mut party = Party::default();
     for m in &mut party.members {
@@ -69,7 +69,7 @@ fn setup() -> World {
     w.spawn((Player, Transform::default()));
     w
 }
-fn add(w: &mut World, name: &str, x: f32) -> Entity {
+pub(super) fn add(w: &mut World, name: &str, x: f32) -> Entity {
     let stats = w.resource::<GameAssets>().data().monsters.get(name, 1).unwrap();
     let profile = stats.combat();
     let pos = Vec3::X * x;
@@ -94,7 +94,7 @@ fn add(w: &mut World, name: &str, x: f32) -> Entity {
     actor.missile_user = profile.primary_missile();
     w.spawn((
         actor,
-        damage::Enemy(profile),
+        damage::CombatProfile(profile),
         WorldEntity,
         MonsterAiMode::Wander,
         AnimationState::Idle,
@@ -133,7 +133,7 @@ fn live_encounter_sight_melee_and_ranged_recovery() {
     assert!(w.get::<Transform>(far).unwrap().translation.x < 1200.);
     assert_eq!(w.get::<Transform>(archer).unwrap().translation.x, 800.);
     let actor = w.get::<Actor>(archer).unwrap();
-    let profile = w.get::<damage::Enemy>(archer).unwrap().0;
+    let profile = w.get::<damage::CombatProfile>(archer).unwrap().0;
     assert!(
         profile.animation_ticks[0] > 0 && profile.animation_ticks[2] > 0,
         "{:?}",
@@ -242,4 +242,31 @@ fn simultaneous_turns_start_at_left_and_pass_in_portrait_order() {
         w.write_message(turns::Command::Pass);
         w.run_schedule(Update);
     }
+}
+
+#[test]
+#[ignore = "uses the installed monster profile and fixed AI schedule"]
+fn a_long_chase_step_cannot_skip_a_thin_door() {
+    use crate::game::map::{collision::CollisionWall, indoor::DoorColliders};
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 600.);
+    w.get_mut::<Actor>(id).unwrap().move_speed = 24000.;
+    *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
+    let wall = CollisionWall::new(
+        Vec3::X,
+        400.,
+        &[
+            Vec3::new(400., -500., -2000.),
+            Vec3::new(400., 500., 2000.),
+            Vec3::new(400., 500., -2000.),
+        ],
+    );
+    w.insert_resource(DoorColliders {
+        walls: vec![wall],
+        ..default()
+    });
+    w.run_schedule(FixedUpdate);
+    let at = w.get::<Transform>(id).unwrap().translation;
+    assert!(at.x >= 432. && at.x < 600., "{at:?}");
+    assert!(at.z.abs() > 1., "blocked actor should sidestep");
 }

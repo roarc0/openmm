@@ -8,25 +8,65 @@ use crate::system::config::GameConfig;
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 #[derive(SystemParam)]
-pub(crate) struct HostileTarget<'w, 's> {
+pub(crate) struct CombatTargets<'w, 's> {
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<PlayerCamera>>,
     actors:
         Query<'w, 's, (Entity, &'static Actor, &'static GlobalTransform), (Without<DyingTimer>, Without<ActorDead>)>,
     walls: Option<ResMut<'w, OccluderFaces>>,
     cfg: Res<'w, GameConfig>,
 }
-impl HostileTarget<'_, '_> {
-    /// Check again at command execution. A door can close after a click.
-    pub fn reachable(&mut self, entity: Entity, origin: Vec3) -> bool {
-        let Ok((_, actor, pos)) = self.actors.get(entity) else {
-            return false;
-        };
-        actor.hostile
-            && actor.hp > 0
-            && !self
+impl CombatTargets<'_, '_> {
+    /// A deliberate shot can hit a bystander. Automatic selection remains
+    /// restricted to hostiles, and a missed shot follows the camera pitch.
+    pub(crate) fn aim(&mut self, clicked: Option<Entity>, player: &Transform) -> (Option<Entity>, Vec3) {
+        let (origin, forward) = self
+            .camera
+            .single()
+            .ok()
+            .map(|(_, tf)| (tf.translation(), *tf.forward()))
+            .unwrap_or((player.translation, *player.forward()));
+        let limit = openmm_data::assets::monsters::behavior::PURSUIT;
+        let mut nearest = limit;
+        let mut aimed = None;
+        for (id, actor, at) in &self.actors {
+            if actor.hp <= 0 || clicked.is_some_and(|target| target != id) {
+                continue;
+            }
+            let delta = at.translation() - origin;
+            let along = delta.dot(forward);
+            if clicked.is_none() {
+                if along <= 0. || along >= nearest {
+                    continue;
+                }
+                let miss = delta - forward * along;
+                if miss.y.abs() > actor.sprite_half_height
+                    || miss.with_y(0.).length_squared() > actor.collision_radius.powi(2)
+                {
+                    continue;
+                }
+            }
+            if self
                 .walls
                 .as_deref_mut()
-                .is_some_and(|w| w.blocked(origin, pos.translation()))
+                .is_some_and(|w| w.blocked(origin, at.translation()))
+            {
+                continue;
+            }
+            nearest = along;
+            aimed = Some(id);
+        }
+        let target = if clicked.is_some() {
+            aimed
+        } else {
+            aimed.or_else(|| {
+                self.nearest().filter(|&id| {
+                    self.actors
+                        .get(id)
+                        .is_ok_and(|(_, _, tf)| tf.translation().distance(origin) <= limit)
+                })
+            })
+        };
+        (target, forward)
     }
     pub fn nearest(&mut self) -> Option<Entity> {
         self.visible().into_iter().next()

@@ -113,6 +113,15 @@ fn feet_delta(actor: Vec3, half_height: f32, player: Vec3, eye_height: f32) -> V
     actor - player + Vec3::Y * (eye_height - half_height)
 }
 impl Actor {
+    /// EVT can switch a peaceful actor to combat even if its native
+    /// acquisition range was zero. Keep that actor able to reacquire the party.
+    pub(crate) fn set_hostile(&mut self, hostile: bool) {
+        self.hostile = hostile;
+        if hostile && self.aggro_range == 0. {
+            self.aggro_range = openmm_data::assets::monsters::behavior::PURSUIT;
+        }
+    }
+
     /// Compare positions at ground level. Sprite origins are at their centres,
     /// while the party transform is at eye level.
     pub(crate) fn party_delta(&self, pos: Vec3, player: Vec3, eye_height: f32) -> Vec3 {

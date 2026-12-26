@@ -7,7 +7,7 @@ use super::reactions::{Kind, Reaction};
 use crate::{
     assets::GameAssets,
     game::{
-        actors::{Actor, KillActorEvent, target::HostileTarget},
+        actors::{Actor, KillActorEvent, target::CombatTargets},
         player::party::{Party, creation::SplitMix64, member::PartyMember},
         save::ActiveSave,
         sound::effects::PlayUiSoundEvent,
@@ -441,4 +441,53 @@ fn casting_validates_mana_recovery_and_target_before_charging() {
     app.update();
     assert_eq!(app.world().resource::<Party>().members[2].conditions, 0);
     assert_eq!(app.world().resource::<ActiveSave>().party.characters[0].sp, 1);
+}
+
+#[test]
+#[ignore = "uses the installed Flame Arrow book, spell and projectile tables"]
+fn a_learned_bolt_can_fire_into_empty_space() {
+    use crate::game::{actors::projectile::Flight, player::Player, save::slots::new_game_template};
+    use openmm_data::save::character::CHARACTER_SIZE;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::from_file(new_game_template()).unwrap();
+    let mut caster = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    caster.skills[12] = 3;
+    caster.hp = 10;
+    caster.sp = 20;
+    assert!(caster.receive_item(assets.assets(), 301));
+    assert_eq!(
+        caster
+            .read_book(
+                caster.pack_item(0).unwrap(),
+                assets.data().items_table.as_ref().unwrap()
+            )
+            .unwrap(),
+        2
+    );
+    save.party.characters[0] = caster;
+    let mut party = Party::default();
+    party.members[0].sp = 20;
+    party.members[0].hp = 10;
+    let mut app = App::new();
+    app.insert_resource(assets)
+        .insert_resource(save)
+        .insert_resource(party)
+        .init_resource::<crate::system::config::GameConfig>()
+        .init_resource::<UiState>()
+        .init_resource::<ScreenLayers>()
+        .init_resource::<Time>()
+        .init_resource::<GameTime>()
+        .add_message::<Command>()
+        .add_message::<ScreenActions>()
+        .add_message::<Reaction>()
+        .add_message::<PlayUiSoundEvent>()
+        .add_message::<KillActorEvent>()
+        .add_systems(Update, handle);
+    app.world_mut().spawn((Player, Transform::default()));
+    app.world_mut().write_message(Command::Begin { caster: 0, id: 2 });
+    app.update();
+    let w = app.world_mut();
+    assert_eq!(w.query::<&Flight>().iter(w).count(), 1);
+    assert!(w.resource::<ActiveSave>().party.characters[0].recovery_delay > 0);
+    assert!(w.resource::<Party>().members[0].sp < 20);
 }

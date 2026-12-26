@@ -123,7 +123,11 @@ pub fn spawn_actor(
         actor.max_hp = native.max_hp;
         actor.effects = openmm_data::assets::ddm::effects::ActorEffects::from_slots(&native.spell_buffs);
     }
-    if let ActorKind::Monster(profile) = &params.kind {
+    let profile = match &params.kind {
+        ActorKind::Monster(profile) => Some(*profile),
+        ActorKind::Npc { .. } => params.native.map(|native| native.combat),
+    };
+    if let Some(profile) = profile {
         actor.missile_user = profile.primary_missile();
         actor.attack_range += openmm_data::assets::monsters::behavior::MELEE;
         actor.tether_distance = profile.patrol;
@@ -169,10 +173,15 @@ pub fn spawn_actor(
         commands.entity(ent).insert(boss);
     }
 
+    // Peaceful actors keep their native combat data for retaliation.
+    if let Some(profile) = profile {
+        commands
+            .entity(ent)
+            .insert(crate::game::actors::damage::CombatProfile(profile));
+    }
     // Attach kind-specific interactable component.
     match &params.kind {
-        ActorKind::Monster(combat) => {
-            commands.entity(ent).insert(crate::game::actors::damage::Enemy(*combat));
+        ActorKind::Monster(_) => {
             commands.entity(ent).insert(MonsterInteractable {
                 name: params.name.to_string(),
             });

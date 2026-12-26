@@ -1,7 +1,7 @@
 //! Dark Magic raises one visible corpse without changing its allegiance.
 use super::*;
 use crate::game::{
-    actors::{MonsterAiMode, combat::ActorDead, damage::Enemy},
+    actors::{MonsterAiMode, combat::ActorDead, damage::CombatProfile},
     map::indoor::OccluderFaces,
     player::PlayerCamera,
     sprites::AnimationState,
@@ -24,7 +24,7 @@ pub(crate) struct Reanimate<'w, 's> {
             &'static mut AnimationState,
             &'static mut MonsterAiMode,
         ),
-        (With<ActorDead>, With<Enemy>),
+        (With<ActorDead>, With<CombatProfile>),
     >,
 }
 

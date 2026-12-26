@@ -1,5 +1,5 @@
 //! Corpse searches use the same inventory and hireling split as world pickups.
-use super::{Actor, MonsterAiMode, combat::ActorDead, damage::Enemy};
+use super::{Actor, MonsterAiMode, combat::ActorDead, damage::CombatProfile};
 use crate::{
     assets::GameAssets,
     game::{
@@ -19,7 +19,7 @@ pub(crate) struct Corpses<'w, 's> {
         's,
         (
             &'static mut Actor,
-            &'static Enemy,
+            &'static CombatProfile,
             &'static Origin,
             &'static Transform,
             &'static MonsterAiMode,

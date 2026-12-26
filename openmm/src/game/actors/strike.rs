@@ -1,6 +1,6 @@
 //! Resolve a physical attack from the same party commands in live and paused combat.
 use super::projectile::{self, Arrival, Payload};
-use super::{Actor, KillActorEvent, damage::Enemy, target::HostileTarget};
+use super::{Actor, KillActorEvent, damage::CombatProfile, target::CombatTargets};
 use crate::game::events::reactions::{Kind, Reaction};
 use crate::{
     assets::GameAssets,
@@ -46,6 +46,7 @@ pub(super) struct Strikes<'w, 's> {
     ui: ResMut<'w, UiState>,
     time: Res<'w, Time>,
     clock: Option<Res<'w, crate::game::state::GameTime>>,
+    commands: Commands<'w, 's>,
     kill: MessageWriter<'w, KillActorEvent>,
     reactions: MessageWriter<'w, Reaction>,
     sounds: Option<MessageWriter<'w, PlayOnceSoundEvent>>,
@@ -58,7 +59,7 @@ pub(crate) struct Blow {
     member: usize,
     damage: i16,
     bonus: i32,
-    range: u8,
+    origin: Option<Vec3>,
 }
 
 pub(super) fn attack(
@@ -66,7 +67,10 @@ pub(super) fn attack(
     flights: Query<&projectile::Flight>,
     mut swings: Option<MessageWriter<PlayUiSoundEvent>>,
     mut commands: MessageReader<Command>,
-    mut targets: ParamSet<(HostileTarget, Query<(&mut Actor, &GlobalTransform, Option<&Enemy>)>)>,
+    mut targets: ParamSet<(
+        CombatTargets,
+        Query<(&mut Actor, &GlobalTransform, Option<&CombatProfile>)>,
+    )>,
     player: Query<&Transform, With<Player>>,
     settings: Res<PlayerSettings>,
     mut save: ResMut<ActiveSave>,
@@ -77,7 +81,6 @@ pub(super) fn attack(
         party,
         assets,
         ui,
-        time,
         clock,
         random,
         ..
@@ -99,27 +102,19 @@ pub(super) fn attack(
     if !available(ui.mode, layers.top_modal_id()) || !party.capable(i) || save.party.characters[i].recovery_delay > 0 {
         return;
     }
-    let now = time.elapsed_secs_f64();
     let data = assets.data();
-    let unavailable = data.text.get(Label::NoTarget).unwrap_or_default();
     let Ok(player) = player.single() else { return };
-    let target = match clicked {
-        Some(id) => targets.p0().reachable(id, player.translation).then_some(id),
-        None => targets.p0().nearest(),
-    };
-    let Some(target) = target else {
-        ui.footer.set_status(unavailable, 2., now);
-        return;
-    };
+    let (target, forward) = targets.p0().aim(clicked, player);
     let mut actors = targets.p1();
-    let Ok((mut actor, tf, enemy)) = actors.get_mut(target) else {
-        return;
-    };
-    if !actor.hostile || actor.hp <= 0 {
-        return;
+    let victim = target.and_then(|id| actors.get_mut(id).ok().map(|row| (id, row)));
+    let from = player.translation - Vec3::Y * settings.eye_height * 0.2;
+    let mut point = None;
+    let mut ranged = true;
+    if let Some((_, (actor, tf, _))) = &victim {
+        point = Some(tf.translation());
+        let delta = actor.party_delta(tf.translation(), player.translation, settings.eye_height);
+        ranged = Threat::at(delta.abs().as_uvec3().to_array(), actor.collision_radius as u32) != Threat::Red;
     }
-    let delta = actor.party_delta(tf.translation(), player.translation, settings.eye_height);
-    let ranged = Threat::at(delta.abs().as_uvec3().to_array(), actor.collision_radius as u32) != Threat::Red;
     let (Some(db), Some(growth)) = (&data.items_table, &data.growth) else {
         return;
     };
@@ -129,41 +124,52 @@ pub(super) fn attack(
         |t| t.total_minutes(),
     );
     let attacker = save.party.characters[i].empowered(minutes);
-    let Some((damage, delay)) = attacker.strike(db, growth, ranged, || rng.next_u64()) else {
-        ui.footer.set_status(unavailable, 2., now);
+    // MM6.exe 0x42a32c fires a bow without a selected actor. With no
+    // functional bow, the same input swings into empty space.
+    let mut roll = || rng.next_u64();
+    let shot = if ranged {
+        attacker.strike(db, growth, true, &mut roll)
+    } else {
+        None
+    };
+    let fire = shot.is_some();
+    let Some((damage, delay)) = shot.or_else(|| attacker.strike(db, growth, false, roll)) else {
         return;
     };
-    save.party.characters[i].recovery_delay = attacker.attack_recovery(delay, minutes);
+    let recovery = attacker.attack_recovery(delay, minutes);
+    save.party.characters[i].recovery_delay = if fire { recovery } else { recovery.max(30) };
     if let Some(output) = swings.as_mut() {
         output.write(PlayUiSoundEvent {
-            sound_id: attacker.weapon_sound(db, ranged),
+            sound_id: attacker.weapon_sound(db, fire),
         });
     }
-    let bonus = attacker.attack_bonus(db, growth, ranged);
-    let range = attack_range(ranged, delta.length() as u32);
+    let bonus = attacker.attack_bonus(db, growth, fire);
+
     let blow = Blow {
         member: i,
         damage,
         bonus,
-        range,
+        origin: fire.then_some(from),
     };
-    if ranged && let Some(id) = data.projectiles.arrow() {
-        projectile::launch(
-            &mut spawn,
-            data,
-            id,
-            player.translation - Vec3::Y * settings.eye_height * 0.2,
-            tf.translation(),
-            Payload::Arrow(blow),
-        );
-        return;
+    if fire {
+        if let Some(id) = data.projectiles.arrow() {
+            let aim = point.unwrap_or_else(|| {
+                let distance = data
+                    .projectiles
+                    .get(id)
+                    .map_or(0., |obj| f32::from(obj.speed) * obj.seconds());
+                from + forward * distance
+            });
+            projectile::launch(&mut spawn, data, id, from, aim, Payload::Arrow(blow));
+        }
+    } else if !ranged && let Some((target, (mut actor, tf, enemy))) = victim {
+        strikes.resolve(target, &mut actor, tf, enemy, blow);
     }
-    strikes.resolve(target, &mut actor, tf, enemy, blow);
 }
 
 pub(super) fn landed(
     mut arrivals: MessageReader<Arrival>,
-    mut actors: Query<(&mut Actor, &GlobalTransform, Option<&Enemy>)>,
+    mut actors: Query<(&mut Actor, &GlobalTransform, Option<&CombatProfile>)>,
     mut strikes: Strikes,
 ) {
     for shot in arrivals.read() {
@@ -177,7 +183,14 @@ pub(super) fn landed(
 }
 
 impl Strikes<'_, '_> {
-    fn resolve(&mut self, target: Entity, actor: &mut Actor, tf: &GlobalTransform, enemy: Option<&Enemy>, blow: Blow) {
+    fn resolve(
+        &mut self,
+        target: Entity,
+        actor: &mut Actor,
+        tf: &GlobalTransform,
+        enemy: Option<&CombatProfile>,
+        blow: Blow,
+    ) {
         let Self {
             party,
             assets,
@@ -189,16 +202,18 @@ impl Strikes<'_, '_> {
             sounds,
             random,
             controls,
+            commands,
         } = self;
-        if !actor.hostile || actor.hp <= 0 || clock.as_ref().is_some_and(|c| actor.effects.stoned(c.ticks())) {
+        if actor.hp <= 0 || clock.as_ref().is_some_and(|c| actor.effects.stoned(c.ticks())) {
             return;
         }
         let Blow {
             member: i,
             damage,
             bonus,
-            range,
+            origin,
         } = blow;
+        let range = origin.map_or(0, |start| attack_range(true, start.distance(tf.translation()) as u32));
         let rng = random.get_or_insert_with(SplitMix64::seeded);
         let data = assets.data();
         let now = time.elapsed_secs_f64();
@@ -213,10 +228,7 @@ impl Strikes<'_, '_> {
         } else {
             damage
         };
-        if damage > 0 {
-            actor.effects.break_charm();
-        }
-        actor.hp = actor.hp.saturating_sub(damage).max(0);
+        actor.take_party_hit(damage, commands);
         if let Some(id) = attack_cue(ranged, damage, actor.hp == 0, actor.max_hp, rng.next_u64()) {
             reactions.write(Reaction {
                 member: i,
@@ -368,7 +380,7 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
     world
         .entity_mut(target)
         .remove::<(DyingTimer, super::combat::Credited)>()
-        .insert((Enemy(profile), AnimationState::Idle));
+        .insert((CombatProfile(profile), AnimationState::Idle));
     world.write_message(KillActorEvent(target));
     world.write_message(KillActorEvent(target));
     app.update();

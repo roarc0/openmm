@@ -24,6 +24,7 @@ pub mod physics;
 pub(crate) mod projectile;
 mod strike;
 pub(crate) mod target;
+mod timing;
 pub(crate) mod trap;
 
 pub use actor::{Actor, ActorParams, MonsterAiType, collision_radius_from_sprite_width};

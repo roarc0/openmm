@@ -219,6 +219,19 @@ These are static MM6.exe checks and OpenMM regressions. A paired run with matchi
 
 Run `cargo test -p openmm --lib encounter_tests -- --ignored` for occlusion, simultaneous attackers, dodging, ranged recovery and waiting for input. Data tests include `installed_enemy_choices_cover_all_profiles`, `native_monster_casts`, `native_thresholds_and_preference_order` and `opening_order_skips_ineligible_members`.
 
+## Free aim and civilian retaliation
+
+MM6.exe 0x42A019 asks for an actor within 0x1400 units. If no actor is selected, the weapon branches at 0x42A276 include a bow at 0x42A32C. That branch queues spell 100 with a zero target. The melee fallback at 0x42A22F applies a 30-tick minimum. The damage paths at 0x43183B and 0x431942 reach 0x403730. At 0x403761 a change to hostility type 4 subtracts 50 from the party reputation register at 0x908D48.
+
+OpenMM uses the camera direction for a free shot. Neutral actors never enter the automatic hostile list. A direct physical or spell hit can change their allegiance. The first damaging hit on a peaceful actor emits a reputation event. Comparing the exact aim volume, miss behavior, splash damage to bystanders and responses by nearby factions with the original remains open.
+
+Run these library tests with installed data and ignored tests enabled.
+
+- `untargeted_arrow_can_provoke_a_passing_civilian` launches a bow into empty space before moving a civilian into the flight path. It bypasses the random armor roll, checks one penalty over two hits, and restores the profile for AI acquisition.
+- `a_learned_bolt_can_fire_into_empty_space` reads book 301 and verifies spell 2 launches and costs SP and recovery without a target.
+- `snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns` reloads an aggressive actor into a peaceful base slot with zero sight range.
+- `a_long_chase_step_cannot_skip_a_thin_door` deliberately exaggerates movement speed to test collision subdivision. The steering tests check detours and stopping at the destination. These cover local avoidance only.
+
 ## Corpse searches
 
 MM6.exe 0x421686–0x4216CC rolls the actor's gold dice through the found-gold path. A quest item (+0x58) takes priority over a carried item (+0xA4), then 0x4218A5–0x4218E0 checks the random item chance and passes level and type to the item generator. Only a generated item reaches the final roll at 0x42198A. Rolls 90–99 leave the corpse available for another search. Fixed items remove the body.

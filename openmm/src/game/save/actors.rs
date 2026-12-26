@@ -223,7 +223,7 @@ impl Snapshot {
         actor.guarding_position = Vec3::from_array(*guard);
         actor.wander_target = Vec3::from_array(*target);
         actor.facing_yaw = *yaw;
-        actor.hostile = *hostile;
+        actor.set_hostile(*hostile);
         actor.group_id = *group;
         *mode = if *aggro {
             MonsterAiMode::Aggro

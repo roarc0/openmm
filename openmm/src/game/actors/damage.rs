@@ -14,7 +14,32 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 use openmm_data::assets::monsters::combat::{Attack, Combat, DAMAGED, kill_shares, rewarded_experience};
 
 #[derive(Component)]
-pub(crate) struct Enemy(pub Combat);
+pub(crate) struct CombatProfile(pub Combat);
+
+/// The same first hostile hit can come from melee, an arrow or a spell.
+#[derive(Event)]
+pub(super) struct Provoked;
+
+pub(super) fn penalize_aggression(_: On<Provoked>, world: Option<ResMut<crate::game::state::WorldState>>) {
+    if let Some(mut world) = world {
+        world.game_vars.reputation = world.game_vars.reputation.saturating_sub(50);
+    }
+}
+
+impl super::Actor {
+    pub(crate) fn take_party_hit(&mut self, damage: i16, commands: &mut Commands) {
+        if damage <= 0 || self.hp <= 0 {
+            return;
+        }
+        self.effects.break_charm();
+        // 0x403761 sets hostility 4 and subtracts reputation on the transition.
+        if !self.hostile {
+            self.set_hostile(true);
+            commands.trigger(Provoked);
+        }
+        self.hp = self.hp.saturating_sub(damage).max(0);
+    }
+}
 
 #[test]
 #[ignore = "uses the installed MM6 monster and equipment tables"]
@@ -29,7 +54,7 @@ fn damage_reaches_the_intended_face_and_xp_is_shared() {
         m.conditions = 0;
         m.experience = 0;
     }
-    let goblin = Enemy(assets.data().monsters.get("Goblin", 1).unwrap().combat());
+    let goblin = CombatProfile(assets.data().monsters.get("Goblin", 1).unwrap().combat());
     let result = wound(&mut party, &mut save, 2, 7, 10);
     assert_eq!(result.member, 2);
     assert!(matches!(result.kind, Kind::Animation(24)));
@@ -41,7 +66,7 @@ fn damage_reaches_the_intended_face_and_xp_is_shared() {
     assert_eq!(save.party.characters[2].experience, 14);
 }
 
-pub(super) fn reward(enemy: &Enemy, party: &mut Party, save: &mut ActiveSave) {
+pub(super) fn reward(enemy: &CombatProfile, party: &mut Party, save: &mut ActiveSave) {
     let shares = kill_shares(
         enemy.0.experience,
         party.members.each_ref().map(|m| m.conditions),
@@ -93,7 +118,7 @@ pub(super) fn landed(mut arrivals: MessageReader<Arrival>, mut incoming: Incomin
 impl Incoming<'_, '_> {
     pub fn begin(
         &mut self,
-        enemy: &Enemy,
+        enemy: &CombatProfile,
         actor: &mut super::Actor,
         from: Vec3,
         to: Vec3,
@@ -118,7 +143,7 @@ impl Incoming<'_, '_> {
     }
     pub fn release(
         &mut self,
-        enemy: &Enemy,
+        enemy: &CombatProfile,
         actor: &super::Actor,
         from: Vec3,
         to: Vec3,

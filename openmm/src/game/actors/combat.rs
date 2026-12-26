@@ -3,19 +3,20 @@
 
 use bevy::{ecs::message::MessageWriter, prelude::*};
 
+use super::timing::ActorClock;
 use crate::GameState;
 use crate::game::actors::{
     Actor, MonsterAiMode,
-    damage::{Enemy, Incoming, reward},
+    damage::{CombatProfile, Incoming, reward},
 };
 use crate::game::optional::OptionalWrite;
-use crate::game::player::party::turns::{Round, Step};
+use crate::game::player::party::turns::Step;
 use crate::game::player::{Player, PlayerSettings};
 use crate::game::sound::effects::PlayOnceSoundEvent;
 use crate::game::sprites::AnimationState;
-use crate::game::state::tick::{GameTickConfig, GameTickSet, actor_steps, position_phase};
+use crate::game::state::tick::GameTickSet;
 use crate::game::{player::party::Party, save::ActiveSave};
-use crate::system::config::GameConfig;
+
 use openmm_data::ActorSoundSlot;
 
 /// Per-attack animation duration in seconds (approx 5 frames at 0.15s).
@@ -44,7 +45,8 @@ pub struct ActorCombatPlugin;
 
 impl Plugin for ActorCombatPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<KillActorEvent>()
+        app.add_observer(super::damage::penalize_aggression)
+            .add_message::<KillActorEvent>()
             .add_systems(
                 Update,
                 super::strike::attack
@@ -64,18 +66,25 @@ impl Plugin for ActorCombatPlugin {
     }
 }
 
+type Attackers<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Transform,
+        &'static mut Actor,
+        &'static mut AnimationState,
+        &'static CombatProfile,
+        &'static MonsterAiMode,
+    ),
+    (Without<DyingTimer>, Without<ActorDead>),
+>;
+
 fn monster_attack_system(
-    time: Res<Time>,
-    tick_cfg: Res<GameTickConfig>,
-    cfg: Res<GameConfig>,
-    round: Option<Res<Round>>,
+    timing: ActorClock,
     mut incoming: Incoming,
     mut commands: Commands,
     clock: Res<crate::game::state::GameTime>,
-    mut actors: Query<
-        (&Transform, &mut Actor, &mut AnimationState, &Enemy, &MonsterAiMode),
-        (Without<DyingTimer>, Without<ActorDead>),
-    >,
+    mut actors: Attackers,
     player: Query<&Transform, With<Player>>,
     settings: Res<PlayerSettings>,
     mut sounds: Option<MessageWriter<PlayOnceSoundEvent>>,
@@ -84,18 +93,11 @@ fn monster_attack_system(
         return;
     };
     let player_pos = player_tf.translation;
-    let turns = match round.as_deref().map(|r| r.step) {
-        Some(Step::Move(_)) => return,
-        Some(Step::Combat(ticks)) => Some(f32::from(ticks) / openmm_data::save::character::RECOVERY_PER_SECOND),
-        _ => None,
+    let turn_based = match timing.phase() {
+        Step::Move(_) => return,
+        Step::Combat(_) => true,
+        Step::Waiting => false,
     };
-    let dt = turns.unwrap_or(time.delta_secs());
-
-    let tick = tick_cfg.tick;
-    let close_sq = tick_cfg.close_range_sq;
-    let medium_sq = tick_cfg.medium_range_sq;
-    let draw_dist_sq = cfg.draw_distance * cfg.draw_distance;
-
     for (transform, mut actor, mut anim_state, enemy, mode) in actors.iter_mut() {
         if !actor.hostile
             || actor.hp <= 0
@@ -111,18 +113,10 @@ fn monster_attack_system(
             continue;
         }
 
-        // Distance-tiered ticking.
-        let dist_sq = transform.translation.distance_squared(player_pos);
-        let phase = position_phase(actor.initial_position.x, actor.initial_position.z);
-        let Some(steps) = (if turns.is_some() {
-            (dist_sq <= draw_dist_sq).then_some(1)
-        } else {
-            actor_steps(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq)
-        }) else {
+        let Some(elapsed) = timing.elapsed(&actor, transform.translation.distance_squared(player_pos)) else {
             continue;
         };
-        let dt = dt * steps as f32;
-
+        let dt = elapsed.seconds;
         // Tick attack animation; revert to Idle when done.
         if actor.attack_anim_remaining > 0.0 {
             actor.attack_anim_remaining -= dt;
@@ -179,14 +173,14 @@ fn monster_attack_system(
             continue;
         };
         let slow = actor.effects.slowed(clock.ticks());
-        actor.attack_timer = if turns.is_none() && !slow {
+        actor.attack_timer = if !turn_based && !slow {
             actor.recovery_secs
         } else {
-            openmm_data::assets::monsters::behavior::recovery(enemy.0.recovery, turns.is_some(), slow)
+            openmm_data::assets::monsters::behavior::recovery(enemy.0.recovery, turn_based, slow)
         };
         *anim_state = AnimationState::Attacking;
         let windup = enemy.0.windup(choice);
-        if turns.is_some() {
+        if turn_based {
             incoming.release(
                 enemy,
                 &actor,
@@ -215,20 +209,24 @@ fn monster_attack_system(
     }
 }
 
+type DeathCandidates<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Actor,
+        &'static Transform,
+        &'static mut AnimationState,
+        Option<&'static CombatProfile>,
+        Has<Credited>,
+        Option<&'static crate::game::events::hive::Boss>,
+    ),
+    Without<DyingTimer>,
+>;
+
 /// Handle lethal damage: set dying animation, play die sound, add DyingTimer.
 pub(crate) fn monster_die_system(
     mut kill_events: bevy::ecs::message::MessageReader<KillActorEvent>,
-    mut actors: Query<
-        (
-            &mut Actor,
-            &Transform,
-            &mut AnimationState,
-            Option<&Enemy>,
-            Has<Credited>,
-            Option<&crate::game::events::hive::Boss>,
-        ),
-        Without<DyingTimer>,
-    >,
+    mut actors: DeathCandidates,
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
     mut commands: Commands,

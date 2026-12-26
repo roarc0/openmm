@@ -1,0 +1,134 @@
+//! Shared short-range steering for pursuit, flight and patrol.
+use crate::game::{
+    actors::{
+        Actor,
+        physics::{is_passable, snap_actor_y},
+    },
+    map::{
+        collision::{BuildingColliders, TerrainHeightMap, WaterMap},
+        indoor::DoorColliders,
+    },
+};
+use bevy::{ecs::system::SystemParam, prelude::*};
+
+#[derive(SystemParam)]
+pub(in crate::game::actors) struct Navigation<'w> {
+    buildings: Option<Res<'w, BuildingColliders>>,
+    doors: Option<Res<'w, DoorColliders>>,
+    terrain: Option<Res<'w, TerrainHeightMap>>,
+    water: Option<Res<'w, WaterMap>>,
+}
+
+impl Navigation<'_> {
+    pub(super) fn advance(&self, actor: &mut Actor, pos: &mut Vec3, target: Vec3, dt: f32) -> bool {
+        let mut budget = actor.move_speed * dt;
+        let start = *pos;
+        // Collision resolves penetration near the end of each step. A long
+        // turn or a throttled actor must never jump across the whole wall.
+        while budget > 0. {
+            let step = budget.min(actor.collision_radius);
+            let mut offset = actor.cached_steer_offset;
+            let (next, yaw) = steer(*pos, target, step, &mut offset, |dest| self.probe(actor, *pos, dest));
+            actor.cached_steer_offset = offset;
+            if next == *pos {
+                break;
+            }
+            actor.facing_yaw = yaw;
+            *pos = next;
+            budget -= step;
+        }
+        *pos != start
+    }
+
+    fn probe(&self, actor: &Actor, from: Vec3, mut dest: Vec3) -> Vec3 {
+        let radius = actor.collision_radius;
+        let height = actor.sprite_half_height;
+        if let Some(walls) = &self.buildings {
+            dest = walls.resolve_movement(from, dest, radius, height);
+        }
+        if let Some(doors) = &self.doors {
+            dest = doors.resolve_movement(from, dest, radius, height);
+            if doors.blocks_entry(dest.x, dest.z, dest.y - height, dest.y, radius) {
+                return from;
+            }
+        }
+        let y = snap_actor_y(
+            dest,
+            height,
+            actor.can_fly,
+            self.terrain.as_deref(),
+            self.buildings.as_deref(),
+        );
+        if is_passable(actor, from.y, dest, y, self.water.as_deref()) {
+            dest.with_y(y)
+        } else {
+            from
+        }
+    }
+}
+
+/// Probe terrain as well as solid walls before choosing a heading. Measure
+/// horizontal progress only, so a change of floor height cannot win a probe.
+fn steer(from: Vec3, target: Vec3, step: f32, cache: &mut Option<f32>, probe: impl Fn(Vec3) -> Vec3) -> (Vec3, f32) {
+    let delta = (target - from).with_y(0.);
+    let remaining = delta.length();
+    if remaining < 1. {
+        *cache = None;
+        return (from, 0.);
+    }
+    let yaw = delta.x.atan2(delta.z);
+    let stride = step.min(remaining);
+    let candidate = |offset: f32| {
+        let angle = yaw + offset;
+        let dir = Vec3::new(angle.sin(), 0., angle.cos());
+        let next = probe(from + dir * stride);
+        let progress = (next - from).dot(dir);
+        (next, angle, progress)
+    };
+    let (mut best, mut facing, mut progress) = candidate(0.);
+    if progress >= stride * 0.7 {
+        *cache = None;
+        return (best, facing);
+    }
+    if let Some(offset) = *cache {
+        let (p, a, d) = candidate(offset);
+        if d >= stride * 0.7 {
+            return (p, a);
+        }
+    }
+    *cache = None;
+    for degrees in [45f32, -45., 90., -90.] {
+        let offset = degrees.to_radians();
+        let (p, a, d) = candidate(offset);
+        if d > progress + 0.001 {
+            best = p;
+            facing = a;
+            progress = d;
+            *cache = Some(offset);
+        }
+    }
+    if progress <= 0. { (from, yaw) } else { (best, facing) }
+}
+
+#[test]
+fn steering_stops_at_target_and_clears_the_detour() {
+    let mut cache = Some(0.7);
+    let point = Vec3::X * 10.;
+    let (dest, yaw) = steer(Vec3::ZERO, point, 70., &mut cache, |p| p);
+    assert_eq!(cache, None);
+    assert!(dest.distance(point) < 0.001);
+    assert!((yaw - std::f32::consts::FRAC_PI_2).abs() < 0.001);
+    cache = Some(0.5);
+    assert_eq!(steer(point, point, 1., &mut cache, |p| p).0, point);
+    assert_eq!(cache, None);
+}
+
+#[test]
+fn a_blocked_direct_route_tries_terrain_safe_alternatives() {
+    let mut cache = None;
+    let (next, _) = steer(Vec3::ZERO, Vec3::X * 500., 10., &mut cache, |p| {
+        if p.z.abs() < 4. { Vec3::ZERO } else { p }
+    });
+    assert!(next.x > 0. && next.z.abs() > 4.);
+    assert!(cache.is_some());
+}

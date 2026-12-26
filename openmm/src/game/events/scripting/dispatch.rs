@@ -108,7 +108,7 @@ fn apply_actor_flags(actor: &mut Actor, vis: &mut Visibility, flag: u32, on: boo
         *vis = if on { Visibility::Visible } else { Visibility::Hidden };
     }
     if flags.contains(ActorAttributes::HOSTILE) {
-        actor.hostile = on;
+        actor.set_hostile(on);
     }
 }
 

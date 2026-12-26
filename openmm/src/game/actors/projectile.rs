@@ -276,7 +276,7 @@ fn advance(
             }
         } else if !scripted {
             for (id, actor, at) in &actors {
-                if !actor.hostile || actor.hp <= 0 {
+                if actor.hp <= 0 || (!actor.hostile && !matches!(f.payload, Payload::Arrow(_) | Payload::Spell(_))) {
                     continue;
                 }
                 if let Some(t) = contact(start, f.heading, at.translation(), actor.collision_radius + radius)
@@ -594,4 +594,66 @@ fn campaign_object_bursts_use_evt_speeds_and_drop_cd2_items() {
     assert!(world.resource::<Messages<Arrival>>().is_empty());
     let dir = direction(true, &mut |_| 0);
     assert!((dir - Vec3::new(1., 1., 0.).normalize()).length() < 0.0001);
+}
+
+#[test]
+#[ignore = "uses the installed bow, projectile and peasant combat profile"]
+fn untargeted_arrow_can_provoke_a_passing_civilian() {
+    use super::{
+        MonsterAiMode,
+        damage::CombatProfile,
+        encounter_tests::{add, setup},
+    };
+    use crate::game::{player::party::turns::Command, save::ActiveSave, state::WorldState};
+    use bevy::ecs::system::RunSystemOnce;
+    use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
+    let mut w = setup();
+    w.init_resource::<WorldState>();
+    w.init_resource::<Messages<Arrival>>();
+    let game = w.resource::<GameAssets>();
+    let mut archer = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    archer.base_stats.fill(13);
+    archer.skills.fill(1);
+    assert!(archer.receive_item(game.assets(), 42));
+    archer
+        .equip(
+            archer.pack_item(0).unwrap(),
+            game.data().items_table.as_ref().unwrap(),
+            None,
+        )
+        .unwrap();
+    w.resource_mut::<ActiveSave>().party.characters[0] = archer;
+    w.write_message(Command::Attack(None));
+    w.run_schedule(Update);
+    assert_eq!(w.query::<&Flight>().iter(&w).count(), 1);
+    assert!(w.resource::<ActiveSave>().party.characters[0].recovery_delay > 0);
+    // Walk into the shot after launch. Omit the armor roll to make contact deterministic.
+    let id = add(&mut w, "PeasantF1", 0.);
+    let pos = Vec3::new(0., -w.resource::<PlayerSettings>().eye_height * 0.2, -500.);
+    let mut entity = w.entity_mut(id);
+    let profile = entity.take::<CombatProfile>().unwrap();
+    entity.insert((GlobalTransform::from_translation(pos), Transform::from_translation(pos)));
+    let mut actor = entity.get_mut::<Actor>().unwrap();
+    actor.hostile = false;
+    actor.aggro_range = 0.;
+    actor.hp = 100;
+    actor.max_hp = 100;
+    for _ in 0..32 {
+        w.run_system_once(advance).unwrap();
+        if !w.resource::<Messages<Arrival>>().is_empty() {
+            break;
+        }
+    }
+    w.run_system_once(strike::landed).unwrap();
+    let actor = w.get::<Actor>(id).unwrap();
+    assert!(actor.hostile && actor.hp < 100);
+    assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);
+    w.run_system_once(move |mut commands: Commands, mut actors: Query<&mut Actor>| {
+        actors.get_mut(id).unwrap().take_party_hit(1, &mut commands);
+    })
+    .unwrap();
+    assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);
+    w.entity_mut(id).insert(profile);
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.get::<MonsterAiMode>(id), Some(&MonsterAiMode::Aggro));
 }

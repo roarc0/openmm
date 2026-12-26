@@ -108,7 +108,7 @@ pub(super) fn spawn_npc_actors(
             standing_sprite: &actor.standing_sprite,
             walking_sprite: &actor.walking_sprite,
             attacking_sprite: &actor.attacking_sprite,
-            dying_sprite: "",
+            dying_sprite: &actor.dying_sprite,
             variant: actor.variant,
             palette_id: actor.palette_id,
             ground_pos,
