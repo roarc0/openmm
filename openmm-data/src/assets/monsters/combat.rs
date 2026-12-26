@@ -44,7 +44,7 @@ pub struct Combat {
     pub(super) resistances: [u8; 6],
     pub experience: i32,
     pub hostile: bool,
-
+    level: u8,
     pub undead: bool,
     primary: Option<Attack>,
     secondary: Option<Attack>,
@@ -84,6 +84,7 @@ impl MonsterStats {
             resistances: self.resistances(),
             experience: self.experience.max(0),
             hostile,
+            level: self.level,
             // MM6.exe 0x45cf5c, monster families susceptible to Destroy Undead.
             undead: matches!(self.id.saturating_sub(1) / 3, 24 | 31 | 51),
             primary: Attack::new(self, &self.atk1_type, &self.atk1_missile, &self.atk1_damage),
