@@ -608,3 +608,31 @@ fn map_marker(location: Vec2, size: Vec2, arrow: Vec2) -> Vec2 {
 }
 #[derive(Component)]
 pub(super) struct OverviewMarker(pub Vec2);
+
+#[derive(Component)]
+pub(super) struct Portrait(pub usize);
+pub(super) fn portraits(
+    party: Res<crate::game::player::party::Party>,
+    save: Res<crate::game::save::ActiveSave>,
+    mut query: Query<(&Portrait, &mut ImageNode, &mut Outline)>,
+) {
+    for (p, mut image, mut outline) in &mut query {
+        let ready = party.capable(p.0) && save.party.characters[p.0].recovery_delay <= 0;
+        let tint = if ready {
+            Color::WHITE
+        } else {
+            Color::srgb(0.58, 0.58, 0.58)
+        };
+        if image.color != tint {
+            image.color = tint;
+        }
+        let width = Val::Px(if party.active == p.0 { 2. } else { 0. });
+        if outline.width != width {
+            *outline = Outline {
+                width,
+                offset: Val::Px(0.),
+                color: Color::srgb(1., 0.78, 0.23),
+            };
+        }
+    }
+}

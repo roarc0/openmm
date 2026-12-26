@@ -91,6 +91,7 @@ fn bank(vars: &mut GameVariables, deposit: bool, n: i32) -> bool {
 }
 
 fn stock_page(
+    recipient: usize,
     house: &HouseProfile,
     save: &ActiveSave,
     stock: Stock,
@@ -117,7 +118,7 @@ fn stock_page(
     Page::Goods {
         stock,
         offers,
-        recipient: 0,
+        recipient,
         names: save.party.characters.each_ref().map(|c| c.name.clone()),
     }
 }
@@ -196,7 +197,8 @@ pub(crate) fn handle(
                     }
                     Service::Pack(service) => {
                         use openmm_data::save::inventory::ItemService;
-                        house.page = super::shop::pack_page(service, 0, entry, &save, &party, &assets, &mut images);
+                        house.page =
+                            super::shop::pack_page(service, party.active, entry, &save, &party, &assets, &mut images);
                         status(label(match service {
                             ItemService::Sell => Label::SelectSell,
                             ItemService::Repair => Label::SelectRepair,
@@ -255,13 +257,13 @@ pub(crate) fn handle(
                         state.game_vars.gold -= price;
                         state.game_vars.reputation = donation_reputation(house_id, state.game_vars.reputation);
                         save.party.reputation = state.game_vars.reputation;
-                        reactions.write(Reaction::house(0, Cue::Donate));
+                        reactions.write(Reaction::house(party.active, Cue::Donate));
                         status(label(Label::Thanks));
                         play(HouseCue::Success, &mut sfx);
                     }
                     Service::Food { days, price } => {
                         if state.game_vars.food >= days {
-                            reactions.write(Reaction::house(0, Cue::Full));
+                            reactions.write(Reaction::house(party.active, Cue::Full));
                             status(label(Label::Full));
                             continue;
                         }
@@ -363,7 +365,7 @@ pub(crate) fn handle(
                         }
                     }
                     Service::Browse(stock) => {
-                        house.page = stock_page(&house, &save, stock, &assets, &mut images);
+                        house.page = stock_page(party.active, &house, &save, stock, &assets, &mut images);
                         status(label(if stock == Stock::Special {
                             Label::SelectSpecial
                         } else {
@@ -476,6 +478,7 @@ pub(crate) fn handle(
                 if let Page::Pack { service, .. } = house.page
                     && index < party.members.len()
                 {
+                    party.active = index;
                     house.page = super::shop::pack_page(service, index, entry, &save, &party, &assets, &mut images);
                     continue;
                 }
@@ -483,6 +486,7 @@ pub(crate) fn handle(
                     && index < names.len()
                 {
                     *recipient = index;
+                    party.active = index;
                 }
             }
             HouseAction::Buy(slot) | HouseAction::Inspect(slot) => {
@@ -613,7 +617,7 @@ pub(super) fn add_services(
         return;
     };
     let label = |key| data.text.get(key).unwrap_or_default();
-    let merchant = party.members[0].get_skill(EvtVariable::SKILL_MERCHANT);
+    let merchant = party.members[party.active].get_skill(EvtVariable::SKILL_MERCHANT);
     match screen {
         "guild" => {
             for skill in entry.guild_skills() {

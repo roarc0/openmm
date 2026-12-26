@@ -83,7 +83,7 @@ pub(super) fn handle_speak_in_house(
         .is_some_and(|clock| !entry.open_at(clock.hour()))
     {
         use super::reactions::{Cue, Reaction};
-        audio.reactions.write(Reaction::house(0, Cue::Closed));
+        audio.reactions.write(Reaction::house(party.active, Cue::Closed));
         ui.footer.set_status(
             &entry.closed_message(&game_assets.data().text),
             2.,

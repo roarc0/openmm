@@ -22,6 +22,7 @@ pub mod dift;
 pub mod dlv;
 pub mod dmonlist;
 pub mod dobjlist;
+pub mod doll;
 pub mod door_enums;
 pub mod doverlay;
 pub mod dpft;

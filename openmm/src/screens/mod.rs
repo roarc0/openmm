@@ -7,6 +7,7 @@ mod elements;
 pub(crate) mod fonts;
 mod format;
 mod interaction;
+mod inventory;
 mod loader;
 mod portrait_meters;
 pub(crate) mod property_source;

@@ -11,7 +11,7 @@ use openmm_data::save::character::{PER_SCHOOL, SaveCharacter};
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Command {
     Open,
-    Caster(usize),
+
     School(usize),
     Select(usize),
     Inspect(usize),
@@ -68,6 +68,7 @@ fn book_rejects_slots_outside_the_open_school() {
 pub(super) fn update(
     mut commands: MessageReader<Command>,
     mut book: Local<Book>,
+    party: Res<crate::game::player::party::Party>,
     layers: Res<ScreenLayers>,
     mut save: ResMut<ActiveSave>,
     assets: Res<GameAssets>,
@@ -85,21 +86,16 @@ pub(super) fn update(
     }
     let data = assets.data();
     let mut redraw = layers.is_changed() || save.is_changed();
+    if book.caster != party.active {
+        book.caster = party.active;
+        book.selected = None;
+        redraw = true;
+    }
     for &command in commands.read() {
         let index = book.caster;
         let member = &save.party.characters[index];
         match command {
             Command::Open => {
-                book.caster = save
-                    .party
-                    .characters
-                    .iter()
-                    .position(|c| c.spell_page().is_some())
-                    .unwrap_or_default();
-                book.selected = None;
-            }
-            Command::Caster(i) if i < 4 => {
-                book.caster = i;
                 book.selected = None;
             }
             Command::School(i) => {
@@ -135,7 +131,6 @@ pub(super) fn update(
                     ui.footer.dismiss_status();
                 }
             }
-            _ => continue,
         }
         redraw = true;
     }

@@ -504,6 +504,22 @@ pub(super) fn spawn_image_element(
                     entity.insert(if kind == "spell.tab" { Art::Tab(i) } else { Art::Icon(i) });
                 }
             }
+            Some("character.held") => {
+                entity.insert(super::inventory::Held);
+            }
+            Some("character.paper") => {
+                entity.insert(super::inventory::Canvas);
+            }
+            Some("party.portrait") => {
+                if let Some(i) = img
+                    .bindings
+                    .get("member")
+                    .and_then(|s| s.parse().ok())
+                    .filter(|&i: &usize| i < 4)
+                {
+                    entity.insert((super::bindings::Portrait(i), Outline::default()));
+                }
+            }
             Some("map.player") => {
                 entity.insert((ArrowBinding, super::bindings::OverviewMarker(img.size.into())));
             }

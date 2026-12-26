@@ -13,22 +13,6 @@
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source":"character.grid"},
         )),
-        Image((
-            id: "icons/backhand",
-            position: (481.0, 8.0),
-            size: (153.0, 353.0),
-            z: 10,
-            states: {
-                "default": (
-                    texture: "icons/backhand",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
-            transparent_color: "cyan",
-        )),
-    ],
-)
+    ],)

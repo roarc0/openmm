@@ -14,10 +14,18 @@ fn installed_reactions_and_spell_layout() {
     assert_eq!(fire.prefix, "fire");
     assert_eq!(fire.icons[1], (198, 32));
     assert_eq!(ui.schools.len(), 9);
+    assert_eq!(ui.reaction(20, 0), (Some(24), Some(25)));
+    assert_eq!(ui.reaction(21, 1), (Some(20), Some(27)));
+    let art = ui.doll.as_ref().unwrap();
+    assert_eq!(art.bodies[0][0], ("mlabod".to_string(), [495, 52]));
+    assert_eq!(art.armor[0][0], [534, 98]);
+    assert_eq!(art.offhand[11], [596, 28]);
+    assert_eq!(art.rings[5], [584, 250]);
 }
 
 #[derive(Default)]
 pub struct Interface {
+    pub doll: Option<super::doll::Doll>,
     reactions: Vec<[u8; 8]>,
     frames: Vec<[u16; 5]>,
     pub schools: Vec<School>,
@@ -29,7 +37,10 @@ pub struct School {
 }
 impl Interface {
     pub(super) fn load(assets: &Assets, exe: &[u8]) -> Self {
-        let mut table = Self::default();
+        let mut table = Self {
+            doll: super::doll::Doll::read(exe),
+            ..Self::default()
+        };
         if let Ok(data) = assets.get_decompressed("icons/dpft.bin")
             && data.len() >= 4
         {

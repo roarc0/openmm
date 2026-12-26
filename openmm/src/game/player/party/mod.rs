@@ -4,6 +4,7 @@ pub mod creation;
 pub mod member;
 pub mod portrait;
 pub mod skills;
+pub(crate) mod turns;
 
 use bevy::prelude::*;
 use openmm_data::enums::{EvtTargetCharacter, EvtVariable};
@@ -13,6 +14,7 @@ use member::PartyMember;
 /// The active party: exactly 4 members (indices 0–3 match EvtTargetCharacter::Player1–4).
 #[derive(Resource)]
 pub struct Party {
+    pub active: usize,
     pub members: [PartyMember; 4],
     /// The character target set by the most recent ForPartyMember EVT opcode.
     pub active_target: EvtTargetCharacter,
@@ -26,7 +28,7 @@ impl Party {
             EvtTargetCharacter::Player2 => vec![1],
             EvtTargetCharacter::Player3 => vec![2],
             EvtTargetCharacter::Player4 => vec![3],
-            EvtTargetCharacter::Active => vec![0], // first member as stand-in
+            EvtTargetCharacter::Active => vec![self.active],
             EvtTargetCharacter::Party => vec![0, 1, 2, 3],
             EvtTargetCharacter::Random => vec![0], // deterministic fallback
         }
@@ -76,7 +78,8 @@ impl Default for Party {
 
         Self {
             members,
-            active_target: EvtTargetCharacter::Player1,
+            active: 0,
+            active_target: EvtTargetCharacter::Active,
         }
     }
 }

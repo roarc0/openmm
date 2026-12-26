@@ -46,6 +46,19 @@ pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
     let path = dir.join(format!("{id}.ron"));
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("Read error {}: {e}", path.display()));
     let contents = read(&path)?;
+    let decode = |s: &str| -> Result<Screen, String> {
+        let mut screen: Screen = ron::from_str(s).map_err(|e| format!("RON parse error {}: {e}", path.display()))?;
+        let mut ids = std::collections::HashSet::new();
+        for element in std::mem::take(&mut screen.elements) {
+            for child in expand_grid(element)? {
+                if !ids.insert(child.id().to_owned()) {
+                    return Err(format!("Duplicate element {} for {id}", child.id()));
+                }
+                screen.elements.push(child);
+            }
+        }
+        Ok(screen)
+    };
     if let Ok(layout) = ron::from_str::<LayoutRef>(&contents) {
         let (base, parts) = match layout {
             LayoutRef::Template(base) => (base, Vec::new()),
@@ -56,8 +69,7 @@ pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
         }
         let source = dir.join(format!("{base}.ron"));
         // Decode as a concrete screen. Nested references and cycles are invalid.
-        let mut screen: Screen =
-            ron::from_str(&read(&source)?).map_err(|e| format!("Template {} for {id}: {e}", source.display()))?;
+        let mut screen: Screen = decode(&read(&source)?)?;
         for part in parts {
             if part.is_empty() || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                 return Err(format!("Invalid screen part {part:?}"));
@@ -79,7 +91,7 @@ pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
         screen.id = id.to_owned();
         return Ok(screen);
     }
-    ron::from_str(&contents).map_err(|e| format!("RON parse error {}: {e}", path.display()))
+    decode(&contents)
 }
 
 /// Delete a screen's .ron file by ID.
@@ -185,6 +197,29 @@ pub fn load_texture_with_transparency(
 /// Expand a rectangular image grid once at load time. All copies are ordinary
 /// editable elements with the cell number substituted in IDs, bindings and actions.
 fn expand_grid(element: super::ScreenElement) -> Result<Vec<super::ScreenElement>, String> {
+    if let Some(text) = element.as_text()
+        && let Some((count, height)) = text.rows
+    {
+        if count == 0 || height == 0 || count > 1024 || !text.id.contains("{index}") {
+            return Err(format!("Invalid rows for {}", text.id));
+        }
+        return Ok((0..count)
+            .map(|i| {
+                let mut row = text.clone();
+                row.rows = None;
+                row.position.0 += (i / height) as f32 * row.size.0;
+                row.position.1 += (i % height) as f32 * row.size.1;
+                for value in [&mut row.id, &mut row.source, &mut row.value]
+                    .into_iter()
+                    .chain(row.on_click.iter_mut())
+                    .chain(row.on_hover.iter_mut())
+                {
+                    *value = value.replace("{index}", &i.to_string());
+                }
+                super::ScreenElement::Text(row)
+            })
+            .collect());
+    }
     let Some(img) = element.as_image() else {
         return Ok(vec![element]);
     };

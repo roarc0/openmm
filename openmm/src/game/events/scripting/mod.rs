@@ -14,6 +14,13 @@ pub struct EventDispatchPlugin;
 impl Plugin for EventDispatchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EventQueue>()
+            .add_message::<super::gear::Command>()
+            .add_systems(
+                Update,
+                super::gear::handle
+                    .before(super::reactions::update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_message::<super::houses::HouseAction>()
             .add_message::<super::reactions::Reaction>()
             .add_systems(Update, super::reactions::update.run_if(in_state(GameState::Game)))

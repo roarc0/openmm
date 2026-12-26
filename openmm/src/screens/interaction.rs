@@ -308,7 +308,19 @@ pub(super) fn screen_click(
         if *interaction != Interaction::Pressed {
             continue;
         }
-        let Some(screen) = layers.input_screen(&rt_elem.screen_id) else {
+        let Some(screen) = layers.input_screen(&rt_elem.screen_id).or_else(|| {
+            // Portraits remain accessible below the character and combat overlays.
+            if rt_elem.screen_id == "ingame"
+                && matches!(layers.top_modal_id(), Some("spellbook" | "chdetails" | "turnbattle"))
+            {
+                let s = layers.screens.get("ingame")?;
+                let image = s.elements.get(rt_elem.index)?.as_image()?;
+                if image.bindings.get("source")?.as_str() == "party.portrait" {
+                    return Some(s);
+                }
+            }
+            None
+        }) else {
             continue;
         };
         let elem = &screen.elements[rt_elem.index];
@@ -572,6 +584,7 @@ pub(super) struct ScreenActionParams<'w, 's> {
     pub cursor_query: Query<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
     pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
     pub map_events: Option<Res<'w, crate::game::events::MapEvents>>,
+    pub turns: MessageWriter<'w, crate::game::player::party::turns::Command>,
     pub spells: MessageWriter<'w, super::spellbook::Command>,
     pub house_commands: MessageWriter<'w, crate::game::events::houses::HouseAction>,
     pub house: Option<ResMut<'w, crate::game::ui::HouseProfile>>,
@@ -733,6 +746,9 @@ pub(super) fn process_pending_actions(
                                     .max(1)
                         }
                     }
+                }
+                Action::Party(command) => {
+                    params.turns.write(command);
                 }
                 Action::Spell(command) => {
                     params.spells.write(command);

@@ -314,3 +314,22 @@ fn shop_grid_expands_to_native_backpack_cells() {
         assert_eq!(grid[125].on_click()[0], r#"ServiceItem("125")"#);
     }
 }
+
+#[test]
+fn character_rows_bind_to_unique_properties() {
+    let all = screens();
+    for (screen, last) in [
+        ("chdetails_skills", "sheet.skill_30"),
+        ("chdetails_awards", "sheet.award_14"),
+    ] {
+        let rows = &all[screen].elements;
+        assert!(rows.iter().filter_map(|e| e.as_text()).any(|t| t.source == last));
+        assert_eq!(
+            rows.iter()
+                .map(|e| e.id())
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            rows.len()
+        );
+    }
+}

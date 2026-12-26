@@ -2,6 +2,11 @@
     id: "playing",
     kind: Hud,
     keys: {
+        "1": ["SelectMember(\"0\")"],
+        "2": ["SelectMember(\"1\")"],
+        "3": ["SelectMember(\"2\")"],
+        "4": ["SelectMember(\"3\")"],
+        "Tab": ["NextMember()"],
         "Return": [
             "EnterTurnBattle()",
         ],

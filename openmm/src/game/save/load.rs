@@ -18,6 +18,8 @@ pub fn populate_state_from_save(
     game_time: &mut GameTime,
 ) {
     let sp = &save.party;
+    party.active = 0;
+    party.active_target = openmm_data::enums::EvtTargetCharacter::Active;
 
     // ── Position ────────────────────────────────────────────────────────
     world_state.player.position = save.spawn_position;

@@ -2,6 +2,7 @@
 
 pub(crate) mod event_handlers;
 pub mod events;
+pub(crate) mod gear;
 mod guild;
 pub(crate) mod houses;
 pub(crate) mod reactions;

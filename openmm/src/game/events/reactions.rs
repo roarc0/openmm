@@ -24,6 +24,8 @@ pub(crate) enum Kind {
 #[repr(u8)]
 #[derive(Clone, Copy)]
 pub(crate) enum Cue {
+    CannotLearn = 20,
+    Learned = 21,
     Closed = 3,
     Full = 67,
     Identify = 73,

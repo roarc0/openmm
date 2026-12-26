@@ -209,9 +209,8 @@
                     texture: "icons/${member1.face}",
                 ),
             },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
+            on_click: ["Portrait(\"1\")"],
+            bindings: {"source":"party.portrait", "member":"1"},
         )),
         Image((
             id: "member2",
@@ -223,9 +222,8 @@
                     texture: "icons/${member2.face}",
                 ),
             },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
+            on_click: ["Portrait(\"2\")"],
+            bindings: {"source":"party.portrait", "member":"2"},
         )),
         Image((
             id: "member3",
@@ -237,9 +235,8 @@
                     texture: "icons/${member3.face}",
                 ),
             },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
+            on_click: ["Portrait(\"3\")"],
+            bindings: {"source":"party.portrait", "member":"3"},
         )),
         Image((
             id: "icons/BUTTREF",
@@ -273,14 +270,8 @@
                     texture: "icons/${member0.face}",
                 ),
             },
-            on_click: [
-                "ShowScreen(\"chdetails\")",
-                "ShowScreen(\"chdetails_stats\")",
-            ],
-            on_hover: [
-                "evt:Hint(\"Character Details\")",
-            ],
-            bindings: {},
+            on_click: ["Portrait(\"0\")"],
+            bindings: {"source":"party.portrait", "member":"0"},
         )),
         Image((
             id: "member0_mana",

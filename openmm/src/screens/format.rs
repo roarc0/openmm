@@ -470,6 +470,9 @@ pub struct VideoElement {
 /// A dynamic text element bound to a runtime data source.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextElement {
+    /// Column-major repetitions, using the text rectangle as the cell size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<(usize, usize)>,
     /// Scale long labels to stay inside the declared horizontal bounds.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fit_width: bool,
@@ -778,6 +781,7 @@ mod tests {
     #[test]
     fn round_trip_text_element() {
         let txt = TextElement {
+            rows: None,
             fit_width: false,
             id: "status".to_string(),
             position: (10.0, 10.0),

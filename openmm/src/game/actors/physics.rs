@@ -29,7 +29,7 @@ impl Plugin for ActorPhysicsPlugin {
             actor_gravity_system
                 .after(GameTickSet)
                 .run_if(in_state(GameState::Game))
-                .run_if(crate::game::ui::is_world_mode),
+                .run_if(crate::game::player::party::turns::simulation),
         );
     }
 }

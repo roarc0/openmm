@@ -1,5 +1,6 @@
 //! MM6 party.bin uses the same 28-byte item record for shops and backpacks.
 //! Preserve the entire record so modifiers and charges survive a purchase.
+pub mod equipment;
 use super::{character::SaveCharacter, party::SaveParty};
 
 #[cfg(test)]
@@ -194,6 +195,8 @@ impl PackItem {
 const FLAGS: usize = 20;
 impl SaveCharacter {
     pub const PACK_CELLS: usize = ROWS * COLS;
+    pub const COLUMNS: usize = COLS;
+    pub const CELL_SIZE: u32 = CELL_PIXELS;
     /// Only positive anchors are actionable. Equipment has no backpack anchor.
     pub fn pack_item(&self, cell: usize) -> Option<PackItem> {
         if cell >= Self::PACK_CELLS {
@@ -220,15 +223,7 @@ impl SaveCharacter {
         match action {
             ItemService::Identify => self.raw[at + FLAGS] |= 1,
             ItemService::Repair => self.raw[at + FLAGS] &= !2,
-            ItemService::Sell => {
-                self.raw[at..at + ITEM_SIZE].fill(0);
-                for i in 0..Self::PACK_CELLS {
-                    if i == item.cell || self.cell(i) == -(item.cell as i32 + 1) {
-                        let ptr = GRID + i * 4;
-                        self.raw[ptr..ptr + 4].fill(0);
-                    }
-                }
-            }
+            ItemService::Sell => self.consume(item),
         }
         true
     }

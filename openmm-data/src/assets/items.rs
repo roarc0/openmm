@@ -44,9 +44,9 @@ pub struct ItemInfo {
     /// Shape index (inventory grid shape).
     pub shape: u8,
     /// Inventory/doll equip X position.
-    pub equip_x: u8,
+    pub equip_x: i16,
     /// Inventory/doll equip Y position.
-    pub equip_y: u8,
+    pub equip_y: i16,
     /// Flavour text / description.
     pub notes: String,
 }

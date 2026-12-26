@@ -4,8 +4,8 @@
     on_close: ["PlaySoundNamed(\"CloseBook\")"],
     keys: {
         "Escape": ["HideScreen(\"spellbook\")"],
-        "1": ["Caster(\"0\")"], "2": ["Caster(\"1\")"],
-        "3": ["Caster(\"2\")"], "4": ["Caster(\"3\")"],
+        "1": ["SelectMember(\"0\")"], "2": ["SelectMember(\"1\")"],
+        "3": ["SelectMember(\"2\")"], "4": ["SelectMember(\"3\")"],
     },
     elements: [
         Image((id: "book", position: (8.0, 8.0), size: (460.0, 344.0), z: 40, states: {"default": (texture: "icons/book")},)),

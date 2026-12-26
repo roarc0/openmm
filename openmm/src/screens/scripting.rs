@@ -34,6 +34,7 @@ pub enum Action {
     Resident(usize),
     House(crate::game::events::houses::HouseAction),
     NpcTopic(usize),
+    Party(crate::game::player::party::turns::Command),
     Spell(super::spellbook::Command),
     DayTopic,
     MoreDialogue,
@@ -65,6 +66,21 @@ pub fn parse_action(input: &str) -> Action {
         return Action::Unknown(s.into());
     }
 
+    use crate::game::player::party::turns::Command as Turn;
+    if s == "PassTurn()" {
+        return Action::Party(Turn::Pass);
+    }
+    if s == "NextMember()" {
+        return Action::Party(Turn::Next);
+    }
+    for (name, ctor) in [
+        ("SelectMember", Turn::Select as fn(usize) -> Turn),
+        ("Portrait", Turn::Portrait),
+    ] {
+        if let Some(i) = parse_string_arg(s, name).and_then(|v| v.parse().ok()) {
+            return Action::Party(ctor(i));
+        }
+    }
     use super::spellbook::Command as Spell;
     if s == "OpenSpellbook()" {
         return Action::Spell(Spell::Open);
@@ -73,8 +89,7 @@ pub fn parse_action(input: &str) -> Action {
         return Action::Spell(Spell::Ready);
     }
     for (name, ctor) in [
-        ("Caster", Spell::Caster as fn(usize) -> Spell),
-        ("School", Spell::School),
+        ("School", Spell::School as fn(usize) -> Spell),
         ("SelectSpell", Spell::Select),
         ("InspectSpell", Spell::Inspect),
     ] {

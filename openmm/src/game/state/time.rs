@@ -191,7 +191,7 @@ impl Plugin for GameTimePlugin {
             Update,
             (
                 advance_game_time
-                    .run_if(crate::game::ui::is_world_mode)
+                    .run_if(crate::game::player::party::turns::simulation)
                     .run_if(in_state(GameState::Game)),
                 update_time_registry
                     .after(advance_game_time)

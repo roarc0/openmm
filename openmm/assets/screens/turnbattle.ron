@@ -2,6 +2,15 @@
     id: "turnbattle",
     kind: Modal,
     keys: {
+        "1": ["SelectMember(\"0\")"],
+        "2": ["SelectMember(\"1\")"],
+        "3": ["SelectMember(\"2\")"],
+        "4": ["SelectMember(\"3\")"],
+        "Tab": ["NextMember()"],
+        "Return": ["CloseWindow()"],
+        "Space": ["PassTurn()"],
+        "C": ["ShowScreen(\"spellbook\")"],
+        "I": ["ShowScreen(\"chdetails\")", "ShowScreen(\"chdetails_inventory\")"],
         "Escape": [
             "CloseWindow()",
         ],
@@ -14,7 +23,7 @@
     ],
     elements: [
         Image((
-            id: "placeholder",
+            id: "turn_hand",
             position: (439.0, 304.0),
             size: (24.0, 43.0),
             z: 5,
@@ -23,7 +32,7 @@
                     texture: "icons/newhand1",
                 ),
             },
-            on_click: [],
+            on_click: ["PassTurn()"],
             on_hover: [],
             bindings: {},
             transparent_color: "cyan",

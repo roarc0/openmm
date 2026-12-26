@@ -340,6 +340,8 @@ fn guild_award_is_a_per_character_msb_first_bit() {
     c.grant_guild_award(64);
     assert_eq!(c.to_bytes()[0x87], 0x80);
     assert!(c.has_guild_award(64));
+    assert!(c.has_award(64));
+    assert!(!c.has_award(88));
     assert!(!c.has_guild_award(65));
     c.grant_guild_award(80);
     c.reset_progression();
@@ -350,6 +352,9 @@ fn guild_award_is_a_per_character_msb_first_bit() {
 const GUILD_AWARDS: std::ops::RangeInclusive<u8> = 64..=80;
 const AWARDS_OFFSET: usize = 0x7f;
 impl SaveCharacter {
+    pub fn has_award(&self, id: u16) -> bool {
+        id < 88 && self.raw[AWARDS_OFFSET + usize::from(id / 8)] & (0x80 >> (id % 8)) != 0
+    }
     pub fn has_guild_award(&self, id: u8) -> bool {
         GUILD_AWARDS.contains(&id) && self.raw[AWARDS_OFFSET + usize::from(id / 8)] & (0x80 >> (id % 8)) != 0
     }
@@ -405,6 +410,10 @@ impl SaveCharacter {
         self.raw[SPELL_PAGE] = page as u8;
         true
     }
+    pub(super) fn learn_spell(&mut self, id: usize) {
+        self.raw[SPELL_FLAGS + id - 1] = 1;
+        self.select_school((id - 1) / PER_SCHOOL);
+    }
     pub fn knows_spell(&self, id: usize) -> bool {
         (1..=PER_SCHOOL * SCHOOLS).contains(&id) && self.raw[SPELL_FLAGS + id - 1] != 0
     }
@@ -431,3 +440,16 @@ impl SaveCharacter {
         self.raw[SPELL_PAGE] = self.spell_page().unwrap_or_default() as u8;
     }
 }
+
+#[test]
+fn action_conditions_match_mm6() {
+    for index in 0..CONDITION_COUNT {
+        assert_eq!(can_act(1 << index), !matches!(index, 2 | 12..=16));
+    }
+}
+/// Sleep, paralysis, unconsciousness, death, stone and eradication (MM6 0x4876e0).
+pub fn can_act(conditions: u32) -> bool {
+    conditions & ((1 << 2) | (0b11111 << 12)) == 0
+}
+pub const RECOVERY_PER_SECOND: f32 = 128.;
+pub const PASS_RECOVERY: i16 = 100;

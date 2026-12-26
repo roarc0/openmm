@@ -1,0 +1,365 @@
+//! EquippedItems is a second set of one-based links into the same item table as the grid.
+use super::*;
+use crate::assets::items::{ItemInfo, ItemsTable};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn character(id: u16) -> SaveCharacter {
+        let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+        let mut bytes = [0; ITEM_SIZE];
+        bytes[..2].copy_from_slice(&id.to_le_bytes());
+        bytes[8] = 42;
+        c.insert_item(&bytes, (2, 2)).unwrap();
+        c
+    }
+    #[test]
+    fn move_is_atomic_and_roundtrips_links() {
+        let mut c = character(66);
+        let before = c.to_bytes();
+        assert!(!c.place(Location::Pack(0), 13, (2, 2)));
+        assert_eq!(before, c.to_bytes());
+        assert!(c.place(Location::Pack(0), 1, (2, 2)));
+        assert_eq!((c.cell(0), c.cell(1), c.cell(16)), (0, 1, -2));
+        assert!(c.place(Location::Pack(1), 1, (2, 2)));
+        assert!(!c.place(Location::Pack(1), usize::MAX, (1, 1)));
+    }
+    #[test]
+    #[ignore = "requires installed MM6 items"]
+    fn native_gear_and_books() {
+        let assets = crate::assets::test_lod().unwrap();
+        let db = assets.data().items_table.as_ref().unwrap();
+        assert_eq!(db.get(1).unwrap().equip_x, 499);
+        assert_eq!(db.get(115).unwrap().equip_y, 289);
+        let mut c = character(66);
+        let item = c.pack_item(0).unwrap();
+        assert_eq!(c.equip(item, db, None), Err(Failure::Skill));
+        c.skills[9] = 1;
+        assert_eq!(c.equip(item, db, None), Ok(Slot::Armor));
+        assert!(c.pack_item(0).is_none());
+        let mut c = SaveCharacter::parse(&c.to_bytes());
+        assert_eq!(c.equipped(Slot::Armor), Some(66));
+        assert_eq!(c.raw[0x1434], 1);
+        assert_eq!(c.raw[ITEMS + 24], 4);
+        assert!(!c.place(Location::Worn(Slot::Armor), 125, (2, 2)));
+        assert!(c.place(Location::Worn(Slot::Armor), 28, (2, 2)));
+        assert_eq!(c.raw[ITEMS + 24], 0);
+        assert_eq!(c.raw[ITEMS + 8], 42);
+        assert!(c.equipped(Slot::Armor).is_none());
+        let mut c = character(11);
+        let item = c.pack_item(0).unwrap();
+        c.skills[1] = 0x44;
+        assert_eq!(c.equip(item, db, Some(Slot::OffHand)), Err(Failure::Skill));
+        c.skills[1] = 0x88;
+        c.equip(item, db, Some(Slot::OffHand)).unwrap();
+        assert_eq!(c.equipped(Slot::OffHand), Some(11));
+        let mut c = character(115);
+        c.equip(c.pack_item(0).unwrap(), db, None).unwrap();
+        let mut replacement = [0; ITEM_SIZE];
+        replacement[0] = 119;
+        c.insert_item(&replacement, (2, 2)).unwrap();
+        let old = c.to_bytes();
+        let boots = c.pack_item(0).unwrap();
+        assert_eq!(
+            c.change_gear(boots, db, None, |_| Some((15, 1))),
+            Err(Failure::Occupied)
+        );
+        assert_eq!(c.to_bytes(), old);
+        c.change_gear(boots, db, None, |_| Some((2, 2))).unwrap();
+        assert_eq!(c.equipped(Slot::Boots), Some(119));
+        assert_eq!(c.pack_item(0).unwrap().id, 115);
+        let mut c = character(305);
+        let book = c.pack_item(0).unwrap();
+        assert_eq!(c.read_book(book, db), Err(Failure::Skill));
+        c.skills[12] = 1;
+        assert_eq!(c.read_book(book, db), Ok(6));
+        assert!(c.knows_spell(6));
+        assert_eq!(c.cell(15), 0);
+        assert_eq!(c.read_book(book, db), Err(Failure::Invalid));
+        let mut c = character(398);
+        c.skills[20] = 1;
+        assert_eq!(c.read_book(c.pack_item(0).unwrap(), db), Ok(99));
+        let mut c = character(300);
+        c.skills[12] = 1;
+        c.initialize_spells();
+        assert_eq!(c.read_book(c.pack_item(0).unwrap(), db), Err(Failure::Known));
+        assert!(c.pack_item(0).is_some());
+        let mut c = character(121);
+        assert_eq!(c.equip(c.pack_item(0).unwrap(), db, Some(Slot::Ring6)), Ok(Slot::Ring6));
+        assert_eq!(c.equipped(Slot::Ring6), Some(121));
+    }
+}
+
+const EQUIPPED: usize = 0x1428;
+const BODY_LOCATION: usize = 24;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+pub enum Slot {
+    OffHand,
+    MainHand,
+    Bow,
+    Armor,
+    Helm,
+    Belt,
+    Cloak,
+    Gloves,
+    Boots,
+    Amulet,
+    Ring1,
+    Ring2,
+    Ring3,
+    Ring4,
+    Ring5,
+    Ring6,
+}
+impl Slot {
+    pub const RINGS: [Slot; 6] = [
+        Self::Ring1,
+        Self::Ring2,
+        Self::Ring3,
+        Self::Ring4,
+        Self::Ring5,
+        Self::Ring6,
+    ];
+    pub const ALL: [Slot; 16] = [
+        Self::OffHand,
+        Self::MainHand,
+        Self::Bow,
+        Self::Armor,
+        Self::Helm,
+        Self::Belt,
+        Self::Cloak,
+        Self::Gloves,
+        Self::Boots,
+        Self::Amulet,
+        Self::Ring1,
+        Self::Ring2,
+        Self::Ring3,
+        Self::Ring4,
+        Self::Ring5,
+        Self::Ring6,
+    ];
+    fn offset(self) -> usize {
+        EQUIPPED + self as usize * 4
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Location {
+    Pack(usize),
+    Worn(Slot),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    Invalid,
+    Skill,
+    Occupied,
+    Known,
+    Broken,
+}
+
+impl ItemInfo {
+    pub fn book_spell(&self) -> Option<usize> {
+        const FIRST: u16 = 300;
+        let id = usize::from(self.id.checked_sub(FIRST)?) + 1;
+        (self.equip_stat.eq_ignore_ascii_case("book")
+            && id <= crate::save::character::PER_SCHOOL * crate::save::character::SCHOOLS)
+            .then_some(id)
+    }
+    pub fn can_dual_wield(&self, c: &SaveCharacter) -> bool {
+        self.equip_stat.eq_ignore_ascii_case("weapon")
+            && ((self.skill_group.eq_ignore_ascii_case("sword") && c.skills[1] & 0x80 != 0)
+                || (self.skill_group.eq_ignore_ascii_case("dagger") && c.skills[2] & 0xc0 != 0))
+    }
+    fn gear_slot(&self) -> Option<Slot> {
+        Some(match self.equip_stat.to_ascii_lowercase().as_str() {
+            "weapon" | "weapon1or2" | "weapon2" | "weaponw" => Slot::MainHand,
+            "shield" => Slot::OffHand,
+            "missile" => Slot::Bow,
+            "armor" => Slot::Armor,
+            "helm" => Slot::Helm,
+            "belt" => Slot::Belt,
+            "cloak" => Slot::Cloak,
+            "gauntlets" => Slot::Gloves,
+            "boots" => Slot::Boots,
+            "amulet" => Slot::Amulet,
+            "ring" => Slot::Ring1,
+            _ => return None,
+        })
+    }
+}
+impl SaveCharacter {
+    fn link(&self, slot: Slot) -> Option<usize> {
+        let at = slot.offset();
+        let index = (u32::from_le_bytes(self.raw[at..at + 4].try_into().ok()?) as usize).checked_sub(1)?;
+        (index < ITEM_COUNT).then_some(index)
+    }
+    pub fn equipped(&self, slot: Slot) -> Option<u16> {
+        number(&self.raw[ITEMS + self.link(slot)? * ITEM_SIZE..])
+    }
+    fn clear_anchor(&mut self, cell: usize) {
+        for i in 0..Self::PACK_CELLS {
+            if i == cell || self.cell(i) == -(cell as i32 + 1) {
+                let at = GRID + i * 4;
+                self.raw[at..at + 4].fill(0);
+            }
+        }
+    }
+    pub fn place(&mut self, from: Location, to: usize, (w, h): (usize, usize)) -> bool {
+        if to >= Self::PACK_CELLS || w == 0 || h == 0 || w > COLS - to % COLS || h > ROWS - to / COLS {
+            return false;
+        }
+        let record = match from {
+            Location::Pack(i) => self.pack_item(i).map(|p| p.record),
+            Location::Worn(slot) => self.link(slot),
+        };
+        let Some(record) = record else { return false };
+        let cells = || (0..h).flat_map(|y| (0..w).map(move |x| to + y * COLS + x));
+        if cells()
+            .any(|i| self.cell(i) != 0 && !matches!(from,Location::Pack(old) if i==old||self.cell(i)==-(old as i32+1)))
+        {
+            return false;
+        }
+        match from {
+            Location::Pack(i) => self.clear_anchor(i),
+            Location::Worn(slot) => {
+                self.raw[slot.offset()..slot.offset() + 4].fill(0);
+                self.raw[ITEMS + record * ITEM_SIZE + BODY_LOCATION] = 0;
+            }
+        }
+        for i in cells() {
+            let v = if i == to { record as i32 + 1 } else { -(to as i32 + 1) };
+            self.raw[GRID + i * 4..GRID + i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        true
+    }
+    pub fn equip(&mut self, item: PackItem, db: &ItemsTable, preferred: Option<Slot>) -> Result<Slot, Failure> {
+        self.change_gear(item, db, preferred, |_| None)
+    }
+    pub fn change_gear(
+        &mut self,
+        item: PackItem,
+        db: &ItemsTable,
+        preferred: Option<Slot>,
+        size: impl FnOnce(&ItemInfo) -> Option<(usize, usize)>,
+    ) -> Result<Slot, Failure> {
+        if self.pack_item(item.cell) != Some(item) {
+            return Err(Failure::Invalid);
+        }
+        let info = db.get(item.id).ok_or(Failure::Invalid)?;
+        let mut slot = info.gear_slot().ok_or(Failure::Invalid)?;
+        if item.broken() {
+            return Err(Failure::Broken);
+        }
+        const SKILLS: [&str; 12] = [
+            "Staff", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Blaster", "Shield", "Leather", "Chain", "Plate",
+        ];
+        if let Some(i) = SKILLS.iter().position(|s| info.skill_group.eq_ignore_ascii_case(s))
+            && self.skills[i] == 0
+        {
+            return Err(Failure::Skill);
+        }
+        if slot == Slot::MainHand && preferred == Some(Slot::OffHand) {
+            if !info.can_dual_wield(self) {
+                return Err(Failure::Skill);
+            }
+            slot = Slot::OffHand;
+        }
+        if slot == Slot::Ring1 {
+            slot = preferred
+                .filter(|s| Slot::RINGS.contains(s))
+                .or_else(|| Slot::RINGS.into_iter().find(|&s| self.link(s).is_none()))
+                .ok_or(Failure::Occupied)?;
+        }
+        if preferred.is_some_and(|p| p != slot)
+            || (info.equip_stat.eq_ignore_ascii_case("weapon2") && self.link(Slot::OffHand).is_some())
+            || (slot == Slot::OffHand
+                && self
+                    .equipped(Slot::MainHand)
+                    .and_then(|id| db.get(id))
+                    .is_some_and(|m| m.equip_stat.eq_ignore_ascii_case("weapon2")))
+        {
+            return Err(Failure::Occupied);
+        }
+        if let Some(old) = self.link(slot) {
+            let footprint = self
+                .equipped(slot)
+                .and_then(|id| db.get(id))
+                .and_then(size)
+                .ok_or(Failure::Occupied)?;
+            // Try the vacated area first. No links on the original change until both items fit.
+            let mut next = self.clone();
+            next.clear_anchor(item.cell);
+            if old == item.record
+                || !std::iter::once(item.cell)
+                    .chain(0..Self::PACK_CELLS)
+                    .any(|cell| next.place(Location::Worn(slot), cell, footprint))
+            {
+                return Err(Failure::Occupied);
+            }
+            *self = next;
+        } else {
+            self.clear_anchor(item.cell);
+        }
+
+        self.raw[slot.offset()..slot.offset() + 4].copy_from_slice(&(item.record as u32 + 1).to_le_bytes());
+        self.raw[ITEMS + item.record * ITEM_SIZE + BODY_LOCATION] = slot as u8 + 1;
+        Ok(slot)
+    }
+    pub fn read_book(&mut self, item: PackItem, db: &ItemsTable) -> Result<usize, Failure> {
+        if self.pack_item(item.cell) != Some(item) {
+            return Err(Failure::Invalid);
+        }
+        let id = db.get(item.id).and_then(ItemInfo::book_spell).ok_or(Failure::Invalid)?;
+        if item.broken() {
+            return Err(Failure::Broken);
+        }
+        if self.knows_spell(id) {
+            return Err(Failure::Known);
+        }
+        if self.school_skill((id - 1) / crate::save::character::PER_SCHOOL) == 0 {
+            return Err(Failure::Skill);
+        }
+        self.consume(item);
+        self.learn_spell(id);
+        Ok(id)
+    }
+}
+
+#[test]
+fn transfer_requires_space_before_the_source_is_removed() {
+    let mut source = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    let mut recipient = source.clone();
+    source
+        .insert_item(
+            &[
+                1, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            ],
+            (1, 1),
+        )
+        .unwrap();
+    let item = source.pack_item(0).unwrap();
+    assert!(!source.give(item, &mut recipient, (15, 1)));
+    assert!(source.give(item, &mut recipient, (1, 1)));
+    assert!(!source.give(item, &mut recipient, (1, 1)));
+    assert_eq!(recipient.raw[ITEMS + 8], 9);
+    assert_eq!(recipient.item_ids().count(), 1);
+    assert!(source.pack_item(0).is_none());
+}
+impl SaveCharacter {
+    pub fn give(&mut self, item: PackItem, to: &mut Self, size: (usize, usize)) -> bool {
+        if self.pack_item(item.cell) != Some(item) {
+            return false;
+        }
+        let at = ITEMS + item.record * ITEM_SIZE;
+        if to.insert_item(&self.raw[at..at + ITEM_SIZE], size).is_none() {
+            return false;
+        }
+        self.consume(item);
+        true
+    }
+    pub(super) fn consume(&mut self, item: PackItem) {
+        let at = ITEMS + item.record * ITEM_SIZE;
+        self.raw[at..at + ITEM_SIZE].fill(0);
+        self.clear_anchor(item.cell);
+    }
+}

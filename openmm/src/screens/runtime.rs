@@ -33,7 +33,37 @@ impl Plugin for ScreenRuntimePlugin {
 
         app.add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()
+            .add_systems(
+                Update,
+                super::inventory::details::update
+                    .after(crate::game::player::party::turns::update)
+                    .before(text_update)
+                    .run_if(in_state(GameState::Game)),
+            )
+            .add_systems(
+                Update,
+                super::inventory::update
+                    .after(crate::game::player::party::turns::update)
+                    .before(crate::game::events::gear::handle)
+                    .before(text_update)
+                    .run_if(in_state(GameState::Game)),
+            )
+            .add_systems(
+                Update,
+                super::bindings::portraits
+                    .after(crate::game::player::party::turns::update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_message::<CreationAction>()
+            .init_resource::<crate::game::player::party::turns::Round>()
+            .add_message::<crate::game::player::party::turns::Command>()
+            .add_systems(
+                Update,
+                crate::game::player::party::turns::update
+                    .after(process_pending_actions)
+                    .before(super::spellbook::update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_message::<super::spellbook::Command>()
             .add_systems(
                 Update,

@@ -54,7 +54,7 @@ impl Plugin for ActorCombatPlugin {
                 (monster_attack_system, monster_die_system, dying_to_dead_system)
                     .after(GameTickSet)
                     .run_if(in_state(GameState::Game))
-                    .run_if(crate::game::ui::is_world_mode),
+                    .run_if(crate::game::player::party::turns::simulation),
             );
     }
 }

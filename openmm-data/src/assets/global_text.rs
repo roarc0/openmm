@@ -5,6 +5,30 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, Debug)]
 #[repr(u16)]
 pub enum Label {
+    Might = 144,
+    Intellect = 116,
+    Personality = 163,
+    Endurance = 75,
+    Speed = 211,
+    Accuracy = 1,
+    Luck = 136,
+    HitPoints = 108,
+    SpellPoints = 212,
+    Level = 131,
+    Experience = 83,
+    SkillPoints = 207,
+    QuickSpell = 172,
+    Fire = 87,
+    Electricity = 71,
+    Cold = 43,
+    Poison = 166,
+    Magic = 138,
+    Expert = 433,
+    Master = 432,
+    AlreadyKnown = 380,
+    NeedSchool = 381,
+    NeedSkill = 67,
+    Broken = 32,
     Balance = 25,
     Buy = 33,
     Sell = 540,
@@ -87,5 +111,19 @@ impl GlobalText {
             _ => return None,
         };
         self.0.get(&(id as u16)).map(String::as_str)
+    }
+}
+
+impl GlobalText {
+    pub fn skill_rank(&self, skill: u8) -> String {
+        let mastery = if skill & 0x80 != 0 {
+            Some(Label::Master)
+        } else if skill & 0x40 != 0 {
+            Some(Label::Expert)
+        } else {
+            None
+        };
+        let suffix = mastery.and_then(|m| self.get(m)).unwrap_or_default();
+        format!("{} {}", suffix, skill & 0x3f).trim().to_owned()
     }
 }
