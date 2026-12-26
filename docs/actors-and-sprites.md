@@ -287,7 +287,7 @@ Run `cargo run -p openmm-data --example test_npc` to inspect the installed outdo
 
 ### Trigger conditions
 
-- Keys: `KeyE`, `Enter`, left mouse click, or gamepad East.
+- Keys: `KeyE`, `Enter`, left mouse click, or gamepad West, East or RightThumb (center-screen targeting).
 - Close range (no ray): `INTERACT_RANGE = 250` units.
 - Ray range: `RAYCAST_RANGE = 2000` units, cone with `RAY_ANGLE_TAN = 0.12` (~7°), minimum perpendicular threshold `RAY_MIN_PERP = 60`.
 

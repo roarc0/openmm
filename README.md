@@ -245,6 +245,24 @@ Use `--reflective-water false` to override the config for one run.
 | **Tab** | Cycle through ready party members |
 | **F1** | Toggle developer console |
 
+### Controller
+
+| Xbox | PlayStation | Action |
+|------|-------------|--------|
+| Left / right stick | Left / right stick | Move / look |
+| X, B or right stick click | Square, Circle or R3 | Interact with the target at the center of the screen |
+| RB or RT | R1 or R2 | Attack |
+| LB or LT | L1 or L2 | Cast the ready spell |
+| Y | Triangle | Cycle through ready party members |
+| D-pad ← ↑ ↓ → | D-pad ← ↑ ↓ → | Select party member 1, 2, 3 or 4 respectively |
+| A | Cross | Jump in real time or pass in turn-based combat |
+| Start | Options | Enter or leave turn-based combat |
+| Select / View | Select / Share | Toggle flight |
+| A or B | Cross or Circle | Leave a conversation, building or chest |
+
+In flight, RT/R2 climbs and LT/L2 descends. Use RB/R1 to attack and LB/L1 to cast.
+Press once per action. Combat follows the same recovery rules as keyboard input.
+
 ## Developer Console
 
 Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).

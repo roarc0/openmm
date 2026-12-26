@@ -397,10 +397,39 @@ fn resolve_click_sound_id(click_sound: &str, sound_manager: Option<&crate::game:
     })
 }
 
-/// Check keyboard shortcuts defined in all active screens.
+/// Reuse the active HUD's actions without simulating keyboard input. In particular,
+/// Return would also interact with the world and A/S would move the party.
+fn gamepad_shortcut(pad: &Gamepad, battle: bool, flying: bool) -> Option<&'static str> {
+    use GamepadButton::*;
+    let pressed = |button| pad.just_pressed(button);
+    if pressed(RightTrigger) || (!flying && pressed(RightTrigger2)) {
+        return Some("A");
+    }
+    if pressed(LeftTrigger) || (!flying && pressed(LeftTrigger2)) {
+        return Some("S");
+    }
+    if battle && pressed(South) {
+        return Some("Space");
+    }
+    [
+        (North, "Tab"),
+        (Start, "Return"),
+        (DPadLeft, "1"),
+        (DPadUp, "2"),
+        (DPadDown, "3"),
+        (DPadRight, "4"),
+    ]
+    .into_iter()
+    .find_map(|(button, key)| pressed(button).then_some(key))
+}
+
+/// Check keyboard shortcuts first, then controller actions on the active gameplay screen.
 pub(super) fn screen_keys(
     creation: Option<Res<crate::game::ui::party_creation::PartyCreationState>>,
     keys: Res<ButtonInput<KeyCode>>,
+    gamepads: Query<&Gamepad>,
+    ui: Res<crate::game::ui::UiState>,
+    world: Option<Res<crate::game::state::WorldState>>,
     layers: Res<ScreenLayers>,
     mut actions: Option<MessageWriter<ScreenActions>>,
     console_state: Option<Res<super::debug::console::ConsoleState>>,
@@ -427,6 +456,24 @@ pub(super) fn screen_keys(
                 return; // one key per frame
             }
         }
+    }
+
+    let (screen, battle) = match (ui.mode, layers.top_modal_id()) {
+        (UiMode::World, None) => ("playing", false),
+        (UiMode::TurnBattle, Some("turnbattle")) => ("turnbattle", true),
+        _ => return,
+    };
+    // A targeted interaction can itself issue an attack. Never add a second, untargeted one.
+    if !battle && gamepads.iter().any(crate::game::interaction::gamepad_interact) {
+        return;
+    }
+    let flying = world.is_some_and(|w| w.player.fly_mode);
+    if let Some(key) = gamepads.iter().find_map(|pad| gamepad_shortcut(pad, battle, flying))
+        && let Some(bindings) = layers.input_screen(screen).and_then(|s| s.keys.get(key))
+    {
+        actions.try_write(ScreenActions {
+            actions: bindings.clone(),
+        });
     }
 }
 

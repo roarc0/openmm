@@ -132,6 +132,10 @@ impl Plugin for InteractionPlugin {
 
 // --- Helpers ---
 
+pub(crate) fn gamepad_interact(pad: &Gamepad) -> bool {
+    pad.any_just_pressed([GamepadButton::West, GamepadButton::East, GamepadButton::RightThumb])
+}
+
 pub(crate) fn check_interact_input(
     keys: &ButtonInput<KeyCode>,
     mouse: &ButtonInput<MouseButton>,
@@ -139,9 +143,7 @@ pub(crate) fn check_interact_input(
 ) -> (bool, bool, bool) {
     let key = keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::Enter);
     let click = mouse.just_pressed(MouseButton::Left);
-    let gamepad = gamepads
-        .iter()
-        .any(|gp| gp.just_pressed(bevy::input::gamepad::GamepadButton::East));
+    let gamepad = gamepads.iter().any(gamepad_interact);
     (key, click, gamepad)
 }
 
@@ -168,9 +170,11 @@ fn interaction_input(
     layers: Res<crate::screens::runtime::ScreenLayers>,
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
+    console: Option<Res<crate::screens::debug::console::ConsoleState>>,
     mut actions: Option<MessageWriter<ScreenActions>>,
 ) {
-    if !keys.just_pressed(KeyCode::Escape)
+    if !console.is_some_and(|c| c.open)
+        && !keys.just_pressed(KeyCode::Escape)
         && !keys.get_just_pressed().any(|key| layers.binds_key(*key))
         && check_exit_input(&keys, &gamepads)
         && let Some(ref mut actions) = actions
@@ -178,5 +182,29 @@ fn interaction_input(
         actions.write(ScreenActions {
             actions: vec!["CloseWindow()".into()],
         });
+    }
+}
+
+#[test]
+fn gamepad_interaction_reaches_the_world_picker_once_per_press() {
+    use bevy::ecs::system::RunSystemOnce;
+    let mut world = World::new();
+    let id = world.spawn(Gamepad::default()).id();
+    let interact = |pads: Query<&Gamepad>| check_interact_input(&default(), &default(), &pads).2;
+    for button in [
+        GamepadButton::West,
+        GamepadButton::East,
+        GamepadButton::RightThumb,
+        GamepadButton::RightTrigger,
+    ] {
+        let mut pad = world.get_mut::<Gamepad>(id).unwrap();
+        pad.digital_mut().reset_all();
+        pad.digital_mut().press(button);
+        assert_eq!(
+            world.run_system_once(interact).unwrap(),
+            button != GamepadButton::RightTrigger
+        );
+        world.get_mut::<Gamepad>(id).unwrap().digital_mut().clear();
+        assert!(!world.run_system_once(interact).unwrap());
     }
 }

@@ -29,7 +29,7 @@ Default values from `PlayerSettings`:
 - Fly mode: toggle with Home or gamepad Select, climb with Insert and descend with Page Up; stored in `WorldState.player.fly_mode`
 - `MouseLookEnabled` resource: initialized from `cfg.mouse_look`, toggled at runtime with CapsLock (if `cfg.capslock_toggle_mouse_look`)
 - `MouseSensitivity` resource: adjusted with Home (increase) / End (decrease) in 5-unit steps
-- Gamepad: left stick moves, right stick looks. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback
+- Gamepad: left stick moves, right stick looks. See [controller bindings](../README.md#controller) for combat and flight controls. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback
 - In-game HUD hotkeys: `Q` opens `quests`, `R` opens `ingame_menu_rest`, `C` opens `spellbook`, `I` opens character inventory (`chdetails` + `chdetails_inventory`)
 - In-game HUD hotkeys: `A`/`S` = attack placeholder (`PlaySoundNamed("Pending")`), `Space` = loot placeholder (`PlaySoundNamed("Pending")`)
 - In-game HUD hotkeys: `T` opens `ingame_menu_calendar`, `Z` opens `reputation`, `M` opens `ingame_menu_map`

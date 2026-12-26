@@ -514,3 +514,69 @@ fn npc_reply_is_one_unpaged_message() {
             .any(|t| t.source == "npc.greeting" && t.on_click.is_empty())
     );
 }
+
+#[test]
+fn gamepad_uses_gameplay_actions_and_respects_flight_and_modals() {
+    use super::{debug::console::ConsoleState, interaction::screen_keys, runtime::ScreenActions};
+    use crate::game::{
+        state::WorldState,
+        ui::{UiMode, UiState},
+    };
+    use GamepadButton::*;
+    use bevy::prelude::*;
+
+    let all = screens();
+    let mut app = App::new();
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ScreenLayers>()
+        .init_resource::<WorldState>()
+        .init_resource::<UiState>()
+        .init_resource::<ConsoleState>()
+        .add_message::<ScreenActions>()
+        .add_systems(Update, screen_keys);
+    let id = app.world_mut().spawn(Gamepad::default()).id();
+    let mut press = |mode: UiMode, screen: &str, flying, console, button| {
+        let w = app.world_mut();
+        w.resource_mut::<UiState>().mode = mode;
+        w.resource_mut::<WorldState>().player.fly_mode = flying;
+        w.resource_mut::<ConsoleState>().open = console;
+        let mut layers = w.resource_mut::<ScreenLayers>();
+        layers.order = vec![screen.into()];
+        layers.screens.clear();
+        layers.screens.insert(screen.into(), all[screen].clone());
+        let mut pad = w.get_mut::<Gamepad>(id).unwrap();
+        pad.digital_mut().reset_all();
+        pad.digital_mut().press(button);
+        app.update();
+        app.world_mut()
+            .resource_mut::<Messages<ScreenActions>>()
+            .drain()
+            .flat_map(|m| m.actions)
+            .collect::<Vec<_>>()
+    };
+    for (mode, screen) in [(UiMode::World, "playing"), (UiMode::TurnBattle, "turnbattle")] {
+        assert_eq!(press(mode, screen, false, false, RightTrigger2), ["Attack()"]);
+        assert_eq!(press(mode, screen, false, false, LeftTrigger2), ["CastReadySpell()"]);
+        assert_eq!(press(mode, screen, true, false, RightTrigger), ["Attack()"]);
+        assert_eq!(press(mode, screen, true, false, LeftTrigger), ["CastReadySpell()"]);
+        assert_eq!(press(mode, screen, false, false, North), ["NextMember()"]);
+        assert_eq!(press(mode, screen, false, false, DPadRight), [r#"SelectMember("3")"#]);
+        assert!(press(mode, screen, false, true, RightTrigger).is_empty());
+    }
+    for button in [LeftTrigger2, RightTrigger2, West, East, South] {
+        assert!(press(UiMode::World, "playing", true, false, button).is_empty());
+    }
+    assert!(press(UiMode::World, "spellbook", false, false, RightTrigger).is_empty());
+    assert_eq!(
+        press(UiMode::TurnBattle, "turnbattle", false, false, South),
+        ["PassTurn()"]
+    );
+    assert_eq!(
+        press(UiMode::World, "playing", false, false, Start),
+        ["EnterTurnBattle()"]
+    );
+    assert_eq!(
+        press(UiMode::TurnBattle, "turnbattle", false, false, Start),
+        ["CloseWindow()"]
+    );
+}
