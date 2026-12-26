@@ -18,7 +18,7 @@ const CLASS_OFFSET: usize = 0x0012;
 const STATS_OFFSET: usize = 0x0014; // 7 × (base i16, bonus i16) = 28 bytes
 const STAT_COUNT: usize = 7;
 const STAT_PAIR_SIZE: usize = 4; // base i16 + bonus i16
-const LEVEL_OFFSET: usize = 0x001C;
+const LEVEL_OFFSET: usize = 0x0032;
 const SKILLS_OFFSET: usize = 0x0060;
 const SKILLS_LEN: usize = 31;
 const RESISTANCES_OFFSET: usize = 0x1254; // 5 × (base i16, bonus i16) = 20 bytes
@@ -34,17 +34,17 @@ const EXPERIENCE_OFFSET: usize = 0x1420;
 #[derive(Debug, Clone)]
 pub struct SaveCharacter {
     /// Raw bytes for round-trip serialization.
-    raw: Vec<u8>,
+    pub(super) raw: Vec<u8>,
 
     pub face: u8,
     pub name: String,
     /// 0 = male, 1 = female.
     pub sex: u8,
-    /// Class index (e.g. 9 = Paladin, 12 = ?, 3 = ?, 6 = Knight).
+    /// Class index, grouped by family with three promotion tiers.
     pub class: u8,
     /// Base character level.
     pub level: i16,
-    /// Base stats: Might, Intellect, Personality, Endurance, Accuracy, Speed, Luck.
+    /// Base stats: Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck.
     pub base_stats: [i16; STAT_COUNT],
     /// Bonus stats (same order as base_stats).
     pub stat_bonuses: [i16; STAT_COUNT],
@@ -249,5 +249,84 @@ mod tests {
                 i
             );
         }
+    }
+}
+
+#[test]
+fn level_is_independent_of_personality() {
+    let mut raw = [0; CHARACTER_SIZE];
+    raw[0x1c] = 15;
+    raw[0x32] = 3;
+    let mut member = SaveCharacter::parse(&raw);
+    assert_eq!(member.level, 3);
+    member.level = 7;
+    let saved = member.to_bytes();
+    assert_eq!((saved[0x1c], saved[0x32]), (15, 7));
+}
+
+#[test]
+fn temple_timers_roundtrip_and_clear_without_touching_skill_points() {
+    let mut raw = [0; CHARACTER_SIZE];
+    raw[CONDITIONS_OFFSET..CONDITIONS_OFFSET + 8].copy_from_slice(&368640_i64.to_le_bytes());
+    let mut c = SaveCharacter::parse(&raw);
+    c.skill_points = 19;
+    assert_eq!(c.condition_mask(), 1);
+    assert_eq!(c.healing_factor(1), 2);
+    assert_eq!(c.healing_factor(0), 1);
+    assert_eq!(c.healing_factor(1 << 14), 5);
+    assert_eq!(c.healing_factor(1 << 16), 10);
+    c.clear_conditions();
+    let restored = SaveCharacter::parse(&c.to_bytes());
+    assert_eq!(restored.condition_mask(), 0);
+    assert_eq!(restored.skill_points, 19);
+}
+
+const CONDITIONS_OFFSET: usize = 0x1380;
+const CONDITION_COUNT: usize = 17;
+const DEAD: usize = 14;
+const STONE: usize = 15;
+const ERADICATED: usize = 16;
+
+impl SaveCharacter {
+    fn condition_timer(&self, index: usize) -> i64 {
+        let start = CONDITIONS_OFFSET + index * 8;
+        i64::from_le_bytes(self.raw[start..start + 8].try_into().unwrap())
+    }
+    pub fn condition_mask(&self) -> u32 {
+        (0..CONDITION_COUNT)
+            .filter(|&i| self.condition_timer(i) != 0)
+            .fold(0, |mask, i| mask | (1 << i))
+    }
+    pub fn clear_conditions(&mut self) {
+        self.raw[CONDITIONS_OFFSET..CONDITIONS_OFFSET + 8 * CONDITION_COUNT].fill(0);
+    }
+    /// MM6 0x49e910. Only active conditions contribute. An EVT condition
+    /// without a saved timer starts at the minimum price.
+    pub fn healing_factor(&self, mask: u32) -> i32 {
+        const TICKS_PER_DAY: i64 = 24 * 60 * 256;
+        let active = |i: usize| mask & (1u32 << i) != 0;
+        let factor = |i| ((self.condition_timer(i).max(0) / TICKS_PER_DAY) % 7) as i32 + 1;
+        for i in [ERADICATED, STONE, DEAD] {
+            if active(i) {
+                return factor(i) * if i == ERADICATED { 10 } else { 5 };
+            }
+        }
+        (0..DEAD).filter(|&i| active(i)).map(factor).max().unwrap_or(1)
+    }
+    pub fn level_bonus(&self) -> i16 {
+        i16::from_le_bytes(self.raw[LEVEL_OFFSET + 2..LEVEL_OFFSET + 4].try_into().unwrap())
+    }
+    pub fn vitals_bonus(&self) -> (i8, i8) {
+        (self.raw[0x1578] as i8, self.raw[0x157a] as i8)
+    }
+    pub fn reset_progression(&mut self) {
+        self.clear_conditions();
+        self.raw[LEVEL_OFFSET + 2..LEVEL_OFFSET + 4].fill(0);
+        self.raw[0x1578] = 0;
+        self.raw[0x157a] = 0;
+        self.stat_bonuses.fill(0);
+        self.skill_points = 0;
+        self.experience = 0;
+        self.recovery_delay = 0;
     }
 }

@@ -56,6 +56,17 @@ pub struct PartyMember {
 }
 
 impl PartyMember {
+    pub fn refresh_maxima(
+        &mut self,
+        growth: Option<&openmm_data::assets::progression::Growth>,
+        saved: &openmm_data::save::character::SaveCharacter,
+    ) {
+        if let Some((hp, sp)) = growth.and_then(|table| table.maxima(saved)) {
+            self.max_hp = hp.max(self.hp);
+            self.max_sp = sp.max(self.sp);
+        }
+    }
+
     pub fn new(name: impl Into<String>, class: Class, portrait: super::portrait::PortraitId, level: u8) -> Self {
         Self {
             name: name.into(),

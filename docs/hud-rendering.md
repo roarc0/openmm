@@ -46,7 +46,7 @@ Screen input follows insertion order from front to back. The top modal and the l
 - Open `chdetails` and one of `chdetails_stats`, `chdetails_skills`, `chdetails_inventory` or `chdetails_awards` in one batch. The parent closes the tabs with `on_close`. A default tab in `on_load` would arrive a frame late.
 - I opens inventory. C opens the spellbook. M, T and Q use the same routes as the corresponding map, calendar and quest buttons. R opens rest. On the title screen N and L follow the New and Load buttons.
 - The outdoor overview shares the minimap texture through `map.overview`. The calendar reads the current time, day, month and year.
-- Escape and the close button use the current screen actions. E, Enter and the south/east gamepad buttons also request `CloseWindow()` in building, chest and NPC modes.
+- Escape and the close button use the current screen actions. Unbound E, Enter and the south/east gamepad buttons also request `CloseWindow()` in building, chest and NPC modes.
 
 ### MM6 book reference
 
@@ -70,9 +70,25 @@ The RON implementation is partial. It uses the installed book images and fonts. 
 
 A RON file containing only `Template("building")` uses the full layout from `building.ron` under the variant's own file ID. References must point directly to a concrete screen. Saving a variant in the editor creates a standalone copy. Edit the base to update all linked variants.
 
-`SpeakInHouse` supplies the resolved interior image through `house.interior` and exposes the name, proprietor, title and hours from the house table. Only the background and existing exit control are shown by the shared template. The game-specific building panels, transactions and schedule enforcement are incomplete.
+A screen may also use `Compose(base: "building", parts: ["shop_services", "armor_rack"])`. Parts live in `screens/parts/` and supply additional elements, key bindings and lifecycle actions in order. The base owns the modal kind and music. Duplicate element IDs fail loading. Saving from the editor materializes a standalone variant. For long localized labels, `fit_width: true` scales the bitmap font down to fit the element.
+
+`SpeakInHouse` checks the current hour against the installed 2DEvents schedule. The closing hour is exclusive. Overnight service wraps through midnight. A closed door leaves the world active, displays GLOBAL.TXT 414 in the footer for two seconds and requests an available Closed voice line for the first party portrait. Hours stay out of the side panel.
+
+The data provider reads HouseMovies from the installed executable once. Picture IDs select the looping 460×344 SMK, EVPAN panel, owner portrait and greeting sound. LOD-only installations retain static fallbacks. The house remains mounted behind resident dialogue. `Resident` opens a conversation through SpeakNPC. `NpcTopic` dispatches the chosen GLOBAL.EVT sequence separately from the paused map queue. NPC text indices are full-width. Saved NPC locations and all three topic slots take precedence over NPCdata defaults. MoveNPC and SetNPCTopic can change them during play. Click dialogue text to advance long replies.
+
+`HouseService` chooses a service or recipient from the visible panel. Native service messages run in the game event module. Banks accept digits, Backspace and Enter. Transfers clamp to the available balance. Each row keeps its action and label together. Backing out clears the current service hint. Shop racks use palette-masked item icons, quote prices on hover and move complete stock records into the selected backpack on purchase. Escape backs out of a transaction first. Training checks class tier, level cap and experience. A first training session advances the clock. Taverns refill provisions. Temples quote a price for each injured member and accept donations. The quote uses the house multiplier and the saved condition timers. Healing clears the timers and live condition flags. Donations affect reputation, including the exception for house 78. MM6 routines 0x49dad0, 0x49dcc0 and 0x49e910 provide the eligibility, transaction and price rules. Scheduled transport checks weekday and quest bits, debits the fare and submits MoveToMap with the route's destination, coordinates and facing.
+
+Transactions update the live session. They do not write a save to disk. A map crossing preserves session state, while opening a save initializes it again. Map teardown despawns the highest marked ancestor of each actor or decoration. Bevy removes its children recursively, including those beneath unmarked intermediate nodes. New Game reads the template in memory. Name edits accept up to 15 printable ASCII bytes. Enter confirms an edit and Escape cancels it. Confirming the party applies class, portrait, attributes and skills and clears prior character progression. Template equipment, party resources and world state still carry over. Load selection uses the discovered file path and requires a timed double-click or explicit confirmation.
+
+Known gaps include item bonus pricing, shop restocking, selling, identification, repair, inn beds, weekday donation blessings, guild membership, hireling discounts and special transport. Class growth comes from the executable tables used by 0x481ea0 and 0x482090. New characters start at calculated maxima. Loading and training preserve higher current totals. Equipment, age and temporary effects remain incomplete. The first party member supplies the merchant skill for taverns and transport. Shop purchases currently use the base item value and building multiplier. Weapon racks use fixed vertical placement. Some NPC scripts still reach unimplemented EVT operations.
+
+Run `cargo test -p openmm --lib -- --ignored` with installed game data for native service and save tests. The data tests `original_buildings_use_their_own_movies`, `npc_topics_use_full_width_text_indices` and `new_sorpigal_services` require the installed executable and archives.
 
 Run `cargo test -p openmm --lib navigation_tests` to validate the shipped screen files, key names, screen references and modal routing. Run `cargo test -p openmm --lib journal_resolves_live_asset_labels -- --ignored` with local game data to check label lookup and removal. With a display and game data, `cargo run -p openmm --example ui_smoke -- --map oute3` cycles through HUD shortcuts and exits. This checks rendering manually and does not assert pixel equality.
+
+## Portrait meters
+
+The image sources `party.health` and `party.mana` take a zero-based `member` binding. The bottom of the RON rectangle stays fixed. Health uses the low, middle and default images at the quarter and half boundaries. Each band covers 19, 21 or 38 pixels of the 78-pixel range, following MM6 0x417df0. Mana uses a single linear strip. Empty meters hide their image.
 
 ## StatsBar
 
@@ -176,3 +192,18 @@ to (450,183) for the installed 29-pixel sprite. OpenMM maps its own map
 preparation stages and sprite queue progress onto that sequence. It limits
 advancement to 30 steps per second and one step per update to show the
 impact even when loading finishes quickly. A new load resets the timeline.
+
+### Party creation
+
+The party editor handles typed creation actions only while `makeme` has input.
+Click a name to type a replacement (up to 15 printable ASCII bytes). Enter
+accepts the name and Escape cancels the edit. Outside an edit Enter confirms
+the party. The game checks skill choices and points and displays the installed
+GLOBAL.TXT entry 412 on invalid confirmation. Switching classes refunds the
+net allocation, including reductions below base.
+
+Confirmation starts with the installed new-game template in memory, applying
+names, faces, classes, base stats and the four chosen and fixed skills per
+member before loading. Starting equipment and HP/SP still come from the template.
+The MM6 class IDs follow Knight, Cleric, Sorcerer, Paladin, Archer and Druid,
+with three promotion levels per group. Character level is at byte 0x32.

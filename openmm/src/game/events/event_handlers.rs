@@ -58,7 +58,11 @@ pub(super) fn play_ui_sound_named(
 
 /// Handle SpeakInHouse: show building description and overlay image.
 pub(super) fn handle_speak_in_house(
+    save: &crate::game::save::ActiveSave,
     house_id: u32,
+    party: &crate::game::player::party::Party,
+    audio: &mut AudioParams,
+    vars: &crate::game::state::state::GameVariables,
     game_assets: &GameAssets,
     map_events: &Option<Res<MapEvents>>,
     images: &mut Assets<Image>,
@@ -67,44 +71,76 @@ pub(super) fn handle_speak_in_house(
     cursor_query: &mut Query<&mut CursorOptions, With<PrimaryWindow>>,
     time: &Time,
 ) {
-    // Show transition/location description if one exists for this house_id.
-    if let Some(desc) = game_assets
-        .trans()
-        .and_then(|t| t.get(house_id as u16))
-        .map(|e| e.description.clone())
-        .filter(|s| !s.is_empty())
+    let events = map_events.as_deref();
+    let houses = events.and_then(|me| me.houses.as_deref());
+    let Some(entry) = houses.and_then(|h| h.houses.get(&house_id)) else {
+        warn!("No house record for {house_id}");
+        return;
+    };
+    if audio
+        .game_time
+        .as_ref()
+        .is_some_and(|clock| !entry.open_at(clock.hour()))
     {
-        ui.footer.set_status(&desc, 4.0, time.elapsed_secs_f64());
+        use crate::game::player::party::portrait::Speech;
+        let portrait = party.members[0].portrait;
+        ui.footer.set_status(
+            &entry.closed_message(&game_assets.data().text),
+            2.,
+            time.elapsed_secs_f64(),
+        );
+        if let Some(manager) = audio.sound_manager.as_deref()
+            && let Some(&variant) = portrait.available_variants(Speech::Closed, manager).first()
+        {
+            play_ui_sound_named(
+                &portrait.voice_name(Speech::Closed, variant),
+                Some(manager),
+                &mut audio.ui_sound,
+            );
+        }
+        return;
     }
-    // Determine building screen from building_type.
-    let screen_name = map_events
-        .as_ref()
-        .and_then(|me| me.houses.as_ref())
-        .and_then(|h| h.houses.get(&house_id))
-        .map(|entry| super::events::building_screen_for_type(&entry.building_type))
-        .unwrap_or("building");
-    commands.insert_resource(ui::BuildingScreen(screen_name.to_string()));
-    if let Some(entry) = map_events
-        .as_ref()
-        .and_then(|me| me.houses.as_ref())
-        .and_then(|h| h.houses.get(&house_id))
+    ui.footer.dismiss_status();
+    let screen_name = super::events::building_screen_for_type(&entry.building_type);
+    commands.insert_resource(ui::BuildingScreen(screen_name.to_owned()));
+    let movie = houses.and_then(|h| h.movies.get(&entry.picture_id));
+    if let Some(sound_id) = movie.and_then(|m| m.enter_sound())
+        && audio
+            .sound_manager
+            .as_ref()
+            .is_some_and(|sm| sm.dsounds.get_by_id(sound_id).is_some())
     {
-        commands.insert_resource(HouseProfile {
-            name: entry.name.clone(),
-            owner_name: entry.proprietor.clone(),
-            title: entry.title.clone(),
-            hours: if entry.open_hour != entry.close_hour {
-                format!("{:02}:00 - {:02}:00", entry.open_hour, entry.close_hour)
-            } else {
-                String::new()
-            },
-        });
+        audio.ui_sound.try_write(PlayUiSoundEvent { sound_id });
     }
-
-    let image = map_events
-        .as_ref()
-        .and_then(|me| super::events::resolve_building_image(house_id, me, game_assets, images))
-        .or_else(|| game_assets.load_icon("evt02", images));
+    let portrait = u32::try_from(entry.owner_picture)
+        .ok()
+        .filter(|id| *id != 0)
+        .or_else(|| movie.map(|m| m.portrait).filter(|id| *id != 0));
+    let mut profile = HouseProfile {
+        id: house_id,
+        multiplier: entry.val,
+        balance: vars.bank_gold,
+        movie: movie.map(|m| m.name.clone()),
+        panel: movie.and_then(|m| game_assets.load_icon(&format!("EVPAN{:03}", m.panel), images)),
+        portrait: portrait.and_then(|id| game_assets.load_icon(&format!("NPC{id:03}"), images)),
+        name: entry.name.clone(),
+        owner_name: entry.proprietor.clone(),
+        title: entry.title.clone(),
+        ..default()
+    };
+    profile.refresh_residents(events.and_then(|e| e.npc_table.as_ref()), vars);
+    profile.init_services(screen_name, &game_assets.data().text);
+    super::houses::add_services(
+        &mut profile,
+        screen_name,
+        game_assets,
+        vars,
+        party,
+        audio.game_time.as_deref(),
+        save,
+    );
+    commands.insert_resource(profile);
+    let image = events.and_then(|me| super::events::resolve_building_image(house_id, me, game_assets, images));
     if let Some(image) = image {
         ui::set_overlay_mode(commands, ui, cursor_query, image, UiMode::Building);
     } else {
@@ -270,7 +306,7 @@ pub(super) fn handle_speak_npc(
         .map(|gt| profession_day(gt.day_of_week()))
         .unwrap_or(0);
     let hour = audio.game_time.as_ref().map(|gt| gt.hour()).unwrap_or(9);
-    if let Some((portrait, profile)) = npc_dialogue::prepare_npc_dialogue(
+    if let Some((portrait, mut profile)) = npc_dialogue::prepare_npc_dialogue(
         npc_id,
         map_events,
         game_assets,
@@ -280,6 +316,9 @@ pub(super) fn handle_speak_npc(
         &world_state.game_vars.npc_greetings,
         speaker,
     ) {
+        if let Some(events) = map_events {
+            profile.refresh_topics(events, game_assets, &world_state.game_vars);
+        }
         commands.insert_resource(portrait);
         commands.insert_resource(profile);
         ui::set_ui_mode(ui, cursor_query, UiMode::NpcDialogue);

@@ -1,0 +1,45 @@
+(
+    id: "armor_rack",
+    elements: [
+        Image((
+            id: "stock_0", position: (86.0, 98.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "0", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"0\")"], on_click: ["BuyStock(\"0\")"],
+        )),
+        Image((
+            id: "stock_1", position: (191.0, 98.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "1", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"1\")"], on_click: ["BuyStock(\"1\")"],
+        )),
+        Image((
+            id: "stock_2", position: (296.0, 98.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "2", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"2\")"], on_click: ["BuyStock(\"2\")"],
+        )),
+        Image((
+            id: "stock_3", position: (401.0, 98.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "3", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"3\")"], on_click: ["BuyStock(\"3\")"],
+        )),
+        Image((
+            id: "stock_4", position: (90.0, 126.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "4", "anchor": "top"},
+            on_hover: ["InspectStock(\"4\")"], on_click: ["BuyStock(\"4\")"],
+        )),
+        Image((
+            id: "stock_5", position: (195.0, 126.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "5", "anchor": "top"},
+            on_hover: ["InspectStock(\"5\")"], on_click: ["BuyStock(\"5\")"],
+        )),
+        Image((
+            id: "stock_6", position: (300.0, 126.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "6", "anchor": "top"},
+            on_hover: ["InspectStock(\"6\")"], on_click: ["BuyStock(\"6\")"],
+        )),
+        Image((
+            id: "stock_7", position: (405.0, 126.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "7", "anchor": "top"},
+            on_hover: ["InspectStock(\"7\")"], on_click: ["BuyStock(\"7\")"],
+        )),
+    ],
+)

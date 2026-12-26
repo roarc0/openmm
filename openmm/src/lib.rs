@@ -1,4 +1,6 @@
-use bevy::prelude::{App, AppExtStates, ClearColor, Color, Commands, Component, Entity, Plugin, Query, States, With};
+use bevy::prelude::{
+    App, AppExtStates, ChildOf, ClearColor, Color, Commands, Component, Entity, Plugin, Query, States, With,
+};
 use game::rendering::engine::EngineConfigPlugin;
 
 use assets::GameAssets;
@@ -44,10 +46,7 @@ impl Plugin for GamePlugin {
         } else {
             match ActiveSave::from_file(slots::slot_path("autosave")) {
                 Ok(save) => save,
-                Err(_) => {
-                    let path = slots::create_new_game_save().expect("failed to create initial save from new.lod");
-                    ActiveSave::from_file(path).expect("failed to load new game save")
-                }
+                Err(_) => ActiveSave::from_file(slots::new_game_template()).expect("failed to load new game template"),
             }
         };
 
@@ -100,8 +99,38 @@ impl Plugin for GamePlugin {
     }
 }
 
-pub fn despawn_all<T: Component>(to_despawn: Query<Entity, With<T>>, mut commands: Commands) {
-    for entity in &to_despawn {
+#[test]
+fn map_cleanup_targets_only_the_highest_marked_ancestor() {
+    use bevy::prelude::*;
+    #[derive(Component)]
+    struct Marked;
+    let mut world = World::new();
+    let outer = world.spawn_empty().id();
+    let root = world.spawn((ChildOf(outer), Marked)).id();
+    let branch = world.spawn(ChildOf(root)).id();
+    world.spawn((ChildOf(branch), Marked));
+    world.spawn((ChildOf(root), Marked));
+    let mut query = world.query_filtered::<Entity, With<Marked>>();
+    let mut parents = world.query::<&ChildOf>();
+    let roots: Vec<_> = cleanup_roots(&query.query(&world), &parents.query(&world)).collect();
+    assert_eq!(roots, [root]);
+}
+
+/// Despawning a parent recursively removes all its children, including
+/// decorations carrying the same lifecycle marker as their map root.
+fn cleanup_roots<'a, T: Component>(
+    marked: &'a Query<Entity, With<T>>,
+    parents: &'a Query<&ChildOf>,
+) -> impl Iterator<Item = Entity> + 'a {
+    marked.iter().filter(|&entity| {
+        !parents
+            .iter_ancestors::<ChildOf>(entity)
+            .any(|ancestor| marked.contains(ancestor))
+    })
+}
+
+pub fn despawn_all<T: Component>(to_despawn: Query<Entity, With<T>>, parents: Query<&ChildOf>, mut commands: Commands) {
+    for entity in cleanup_roots(&to_despawn, &parents) {
         commands.entity(entity).despawn();
     }
 }

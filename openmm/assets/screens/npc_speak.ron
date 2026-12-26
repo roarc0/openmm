@@ -14,111 +14,84 @@
     ],
     elements: [
         Image((
-            id: "icons/EVPAN019",
-            position: (481.0, 0.0),
-            size: (152.0, 353.0),
-            z: 4,
-            states: {
-                "default": (
-                    texture: "icons/EVPAN019",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
+            id: "panel", position: (481.0, 0.0), size: (152.0, 353.0), z: 40,
+            states: {"default": (texture: "icons/EVPAN019")}, bindings: {"source": "house.panel"},
         )),
         Image((
-            id: "icons/NPC001",
-            position: (528.0, 24.0),
-            size: (63.0, 73.0),
-            z: 5,
-            states: {
-                "default": (
-                    texture: "icons/NPC001",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
+            id: "portrait", position: (528.0, 24.0), size: (63.0, 73.0), z: 41,
+            states: {"default": (texture: "icons/NPC001")},
         )),
         Text((
-            id: "npc_name",
-            position: (498.0, 100.0),
-            size: (120.0, 14.0),
-            z: 5,
-            source: "npc.full_name",
-            font: "smallnum",
-            color: "blue",
-            align: "center",
+            id: "name", position: (484.0, 102.0), size: (146.0, 16.0), z: 41,
+            source: "npc.name", fit_width: true, font: "smallnum", color: "white", align: "center",
         )),
         Text((
-            id: "npc_greeting",
-            position: (8.0, 334.0),
-            size: (460.0, 18.0),
-            z: 3,
-            source: "npc.greeting",
-            font: "smallnum",
-            font_size: 14.0,
-            color: "white",
-            align: "center",
+            id: "topic_0", position: (485.0, 153.0), size: (144.0, 18.0), z: 41,
+            source: "npc.topic_0", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
+            hover_color: Some("yellow"), on_click: ["NpcTopic(\"0\")"],
+        )),
+        Text((
+            id: "topic_1", position: (485.0, 184.0), size: (144.0, 18.0), z: 41,
+            source: "npc.topic_1", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
+            hover_color: Some("yellow"), on_click: ["NpcTopic(\"1\")"],
+        )),
+        Text((
+            id: "topic_2", position: (485.0, 215.0), size: (144.0, 18.0), z: 41,
+            source: "npc.topic_2", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
+            hover_color: Some("yellow"), on_click: ["NpcTopic(\"2\")"],
+        )),
+        Text((
+            id: "day_topic", position: (485.0, 246.0), size: (144.0, 18.0), z: 41,
+            source: "npc.day_topic", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
+            hover_color: Some("yellow"), on_click: ["DayTopic()"],
         )),
         Image((
-            id: "icons/BUTTESC1",
-            position: (527.0, 308.0),
-            size: (61.0, 28.0),
-            z: 7,
-            states: {
-                "clicked": (
-                    texture: "icons/BUTTESC2",
-                ),
-                "default": (
-                    texture: "icons/BUTTESC1",
-                ),
-            },
-            on_click: [
-                "CloseWindow()",
-            ],
-            on_hover: [
-                "evt:Hint(\"Exit\")",
-            ],
-            bindings: {},
-            transparent_color: "cyan",
+            id: "exit", position: (527.0, 308.0), size: (61.0, 28.0), z: 41,
+            states: {"clicked": (texture: "icons/BUTTESC2"), "default": (texture: "icons/BUTTESC1")},
+            on_click: ["CloseWindow()"], transparent_color: "cyan",
         )),
         Image((
-            id: "icons/leather",
-            position: (8.0, 334.0),
-            size: (460.0, 18.0),
-            z: 0,
-            states: {
-                "default": (
-                    texture: "icons/leather",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
-            crop: true,
+            id: "dialogue_background", position: (8.0, 240.0), size: (460.0, 112.0), z: 40,
+            states: {"default": (texture: "icons/leather")}, crop: true,
         )),
         Image((
-            id: "icons/endcap",
-            position: (8.0, 329.0),
-            size: (460.0, 5.0),
-            z: 0,
-            states: {
-                "default": (
-                    texture: "icons/endcap",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
+            id: "dialogue_border", position: (8.0, 235.0), size: (460.0, 5.0), z: 40,
+            states: {"default": (texture: "icons/endcap")},
+        )),
+        Text((
+            id: "line_0", position: (18.0, 243.0), size: (440.0, 15.0), z: 41,
+            source: "npc.line_0", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
+            on_click: ["MoreDialogue()"],
+        )),
+        Text((
+            id: "line_1", position: (18.0, 258.0), size: (440.0, 15.0), z: 41,
+            source: "npc.line_1", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
+            on_click: ["MoreDialogue()"],
+        )),
+        Text((
+            id: "line_2", position: (18.0, 273.0), size: (440.0, 15.0), z: 41,
+            source: "npc.line_2", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
+            on_click: ["MoreDialogue()"],
+        )),
+        Text((
+            id: "line_3", position: (18.0, 288.0), size: (440.0, 15.0), z: 41,
+            source: "npc.line_3", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
+            on_click: ["MoreDialogue()"],
+        )),
+        Text((
+            id: "line_4", position: (18.0, 303.0), size: (440.0, 15.0), z: 41,
+            source: "npc.line_4", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
+            on_click: ["MoreDialogue()"],
+        )),
+        Text((
+            id: "line_5", position: (18.0, 318.0), size: (440.0, 15.0), z: 41,
+            source: "npc.line_5", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
+            on_click: ["MoreDialogue()"],
+        )),
+        Text((
+            id: "page", position: (18.0, 333.0), size: (440.0, 15.0), z: 41,
+            source: "npc.more", fit_width: true, font: "smallnum", color: "gold", align: "right",
+            hover_color: Some("yellow"), on_click: ["MoreDialogue()"],
         )),
     ],
-    editor: (
-        locked: [
-            "icons/EVPAN019",
-            "npc_name",
-            "icons/BUTTESC1",
-        ],
-    ),
 )

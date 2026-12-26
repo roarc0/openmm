@@ -470,6 +470,9 @@ pub struct VideoElement {
 /// A dynamic text element bound to a runtime data source.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextElement {
+    /// Scale long labels to stay inside the declared horizontal bounds.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fit_width: bool,
     pub id: String,
     pub position: (f32, f32),
     /// Size in reference pixels.
@@ -775,6 +778,7 @@ mod tests {
     #[test]
     fn round_trip_text_element() {
         let txt = TextElement {
+            fit_width: false,
             id: "status".to_string(),
             position: (10.0, 10.0),
             size: (100.0, 20.0),

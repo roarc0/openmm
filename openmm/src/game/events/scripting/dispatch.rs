@@ -57,6 +57,8 @@ pub(crate) struct AudioParams<'w> {
     pub texture_outdoors: bevy::ecs::message::MessageWriter<'w, ApplyTextureOutdoors>,
     pub sound_manager: Option<Res<'w, SoundManager>>,
     pub game_time: Option<Res<'w, crate::game::state::GameTime>>,
+    pub house: Option<ResMut<'w, crate::game::ui::HouseProfile>>,
+    pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
     pub registry: Option<Res<'w, crate::screens::PropertyRegistry>>,
     pub meshes: ResMut<'w, Assets<Mesh>>,
 }
@@ -132,10 +134,18 @@ pub(crate) fn process_events(
     time: Res<Time>,
     mut entities: MapEntityParams,
 ) {
+    let dialogue = event_queue.take_dialogue();
     let sequence = if ui.mode == crate::game::ui::UiMode::World {
         event_queue.pop()
     } else {
-        event_queue.pop_feedback()
+        dialogue
+            .filter(|_| {
+                matches!(
+                    ui.mode,
+                    crate::game::ui::UiMode::Building | crate::game::ui::UiMode::NpcDialogue
+                )
+            })
+            .or_else(|| event_queue.pop_feedback())
     };
     let Some(sequence) = sequence else {
         return;
@@ -193,7 +203,13 @@ pub(crate) fn process_events(
             }
             GameEvent::ShowMessage { str_id, text } => {
                 debug!("ShowMessage(id={}): {}", str_id, text);
-                ui.footer.set_status(text, 4.0, time.elapsed_secs_f64());
+                if ui.mode == crate::game::ui::UiMode::NpcDialogue
+                    && let Some(profile) = audio.npc.as_mut()
+                {
+                    profile.greeting_text = Some(text.clone());
+                } else {
+                    ui.footer.set_status(text, 4.0, time.elapsed_secs_f64());
+                }
             }
             GameEvent::ShowFace { player, expression } => {
                 debug!("ShowFace: player={} expr={} (no portrait UI)", player, expression);
@@ -220,7 +236,11 @@ pub(crate) fn process_events(
             // ── Navigation / doors / houses ──────────────────────────
             GameEvent::SpeakInHouse { house_id } => {
                 event_handlers::handle_speak_in_house(
+                    &transition.active_save,
                     *house_id,
+                    &party,
+                    &mut audio,
+                    &world_state.game_vars,
                     &game_assets,
                     &map_events,
                     &mut images,
@@ -445,10 +465,25 @@ pub(crate) fn process_events(
                 topic_index,
                 event_id,
             } => {
-                stub_event!("SetNPCTopic", "npc={} topic={} event={}", npc_id, topic_index, event_id);
+                world_state
+                    .game_vars
+                    .npc_topics
+                    .insert((*npc_id, *topic_index), *event_id);
+                if let Some(profile) = audio.npc.as_mut()
+                    && profile.id == *npc_id
+                    && let Some(events) = &map_events
+                {
+                    profile.refresh_topics(events, &game_assets, &world_state.game_vars);
+                }
             }
             GameEvent::MoveNPC { npc_id, map_id } => {
-                stub_event!("MoveNPC", "npc={} map_id={}", npc_id, map_id);
+                world_state.game_vars.npc_locations.insert(*npc_id, *map_id);
+                if let Some(house) = audio.house.as_mut() {
+                    house.refresh_residents(
+                        map_events.as_deref().and_then(|e| e.npc_table.as_ref()),
+                        &world_state.game_vars,
+                    );
+                }
             }
             GameEvent::SetNPCGreeting { npc_id, greeting_id } => {
                 info!("SetNPCGreeting: npc={} greeting={}", npc_id, greeting_id);

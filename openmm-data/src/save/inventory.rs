@@ -1,0 +1,141 @@
+//! MM6 party.bin uses the same 28-byte item record for shops and backpacks.
+//! Preserve the entire record so modifiers and charges survive a purchase.
+use super::{character::SaveCharacter, party::SaveParty};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn purchase_moves_one_complete_record_and_reserves_the_footprint() {
+        let mut bytes = vec![0; super::super::party::PARTY_BIN_SIZE];
+        let offset = STANDARD + ROW_SIZE;
+        bytes[offset] = 23;
+        bytes[offset + 8] = 7;
+        let mut party = SaveParty::parse(&bytes);
+        assert!(party.take_stock(1, Stock::Standard, 0, 0, (15, 1)).is_none());
+        assert_eq!(party.shop_item(1, Stock::Standard, 0), Some(23));
+        assert_eq!(party.take_stock(1, Stock::Standard, 0, 0, (2, 2)), Some(23));
+        assert_eq!(party.take_stock(1, Stock::Standard, 0, 0, (2, 2)), None);
+        let saved = party.to_bytes();
+        let reloaded = SaveParty::parse(&saved);
+        assert_eq!(reloaded.characters[0].item_ids().collect::<Vec<_>>(), [23]);
+        assert_eq!(reloaded.characters[0].raw[ITEMS + 8], 7);
+        assert_eq!(reloaded.characters[0].cell(0), 1);
+        assert_eq!(reloaded.characters[0].cell(15), -1);
+        assert_eq!(reloaded.characters[0].cell(2), 0);
+        assert!(reloaded.shop_item(1, Stock::Standard, SLOTS).is_none());
+    }
+    #[test]
+    fn starting_stock() {
+        let save = crate::save::SaveFile::open("../data/mm6/data/new.lod").unwrap();
+        if crate::save::is_newsorpi(&save) {
+            let party = save.party();
+            assert_eq!(party.shop_item(1, Stock::Standard, 0), Some(23));
+            assert_eq!(party.characters[0].item_ids().next(), Some(103));
+        }
+    }
+}
+
+const ITEM_SIZE: usize = 28;
+const ITEMS: usize = 0x144;
+const ITEM_COUNT: usize = 138;
+const GRID: usize = 0x105c;
+const COLS: usize = 14;
+const ROWS: usize = 9;
+const CELL_PIXELS: u32 = 32;
+const SLOTS: usize = 12;
+const ROW_SIZE: usize = ITEM_SIZE * SLOTS;
+// Offsets relative to Party at 0x908C70. Special index zero overlaps standard.
+const STANDARD: usize = 0x90eadc - 0x908c70;
+const SPECIAL: usize = 0x91288c - 0x908c70;
+const GUILD: usize = 0x91663c - 0x908c70;
+const FIRST_GUILD: u32 = 119;
+const LAST_GUILD: u32 = 140;
+const LAST_SHOP: u32 = 46;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stock {
+    Standard,
+    Special,
+    Guild,
+}
+
+impl Stock {
+    pub const SLOTS: usize = SLOTS;
+    pub fn footprint(w: u32, h: u32) -> (usize, usize) {
+        (w.div_ceil(CELL_PIXELS) as usize, h.div_ceil(CELL_PIXELS) as usize)
+    }
+    fn offset(self, house: u32, slot: usize) -> Option<usize> {
+        if slot >= SLOTS {
+            return None;
+        }
+        let (base, row) = match (self, house) {
+            (Self::Standard, 1..=LAST_SHOP) => (STANDARD, house),
+            (Self::Special, 1..=LAST_SHOP) => (SPECIAL, house),
+            (Self::Guild, FIRST_GUILD..=LAST_GUILD) => (GUILD, house - FIRST_GUILD),
+            _ => return None,
+        };
+        Some(base + row as usize * ROW_SIZE + slot * ITEM_SIZE)
+    }
+}
+
+fn number(bytes: &[u8]) -> Option<u16> {
+    u16::try_from(u32::from_le_bytes(bytes[..4].try_into().ok()?))
+        .ok()
+        .filter(|id| *id != 0)
+}
+
+impl SaveParty {
+    pub fn shop_item(&self, house: u32, stock: Stock, slot: usize) -> Option<u16> {
+        let offset = stock.offset(house, slot)?;
+        number(self.raw.get(offset..offset + ITEM_SIZE)?)
+    }
+
+    /// Move only after both the item table and a rectangular backpack region fit.
+    pub fn take_stock(
+        &mut self,
+        house: u32,
+        stock: Stock,
+        slot: usize,
+        member: usize,
+        size: (usize, usize),
+    ) -> Option<u16> {
+        let id = self.shop_item(house, stock, slot)?;
+        let offset = stock.offset(house, slot)?;
+        let record = &mut self.raw[offset..offset + ITEM_SIZE];
+        self.characters.get_mut(member)?.insert_item(record, size)?;
+        record.fill(0);
+        Some(id)
+    }
+}
+
+impl SaveCharacter {
+    pub fn item_ids(&self) -> impl Iterator<Item = u16> + '_ {
+        self.raw[ITEMS..GRID].chunks_exact(ITEM_SIZE).filter_map(number)
+    }
+    fn cell(&self, index: usize) -> i32 {
+        let at = GRID + index * 4;
+        i32::from_le_bytes(self.raw[at..at + 4].try_into().unwrap())
+    }
+    fn insert_item(&mut self, record: &[u8], (w, h): (usize, usize)) -> Option<()> {
+        if !(1..=COLS).contains(&w) || !(1..=ROWS).contains(&h) {
+            return None;
+        }
+        let idx = (0..ITEM_COUNT).find(|i| self.raw[ITEMS + i * ITEM_SIZE..][..4] == [0; 4])?;
+        let cells = |start: usize| (0..h).flat_map(move |y| (0..w).map(move |x| start + y * COLS + x));
+        let start = (0..ROWS * COLS)
+            .find(|&i| i % COLS + w <= COLS && i / COLS + h <= ROWS && cells(i).all(|c| self.cell(c) == 0))?;
+        let at = ITEMS + idx * ITEM_SIZE;
+        self.raw[at..at + ITEM_SIZE].copy_from_slice(record);
+        for c in cells(start) {
+            let link = if c == start {
+                idx as i32 + 1
+            } else {
+                -(start as i32 + 1)
+            };
+            let at = GRID + c * 4;
+            self.raw[at..at + 4].copy_from_slice(&link.to_le_bytes());
+        }
+        Some(())
+    }
+}

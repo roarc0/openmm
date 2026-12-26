@@ -47,9 +47,18 @@ impl Plugin for OverlayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ActiveOverlay>()
             // Screen teardown also removes the HUD. Recreate it after map changes.
-            .add_systems(OnExit(crate::GameState::Game), |mut overlay: ResMut<ActiveOverlay>| {
-                overlay.0 = None
-            })
+            .add_systems(
+                OnExit(crate::GameState::Game),
+                |mut commands: Commands, mut overlay: ResMut<ActiveOverlay>, mut ui: ResMut<UiState>| {
+                    overlay.0 = None;
+                    ui.mode = UiMode::World;
+                    commands.remove_resource::<super::HouseProfile>();
+                    commands.remove_resource::<super::BuildingScreen>();
+                    commands.remove_resource::<super::OverlayImage>();
+                    commands.remove_resource::<crate::game::actors::npc_dialogue::NpcProfile>();
+                    commands.remove_resource::<crate::game::actors::npc_dialogue::NpcPortrait>();
+                },
+            )
             .add_systems(Update, sync_overlay.run_if(in_state(crate::GameState::Game)));
     }
 }
@@ -71,7 +80,15 @@ fn sync_overlay(
         screen_for_mode(ui.mode).to_string()
     };
 
+    // Keep the house movie playing behind a resident's dialogue.
     let mut batch = Vec::new();
+    let entering = overlay
+        .0
+        .as_ref()
+        .is_some_and(|(_, mode)| *mode == UiMode::Building && ui.mode == UiMode::NpcDialogue);
+    let returning = overlay.0.as_ref().is_some_and(|(_, mode)| {
+        *mode == UiMode::NpcDialogue && ui.mode == UiMode::Building && building_screen.is_some()
+    });
     if let Some((old, mode)) = &overlay.0 {
         if old == &desired && *mode == ui.mode {
             return;
@@ -81,11 +98,11 @@ fn sync_overlay(
         {
             // Changing tabs must not close the parent and queue its on_close.
             batch.push(format!(r#"HideScreen("{}")"#, tab));
-        } else {
+        } else if !entering {
             batch.push(format!(r#"HideScreen("{old}")"#));
         }
     }
-    if overlay.0.as_ref().is_none_or(|(old, _)| old != &desired) {
+    if !returning && overlay.0.as_ref().is_none_or(|(old, _)| old != &desired) {
         batch.push(format!(r#"ShowScreen("{desired}")"#));
     }
     if let Some(tab) = character_tab(ui.mode) {

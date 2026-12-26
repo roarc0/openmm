@@ -29,7 +29,7 @@ pub(super) fn spawn_video_element(
         return;
     };
 
-    let mut decoder = match SmkDecoder::new(bytes.clone()) {
+    let decoder = match SmkDecoder::new(bytes.clone()) {
         Ok(d) => d,
         Err(e) => {
             warn!("video element '{}': failed to decode '{}': {e}", vid.id, vid.video);
@@ -39,12 +39,6 @@ pub(super) fn spawn_video_element(
 
     let native_w = decoder.width;
     let native_h = decoder.height;
-    let spf = if decoder.fps > 0.0 {
-        1.0 / decoder.fps
-    } else {
-        1.0 / 15.0
-    };
-
     if decoder.audio.is_some()
         && let Some(wav) = game_assets.smk_audio(&vid.video)
         && !wav.is_empty()
@@ -62,22 +56,12 @@ pub(super) fn spawn_video_element(
         ));
     }
 
-    let mut image = Image::new_fill(
-        Extent3d {
-            width: native_w,
-            height: native_h,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        &[0, 0, 0, 255],
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
-    );
-    if let Some(rgba) = decoder.next_frame() {
-        image.data = Some(rgba);
-    }
-    let image_handle = images.add(image);
-
+    let mut playback = playback(images, bytes, decoder);
+    playback.looping = vid.looping;
+    playback.skippable = vid.skippable;
+    playback.on_end = vid.on_end.clone();
+    let image_handle = playback.image_handle.clone();
+    let spf = playback.spf;
     let (w, h) = if vid.size.0 > 0.0 && vid.size.1 > 0.0 {
         vid.size
     } else {
@@ -103,18 +87,7 @@ pub(super) fn spawn_video_element(
         ZIndex(vid.z),
         initial_vis,
         layer_tag.clone(),
-        InlineVideo {
-            decoder,
-            image_handle,
-            frame_timer: 0.0,
-            spf,
-            looping: vid.looping,
-            skippable: vid.skippable,
-            on_end: vid.on_end.clone(),
-            smk_bytes: bytes,
-            finished: false,
-            life_timer: 0.0,
-        },
+        playback,
     ));
 
     info!(
@@ -210,5 +183,43 @@ impl InlineVideo {
     fn id_str(&self) -> &str {
         // Simple helper for error logging since InlineVideo doesn't store the ID string directly.
         "InlineVideo"
+    }
+}
+
+pub(super) fn playback(images: &mut Assets<Image>, bytes: Vec<u8>, mut decoder: SmkDecoder) -> InlineVideo {
+    let (native_w, native_h) = (decoder.width, decoder.height);
+    let spf = if decoder.fps > 0.0 {
+        1.0 / decoder.fps
+    } else {
+        1.0 / 15.0
+    };
+
+    let mut image = Image::new_fill(
+        Extent3d {
+            width: native_w,
+            height: native_h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        &[0, 0, 0, 255],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    );
+    if let Some(rgba) = decoder.next_frame() {
+        image.data = Some(rgba);
+    }
+    let image_handle = images.add(image);
+
+    InlineVideo {
+        decoder,
+        image_handle,
+        frame_timer: 0.,
+        spf,
+        looping: true,
+        skippable: false,
+        on_end: Vec::new(),
+        smk_bytes: bytes,
+        finished: false,
+        life_timer: 0.,
     }
 }

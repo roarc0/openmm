@@ -441,8 +441,49 @@ pub(super) fn spawn_image_element(
             bevy::ui::FocusPolicy::Pass,
         ));
         match binding {
+            Some(kind @ ("party.health" | "party.mana")) => {
+                if let Some(member) = img.bindings.get("member").and_then(|v| v.parse().ok())
+                    && let Some(full) = default_handle.clone()
+                {
+                    let mut state_texture = |name: &str| {
+                        img.texture_for_state(name)
+                            .and_then(|path| {
+                                load_texture_with_transparency(
+                                    path,
+                                    &img.transparent_color,
+                                    ui_assets,
+                                    game_assets,
+                                    images,
+                                    cfg,
+                                )
+                            })
+                            .unwrap_or_else(|| full.clone())
+                    };
+                    entity.insert(super::portrait_meters::PortraitMeter {
+                        member,
+                        health: kind == "party.health",
+                        bottom: img.position.1 + h,
+                        height: h as u16,
+                        textures: [full.clone(), state_texture("middle"), state_texture("low")],
+                    });
+                }
+            }
+            Some("house.shelf") => {
+                entity.insert(super::bindings::StockArt::Shelf);
+            }
+            Some("house.item") => {
+                if let Some(index) = img.bindings.get("slot").and_then(|i| i.parse().ok()) {
+                    entity.insert(super::bindings::StockArt::Item(index));
+                }
+            }
             Some("house.interior") => {
-                entity.insert(super::bindings::HouseInterior);
+                entity.insert(super::bindings::HouseArt::Interior);
+            }
+            Some("house.panel") => {
+                entity.insert(super::bindings::HouseArt::Panel);
+            }
+            Some("house.portrait") => {
+                entity.insert(super::bindings::HouseArt::Portrait);
             }
             Some("map.overview") => {
                 entity.insert(super::bindings::MapOverview);
@@ -612,6 +653,7 @@ pub(super) fn spawn_text_element(
         layer_tag.clone(),
         marker,
         RuntimeText {
+            fit_width: txt.fit_width,
             source: txt.source.clone(),
             value: txt.value.clone(),
             color_expr: txt.color.clone(),
@@ -771,10 +813,14 @@ fn reposition_text(rt: &RuntimeText, game_fonts: &GameFonts, sx: f32, sy: f32, n
     let glyph_h_ref = if rt.font_size > 0.0 { rt.font_size } else { bh };
     let font_h = game_fonts.get(&rt.font).map_or(glyph_h_ref, |font| font.height as f32);
     let Vec2 {
-        x: display_w,
-        y: display_h,
+        x: mut display_w,
+        y: mut display_h,
     } = scaled_text_size(rt.cached_measure_px, font_h, glyph_h_ref, sx, sy);
 
+    if rt.fit_width && display_w > box_w && box_w > 0. {
+        display_h *= box_w / display_w;
+        display_w = box_w;
+    }
     let target_left = match rt.align.as_str() {
         "right" => {
             let right_edge = box_x + box_w;

@@ -36,7 +36,21 @@ pub fn populate_state_from_save(
     }
 
     // ── Gold, food, reputation ──────────────────────────────────────────
+    world_state.game_vars = Default::default();
+    for npc in &save.npcs {
+        world_state
+            .game_vars
+            .npc_locations
+            .insert(npc.id, if npc.hired { 0 } else { npc.location });
+        for (index, topic) in npc.topics.iter().enumerate() {
+            world_state.game_vars.npc_topics.insert((npc.id, index as u8), *topic);
+        }
+    }
+    for item in sp.characters.iter().flat_map(|c| c.item_ids()) {
+        *world_state.game_vars.items.entry(i32::from(item)).or_default() += 1;
+    }
     world_state.game_vars.gold = sp.gold;
+    world_state.game_vars.bank_gold = sp.bank_gold;
     world_state.game_vars.food = sp.food;
     world_state.game_vars.reputation = sp.reputation;
 
@@ -73,6 +87,7 @@ pub fn populate_state_from_save(
 
         let mut member = PartyMember::new(sc.name.clone(), class, portrait, sc.level as u8);
 
+        member.conditions = sc.condition_mask();
         member.hp = sc.hp as i16;
         member.sp = sc.sp as i16;
         member.experience = sc.experience;
@@ -94,4 +109,19 @@ pub fn populate_state_from_save(
 
         party.members[i] = member;
     }
+}
+
+#[test]
+#[ignore = "requires local MM6 data"]
+fn fresh_load_replaces_session_overrides() {
+    let save = ActiveSave::from_file(super::slots::new_game_template()).unwrap();
+    let mut world = WorldState::default();
+    world.game_vars.npc_topics.insert((1, 1), 999);
+    world.game_vars.items.insert(-1, 1);
+    populate_state_from_save(&save, &mut world, &mut Party::default(), &mut GameTime::default());
+    let npc = save.npcs.iter().find(|npc| npc.id == 1).unwrap();
+    assert_eq!(world.game_vars.npc_topics[&(1, 1)], npc.topics[1]);
+    assert_eq!(world.game_vars.npc_locations[&1], 92);
+    assert_eq!(world.game_vars.item_count(-1), 0);
+    assert_eq!(world.game_vars.bank_gold, save.party.bank_gold);
 }

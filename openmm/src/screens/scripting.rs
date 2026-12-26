@@ -31,6 +31,11 @@ pub enum Action {
     Quit,
     Journal(crate::game::ui::journal::Section),
     TurnPage(isize),
+    Resident(usize),
+    House(crate::game::events::houses::HouseAction),
+    NpcTopic(usize),
+    DayTopic,
+    MoreDialogue,
     /// Close the active UI overlay and return to World mode.
     CloseWindow,
     /// Play a UI sound by dsounds name (e.g. "click", "spell_01").
@@ -48,6 +53,7 @@ pub enum Action {
     // Database / Config
     SaveConfig(String, String),
     // Fallback
+    Creation(crate::game::ui::party_creation::CreationAction),
     Unknown(String),
 }
 
@@ -74,8 +80,32 @@ pub fn parse_action(input: &str) -> Action {
         return Action::Compare(expr.to_string());
     }
 
+    use crate::game::events::houses::HouseAction as H;
+    for (name, ctor) in [
+        ("HouseService", H::Choose as fn(usize) -> H),
+        ("InspectStock", H::Inspect),
+        ("BuyStock", H::Buy),
+    ] {
+        if let Some(i) = parse_string_arg(s, name).and_then(|i| i.parse().ok()) {
+            return Action::House(ctor(i));
+        }
+    }
+    if let Some(n) = parse_string_arg(s, "AmountDigit")
+        .and_then(|s| s.parse::<u8>().ok())
+        .filter(|n| *n < 10)
+    {
+        return Action::House(H::Digit(n));
+    }
+    if s == "ConfirmAmount()" {
+        return Action::House(H::Confirm);
+    }
+    if s == "EraseDigit()" {
+        return Action::House(H::Erase);
+    }
     use crate::game::ui::journal::Section;
     match s {
+        "DayTopic()" => return Action::DayTopic,
+        "MoreDialogue()" => return Action::MoreDialogue,
         "QuestLog()" => return Action::Journal(Section::Quests),
         "Autonotes()" => return Action::Journal(Section::Notes),
         "NextPage()" => return Action::TurnPage(1),
@@ -111,6 +141,12 @@ pub fn parse_action(input: &str) -> Action {
     if s == "LoadSelectedGame()" {
         return Action::LoadSelectedGame;
     }
+    if let Some(i) = parse_string_arg(s, "NpcTopic").and_then(|s| s.parse().ok()) {
+        return Action::NpcTopic(i);
+    }
+    if let Some(i) = parse_string_arg(s, "Resident").and_then(|i| i.parse().ok()) {
+        return Action::Resident(i);
+    }
     if let Some(idx) = parse_string_arg(s, "SelectSave")
         && let Ok(i) = idx.parse()
     {
@@ -140,7 +176,9 @@ pub fn parse_action(input: &str) -> Action {
     if let Some((key, val)) = parse_two_string_args(s, "SaveConfig") {
         return Action::SaveConfig(key.to_string(), val.to_string());
     }
-    Action::Unknown(s.to_string())
+    crate::game::ui::party_creation::CreationAction::parse(s)
+        .map(Action::Creation)
+        .unwrap_or_else(|| Action::Unknown(s.to_string()))
 }
 
 /// Extract string arg from `FuncName("value")`.

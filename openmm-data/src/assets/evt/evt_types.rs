@@ -24,11 +24,11 @@ pub enum GameEvent {
     /// Play a sound effect. sound_id indexes into dsounds.bin.
     PlaySound { sound_id: u32 },
     /// Show status bar text. Uses same .str table as Hint.
-    StatusText { str_id: u8, text: String },
+    StatusText { str_id: u32, text: String },
     /// Show a location name on the screen.
     LocationName { str_id: u8, text: String },
     /// Show a message box with text.
-    ShowMessage { str_id: u8, text: String },
+    ShowMessage { str_id: u32, text: String },
     /// Play a Smacker video by name. Transitions to GameState::Video; returns to Game when done.
     PlayVideo { name: String, skippable: bool },
     /// Exit/stop processing this event sequence.

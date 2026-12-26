@@ -70,6 +70,8 @@ impl Plugin for BindingsPlugin {
                 sky_scroll,
                 minimap_scroll,
                 house_interior,
+                stock_art,
+                super::portrait_meters::update,
                 arrow_update,
                 tap_update,
                 frame_animation_tick,
@@ -86,21 +88,118 @@ impl Plugin for BindingsPlugin {
 }
 
 #[derive(Component)]
-pub(super) struct HouseInterior;
+pub(super) enum HouseArt {
+    Interior,
+    Panel,
+    Portrait,
+}
 
 #[derive(Component)]
 pub(super) struct MapOverview;
 
 fn house_interior(
-    image: Option<Res<crate::game::ui::OverlayImage>>,
-    mut nodes: Query<&mut ImageNode, With<HouseInterior>>,
+    mut commands: Commands,
+    assets: Res<GameAssets>,
+    mut images: ResMut<Assets<Image>>,
+    fallback: Option<Res<crate::game::ui::OverlayImage>>,
+    profile: Option<Res<crate::game::ui::HouseProfile>>,
+    mut nodes: Query<(Entity, &HouseArt, &mut ImageNode, &mut Visibility), Added<HouseArt>>,
 ) {
-    let Some(image) = image else {
+    for (entity, art, mut node, mut vis) in &mut nodes {
+        let handle = match art {
+            HouseArt::Interior => {
+                if let Some(bytes) = profile
+                    .as_ref()
+                    .and_then(|p| p.movie.as_deref())
+                    .and_then(|name| assets.smk_bytes(name))
+                    && let Ok(decoder) = openmm_data::assets::SmkDecoder::new(bytes.clone())
+                {
+                    let playback = super::video::playback(&mut images, bytes, decoder);
+                    node.image = playback.image_handle.clone();
+                    commands.entity(entity).insert(playback);
+                    continue;
+                }
+                fallback.as_ref().map(|img| img.image.clone())
+            }
+            HouseArt::Panel => profile.as_ref().and_then(|p| p.panel.clone()),
+            HouseArt::Portrait => profile.as_ref().and_then(|p| p.portrait.clone()),
+        };
+        if let Some(image) = handle {
+            node.image = image;
+        } else if matches!(art, HouseArt::Portrait) {
+            *vis = Visibility::Hidden;
+        }
+    }
+}
+
+#[derive(Component)]
+pub(super) enum StockArt {
+    Shelf,
+    Item(usize),
+}
+
+fn stock_art(
+    profile: Option<Res<crate::game::ui::HouseProfile>>,
+    shelf: Option<Res<crate::game::ui::OverlayImage>>,
+    layers: Res<super::runtime::ScreenLayers>,
+    images: Res<Assets<Image>>,
+    mut nodes: Query<(
+        &StockArt,
+        &super::runtime::RuntimeElement,
+        &mut ImageNode,
+        &mut Visibility,
+        &mut Node,
+    )>,
+) {
+    let Some(profile) = profile else {
         return;
     };
-    for mut node in &mut nodes {
-        if node.image != image.image {
-            node.image = image.image.clone();
+    if !profile.is_changed() && !layers.is_changed() {
+        return;
+    }
+    for (art, element, mut node, mut vis, mut rect) in &mut nodes {
+        let image = match art {
+            StockArt::Shelf if matches!(profile.page, crate::game::ui::house::Page::Goods { .. }) => {
+                shelf.as_ref().map(|s| &s.image)
+            }
+            StockArt::Item(index) => profile.offer(*index).map(|offer| &offer.image),
+            _ => None,
+        };
+        let Some(image) = image else {
+            *vis = Visibility::Hidden;
+            continue;
+        };
+        node.image = image.clone();
+        *vis = Visibility::Inherited;
+        if let StockArt::Item(_) = art
+            && let Some(texture) = images.get(image)
+            && let Some(layout) = layers
+                .screens
+                .get(&element.screen_id)
+                .and_then(|s| s.elements.get(element.index))
+                .and_then(|e| e.as_image())
+        {
+            let size = texture.size().as_vec2();
+            let mut pos = Vec2::from(layout.position);
+            pos.x -= (size.x / 2.).floor();
+            if layout.bindings.get("anchor").is_some_and(|a| a == "bottom") {
+                pos.y -= size.y;
+            }
+            if let Some(shelf) = layers
+                .screens
+                .get(&element.screen_id)
+                .and_then(|s| s.elements.iter().find(|e| e.id() == "shelf"))
+                .and_then(|e| e.as_image())
+            {
+                let origin = Vec2::from(shelf.position);
+                let limit = origin + Vec2::from(shelf.size) - size;
+                pos = pos.max(origin).min(limit.max(origin));
+            }
+            let scaled = size;
+            rect.left = Val::Percent(pos.x / REF_W * 100.);
+            rect.top = Val::Percent(pos.y / REF_H * 100.);
+            rect.width = Val::Percent(scaled.x / REF_W * 100.);
+            rect.height = Val::Percent(scaled.y / REF_H * 100.);
         }
     }
 }

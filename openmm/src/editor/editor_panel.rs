@@ -227,6 +227,7 @@ pub fn editor_panel_ui(
                     .screen
                     .elements
                     .push(crate::screens::ScreenElement::Text(crate::screens::TextElement {
+                        fit_width:false,
                         id: "new_text".to_string(),
                         position: (crate::screens::REF_W / 2.0, crate::screens::REF_H / 2.0),
                         size: (200.0, 12.0),

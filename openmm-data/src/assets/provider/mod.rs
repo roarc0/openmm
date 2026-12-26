@@ -26,6 +26,9 @@ pub use lod_decoder::LodDecoder;
 
 /// Global game data loaded once at startup — map-independent, shared across all maps.
 pub struct StaticGameData {
+    pub text: crate::assets::global_text::GlobalText,
+    pub growth: Option<crate::assets::progression::Growth>,
+    pub houses: Option<std::sync::Arc<crate::TwoDEvents>>,
     /// Sprite-frame table (icons/dsft.bin)
     pub dsft: crate::assets::dsft::DSFT,
     /// Monster species list (icons/dmonlist.bin)
@@ -105,6 +108,12 @@ impl StaticGameData {
         let quests = crate::assets::quests::QuestNames::load(assets).unwrap_or_default();
 
         Ok(Self {
+            text: crate::assets::global_text::GlobalText::load(assets).unwrap_or_default(),
+            growth: crate::assets::progression::Growth::load(assets),
+            houses: crate::TwoDEvents::parse(assets)
+                .map(std::sync::Arc::new)
+                .map_err(|e| log::warn!("2devents: {e}"))
+                .ok(),
             dsft,
             monlist,
             monsters: monsters_txt,

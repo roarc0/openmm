@@ -1,0 +1,35 @@
+(
+    id: "weapon_rack",
+    elements: [
+        Image((
+            id: "stock_0", position: (60.0, 30.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "0", "anchor": "top"},
+            on_hover: ["InspectStock(\"0\")"], on_click: ["BuyStock(\"0\")"],
+        )),
+        Image((
+            id: "stock_1", position: (130.0, 30.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "1", "anchor": "top"},
+            on_hover: ["InspectStock(\"1\")"], on_click: ["BuyStock(\"1\")"],
+        )),
+        Image((
+            id: "stock_2", position: (200.0, 30.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "2", "anchor": "top"},
+            on_hover: ["InspectStock(\"2\")"], on_click: ["BuyStock(\"2\")"],
+        )),
+        Image((
+            id: "stock_3", position: (270.0, 30.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "3", "anchor": "top"},
+            on_hover: ["InspectStock(\"3\")"], on_click: ["BuyStock(\"3\")"],
+        )),
+        Image((
+            id: "stock_4", position: (340.0, 30.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "4", "anchor": "top"},
+            on_hover: ["InspectStock(\"4\")"], on_click: ["BuyStock(\"4\")"],
+        )),
+        Image((
+            id: "stock_5", position: (410.0, 30.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "5", "anchor": "top"},
+            on_hover: ["InspectStock(\"5\")"], on_click: ["BuyStock(\"5\")"],
+        )),
+    ],
+)

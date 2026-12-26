@@ -81,7 +81,7 @@ pub struct SaveParty {
     /// The four party members.
     pub characters: [SaveCharacter; 4],
     /// Raw bytes for round-trip serialization.
-    raw: Vec<u8>,
+    pub(super) raw: Vec<u8>,
 }
 
 /// Read an i32 (little-endian) from a byte slice at the given offset.

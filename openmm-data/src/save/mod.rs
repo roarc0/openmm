@@ -7,6 +7,8 @@ pub mod character;
 pub mod clock;
 pub mod file;
 pub mod header;
+pub mod inventory;
+pub mod npc;
 pub mod party;
 
 // Convenience re-exports for common types.

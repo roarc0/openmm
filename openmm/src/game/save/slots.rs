@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use openmm_data::save::file::{SaveFile, list_saves};
-use std::error::Error;
+
 use std::path::PathBuf;
 
 use crate::screens::PropertySource;
@@ -39,17 +39,6 @@ pub fn new_game_template() -> PathBuf {
     PathBuf::from(openmm_data::get_data_path()).join("new.lod")
 }
 
-/// Create a fresh new-game save by copying the template to autosave1.mm6.
-/// Returns the path to the created save file.
-pub fn create_new_game_save() -> Result<PathBuf, Box<dyn Error>> {
-    let src = new_game_template();
-    let dir = local_saves_dir();
-    std::fs::create_dir_all(&dir)?;
-    let dest = dir.join("autosave.mm6");
-    std::fs::copy(&src, &dest)?;
-    Ok(dest)
-}
-
 /// Full path for a named save slot, searching multiple locations.
 /// Prioritizes local saves in data/Saves/.
 pub fn slot_path(slot: &str) -> PathBuf {
@@ -74,10 +63,14 @@ pub struct SaveManager {
     pub headers: Vec<openmm_data::save::header::SaveHeader>,
     pub offset: usize,
     pub absolute_selected: Option<usize>,
+    last_click: Option<f64>,
 }
 
 impl SaveManager {
     pub fn refresh(&mut self) {
+        self.last_click = None;
+        self.absolute_selected = None;
+        self.offset = 0;
         let mut all_saves = list_saves(local_saves_dir());
         if let Some(orig) = original_saves_dir() {
             let orig_saves = list_saves(orig);
@@ -104,12 +97,16 @@ impl SaveManager {
     pub fn scroll_up(&mut self) {
         if self.offset > 0 {
             self.offset -= 1;
+            self.absolute_selected = None;
+            self.last_click = None;
         }
     }
 
     pub fn scroll_down(&mut self) {
         if self.saves.len() > VISIBLE_SLOTS && self.offset < self.saves.len() - VISIBLE_SLOTS {
             self.offset += 1;
+            self.absolute_selected = None;
+            self.last_click = None;
         }
     }
 
@@ -127,9 +124,23 @@ impl SaveManager {
         }
     }
 
-    pub fn get_selected_save_name(&self) -> Option<String> {
-        let idx = self.absolute_selected?;
-        self.saves.get(idx).map(|s| s.slot.clone())
+    pub fn selected_path(&self) -> Option<PathBuf> {
+        self.saves.get(self.absolute_selected?).map(|s| s.path.clone())
+    }
+
+    pub fn select(&mut self, row: usize, now: f64) -> bool {
+        const DOUBLE_CLICK_SECONDS: f64 = 0.4;
+        if row >= VISIBLE_SLOTS || self.offset + row >= self.saves.len() {
+            return false;
+        }
+        let index = self.offset + row;
+        let load = self.absolute_selected == Some(index)
+            && self
+                .last_click
+                .is_some_and(|then| (0.0..=DOUBLE_CLICK_SECONDS).contains(&(now - then)));
+        self.absolute_selected = Some(index);
+        self.last_click = (!load).then_some(now);
+        load
     }
 }
 
@@ -232,4 +243,17 @@ pub fn update_save_registry(
         absolute_selected: save_manager.absolute_selected,
         offset: save_manager.offset,
     }));
+}
+
+#[test]
+#[ignore = "requires local MM6 data"]
+fn double_click_is_timed_and_preserves_the_discovered_path() {
+    let mut slots = SaveManager::default();
+    let path = new_game_template();
+    slots.saves.push(SaveFile::open(&path).unwrap());
+    assert!(!slots.select(0, 0.));
+    assert!(!slots.select(0, 1.));
+    assert!(slots.select(0, 1.2));
+    assert_eq!(slots.selected_path(), Some(path));
+    assert!(!slots.select(usize::MAX, 1.3));
 }

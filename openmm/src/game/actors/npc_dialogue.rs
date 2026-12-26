@@ -15,6 +15,10 @@ pub struct NpcPortrait {
 /// Resource holding the NPC name and all profession data for display under the portrait.
 #[derive(Resource, Default)]
 pub struct NpcProfile {
+    pub id: i32,
+    pub topics: Vec<(u16, String)>,
+    pub lines: Vec<String>,
+    pub page: usize,
     pub name: String,
     pub profession: Option<String>,
     /// Greeting line resolved from npcbtb based on the NPC's current greeting_id.
@@ -47,12 +51,12 @@ pub fn prepare_npc_dialogue(
     speaker: &crate::game::player::party::member::PartyMember,
 ) -> Option<(NpcPortrait, NpcProfile)> {
     let events = map_events.as_ref()?;
-    let (portrait_id, display_name, job, can_join) = if npc_id >= GENERATED_NPC_ID_BASE {
+    let (portrait_id, display_name, job, can_join, tells_news) = if npc_id >= GENERATED_NPC_ID_BASE {
         let npc = events.generated_npcs.get(&npc_id)?;
-        (npc.portrait, &npc.name, npc.profession_id, true)
+        (npc.portrait, &npc.name, npc.profession_id, true, true)
     } else {
         let npc = events.npc_table.as_ref()?.get(npc_id)?;
-        (npc.portrait, &npc.name, npc.profession_id, npc.can_join)
+        (npc.portrait, &npc.name, npc.profession_id, npc.can_join, npc.tells_news)
     };
     let profession_id = u16::try_from(job).ok().filter(|&id| id > 0);
     let prof_entry = profession_id.and_then(|id| game_assets.data().prof_table.as_ref()?.get(id));
@@ -89,6 +93,9 @@ pub fn prepare_npc_dialogue(
 
     // Day-of-week dialogue from proftext (0=Sunday … 6=Saturday).
     let (day_topic, day_text) = (|| -> Option<(String, String)> {
+        if !tells_news {
+            return None;
+        }
         let pid = profession_id?;
         let day = game_assets.proftext()?.get(pid)?.day(day_of_week as usize)?;
         let topic = if day.topic.is_empty() {
@@ -122,7 +129,9 @@ pub fn prepare_npc_dialogue(
     };
     let expand = |text: &str| super::npc_text::substitute_npc_text(text, &ctx);
     let profile = NpcProfile {
-        name: first_name.to_owned(),
+        id: npc_id,
+        name: display_name.clone(),
+
         profession: prof_entry.map(|p| p.name.clone()),
         greeting_text: greeting_text.as_deref().map(expand),
         day_topic: day_topic.as_deref().map(expand),
@@ -132,6 +141,7 @@ pub fn prepare_npc_dialogue(
         cost_per_week: offer.map(|p| p.cost_per_week),
         personality: prof_entry.map(|p| p.personality.clone()).filter(|s| !s.is_empty()),
         action_text: offer.map(|p| expand(&p.action_text)).filter(|s| !s.is_empty()),
+        ..default()
     };
 
     Some((portrait, profile))
@@ -144,6 +154,16 @@ impl PropertySource for NpcProfile {
 
     fn resolve(&self, path: &str) -> Option<String> {
         match path {
+            key if key.starts_with("topic_") => self
+                .topics
+                .get(key.strip_prefix("topic_")?.parse::<usize>().ok()?)
+                .map(|(_, label)| label.clone()),
+            key if key.starts_with("line_") => self
+                .lines
+                .get(self.page * Self::ROWS + key.strip_prefix("line_")?.parse::<usize>().ok()?)
+                .cloned(),
+            "more" => (self.lines.len() > Self::ROWS)
+                .then(|| format!("{} / {}", self.page + 1, self.lines.len().div_ceil(Self::ROWS))),
             "name" => Some(self.name.clone()),
             "full_name" => {
                 if let Some(ref prof) = self.profession {
@@ -162,6 +182,38 @@ impl PropertySource for NpcProfile {
             "personality" => self.personality.clone(),
             "action_text" => self.action_text.clone(),
             _ => None,
+        }
+    }
+}
+
+impl NpcProfile {
+    pub const ROWS: usize = 6;
+    pub fn refresh_topics(
+        &mut self,
+        events: &MapEvents,
+        assets: &GameAssets,
+        vars: &crate::game::state::state::GameVariables,
+    ) {
+        self.topics.clear();
+        let Some(npc) = events.npc_table.as_ref().and_then(|table| table.get(self.id)) else {
+            return;
+        };
+        let Some(global) = events.global.as_ref() else {
+            return;
+        };
+        for (slot, base) in npc.topic_ids().into_iter().enumerate() {
+            let value = vars
+                .npc_topics
+                .get(&(self.id, slot as u8))
+                .copied()
+                .unwrap_or(base as i32);
+            if let Ok(id) = u16::try_from(value)
+                && id != 0
+                && global.events.contains_key(&id)
+                && let Some(topic) = assets.npctopic().and_then(|labels| labels.get(id))
+            {
+                self.topics.push((id, topic.topic.clone()));
+            }
         }
     }
 }

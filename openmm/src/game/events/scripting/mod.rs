@@ -14,6 +14,9 @@ pub struct EventDispatchPlugin;
 impl Plugin for EventDispatchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EventQueue>()
+            .add_message::<super::houses::HouseAction>()
+            .add_systems(Update, super::houses::handle.run_if(in_state(GameState::Game)))
+            .add_systems(OnExit(GameState::Game), |mut queue: ResMut<EventQueue>| queue.clear())
             .add_systems(OnEnter(GameState::Game), dispatch::dispatch_on_map_reload)
             .add_systems(Update, dispatch::process_events.run_if(in_state(GameState::Game)));
     }

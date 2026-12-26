@@ -107,6 +107,13 @@ pub struct NpcEntry {
     pub event_c: u32,
 }
 
+impl NpcEntry {
+    /// SetNPCTopic addresses these columns with zero-based slot indices.
+    pub fn topic_ids(&self) -> [u32; 3] {
+        [self.event_a, self.event_b, self.event_c]
+    }
+}
+
 /// The complete NPC data table parsed from `npcdata.txt`.
 /// Keyed by NPC id (1-based).
 #[derive(Debug, Default, Clone)]

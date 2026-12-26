@@ -44,6 +44,7 @@ pub struct ActiveSave {
     pub path: PathBuf,
     pub header: SaveHeader,
     pub party: SaveParty,
+    pub npcs: Vec<openmm_data::save::npc::SavedNpc>,
     /// Spawn position in Bevy coordinates (converted from MM6).
     pub spawn_position: Vec3,
     /// Spawn yaw in Bevy radians.
@@ -76,6 +77,7 @@ impl ActiveSave {
             path,
             header,
             party,
+            npcs: save_file.npcs().unwrap_or_default(),
             spawn_position,
             spawn_yaw,
             map_name,

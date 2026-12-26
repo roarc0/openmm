@@ -16,13 +16,15 @@ use crate::game::player::party::member::{Attribute, Class, PartyMember};
 use crate::game::player::party::portrait::{Expression, PortraitId};
 use crate::screens::PropertySource;
 use crate::screens::runtime::RuntimeElement;
-use crate::screens::runtime::ScreenActionEvent;
+use crate::screens::runtime::ScreenLayers;
 
 /// Transient UI state for party creation. Does NOT hold character data — that's in `Party`.
 #[derive(Resource)]
 pub struct PartyCreationState {
     /// Which party member (0–3) is currently focused for attribute allocation.
     pub active_member: usize,
+    editing: Option<String>,
+    message: String,
     /// Currently highlighted attribute for the active member.
     pub selected_attribute: [Attribute; 4],
     /// Remaining bonus points shared across all members.
@@ -35,6 +37,8 @@ impl Default for PartyCreationState {
     fn default() -> Self {
         Self {
             active_member: 0,
+            editing: None,
+            message: String::new(),
             selected_attribute: [Attribute::default(); 4],
             bonus_points: 52,
             chosen_skills: [[None; 2]; 4],
@@ -192,6 +196,7 @@ impl PropertySource for PartyMemberSource {
 
 /// Property source for global creation state (bonus points, etc.).
 struct CreationSource {
+    message: String,
     bonus_points: u8,
 }
 
@@ -202,6 +207,7 @@ impl PropertySource for CreationSource {
 
     fn resolve(&self, path: &str) -> Option<String> {
         match path {
+            "message" => Some(self.message.clone()),
             "bonus_points" => Some(self.bonus_points.to_string()),
             _ => None,
         }
@@ -218,10 +224,16 @@ pub fn update_party_creation_registry(
         return;
     }
     for (i, member) in party.members.iter().enumerate() {
+        let mut member = member.clone();
+        if i == creation_state.active_member
+            && let Some(draft) = &creation_state.editing
+        {
+            member.name = format!("{draft}_");
+        }
         registry.register(Box::new(PartyMemberSource {
             index: i,
             class_base_attrs: creation::class_base_attrs(member.class),
-            member: member.clone(),
+            member,
             selected_attribute: creation_state.selected_attribute[i],
             chosen_skills: creation_state.chosen_skills[i],
         }));
@@ -239,6 +251,7 @@ pub fn update_party_creation_registry(
     // Register global creation state.
     registry.register(Box::new(CreationSource {
         bonus_points: creation_state.bonus_points,
+        message: creation_state.message.clone(),
     }));
 }
 
@@ -322,23 +335,183 @@ fn parse_member_index(object: &str) -> Option<usize> {
     }
 }
 
-/// Handle screen actions specific to the party creation screen.
-/// Only active when `PartyCreationState` exists (i.e. during character creation).
-pub fn handle_creation_actions(
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub(crate) enum CreationAction {
+    Begin,
+    Name(usize),
+    Portrait(usize, i32),
+    Class(Class),
+    Member(usize),
+    Attribute(Attribute, Option<usize>),
+    Adjust(i16),
+    Skill(usize),
+    Remove(usize, usize),
+    Confirm,
+}
+
+impl CreationAction {
+    pub(crate) fn parse(s: &str) -> Option<Self> {
+        use crate::screens::scripting::{parse_string_arg as arg, parse_string_int_args as pair};
+        match s {
+            "BeginCreation()" => return Some(Self::Begin),
+            "ConfirmCreation()" => return Some(Self::Confirm),
+            "IncrementAttribute()" => return Some(Self::Adjust(1)),
+            "DecrementAttribute()" => return Some(Self::Adjust(-1)),
+            _ => {}
+        }
+        if let Some(name) = arg(s, "EditName") {
+            return Some(Self::Name(parse_member_index(name)?));
+        }
+        if let Some(name) = arg(s, "SelectMember") {
+            return Some(Self::Member(parse_member_index(name)?));
+        }
+        if let Some(class) = arg(s, "SelectClass") {
+            return Class::from_name(class).filter(|c| c.tier() == 0).map(Self::Class);
+        }
+        if let Some((name, n)) = pair(s, "CyclePortrait") {
+            return Some(Self::Portrait(
+                parse_member_index(name)?,
+                n.rem_euclid(PortraitId::ALL.len() as i32),
+            ));
+        }
+        if let Some((name, i)) = pair(s, "SelectAttribute") {
+            return (0..4)
+                .contains(&i)
+                .then_some(Self::Attribute(Attribute::from_name(name)?, Some(i as usize)));
+        }
+        if let Some(name) = arg(s, "SelectAttribute") {
+            return Some(Self::Attribute(Attribute::from_name(name)?, None));
+        }
+        if let Some((name, i)) = pair(s, "RemoveChosenSkill") {
+            if !(2..=3).contains(&i) {
+                return None;
+            }
+            return Some(Self::Remove(parse_member_index(name)?, (i - 2) as usize));
+        }
+        arg(s, "SelectAvailableSkill")?.parse().ok().map(Self::Skill)
+    }
+}
+
+impl PartyCreationState {
+    pub(crate) fn editing_name(&self) -> bool {
+        self.editing.is_some()
+    }
+
+    fn change_class(&mut self, party: &mut Party, class: Class) {
+        let index = self.active_member;
+        let member = &party.members[index];
+        if member.class == class {
+            return;
+        }
+        let base = creation::class_base_attrs(member.class);
+        let spent: i16 = member.base_attrs.iter().zip(base).map(|(a, b)| a - b).sum();
+        let Ok(refund) = u8::try_from(i16::from(self.bonus_points) + spent) else {
+            return;
+        };
+        self.bonus_points = refund;
+        self.chosen_skills[index] = [None; 2];
+        set_member_class(party, index, class);
+    }
+
+    fn adjust(&mut self, party: &mut Party, delta: i16) {
+        let index = self.active_member;
+        let attr = self.selected_attribute[index].attr_index();
+        let member = &mut party.members[index];
+        let base = creation::class_base_attrs(member.class)[attr];
+        let next = member.base_attrs[attr] + delta;
+        if (base - STAT_MIN_DEFICIT..=STAT_MAX).contains(&next)
+            && let Ok(left) = u8::try_from(i16::from(self.bonus_points) - delta)
+        {
+            self.bonus_points = left;
+            member.base_attrs[attr] = next;
+        }
+    }
+
+    fn apply_to(&self, party: &Party, data: &mut openmm_data::save::party::SaveParty) -> Result<(), &'static str> {
+        if self.bonus_points != 0 {
+            return Err("Unspent bonus points");
+        }
+        for ((target, m), picks) in data.characters.iter_mut().zip(&party.members).zip(self.chosen_skills) {
+            let available = creation::class_available_skills(m.class);
+            let [Some(a), Some(b)] = picks else {
+                return Err("Missing skills");
+            };
+            if a == b || a >= available.len() || b >= available.len() {
+                return Err("Invalid skill selection");
+            }
+            target.name = m.name.clone();
+            target.class = m.class.id();
+            target.face = PortraitId::ALL
+                .iter()
+                .position(|&p| p == m.portrait)
+                .ok_or("Unknown portrait")? as u8;
+            target.sex = u8::from(!m.portrait.is_male());
+            target.reset_progression();
+            target.level = 1;
+            target.base_stats = m.base_attrs;
+            target.skills.fill(0);
+            for &skill in creation::class_starting_skills(m.class)
+                .iter()
+                .chain([&available[a], &available[b]])
+            {
+                target.skills[skill as usize] = 1;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn handle_creation_actions(
     mut commands: Commands,
-    mut events: MessageReader<ScreenActionEvent>,
-    mut creation_state: Option<ResMut<PartyCreationState>>,
-    mut party: Option<ResMut<Party>>,
+    mut events: MessageReader<CreationAction>,
+    mut cs: ResMut<PartyCreationState>,
+    mut party: ResMut<Party>,
+    layers: Res<ScreenLayers>,
+    assets: Res<crate::assets::GameAssets>,
     sound_manager: Option<Res<crate::game::sound::SoundManager>>,
     mut sound_writer: Option<bevy::ecs::message::MessageWriter<crate::game::sound::effects::PlayUiSoundEvent>>,
     keys: Res<ButtonInput<KeyCode>>,
+    mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
 ) {
-    use crate::screens::scripting::{parse_string_arg, parse_string_int_args};
-
-    let Some(ref mut cs) = creation_state else {
+    if layers.input_screen("makeme").is_none() {
+        events.clear();
+        keyboard.clear();
+        if cs.editing.is_some() {
+            cs.editing = None;
+        }
         return;
-    };
-
+    }
+    if cs.editing.is_some() {
+        let index = cs.active_member;
+        for key in keyboard.read().filter(|k| k.state.is_pressed()) {
+            let Some(name) = cs.editing.as_mut() else { break };
+            match key.key_code {
+                KeyCode::Escape => cs.editing = None,
+                KeyCode::Enter | KeyCode::NumpadEnter => {
+                    if !name.trim().is_empty() {
+                        party.members[index].name = name.trim().to_owned();
+                    }
+                    cs.editing = None;
+                }
+                KeyCode::Backspace => {
+                    name.pop();
+                }
+                _ => {
+                    if let Some(chars) = &key.text {
+                        const MAX_NAME_BYTES: usize = 15;
+                        for c in chars.chars().filter(|c| c.is_ascii_graphic() || *c == ' ') {
+                            if name.len() < MAX_NAME_BYTES {
+                                name.push(c);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        events.clear();
+        return;
+    }
+    keyboard.clear();
     // Handle keyboard navigation
     if keys.just_pressed(KeyCode::ArrowLeft) {
         cs.active_member = (cs.active_member + 3) % 4;
@@ -366,181 +539,85 @@ pub fn handle_creation_actions(
         cs.selected_attribute[active] = order[next_pos];
     }
 
-    let do_increment_attribute = |cs: &mut PartyCreationState, p: &mut Party| {
-        let index = cs.active_member;
-        let attribute = cs.selected_attribute[index];
-        if cs.bonus_points > 0 {
-            let idx = attribute.attr_index();
-            if p.members[index].base_attrs[idx] < STAT_MAX {
-                p.members[index].base_attrs[idx] += 1;
-                cs.bonus_points -= 1;
-            }
-        }
-    };
-
-    let do_decrement_attribute = |cs: &mut PartyCreationState, p: &mut Party| {
-        let index = cs.active_member;
-        let attribute = cs.selected_attribute[index];
-        let idx = attribute.attr_index();
-        let class_base = creation::class_base_attrs(p.members[index].class)[idx];
-        if p.members[index].base_attrs[idx] > class_base - STAT_MIN_DEFICIT {
-            p.members[index].base_attrs[idx] -= 1;
-            cs.bonus_points += 1;
-        }
-    };
-
-    if (keys.just_pressed(KeyCode::NumpadAdd) || keys.just_pressed(KeyCode::Equal))
-        && let Some(ref mut p) = party
-    {
-        do_increment_attribute(cs, p);
+    if keys.just_pressed(KeyCode::NumpadAdd) || keys.just_pressed(KeyCode::Equal) {
+        cs.adjust(&mut party, 1);
     }
-    if (keys.just_pressed(KeyCode::NumpadSubtract) || keys.just_pressed(KeyCode::Minus))
-        && let Some(ref mut p) = party
-    {
-        do_decrement_attribute(cs, p);
+    if keys.just_pressed(KeyCode::NumpadSubtract) || keys.just_pressed(KeyCode::Minus) {
+        cs.adjust(&mut party, -1);
     }
 
-    for ScreenActionEvent(action) in events.read() {
-        let s = action.trim();
-
-        // CyclePortrait("member0", 1)
-        if let Some((object, delta)) = parse_string_int_args(s, "CyclePortrait") {
-            if let Some(index) = parse_member_index(object) {
-                if let Some(ref mut p) = party {
-                    cycle_member_portrait(p, index, delta);
-                    play_portrait_sound(p, index, &sound_manager, &mut sound_writer);
-                }
-            } else {
-                warn!("CyclePortrait: unknown object '{}'", object);
+    for &action in events.read() {
+        use CreationAction::*;
+        cs.message.clear();
+        match action {
+            Begin => {
+                *cs = PartyCreationState::default();
+                *party = Party::default();
             }
-            continue;
-        }
-
-        // SelectClass("Knight")
-        if let Some(class_name) = parse_string_arg(s, "SelectClass") {
-            if let Some(class) = Class::from_name(class_name) {
-                let index = cs.active_member;
-                if let Some(ref mut p) = party {
-                    // Refund any points spent on the old class before switching.
-                    let old_base = creation::class_base_attrs(p.members[index].class);
-                    let spent: i16 = (0..7)
-                        .map(|i| p.members[index].base_attrs[i] - old_base[i])
-                        .filter(|d| *d > 0)
-                        .sum();
-                    cs.bonus_points = cs.bonus_points.saturating_add(spent as u8);
-                    set_member_class(p, index, class);
-                    // Clear chosen optional skills when switching class.
-                    cs.chosen_skills[index] = [None; 2];
-                }
-            } else {
-                warn!("SelectClass: unknown class '{}'", class_name);
+            Name(i) => {
+                cs.active_member = i;
+                cs.editing = Some(String::new());
             }
-            continue;
-        }
-
-        // SelectAttribute("might", 0) -> specify member and attribute
-        if let Some((attribute_name, member_idx)) = parse_string_int_args(s, "SelectAttribute") {
-            if let Some(attribute) = Attribute::from_name(attribute_name) {
-                let active = member_idx as usize;
-                // Shift focus to the character clicked
-                cs.active_member = active;
-                cs.selected_attribute[active] = attribute;
-            } else {
-                warn!("SelectAttribute: unknown attribute '{}'", attribute_name);
+            Portrait(i, delta) => {
+                cs.active_member = i;
+                cycle_member_portrait(&mut party, i, delta);
+                play_portrait_sound(&party, i, &sound_manager, &mut sound_writer);
             }
-            continue;
-        }
-
-        // Backward compatibility: SelectAttribute("might")
-        if let Some(attribute_name) = parse_string_arg(s, "SelectAttribute") {
-            if let Some(attribute) = Attribute::from_name(attribute_name) {
-                let active = cs.active_member;
-                cs.selected_attribute[active] = attribute;
-            } else {
-                warn!("SelectAttribute: unknown attribute '{}'", attribute_name);
-            }
-            continue;
-        }
-
-        // SelectMember("member0")
-        if let Some(object) = parse_string_arg(s, "SelectMember") {
-            if let Some(index) = parse_member_index(object) {
+            Class(class) => cs.change_class(&mut party, class),
+            Member(i) => cs.active_member = i,
+            Attribute(a, i) => {
+                let index = i.unwrap_or(cs.active_member);
                 cs.active_member = index;
+                cs.selected_attribute[index] = a;
             }
-            continue;
-        }
-
-        // IncrementAttribute()
-        if s == "IncrementAttribute()" {
-            if let Some(ref mut p) = party {
-                do_increment_attribute(cs, p);
+            Adjust(delta) => cs.adjust(&mut party, delta),
+            Skill(i) => {
+                let active = cs.active_member;
+                let choices = &mut cs.chosen_skills[active];
+                if i < creation::class_available_skills(party.members[active].class).len()
+                    && !choices.contains(&Some(i))
+                    && let Some(slot) = choices.iter_mut().find(|s| s.is_none())
+                {
+                    *slot = Some(i);
+                }
             }
-            continue;
-        }
-
-        // DecrementAttribute()
-        if s == "DecrementAttribute()" {
-            if let Some(ref mut p) = party {
-                do_decrement_attribute(cs, p);
+            Remove(i, slot) => {
+                cs.active_member = i;
+                cs.chosen_skills[i][slot] = None;
             }
-            continue;
-        }
-
-        // SelectAvailableSkill("3") — pick from available pool
-        if let Some(idx_str) = parse_string_arg(s, "SelectAvailableSkill") {
-            if let Ok(skill_idx) = idx_str.parse::<usize>() {
-                let member = cs.active_member;
-                let avail = creation::class_available_skills(
-                    party.as_ref().map(|p| p.members[member].class).unwrap_or_default(),
-                );
-                // Only allow if index is valid and not already chosen.
-                if skill_idx < avail.len() && !cs.chosen_skills[member].contains(&Some(skill_idx)) {
-                    // Fill first empty slot.
-                    if cs.chosen_skills[member][0].is_none() {
-                        cs.chosen_skills[member][0] = Some(skill_idx);
-                    } else if cs.chosen_skills[member][1].is_none() {
-                        cs.chosen_skills[member][1] = Some(skill_idx);
+            Confirm => {
+                use crate::game::save::{ActiveSave, slots};
+                let Ok(mut save) = ActiveSave::from_file(slots::new_game_template()) else {
+                    error!("Cannot read party template");
+                    continue;
+                };
+                if let Err(reason) = cs.apply_to(&party, &mut save.party) {
+                    cs.message = assets
+                        .data()
+                        .text
+                        .get(openmm_data::assets::global_text::Label::CreationError)
+                        .unwrap_or(reason)
+                        .to_owned();
+                    if let Some(i) = cs.chosen_skills.iter().position(|slots| slots.contains(&None)) {
+                        cs.active_member = i;
                     }
-                    // else: both slots full, ignore click
+                    continue;
                 }
-            }
-            continue;
-        }
-
-        // RemoveChosenSkill("member0", 2) — remove from slot and focus that member
-        if let Some((member_str, slot)) = parse_string_int_args(s, "RemoveChosenSkill") {
-            if let Some(member) = parse_member_index(member_str) {
-                cs.active_member = member;
-                // Slot 2 maps to chosen_skills[0], slot 3 to chosen_skills[1]
-                if (2..=3).contains(&slot) {
-                    cs.chosen_skills[member][slot as usize - 2] = None;
+                if let Some(growth) = &assets.data().growth {
+                    for c in &mut save.party.characters {
+                        if let Some((hp, sp)) = growth.maxima(c) {
+                            c.hp = hp.into();
+                            c.sp = sp.into();
+                        }
+                    }
                 }
+                commands.insert_resource(save);
+                commands.set_state(crate::GameState::Loading);
             }
-            continue;
         }
-
-        // ConfirmCreation() — proceed to game only if all points & skills allocated
-        if s == "ConfirmCreation()" {
-            if cs.bonus_points > 0 {
-                warn!("ConfirmCreation blocked: {} bonus points unspent", cs.bonus_points);
-                continue;
-            }
-            let all_skills_picked = cs.chosen_skills.iter().all(|slots| slots.iter().all(|s| s.is_some()));
-            if !all_skills_picked {
-                warn!("ConfirmCreation blocked: not all members have 2 chosen skills");
-                continue;
-            }
-            info!("ConfirmCreation: all points and skills allocated, starting game");
-            commands.set_state(crate::GameState::Loading);
-            continue;
-        }
-
-        // Unrecognized action for this screen — not an error, other screens may handle it.
-        debug!("creation: unhandled action '{}'", s);
     }
 }
 
-/// Play a random PickMe voice line for the given party member's portrait.
 fn play_portrait_sound(
     party: &Party,
     index: usize,
@@ -564,5 +641,51 @@ fn play_portrait_sound(
         w.write(crate::game::sound::effects::PlayUiSoundEvent {
             sound_id: entry.sound_id,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn class_changes_cannot_farm_points_from_reduced_stats() {
+        let mut cs = PartyCreationState::default();
+        let mut party = Party::default();
+        set_member_class(&mut party, 0, Class::Knight(0));
+        party.members[0].base_attrs[0] -= 2;
+        cs.bonus_points += 2;
+        cs.change_class(&mut party, Class::Cleric(0));
+        assert_eq!(cs.bonus_points, PartyCreationState::default().bonus_points);
+        party.members[0].base_attrs[0] -= 2;
+        cs.bonus_points = 0;
+        cs.change_class(&mut party, Class::Knight(0));
+        assert_eq!(party.members[0].class, Class::Cleric(0));
+    }
+
+    #[test]
+    fn chosen_party_replaces_template_members() {
+        let mut party = Party::default();
+        let cs = PartyCreationState {
+            bonus_points: 0,
+            chosen_skills: [[Some(0), Some(1)]; 4],
+            ..default()
+        };
+        set_member_class(&mut party, 0, Class::Paladin(0));
+        party.members[0].name = "Alex".into();
+        party.members[0].base_attrs[0] = 21;
+        let save = openmm_data::save::SaveFile::open(crate::game::save::slots::new_game_template()).unwrap();
+        let mut data = save.party();
+        cs.apply_to(&party, &mut data).unwrap();
+        let round_trip = openmm_data::save::party::SaveParty::parse(&data.to_bytes());
+        let member = &round_trip.characters[0];
+        assert_eq!(
+            (member.name.as_str(), member.class, member.base_stats[0]),
+            ("Alex", 9, 21)
+        );
+        assert_eq!(member.skills.iter().filter(|s| **s != 0).count(), 4);
+        assert_eq!(
+            member.skills[crate::game::player::party::skills::Skill::SpiritMagic as usize],
+            1
+        );
     }
 }

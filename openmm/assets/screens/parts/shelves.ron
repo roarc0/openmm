@@ -1,0 +1,65 @@
+(
+    id: "shelves",
+    elements: [
+        Image((
+            id: "stock_0", position: (40.0, 152.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "0", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"0\")"], on_click: ["BuyStock(\"0\")"],
+        )),
+        Image((
+            id: "stock_1", position: (115.0, 152.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "1", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"1\")"], on_click: ["BuyStock(\"1\")"],
+        )),
+        Image((
+            id: "stock_2", position: (190.0, 152.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "2", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"2\")"], on_click: ["BuyStock(\"2\")"],
+        )),
+        Image((
+            id: "stock_3", position: (265.0, 152.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "3", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"3\")"], on_click: ["BuyStock(\"3\")"],
+        )),
+        Image((
+            id: "stock_4", position: (340.0, 152.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "4", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"4\")"], on_click: ["BuyStock(\"4\")"],
+        )),
+        Image((
+            id: "stock_5", position: (415.0, 152.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "5", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"5\")"], on_click: ["BuyStock(\"5\")"],
+        )),
+        Image((
+            id: "stock_6", position: (40.0, 306.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "6", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"6\")"], on_click: ["BuyStock(\"6\")"],
+        )),
+        Image((
+            id: "stock_7", position: (115.0, 306.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "7", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"7\")"], on_click: ["BuyStock(\"7\")"],
+        )),
+        Image((
+            id: "stock_8", position: (190.0, 306.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "8", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"8\")"], on_click: ["BuyStock(\"8\")"],
+        )),
+        Image((
+            id: "stock_9", position: (265.0, 306.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "9", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"9\")"], on_click: ["BuyStock(\"9\")"],
+        )),
+        Image((
+            id: "stock_10", position: (340.0, 306.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "10", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"10\")"], on_click: ["BuyStock(\"10\")"],
+        )),
+        Image((
+            id: "stock_11", position: (415.0, 306.0), z: 32, hidden: true,
+            bindings: {"source": "house.item", "slot": "11", "anchor": "bottom"},
+            on_hover: ["InspectStock(\"11\")"], on_click: ["BuyStock(\"11\")"],
+        )),
+    ],
+)

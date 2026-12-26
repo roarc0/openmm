@@ -167,11 +167,13 @@ fn facing_rotation(cam_origin: Vec3, cam_forward: Vec3, center: Vec3) -> Quat {
 /// Escape is owned by the active screen. Route alternate controls through
 /// the same close action so they respect nested modals and pending events.
 fn interaction_input(
+    layers: Res<crate::screens::runtime::ScreenLayers>,
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
     mut actions: Option<MessageWriter<ScreenActions>>,
 ) {
     if !keys.just_pressed(KeyCode::Escape)
+        && !keys.get_just_pressed().any(|key| layers.binds_key(*key))
         && check_exit_input(&keys, &gamepads)
         && let Some(ref mut actions) = actions
     {

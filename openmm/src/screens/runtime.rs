@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use crate::game::ui::party_creation::CreationAction;
 use bevy::ecs::message::Message;
 use bevy::prelude::*;
 use openmm_data::assets::SmkDecoder;
@@ -32,7 +33,7 @@ impl Plugin for ScreenRuntimePlugin {
 
         app.add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()
-            .add_message::<ScreenActionEvent>()
+            .add_message::<CreationAction>()
             .init_resource::<ScreenLayers>()
             .init_resource::<crate::game::ui::journal::Journal>()
             .add_systems(
@@ -87,6 +88,8 @@ impl Plugin for ScreenRuntimePlugin {
             .add_systems(
                 Update,
                 crate::game::ui::party_creation::handle_creation_actions
+                    .after(process_pending_actions)
+                    .after(screen_keys)
                     .run_if(screen_states.clone())
                     .run_if(resource_exists::<crate::game::ui::party_creation::PartyCreationState>),
             )
@@ -185,6 +188,7 @@ pub(crate) struct FrameAnimation {
 /// Marks a text element with its data source binding.
 #[derive(Component)]
 pub(super) struct RuntimeText {
+    pub(super) fit_width: bool,
     pub(super) source: String,
     pub(super) value: String,
     pub(super) color_expr: String,
@@ -246,7 +250,7 @@ impl ScreenLayers {
         &self.order[start..]
     }
 
-    pub(super) fn input_screen(&self, id: &str) -> Option<&Screen> {
+    pub(crate) fn input_screen(&self, id: &str) -> Option<&Screen> {
         self.screens
             .get(id)
             .filter(|_| self.input_order().iter().any(|key| key == id))
@@ -257,6 +261,14 @@ impl ScreenLayers {
     }
 
     /// Return the topmost visible modal screen id.
+    pub(crate) fn binds_key(&self, code: KeyCode) -> bool {
+        self.keyboard_targets().any(|s| {
+            s.keys
+                .keys()
+                .any(|key| crate::game::controls::parse_key_code(key) == Some(code))
+        })
+    }
+
     pub fn top_modal_id(&self) -> Option<&str> {
         self.order.iter().rev().find_map(|id| {
             self.screens
@@ -271,11 +283,6 @@ impl ScreenLayers {
 pub(crate) struct ScreenActions {
     pub(crate) actions: Vec<String>,
 }
-
-/// Forwarded action that no universal handler recognized.
-/// Screen-specific systems consume these to handle their own actions.
-#[derive(Message, Clone)]
-pub struct ScreenActionEvent(pub String);
 
 /// Tracks whether a screen UI element is currently hovered.
 /// When true, the world interaction system skips footer clearing.

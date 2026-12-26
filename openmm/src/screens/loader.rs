@@ -39,13 +39,18 @@ pub fn load_screen(id: &str) -> Result<Screen, String> {
 #[derive(serde::Deserialize)]
 enum LayoutRef {
     Template(String),
+    Compose { base: String, parts: Vec<String> },
 }
 
 pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
     let path = dir.join(format!("{id}.ron"));
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("Read error {}: {e}", path.display()));
     let contents = read(&path)?;
-    if let Ok(LayoutRef::Template(base)) = ron::from_str(&contents) {
+    if let Ok(layout) = ron::from_str::<LayoutRef>(&contents) {
+        let (base, parts) = match layout {
+            LayoutRef::Template(base) => (base, Vec::new()),
+            LayoutRef::Compose { base, parts } => (base, parts),
+        };
         if base.is_empty() || !base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return Err(format!("Invalid screen template {base:?} for {id}"));
         }
@@ -53,6 +58,22 @@ pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
         // Decode as a concrete screen. Nested references and cycles are invalid.
         let mut screen: Screen =
             ron::from_str(&read(&source)?).map_err(|e| format!("Template {} for {id}: {e}", source.display()))?;
+        for part in parts {
+            if part.is_empty() || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err(format!("Invalid screen part {part:?}"));
+            }
+            let fragment = dir.join("parts").join(format!("{part}.ron"));
+            let extra: Screen = ron::from_str(&read(&fragment)?).map_err(|e| format!("Part {part} for {id}: {e}"))?;
+            for element in extra.elements {
+                if screen.elements.iter().any(|e| e.id() == element.id()) {
+                    return Err(format!("Duplicate element {} for {id}", element.id()));
+                }
+                screen.elements.push(element);
+            }
+            screen.keys.extend(extra.keys);
+            screen.on_load.extend(extra.on_load);
+            screen.on_close.extend(extra.on_close);
+        }
         screen.id = id.to_owned();
         return Ok(screen);
     }

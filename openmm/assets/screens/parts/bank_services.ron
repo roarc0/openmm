@@ -1,0 +1,35 @@
+(
+    id: "bank_services",
+    keys: {
+        "Enter": ["ConfirmAmount()"],
+        "Backspace": ["EraseDigit()"],
+        "0": ["AmountDigit(\"0\")"],
+        "1": ["AmountDigit(\"1\")"],
+        "2": ["AmountDigit(\"2\")"],
+        "3": ["AmountDigit(\"3\")"],
+        "4": ["AmountDigit(\"4\")"],
+        "5": ["AmountDigit(\"5\")"],
+        "6": ["AmountDigit(\"6\")"],
+        "7": ["AmountDigit(\"7\")"],
+        "8": ["AmountDigit(\"8\")"],
+        "9": ["AmountDigit(\"9\")"],
+    },
+    elements: [
+        Text((
+            id: "service_0", position: (485.0, 160.0), size: (144.0, 17.0), z: 34,
+            source: "house.service_0", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"0\")"],
+        )),
+        Text((
+            id: "service_1", position: (485.0, 188.0), size: (144.0, 17.0), z: 34,
+            source: "house.service_1", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"1\")"],
+        )),
+        Text((
+            id: "balance", position: (485.0, 130.0), size: (144.0, 17.0), z: 34,
+            source: "house.balance", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
+        )),
+        Text((
+            id: "amount", position: (485.0, 215.0), size: (144.0, 17.0), z: 34,
+            source: "house.amount", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["ConfirmAmount()"],
+        )),
+    ],
+)

@@ -8,7 +8,7 @@ use bevy::window::{CursorOptions, PrimaryWindow};
 
 use super::runtime::{
     ClickFlash, ClickedAnimation, ClickedTexture, HoverAnimation, HoverOverlay, HoverTexture, RuntimeElement,
-    ScreenActionEvent, ScreenActions, ScreenLayer, ScreenLayers, ScreenUiHovered,
+    ScreenActions, ScreenLayer, ScreenLayers, ScreenUiHovered,
 };
 use super::setup::{hide_screen, load_screen_replace_all, show_screen};
 use super::ui_assets::UiAssets;
@@ -377,12 +377,15 @@ fn resolve_click_sound_id(click_sound: &str, sound_manager: Option<&crate::game:
 
 /// Check keyboard shortcuts defined in all active screens.
 pub(super) fn screen_keys(
-    _commands: Commands,
+    creation: Option<Res<crate::game::ui::party_creation::PartyCreationState>>,
     keys: Res<ButtonInput<KeyCode>>,
     layers: Res<ScreenLayers>,
     mut actions: Option<MessageWriter<ScreenActions>>,
     console_state: Option<Res<super::debug::console::ConsoleState>>,
 ) {
+    if creation.is_some_and(|cs| cs.editing_name()) {
+        return;
+    }
     // If console is open, block all screen key bindings.
     if let Some(state) = console_state
         && state.open
@@ -531,7 +534,7 @@ pub(super) fn click_flash_tick(
         }
 
         if flash.timer.just_finished() {
-            let p_actions: Vec<String> = flash.pending_actions.drain(..).collect();
+            let p_actions: Vec<String> = std::mem::take(&mut flash.pending_actions);
             commands.entity(entity).remove::<ClickFlash>();
 
             if !p_actions.is_empty() && layers.input_screen(&element.screen_id).is_some() {
@@ -567,7 +570,12 @@ pub(super) struct ScreenActionParams<'w, 's> {
     pub event_queue: Option<ResMut<'w, crate::game::events::scripting::EventQueue>>,
     pub sound_manager: Option<Res<'w, crate::game::sound::SoundManager>>,
     pub cursor_query: Query<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
+    pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
+    pub map_events: Option<Res<'w, crate::game::events::MapEvents>>,
+    pub house_commands: MessageWriter<'w, crate::game::events::houses::HouseAction>,
+    pub house: Option<ResMut<'w, crate::game::ui::HouseProfile>>,
     pub journal: ResMut<'w, crate::game::ui::journal::Journal>,
+    pub clock: Res<'w, Time<Real>>,
     pub save_manager: ResMut<'w, crate::game::save::slots::SaveManager>,
 }
 
@@ -597,7 +605,7 @@ pub(super) fn process_pending_actions(
     mut params: ScreenActionParams,
     mut ui_action_set: ParamSet<(
         Option<ResMut<crate::game::ui::UiState>>,
-        MessageWriter<ScreenActionEvent>,
+        MessageWriter<crate::game::ui::party_creation::CreationAction>,
     )>,
 ) {
     use super::scripting::Action;
@@ -630,13 +638,8 @@ pub(super) fn process_pending_actions(
                     params.exit_writer.write(bevy::app::AppExit::Success);
                 }
                 Action::NewGame(cfg) => {
-                    info!("action: NewGame({:?}) — creating save from template", cfg);
-                    match crate::game::save::slots::create_new_game_save() {
-                        Ok(path) => {
-                            crate::game::save::try_load_save(&mut commands, path);
-                        }
-                        Err(e) => error!("Failed to create new game save: {e}"),
-                    }
+                    info!("action: NewGame({cfg:?})");
+                    crate::game::save::try_load_save(&mut commands, crate::game::save::slots::new_game_template());
                 }
                 Action::LoadGame(name) => {
                     info!("action: LoadGame(\"{}\")", name);
@@ -644,26 +647,15 @@ pub(super) fn process_pending_actions(
                     crate::game::save::try_load_save(&mut commands, path);
                 }
                 Action::LoadSelectedGame => {
-                    if let Some(name) = params.save_manager.get_selected_save_name() {
-                        info!("action: LoadSelectedGame — loading \"{}\"", name);
-                        let path = crate::game::save::slots::slot_path(&name);
+                    if let Some(path) = params.save_manager.selected_path() {
                         crate::game::save::try_load_save(&mut commands, path);
-                    } else {
-                        warn!("LoadSelectedGame: no save selected");
                     }
                 }
                 Action::SelectSave(idx) => {
-                    let absolute_idx = params.save_manager.offset + idx;
-                    let already_selected = params.save_manager.absolute_selected == Some(absolute_idx);
-                    params.save_manager.absolute_selected = Some(absolute_idx);
-                    if already_selected {
-                        if let Some(name) = params.save_manager.get_selected_save_name() {
-                            info!("action: SelectSave({}) — double-click, loading \"{}\"", idx, name);
-                            let path = crate::game::save::slots::slot_path(&name);
-                            crate::game::save::try_load_save(&mut commands, path);
-                        }
-                    } else {
-                        info!("action: SelectSave({}) — selecting (abs={})", idx, absolute_idx);
+                    if params.save_manager.select(idx, params.clock.elapsed_secs_f64())
+                        && let Some(path) = params.save_manager.selected_path()
+                    {
+                        crate::game::save::try_load_save(&mut commands, path);
                     }
                 }
                 Action::SaveScrollUp => {
@@ -676,8 +668,6 @@ pub(super) fn process_pending_actions(
                     info!("action: LoadScreen(\"{}\")", id);
                     if id == "menu_load" {
                         params.save_manager.refresh();
-                        params.save_manager.absolute_selected = None;
-                        params.save_manager.offset = 0;
                     }
                     load_screen_replace_all(
                         &id,
@@ -692,6 +682,44 @@ pub(super) fn process_pending_actions(
                         &mut params.cursor_query,
                         &mut actions,
                     );
+                }
+                Action::NpcTopic(_) | Action::DayTopic | Action::MoreDialogue => {
+                    if !ui_action_set.p0().is_some_and(|ui| ui.mode == UiMode::NpcDialogue) {
+                        continue;
+                    }
+                    let Some(npc) = params.npc.as_mut() else {
+                        continue;
+                    };
+                    match action {
+                        Action::NpcTopic(index) => {
+                            if let Some((id, _)) = npc.topics.get(index)
+                                && let Some(global) = params.map_events.as_ref().and_then(|me| me.global.as_ref())
+                                && let Some(queue) = params.event_queue.as_mut()
+                            {
+                                queue.select_topic(*id, global);
+                            }
+                        }
+                        Action::DayTopic => npc.greeting_text = npc.day_text.clone(),
+                        _ => {
+                            npc.page = (npc.page + 1)
+                                % npc
+                                    .lines
+                                    .len()
+                                    .div_ceil(crate::game::actors::npc_dialogue::NpcProfile::ROWS)
+                                    .max(1)
+                        }
+                    }
+                }
+                Action::House(command) => {
+                    params.house_commands.write(command);
+                }
+                Action::Resident(index) => {
+                    if ui_action_set.p0().is_some_and(|ui| ui.mode == UiMode::Building)
+                        && let Some((id, _)) = params.house.as_ref().and_then(|h| h.resident(index))
+                        && let Some(queue) = params.event_queue.as_mut()
+                    {
+                        queue.speak_to(*id);
+                    }
                 }
                 Action::TurnPage(delta) => params.journal.turn(delta),
                 Action::Journal(section) => params.journal.select(section),
@@ -770,6 +798,26 @@ pub(super) fn process_pending_actions(
                     let target = resolve_close_window_target(top_modal_id.as_deref(), ui_mode);
                     match target {
                         CloseWindowTarget::UiModeWorld => {
+                            if ui_mode == Some(UiMode::Building)
+                                && let Some(mut ui) = ui_action_set.p0()
+                            {
+                                ui.footer.dismiss_status();
+                            }
+                            if ui_mode == Some(UiMode::Building) && params.house.as_mut().is_some_and(|h| h.back()) {
+                                continue;
+                            }
+                            if let Some(queue) = params.event_queue.as_mut() {
+                                queue.take_dialogue();
+                            }
+                            if ui_mode == Some(UiMode::NpcDialogue)
+                                && params.house.is_some()
+                                && let Some(mut ui) = ui_action_set.p0()
+                            {
+                                commands.remove_resource::<crate::game::actors::npc_dialogue::NpcPortrait>();
+                                commands.remove_resource::<crate::game::actors::npc_dialogue::NpcProfile>();
+                                crate::game::ui::set_ui_mode(&mut ui, &mut params.cursor_query, UiMode::Building);
+                                continue;
+                            }
                             if let Some(ref mut ui) = ui_action_set.p0() {
                                 crate::game::ui::set_ui_mode(
                                     ui,
@@ -828,10 +876,10 @@ pub(super) fn process_pending_actions(
                         &mut params.event_queue,
                     );
                 }
-                Action::Unknown(s) => {
-                    // Forward to screen-specific handlers.
-                    ui_action_set.p1().write(ScreenActionEvent(s));
+                Action::Creation(action) => {
+                    ui_action_set.p1().write(action);
                 }
+                Action::Unknown(s) => warn!("Unknown screen action: {s}"),
                 Action::Compare(_) | Action::Else | Action::End => {} // consumed by execute_actions
             }
         }

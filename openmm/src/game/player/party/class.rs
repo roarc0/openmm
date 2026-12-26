@@ -101,10 +101,10 @@ impl Class {
     pub fn id(self) -> u8 {
         let base_offset = match self.base_class() {
             BaseClass::Knight => 0,
-            BaseClass::Paladin => 3,
-            BaseClass::Archer => 6,
-            BaseClass::Cleric => 9,
-            BaseClass::Sorcerer => 12,
+            BaseClass::Paladin => 9,
+            BaseClass::Archer => 12,
+            BaseClass::Cleric => 3,
+            BaseClass::Sorcerer => 6,
             BaseClass::Druid => 15,
         };
         base_offset + self.tier().min(2)
@@ -115,10 +115,10 @@ impl Class {
         let tier = id % 3;
         match base_idx {
             0 => Some(Self::Knight(tier)),
-            1 => Some(Self::Paladin(tier)),
-            2 => Some(Self::Archer(tier)),
-            3 => Some(Self::Cleric(tier)),
-            4 => Some(Self::Sorcerer(tier)),
+            3 => Some(Self::Paladin(tier)),
+            4 => Some(Self::Archer(tier)),
+            1 => Some(Self::Cleric(tier)),
+            2 => Some(Self::Sorcerer(tier)),
             5 => Some(Self::Druid(tier)),
             _ => None,
         }
@@ -152,5 +152,33 @@ impl Class {
 impl std::fmt::Display for Class {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.name())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn native_class_order_and_promotions() {
+        for (index, base) in [
+            Class::Knight(0),
+            Class::Cleric(0),
+            Class::Sorcerer(0),
+            Class::Paladin(0),
+            Class::Archer(0),
+            Class::Druid(0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for tier in 0..3 {
+                let id = (index as u8) * 3 + tier;
+                let class = Class::from_id(id).unwrap();
+                assert_eq!(class.base_class(), base.base_class());
+                assert_eq!(class.tier(), tier);
+                assert_eq!(class.id(), id);
+            }
+        }
+        assert_eq!(Class::from_id(18), None);
     }
 }

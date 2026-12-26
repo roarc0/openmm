@@ -14,6 +14,7 @@ pub(crate) struct EventSequence {
 #[derive(bevy::prelude::Resource, Default)]
 pub struct EventQueue {
     sequences: VecDeque<EventSequence>,
+    dialogue: Option<EventSequence>,
 }
 
 impl EventQueue {
@@ -55,9 +56,32 @@ impl EventQueue {
         }
     }
 
+    // A modal click may run one explicit dialogue sequence while map triggers stay paused.
+    pub fn speak_to(&mut self, npc_id: i32) {
+        self.dialogue = Some(EventSequence {
+            event_id: None,
+            steps: vec![EvtStep {
+                step: 0,
+                event: GameEvent::SpeakNPC { npc_id },
+            }],
+        });
+    }
+
+    pub fn select_topic(&mut self, id: u16, global: &EvtFile) {
+        self.dialogue = global.events.get(&id).map(|steps| EventSequence {
+            event_id: Some(id),
+            steps: steps.clone(),
+        });
+    }
+
+    pub(crate) fn take_dialogue(&mut self) -> Option<EventSequence> {
+        self.dialogue.take()
+    }
+
     /// Clear all pending sequences.
     pub fn clear(&mut self) {
         self.sequences.clear();
+        self.dialogue = None;
     }
 
     /// Only standalone UI feedback can bypass a paused script. A sound in
@@ -115,4 +139,22 @@ mod tests {
         ));
         assert!(queue.pop().is_none());
     }
+}
+
+#[test]
+fn explicit_dialogue_choices_cannot_resume_or_leak_into_the_world() {
+    let mut q = EventQueue::default();
+    q.push_single(GameEvent::SpeakInHouse { house_id: 92 });
+    q.speak_to(1);
+    assert!(matches!(
+        q.take_dialogue().unwrap().steps[0].event,
+        GameEvent::SpeakNPC { npc_id: 1 }
+    ));
+    assert!(matches!(
+        q.pop().unwrap().steps[0].event,
+        GameEvent::SpeakInHouse { house_id: 92 }
+    ));
+    q.speak_to(2);
+    q.clear();
+    assert!(q.take_dialogue().is_none());
 }

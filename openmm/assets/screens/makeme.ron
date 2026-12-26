@@ -1,11 +1,22 @@
 (
     id: "makeme",
+    on_load: ["BeginCreation()"],
     keys: {
+        "Enter": ["ConfirmCreation()"],
         "Escape": [
             "LoadScreen(\"menu\")",
         ],
     },
     elements: [
+        Text((
+            id: "creation_message",
+            position: (0.0, 466.0),
+            size: (640.0, 13.0),
+            source: "creation.message",
+            z: 30,
+            font: "smallnum",
+            align: "center",
+        )),
         Image((
             id: "icons/BUTTMAKE",
             position: (510.0, 438.0),
@@ -175,6 +186,7 @@
         )),
         Text((
             id: "member0.name",
+            on_click: ["EditName(\"member0\")"],
             position: (16.0, 126.0),
             size: (132.0, 16.0),
             z: 13,
@@ -892,6 +904,7 @@
         )),
         Text((
             id: "member1.name",
+            on_click: ["EditName(\"member1\")"],
             position: (174.0, 126.0),
             size: (132.0, 16.0),
             z: 13,
@@ -904,6 +917,7 @@
         )),
         Text((
             id: "member2.name",
+            on_click: ["EditName(\"member2\")"],
             position: (332.0, 126.0),
             size: (132.0, 16.0),
             z: 13,
@@ -916,6 +930,7 @@
         )),
         Text((
             id: "member3.name",
+            on_click: ["EditName(\"member3\")"],
             position: (490.0, 126.0),
             size: (132.0, 16.0),
             z: 13,

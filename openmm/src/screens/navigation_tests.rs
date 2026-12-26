@@ -51,7 +51,7 @@ fn shipped_routes_resolve() {
                 {
                     errors.push(format!("{id}: {raw}"))
                 }
-                Action::Unknown(_) if id != "makeme" => errors.push(format!("{id}: unknown {raw}")),
+                Action::Unknown(_) => errors.push(format!("{id}: unknown {raw}")),
                 _ => {}
             }
         }
@@ -143,10 +143,31 @@ fn modal_children_receive_input_but_covered_layers_do_not() {
 fn building_variants_share_the_live_panel() {
     use crate::game::events::events::building_screen_for_type;
     let all = screens();
-    for kind in ["Bank", "Tavern", "Weapon Shop", "Temple", "Guild", "Stables", "House"] {
+    for kind in [
+        "Bank",
+        "Tavern",
+        "Weapon Shop",
+        "Armor Shop",
+        "Temple",
+        "Guild",
+        "Stables",
+        "Boats",
+        "House",
+        "Training",
+        "Town Hall",
+        "Throne",
+        "Jail",
+        "The Seer",
+        "Circus",
+        "General Store",
+        "Magic Shop",
+        "Dungeon Ent",
+    ] {
         let screen = &all[building_screen_for_type(kind)];
         assert_eq!(screen.kind, ScreenKind::Modal);
-        assert!(screen.elements.iter().any(|e| e.id() == "interior"), "{kind}");
+        for id in ["interior", "panel", "proprietor", "resident_0", "exit"] {
+            assert!(screen.elements.iter().any(|e| e.id() == id), "{kind} {id}");
+        }
         assert_eq!(screen.keys["Escape"], ["CloseWindow()"]);
     }
 }
@@ -251,5 +272,30 @@ fn loading_tracks_keep_cast_flight_and_impact_exclusive() {
                 )
             );
         }
+    }
+}
+
+#[test]
+fn shop_racks_follow_mm6_rows_and_bank_owns_enter() {
+    let screens = screens();
+    for (id, count, last) in [
+        ("armor_shop", 8, (405., 126.)),
+        ("weapon_shop", 6, (410., 30.)),
+        ("magic_shop", 12, (415., 306.)),
+        ("general_store", 12, (415., 306.)),
+    ] {
+        let items: Vec<_> = screens[id]
+            .elements
+            .iter()
+            .filter(|e| e.id().starts_with("stock_"))
+            .collect();
+        assert_eq!(items.len(), count);
+        assert_eq!(items.last().unwrap().position(), last);
+    }
+    let mut layers = ScreenLayers::default();
+    for id in ["bank", "npc_speak"] {
+        layers.order.push(id.into());
+        layers.screens.insert(id.into(), screens[id].clone());
+        assert_eq!(layers.binds_key(bevy::prelude::KeyCode::Enter), id == "bank");
     }
 }

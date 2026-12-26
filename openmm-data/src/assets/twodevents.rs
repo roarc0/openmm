@@ -71,7 +71,9 @@ pub struct HouseEntry {
 
 /// All house entries from 2devents.txt.
 pub struct TwoDEvents {
+    pub services: super::house_services::HouseServices,
     pub houses: HashMap<u32, HouseEntry>,
+    pub movies: HashMap<u16, HouseMovie>,
 }
 
 impl TwoDEvents {
@@ -141,7 +143,77 @@ impl TwoDEvents {
             );
         }
 
-        Ok(TwoDEvents { houses })
+        let (movies, services) = HouseMovie::load(assets).unwrap_or_default();
+        Ok(TwoDEvents {
+            services,
+            houses,
+            movies,
+        })
+    }
+}
+
+// MM6 HouseMovies at VA 0x4BE888 in the original flat image. Entry zero
+// is a sentinel. Only read data, and reject incompatible executable layouts.
+const IMAGE_BASE: u32 = 0x400000;
+const MOVIE_TABLE: usize = 0xbe888;
+const MOVIE_COUNT: usize = 119;
+const RECORD_SIZE: usize = 16;
+
+#[derive(Debug)]
+pub struct HouseMovie {
+    pub name: String,
+    pub panel: u8,
+    pub portrait: u32,
+    sound_group: u8,
+}
+
+#[derive(Clone, Copy)]
+#[repr(u32)]
+pub enum HouseCue {
+    Enter = 1,
+    Success = 2,
+    Food = 3,
+    Insufficient = 4,
+}
+
+impl HouseMovie {
+    /// MM6 0x496520 receives cue one when the house opens.
+    pub fn enter_sound(&self) -> Option<u32> {
+        self.cue(HouseCue::Enter)
+    }
+    pub fn cue(&self, which: HouseCue) -> Option<u32> {
+        (self.sound_group != 0).then_some(30000 + 100 * u32::from(self.sound_group) + which as u32)
+    }
+    fn load(assets: &Assets) -> Option<(HashMap<u16, Self>, super::house_services::HouseServices)> {
+        let path = crate::utils::find_path_case_insensitive(assets.game_dir().parent()?, "MM6.exe")?;
+        let data = std::fs::read(path).ok()?;
+        if !data.starts_with(b"MZ") {
+            return None;
+        }
+        let movies = (1..MOVIE_COUNT)
+            .map(|id| Some((id as u16, Self::read(&data, id)?)))
+            .collect::<Option<HashMap<_, _>>>()?;
+        Some((movies, super::house_services::HouseServices::load(&data, assets)))
+    }
+
+    fn read(data: &[u8], id: usize) -> Option<Self> {
+        let start = MOVIE_TABLE + id * RECORD_SIZE;
+        let row = data.get(start..start + RECORD_SIZE)?;
+        let offset = u32::from_le_bytes(row[..4].try_into().ok()?).checked_sub(IMAGE_BASE)? as usize;
+        let name = std::ffi::CStr::from_bytes_until_nul(data.get(offset..offset + 16)?)
+            .ok()?
+            .to_str()
+            .ok()?;
+        let portrait = u32::from_le_bytes(row[8..12].try_into().ok()?);
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric()) || portrait > 999 {
+            return None;
+        }
+        Some(Self {
+            name: name.to_owned(),
+            panel: row[4],
+            portrait,
+            sound_group: row[13],
+        })
     }
 }
 
@@ -181,5 +253,88 @@ mod tests {
         for (&key, entry) in &events.houses {
             assert_eq!(key, entry.id, "house map key and id field should match");
         }
+    }
+}
+
+#[cfg(test)]
+mod movie_tests {
+    use super::*;
+    #[test]
+    fn rejects_incompatible_movie_records() {
+        assert!(HouseMovie::read(b"MZ", 25).is_none());
+        assert!(HouseMovie::read(&vec![0; MOVIE_TABLE + MOVIE_COUNT * RECORD_SIZE], 25).is_none());
+    }
+
+    #[test]
+    #[ignore = "requires installed MM6.exe and Anims archives"]
+    fn original_buildings_use_their_own_movies() {
+        let assets = crate::assets::test_lod().unwrap();
+        let db = TwoDEvents::parse(&assets).unwrap();
+        let tavern = &db.movies[&db.houses[&92].picture_id];
+        assert_eq!((&*tavern.name, tavern.panel, tavern.portrait), ("tavrich", 15, 530));
+        assert_eq!(tavern.enter_sound(), Some(32001));
+        let bank = &db.movies[&db.houses[&113].picture_id];
+        assert_eq!((&*bank.name, bank.panel, bank.portrait), ("Bank", 6, 504));
+        assert_eq!(db.movies.len(), 118);
+        for id in db
+            .houses
+            .values()
+            .map(|h| h.picture_id)
+            .filter(|id| *id != 0)
+            .collect::<std::collections::BTreeSet<_>>()
+        {
+            let movie = &db.movies[&id];
+            let bytes = assets
+                .get_smk(&movie.name)
+                .unwrap_or_else(|_| panic!("missing movie {id} {}", movie.name));
+            let mut decoder = crate::assets::SmkDecoder::new(bytes).unwrap();
+            assert_eq!((decoder.width, decoder.height), (460, 344), "{}", movie.name);
+            assert!(decoder.next_frame().is_some());
+        }
+    }
+}
+
+#[test]
+fn doors_respect_midnight_and_exclusive_closing_time() {
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
+    let db = assets.data().houses.as_ref().unwrap();
+    let inn = &db.houses[&92];
+    assert!(inn.open_at(5) && inn.open_at(23) && inn.open_at(1));
+    assert!(!inn.open_at(2) && !inn.open_at(4));
+    let bank = &db.houses[&113];
+    assert!(!bank.open_at(8) && bank.open_at(9) && bank.open_at(16) && !bank.open_at(17));
+    assert_eq!(
+        bank.closed_message(&assets.data().text),
+        "This place is open from 9am to 5pm"
+    );
+    assert!((0..24).all(|hour| db.houses[&204].open_at(hour)));
+}
+
+impl HouseEntry {
+    pub fn open_at(&self, hour: u32) -> bool {
+        let (open, close) = (self.open_hour, self.close_hour);
+        let hour = hour as i16;
+        if open < close {
+            (open..close).contains(&hour)
+        } else {
+            hour >= open || hour < close
+        }
+    }
+
+    pub fn closed_message(&self, strings: &super::global_text::GlobalText) -> String {
+        use super::global_text::Label;
+        let mut message = strings.get(Label::Closed).unwrap_or_default().to_owned();
+        for hour in [self.open_hour, self.close_hour] {
+            let suffix = if hour > 12 { Label::Pm } else { Label::Am };
+            let display = if hour > 12 { hour - 12 } else { hour };
+            message = message.replacen("%d", &display.to_string(), 1).replacen(
+                "%s",
+                strings.get(suffix).unwrap_or_default(),
+                1,
+            );
+        }
+        message
     }
 }

@@ -24,6 +24,7 @@ pub struct GameVariables {
     pub quest_bits: std::collections::HashSet<i32>,
     /// Party gold.
     pub gold: i32,
+    pub bank_gold: i32,
     /// Party food rations.
     pub food: i32,
     /// Party reputation (signed — negative is good, positive is bad in MM6).
@@ -38,8 +39,8 @@ pub struct GameVariables {
     pub npcs_in_party: i32,
     /// Total circus prize accumulated (EvtVariable 0xE0).
     pub total_circus_prize: i32,
-    /// NPC topic overrides: npc_id → event_id (set by SetNPCTopic).
-    pub npc_topics: std::collections::HashMap<i32, i32>,
+    /// NPC topic overrides: (npc_id, slot) → event_id (set by SetNPCTopic).
+    pub npc_topics: std::collections::HashMap<(i32, u8), i32>,
     /// Party item counts: item_id → count. Backing store for CheckItemsCount / RemoveItems.
     pub items: std::collections::HashMap<i32, i32>,
     /// NPC greeting overrides: npc_id → greeting_id (set by SetNPCGreeting).
@@ -124,6 +125,7 @@ impl Default for GameVariables {
         Self {
             map_vars: [0; 100],
             quest_bits: std::collections::HashSet::new(),
+            bank_gold: 0,
             gold: 200, // Starting gold in MM6
             food: 7,
             reputation: 0,

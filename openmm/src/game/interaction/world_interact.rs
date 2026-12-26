@@ -3,7 +3,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use crate::game::actors::KillActorEvent;
 use crate::game::events::EventQueue;
-use crate::game::events::{GENERATED_NPC_ID_BASE, MapEvents};
+use crate::game::events::MapEvents;
 use crate::game::map::indoor::OccluderFaces;
 use crate::game::map::spatial_index::EntitySpatialIndex;
 use crate::game::player::PlayerCamera;
@@ -250,27 +250,9 @@ pub(crate) fn world_interact_system(
             params.ui.footer.set_status(&name, 2.0, now);
             if dist < MAX_INTERACT_RANGE {
                 let npc_id_i32 = npc_id as i32;
-                // For quest NPCs (from npcdata.txt), run their event_a script if available.
-                // event_a is the "speak to" script — it typically contains SpeakNPC + dialogue options.
-                let ran_event = if npc_id_i32 > 0 && npc_id_i32 < GENERATED_NPC_ID_BASE {
-                    if let Some(me) = params.map_events.as_ref()
-                        && let Some(evt) = me.evt.as_ref()
-                        && let Some(entry) = me.npc_table.as_ref().and_then(|t| t.get(npc_id_i32))
-                        && entry.event_a > 0
-                    {
-                        params.event_queue.push_all(entry.event_a as u16, evt);
-                        true
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                };
-                if !ran_event {
-                    params
-                        .event_queue
-                        .push_single(openmm_data::evt::GameEvent::SpeakNPC { npc_id: npc_id_i32 });
-                }
+                params
+                    .event_queue
+                    .push_single(openmm_data::evt::GameEvent::SpeakNPC { npc_id: npc_id_i32 });
             }
         }
         Some((dist, Hit::Monster(entity, name))) => {

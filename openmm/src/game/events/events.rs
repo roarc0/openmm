@@ -13,7 +13,8 @@ pub const GENERATED_NPC_ID_BASE: i32 = 5000;
 #[derive(Resource, Default)]
 pub struct MapEvents {
     pub evt: Option<openmm_data::EvtFile>,
-    pub houses: Option<openmm_data::TwoDEvents>,
+    pub global: Option<openmm_data::EvtFile>,
+    pub houses: Option<std::sync::Arc<openmm_data::TwoDEvents>>,
     /// Global NPC metadata table (id → name, portrait, profession).
     /// Loaded from `npcdata.txt` in icons.lod; same for every map.
     pub npc_table: Option<openmm_data::StreetNpcs>,
@@ -120,7 +121,7 @@ pub fn resolve_building_image(
 
 /// Load event data for a map and insert the MapEvents resource.
 /// `map_base` is the map filename stem without extension, e.g. "oute3" or "d01".
-/// `indoor` controls whether to skip loading 2devents.txt (only relevant for outdoor maps).
+/// `indoor` controls whether shared outdoor events are loaded.
 pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_base: &str, indoor: bool) {
     let mut evt = match openmm_data::EvtFile::parse(game_assets.assets(), map_base) {
         Ok(e) => {
@@ -152,36 +153,11 @@ pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_ba
         }
     }
 
-    // Merge global.evt events (map-independent global events)
-    match openmm_data::EvtFile::parse(game_assets.assets(), "global") {
-        Ok(global) => {
-            info!("Loaded global.evt: {} events", global.events.len());
-            if let Some(ref mut map_evt) = evt {
-                for (id, actions) in global.events {
-                    map_evt.events.entry(id).or_default().extend(actions);
-                }
-            } else {
-                evt = Some(global);
-            }
-        }
-        Err(e) => {
-            debug!("No global.evt: {}", e);
-        }
-    }
-    let houses = if indoor {
-        None
-    } else {
-        match openmm_data::TwoDEvents::parse(game_assets.assets()) {
-            Ok(h) => {
-                info!("Loaded 2devents.txt: {} houses", h.houses.len());
-                Some(h)
-            }
-            Err(e) => {
-                warn!("Failed to load 2devents.txt: {}", e);
-                None
-            }
-        }
-    };
+    // NPC topics have their own number space. Never append their steps to map triggers.
+    let global = openmm_data::EvtFile::parse(game_assets.assets(), "global")
+        .map_err(|e| warn!("global.evt: {e}"))
+        .ok();
+    let houses = game_assets.data().houses.clone();
     if let Some(ref e) = evt {
         let mut ids: Vec<_> = e.events.keys().collect();
         ids.sort();
@@ -196,6 +172,7 @@ pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_ba
 
     commands.insert_resource(MapEvents {
         evt,
+        global,
         houses,
         npc_table,
         generated_npcs: Default::default(),

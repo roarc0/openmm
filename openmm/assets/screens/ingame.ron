@@ -294,7 +294,7 @@
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source": "party.mana", "member": "0"},
         )),
         Image((
             id: "member0_hits",
@@ -305,10 +305,12 @@
                 "default": (
                     texture: "icons/HITSFULL",
                 ),
+                "middle": (texture: "icons/HITSHALF"),
+                "low": (texture: "icons/HITSQTR"),
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source": "party.health", "member": "0"},
         )),
         Image((
             id: "member1_hits",
@@ -319,10 +321,12 @@
                 "default": (
                     texture: "icons/HITSFULL",
                 ),
+                "middle": (texture: "icons/HITSHALF"),
+                "low": (texture: "icons/HITSQTR"),
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source": "party.health", "member": "1"},
         )),
         Image((
             id: "member1_mana",
@@ -336,7 +340,7 @@
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source": "party.mana", "member": "1"},
         )),
         Image((
             id: "member2_hits",
@@ -347,10 +351,12 @@
                 "default": (
                     texture: "icons/HITSFULL",
                 ),
+                "middle": (texture: "icons/HITSHALF"),
+                "low": (texture: "icons/HITSQTR"),
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source": "party.health", "member": "2"},
         )),
         Image((
             id: "member2_mana",
@@ -364,7 +370,7 @@
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source": "party.mana", "member": "2"},
         )),
         Image((
             id: "member3_hits",
@@ -375,10 +381,12 @@
                 "default": (
                     texture: "icons/HITSFULL",
                 ),
+                "middle": (texture: "icons/HITSHALF"),
+                "low": (texture: "icons/HITSQTR"),
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source": "party.health", "member": "3"},
         )),
         Image((
             id: "member3_mana",
@@ -392,7 +400,7 @@
             },
             on_click: [],
             on_hover: [],
-            bindings: {},
+            bindings: {"source": "party.mana", "member": "3"},
         )),
         Image((
             id: "icons/BORDER6",

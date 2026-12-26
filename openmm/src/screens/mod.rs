@@ -8,6 +8,7 @@ pub(crate) mod fonts;
 mod format;
 mod interaction;
 mod loader;
+mod portrait_meters;
 pub(crate) mod property_source;
 pub(crate) mod runtime;
 pub(crate) mod scripting;

@@ -142,6 +142,7 @@ pub(in crate::game) fn add_variable(vars: &mut GameVariables, party: &mut Party,
             vars.food += value;
             info!("  Food += {} ({} -> {})", value, old, vars.food);
         }
+        EvtVariable::INVENTORY => vars.give_item(value, 1),
         EvtVariable::QBITS => {
             vars.set_qbit(value);
         }
@@ -189,6 +190,7 @@ pub(in crate::game) fn subtract_variable(vars: &mut GameVariables, party: &mut P
             vars.food -= value;
             info!("  Food -= {} ({} -> {})", value, old, vars.food);
         }
+        EvtVariable::INVENTORY => vars.remove_item(value, 1),
         EvtVariable::QBITS => {
             vars.clear_qbit(value);
         }

@@ -151,6 +151,7 @@ impl LoadingStep {
 }
 
 fn loading_setup(
+    assets: Res<GameAssets>,
     mut commands: Commands,
     load_request: Option<Res<LoadRequest>>,
     active_save: Res<crate::game::save::ActiveSave>,
@@ -174,6 +175,16 @@ fn loading_setup(
     commands.remove_resource::<CurrentMap>();
 
     // Consume and remove LoadRequest so it doesn't persist and block boundary crossing.
+    // Only a new session should restore party.bin. A map crossing keeps the
+    // current clock, party, NPC changes, quest bits and transactions.
+    if load_request.is_none() {
+        crate::game::save::load::populate_state_from_save(&active_save, &mut world_state, &mut party, &mut game_time);
+        for (member, saved) in party.members.iter_mut().zip(&active_save.party.characters) {
+            member.refresh_maxima(assets.data().growth.as_ref(), saved);
+        }
+    } else {
+        world_state.game_vars.map_vars.fill(0);
+    }
     let (map_name, spawn_position, spawn_yaw) = if let Some(r) = load_request {
         (r.map_name.clone(), r.spawn_position, r.spawn_yaw)
     } else {
@@ -188,9 +199,6 @@ fn loading_setup(
             .unwrap_or_else(|| active_save.map_name.clone());
         (name, None, None)
     };
-
-    // Populate live game state from the save file
-    crate::game::save::load::populate_state_from_save(&active_save, &mut world_state, &mut party, &mut game_time);
 
     // Keep world_state in sync so spawn_world sees the correct map name
     world_state.map.name = map_name.clone();

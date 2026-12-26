@@ -98,15 +98,8 @@ pub struct OverlayImage {
 #[derive(Resource, Default)]
 pub struct BuildingScreen(pub String);
 
-/// Active building's display metadata for screen element bindings.
-/// Inserted by handle_speak_in_house, removed by interaction_input on exit.
-#[derive(Resource, Default)]
-pub struct HouseProfile {
-    pub name: String,
-    pub owner_name: String,
-    pub title: String,
-    pub hours: String,
-}
+pub(crate) mod house;
+pub use house::HouseProfile;
 
 /// Handle to the current map's overview image for the M-key fullscreen overlay.
 /// `None` for indoor maps (no overview icon exists).
@@ -170,6 +163,12 @@ impl FooterText {
         }
     }
 
+    /// A modal transition ends the previous service's status immediately.
+    pub fn dismiss_status(&mut self) {
+        self.lock_until = None;
+        self.clear();
+    }
+
     /// Clear the footer text.
     pub fn clear(&mut self) {
         self.set("");
@@ -203,18 +202,14 @@ impl PropertySource for UiState {
     }
 }
 
-impl PropertySource for HouseProfile {
-    fn source_name(&self) -> &str {
-        "house"
-    }
-
-    fn resolve(&self, path: &str) -> Option<String> {
-        match path {
-            "" | "name" => Some(self.name.clone()),
-            "owner" => Some(self.owner_name.clone()),
-            "title" => Some(self.title.clone()),
-            "hours" => Some(self.hours.clone()),
-            _ => None,
-        }
-    }
+#[test]
+fn leaving_a_service_releases_the_status_lock() {
+    let mut footer = FooterText::default();
+    footer.set_status("transaction", 3., 0.);
+    footer.clear();
+    assert_eq!(footer.text(), "transaction");
+    footer.dismiss_status();
+    footer.set("hint");
+    footer.tick(4.);
+    assert_eq!(footer.text(), "hint");
 }

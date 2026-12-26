@@ -69,6 +69,17 @@ impl<'a> LodDecoder<'a> {
         bitmap.to_image_buffer().ok()
     }
 
+    /// Item pictures use palette index zero as the mask. RGB keys vary per item.
+    pub fn item_icon(&self, name: &str) -> Option<DynamicImage> {
+        let raw = self.assets.get_bytes(format!("icons/{}", name.to_lowercase())).ok()?;
+        let icon = crate::assets::image::Image::try_from(raw.as_slice()).ok()?;
+        let mut pixels = icon.to_image_buffer().ok()?.into_rgba8();
+        for (pixel, &index) in pixels.pixels_mut().zip(&icon.data) {
+            pixel[3] = if index == 0 { 0 } else { 255 };
+        }
+        Some(DynamicImage::ImageRgba8(pixels))
+    }
+
     /// Load a UI image from the icons archive.
     /// Handles PCX format (title screens, loading) and MM6 custom bitmap format (buttons).
     pub fn icon(&self, name: &str) -> Option<DynamicImage> {
@@ -289,5 +300,18 @@ impl<'a> LodDecoder<'a> {
             d_declist_item: item.clone(),
             d_sft_frame: frame.clone(),
         })
+    }
+}
+
+#[test]
+fn equipment_keeps_detail_but_masks_palette_zero() {
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
+    for id in [1, 23] {
+        let item = assets.data().items_table.as_ref().unwrap().get(id).unwrap();
+        let image = assets.lod().item_icon(&item.pic_file).unwrap().to_rgba8();
+        assert!(image.pixels().any(|p| p[3] == 0));
+        assert!(image.pixels().any(|p| p[3] == 255));
     }
 }

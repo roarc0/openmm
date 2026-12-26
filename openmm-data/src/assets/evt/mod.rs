@@ -148,15 +148,24 @@ impl EvtFile {
                 Some(EvtOpcode::OpenChest) => Some(GameEvent::OpenChest {
                     id: params.first().copied().unwrap_or(0),
                 }),
-                Some(EvtOpcode::ShowMessage) => {
-                    let str_id = params.first().copied().unwrap_or(0);
-                    let text = str_table.get(str_id as usize).cloned().unwrap_or_default();
-                    Some(GameEvent::ShowMessage { str_id, text })
-                }
-                Some(EvtOpcode::StatusText) => {
-                    let str_id = params.first().copied().unwrap_or(0);
-                    let text = str_table.get(str_id as usize).cloned().unwrap_or_default();
-                    Some(GameEvent::StatusText { str_id, text })
+                Some(EvtOpcode::ShowMessage | EvtOpcode::StatusText) => {
+                    let str_id = read_i32(params)
+                        .map(|id| id as u32)
+                        .unwrap_or_else(|| u32::from(params.first().copied().unwrap_or_default()));
+                    let text = if map_base.eq_ignore_ascii_case("global") {
+                        u16::try_from(str_id)
+                            .ok()
+                            .and_then(|id| assets.data().npctext_table.as_ref()?.get(id))
+                            .map(|row| row.text.clone())
+                    } else {
+                        str_table.get(str_id as usize).cloned()
+                    }
+                    .unwrap_or_default();
+                    if matches!(evt_opcode, Some(EvtOpcode::ShowMessage)) {
+                        Some(GameEvent::ShowMessage { str_id, text })
+                    } else {
+                        Some(GameEvent::StatusText { str_id, text })
+                    }
                 }
                 Some(EvtOpcode::ChangeDoorState) => {
                     if params.len() >= 2 {
@@ -675,4 +684,24 @@ impl EvtFile {
             _ => None,
         })
     }
+}
+
+#[test]
+#[ignore = "requires MM6 global scripts"]
+fn npc_topics_use_full_width_text_indices() {
+    let assets = crate::assets::test_lod().unwrap();
+    let global = EvtFile::parse(&assets, "global").unwrap();
+    assert!(
+        global.events[&46]
+            .iter()
+            .any(|s| matches!(&s.event,GameEvent::ShowMessage{str_id:435,text} if text.contains("Andover Potbello")))
+    );
+    assert!(global.events[&1].iter().any(|s| matches!(
+        s.event,
+        GameEvent::SetNPCTopic {
+            npc_id: 1,
+            topic_index: 0,
+            event_id: 2
+        }
+    )));
 }
