@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use openmm_data::blv::DoorState;
 
 use super::types::{BlvDoors, DoorColliders, DoorFace, DoorRuntime};
+use super::{OccluderFaceInfo, OccluderFaces};
 
 /// Trigger a door state change. Called from event_dispatch when ChangeDoorState fires.
 ///
@@ -126,6 +127,7 @@ pub(crate) fn door_animation_system(
     door_faces: Query<(&DoorFace, &Mesh3d)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut door_colliders: Option<ResMut<DoorColliders>>,
+    mut occlusion: Option<ResMut<OccluderFaces>>,
 ) {
     let Some(ref mut doors) = blv_doors else { return };
     // A freshly restored map needs its initial pose applied even if all doors
@@ -218,98 +220,66 @@ pub(crate) fn door_animation_system(
         }
     }
 
-    // Third pass: rebuild door collision walls from face data
-    if let Some(ref mut colliders) = door_colliders {
-        // Build new walls into a temporary vec to avoid borrow conflict
-        let mut new_walls = Vec::new();
-        for cf in &colliders.face_data {
-            let Some(door) = doors.doors.get(cf.door_index) else {
-                continue;
-            };
+    if let Some(colliders) = door_colliders.as_deref_mut() {
+        rebuild_geometry(doors, colliders, occlusion.as_deref_mut());
+    }
+}
 
-            // Only skip collision when the door is fully retracted (passable).
-            let distance = door_slide_distance(door);
-            if door.move_length == 0 || distance >= door.move_length as f32 - 1.0 {
-                continue; // Door fully retracted — no collision
+/// Movement, targeting and projectile sweeps use the same displaced vertices.
+/// Rebuild at map entry as well, before the first fixed combat tick.
+pub(super) fn rebuild_geometry(doors: &BlvDoors, colliders: &mut DoorColliders, occlusion: Option<&mut OccluderFaces>) {
+    use crate::game::map::collision::{CollisionTriangle, CollisionWall};
+    colliders.walls.clear();
+    colliders.dynamic_ceilings.clear();
+    let mut panels = Vec::new();
+    for face in colliders.face_data.iter().chain(&colliders.horizontal_face_data) {
+        let Some(door) = doors.doors.get(face.door_index) else {
+            continue;
+        };
+        let distance = door_slide_distance(door);
+        if distance >= door.move_length as f32 - 1. {
+            continue;
+        }
+        let [x, y, z] = door.direction;
+        let offset = Vec3::new(x, z, -y) * distance;
+        let horizontal = face.normal.y.abs() > 0.7;
+        let mut vertices = Vec::new();
+        for (i, base) in face.base_positions.chunks_exact(3).enumerate() {
+            let tri: [Vec3; 3] = std::array::from_fn(|k| {
+                if face.is_moving.get(3 * i + k).copied().unwrap_or(false) {
+                    base[k] + offset
+                } else {
+                    base[k]
+                }
+            });
+            if horizontal {
+                colliders
+                    .dynamic_ceilings
+                    .push(CollisionTriangle::new(tri[0], tri[1], tri[2]));
             }
-
-            let dir_bevy = Vec3::new(door.direction[0], door.direction[2], -door.direction[1]);
-
-            // Compute current vertex positions (applying door displacement to moving verts)
-            let current_verts: Vec<Vec3> = cf
-                .base_positions
-                .iter()
-                .enumerate()
-                .map(|(vi, base)| {
-                    if cf.is_moving.get(vi).copied().unwrap_or(false) {
-                        *base + dir_bevy * distance
-                    } else {
-                        *base
-                    }
-                })
-                .collect();
-
-            if current_verts.len() < 3 {
-                continue;
-            }
-
-            // Deduplicate vertices (triangulated meshes have duplicates)
-            let mut unique_verts: Vec<Vec3> = Vec::new();
-            for v in &current_verts {
-                let is_dup = unique_verts.iter().any(|u| (*u - *v).length_squared() < 1.0);
-                if !is_dup {
-                    unique_verts.push(*v);
+            // The prepared triangle fan repeats its first vertex and shared edge.
+            for v in tri {
+                if !vertices.iter().any(|u: &Vec3| u.distance_squared(v) < 1.) {
+                    vertices.push(v);
                 }
             }
-            if unique_verts.len() < 3 {
-                continue;
-            }
-
-            let plane_dist = cf.normal.dot(unique_verts[0]);
-            new_walls.push(crate::game::map::collision::CollisionWall::new(
-                cf.normal,
-                plane_dist,
-                &unique_verts,
-            ));
         }
-        colliders.walls = new_walls;
-
-        // Rebuild dynamic ceilings from horizontal door faces.
-        // A horizontal panel at height Y blocks the player when Y is between their feet and eyes.
-        let mut new_ceilings = Vec::new();
-        for cf in &colliders.horizontal_face_data {
-            let Some(door) = doors.doors.get(cf.door_index) else {
-                continue;
-            };
-            let distance = door_slide_distance(door);
-            if door.move_length == 0 || distance >= door.move_length as f32 - 1.0 {
-                continue; // Door fully retracted — no collision
-            }
-
-            let dir_bevy = Vec3::new(door.direction[0], door.direction[2], -door.direction[1]);
-
-            // Mesh vertices come in triangle triples; compute current positions for each
-            for (chunk_idx, chunk) in cf.base_positions.chunks(3).enumerate() {
-                if chunk.len() < 3 {
-                    continue;
-                }
-                let base_vi = chunk_idx * 3;
-                let v: Vec<Vec3> = chunk
-                    .iter()
-                    .enumerate()
-                    .map(|(i, base)| {
-                        let vi = base_vi + i;
-                        if cf.is_moving.get(vi).copied().unwrap_or(false) {
-                            *base + dir_bevy * distance
-                        } else {
-                            *base
-                        }
-                    })
-                    .collect();
-                new_ceilings.push(crate::game::map::collision::CollisionTriangle::new(v[0], v[1], v[2]));
-            }
+        if vertices.len() < 3 {
+            continue;
         }
-        colliders.dynamic_ceilings = new_ceilings;
+        let normal = face.normal;
+        let plane_dist = normal.dot(vertices[0]);
+        if !horizontal {
+            colliders.walls.push(CollisionWall::new(normal, plane_dist, &vertices));
+        }
+        panels.push(OccluderFaceInfo {
+            normal,
+            plane_dist,
+            vertices,
+        });
+    }
+    if let Some(rays) = occlusion {
+        rays.set_panels(panels);
     }
 }
 
@@ -373,4 +343,68 @@ fn sliding_door_carries_panel_art_past_a_fixed_lintel() {
     trigger_door(&mut app.world_mut().resource_mut::<BlvDoors>(), 1, 0);
     app.update();
     check(&app, 0., [1., 0.], [1., 0.]);
+}
+
+#[test]
+fn door_events_move_the_same_barrier_for_bodies_and_rays() {
+    use super::types::DoorCollisionFace;
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(500));
+    let vertices = [
+        (0., -50.),
+        (100., -50.),
+        (100., 50.),
+        (0., -50.),
+        (100., 50.),
+        (0., 50.),
+    ]
+    .map(|(y, z)| Vec3::new(100., y, z));
+    app.insert_resource(time)
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<OccluderFaces>()
+        .insert_resource(BlvDoors {
+            doors: vec![DoorRuntime {
+                door_id: 7,
+                direction: [0., 0., 1.],
+                move_length: 100,
+                open_speed: 100,
+                close_speed: 100,
+                state: DoorState::Open,
+                time_since_triggered_ms: 0.,
+            }],
+        })
+        .insert_resource(DoorColliders {
+            face_data: vec![DoorCollisionFace {
+                door_index: 0,
+                base_positions: vertices.to_vec(),
+                normal: Vec3::X,
+                is_moving: vec![true; 6],
+            }],
+            ..default()
+        })
+        .add_systems(Update, door_animation_system);
+    let check = |w: &mut World, low: bool, high: bool| {
+        let mut rays = w.resource_mut::<OccluderFaces>();
+        for (height, blocked) in [(25., low), (75., high)] {
+            let a = Vec3::Y * height;
+            let b = a + 200. * Vec3::X;
+            assert_eq!(rays.blocked(a, b), blocked);
+            assert_eq!(rays.blocked(b, a), blocked);
+            assert_eq!(rays.min_hit_t_max(a, Vec3::X, 200.), if blocked { 100. } else { 200. });
+        }
+        assert_eq!(!w.resource::<DoorColliders>().walls.is_empty(), high);
+    };
+    app.update();
+    check(app.world_mut(), true, true);
+    trigger_door(&mut app.world_mut().resource_mut::<BlvDoors>(), 7, 1);
+    app.update();
+    check(app.world_mut(), false, true);
+    app.update();
+    check(app.world_mut(), false, false);
+    trigger_door(&mut app.world_mut().resource_mut::<BlvDoors>(), 7, 0);
+    app.update();
+    check(app.world_mut(), false, true);
+    app.update();
+    check(app.world_mut(), true, true);
 }

@@ -266,11 +266,7 @@ pub(super) fn monster_ai_system(
             match *ai_mode {
                 MonsterAiMode::Wander if distance < actor.aggro_range => {
                     if !actor.sight_blocked || tick.wrapping_add(phase) % 8 < steps {
-                        actor.sight_blocked = walls.as_mut().is_some_and(|walls| {
-                            let d = player_pos - my_pos;
-                            d.length_squared() > 0.
-                                && walls.min_hit_t_max(my_pos, d.normalize(), d.length()) < d.length()
-                        });
+                        actor.sight_blocked = walls.as_deref_mut().is_some_and(|w| w.blocked(my_pos, player_pos));
                     }
                     if !actor.sight_blocked {
                         *ai_mode = MonsterAiMode::Aggro;

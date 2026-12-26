@@ -11,9 +11,9 @@ use crate::game::sprites::material::SpriteMaterial;
 use crate::prepare::loading::PreparedIndoorWorld;
 
 use super::types::{
-    BlvDoors, DoorColliders, DoorCollisionFace, DoorFace, DoorRuntime, OccluderFaceInfo, OccluderFaces,
-    TouchTriggerFaces, TouchTriggerInfo,
+    BlvDoors, DoorColliders, DoorCollisionFace, DoorFace, DoorRuntime, TouchTriggerFaces, TouchTriggerInfo,
 };
+use super::{OccluderFaceInfo, OccluderFaces};
 
 /// Main entry point: spawn the entire indoor world from prepared data.
 pub(crate) fn spawn_indoor_world(
@@ -33,10 +33,14 @@ pub(crate) fn spawn_indoor_world(
     spawn_door_faces(&prepared, &mut commands, &mut images, &mut meshes, &mut materials);
     let mut doors = build_blv_doors(&prepared.doors);
     save.restore_doors(&current.0, &mut doors);
+    let mut colliders = build_door_colliders(&prepared);
+    let mut occlusion = build_occluder_faces(&prepared);
+    super::doors::rebuild_geometry(&doors, &mut colliders, Some(&mut occlusion));
     commands.insert_resource(doors);
-    commands.insert_resource(build_door_colliders(&prepared));
+    commands.insert_resource(colliders);
+    commands.insert_resource(occlusion);
     commands.insert_resource(build_clickable_faces(&prepared));
-    commands.insert_resource(build_occluder_faces(&prepared));
+
     commands.insert_resource(build_touch_triggers(&prepared));
     spawn_decorations(
         &prepared,

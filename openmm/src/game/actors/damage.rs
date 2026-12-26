@@ -114,13 +114,7 @@ impl Incoming<'_, '_> {
         Some(choice)
     }
     fn visible(&mut self, from: Vec3, to: Vec3) -> bool {
-        let delta = to - from;
-        let distance = delta.length();
-        distance == 0.
-            || self
-                .walls
-                .as_mut()
-                .is_none_or(|walls| walls.min_hit_t_max(from, delta / distance, distance) >= distance)
+        !self.walls.as_deref_mut().is_some_and(|walls| walls.blocked(from, to))
     }
     pub fn release(
         &mut self,

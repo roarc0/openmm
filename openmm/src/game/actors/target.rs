@@ -16,6 +16,18 @@ pub(crate) struct HostileTarget<'w, 's> {
     cfg: Res<'w, GameConfig>,
 }
 impl HostileTarget<'_, '_> {
+    /// Check again at command execution. A door can close after a click.
+    pub fn reachable(&mut self, entity: Entity, origin: Vec3) -> bool {
+        let Ok((_, actor, pos)) = self.actors.get(entity) else {
+            return false;
+        };
+        actor.hostile
+            && actor.hp > 0
+            && !self
+                .walls
+                .as_deref_mut()
+                .is_some_and(|w| w.blocked(origin, pos.translation()))
+    }
     pub fn nearest(&mut self) -> Option<Entity> {
         self.visible().into_iter().next()
     }
@@ -42,7 +54,7 @@ impl HostileTarget<'_, '_> {
                 continue;
             }
             if let Some(walls) = &mut self.walls
-                && walls.min_hit_t_max(origin, delta / distance, distance) < distance
+                && walls.blocked(origin, pos.translation())
             {
                 continue;
             }

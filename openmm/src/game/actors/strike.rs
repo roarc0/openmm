@@ -102,7 +102,12 @@ pub(super) fn attack(
     let now = time.elapsed_secs_f64();
     let data = assets.data();
     let unavailable = data.text.get(Label::NoTarget).unwrap_or_default();
-    let Some(target) = clicked.or_else(|| targets.p0().nearest()) else {
+    let Ok(player) = player.single() else { return };
+    let target = match clicked {
+        Some(id) => targets.p0().reachable(id, player.translation).then_some(id),
+        None => targets.p0().nearest(),
+    };
+    let Some(target) = target else {
         ui.footer.set_status(unavailable, 2., now);
         return;
     };
@@ -113,7 +118,6 @@ pub(super) fn attack(
     if !actor.hostile || actor.hp <= 0 {
         return;
     }
-    let Ok(player) = player.single() else { return };
     let delta = actor.party_delta(tf.translation(), player.translation, settings.eye_height);
     let ranged = Threat::at(delta.abs().as_uvec3().to_array(), actor.collision_radius as u32) != Threat::Red;
     let (Some(db), Some(growth)) = (&data.items_table, &data.growth) else {
