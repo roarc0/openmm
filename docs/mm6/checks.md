@@ -300,3 +300,7 @@ Run `imported_checkpoint_writes_only_the_native_placed_slot` with the installed 
 ## Remote item pickup
 
 Run `telekinesis_collects_only_the_nearest_visible_drop` to learn the spell from its book, miss, attempt a cast through an outdoor wall and collect the nearer of two drops. The successful cast charges 30 SP and updates the pack and item count. Check trap strength and original targeting distances separately.
+
+## Sparks and bouncing objects
+
+The installed DOBJLIST marks Sparks and Flare for bouncing. MM6.exe 0x4625B2 and 0x462EA4 apply gravity, 0x46293D and 0x462FE7 halve vertical speed and discard rebounds below 10. Run `sparks_rebound_without_impact_then_expire` for an indoor floor, outdoor terrain and six-second expiry. Slope response and partial-frame contact timing are approximate.

@@ -40,8 +40,13 @@ impl OccluderFaces {
     }
 
     pub fn min_hit_t_max(&mut self, origin: Vec3, dir: Vec3, max_t: f32) -> f32 {
-        let limit = self.fixed.trace(origin, dir, max_t, true);
-        self.panels.trace(origin, dir, limit, false)
+        self.surface_hit(origin, dir, max_t).0
+    }
+
+    pub(crate) fn surface_hit(&mut self, origin: Vec3, dir: Vec3, max_t: f32) -> (f32, Option<Vec3>) {
+        let (limit, normal) = self.fixed.trace(origin, dir, max_t, true);
+        let (distance, panel) = self.panels.trace(origin, dir, limit, false);
+        (distance, panel.or(normal))
     }
 
     pub(crate) fn blocked(&mut self, from: Vec3, to: Vec3) -> bool {
@@ -103,9 +108,9 @@ impl FaceGrid {
     }
 
     // Static geometry is oriented. A thin sliding panel blocks from either side.
-    fn trace(&mut self, origin: Vec3, dir: Vec3, max_t: f32, cull_backfaces: bool) -> f32 {
+    fn trace(&mut self, origin: Vec3, dir: Vec3, max_t: f32, cull_backfaces: bool) -> (f32, Option<Vec3>) {
         if self.faces.is_empty() {
-            return max_t;
+            return (max_t, None);
         }
         // Collect the set of cells the ray passes through within max_t.
         let end = origin + dir * max_t.min(10000.0);
@@ -115,6 +120,7 @@ impl FaceGrid {
         let cz1 = (origin.z.max(end.z) / OCCLUDER_CELL_SIZE).floor() as i32;
 
         let mut min_t = max_t;
+        let mut normal = None;
         // Bump generation counter for dedup — no per-frame allocation needed.
         self.current_gen = self.current_gen.wrapping_add(1);
         if self.current_gen == 0 {
@@ -149,11 +155,12 @@ impl FaceGrid {
                         let hit = origin + dir * t;
                         if point_in_polygon(hit, &face.vertices, face.normal) {
                             min_t = t;
+                            normal = Some(face.normal);
                         }
                     }
                 }
             }
         }
-        min_t
+        (min_t, normal)
     }
 }
