@@ -1,4 +1,4 @@
-//! NPC speech, training and choice layout in the original 640×480 coordinate system.
+//! NPC speech and building panel layout in the original 640×480 coordinate system.
 use bevy::prelude::*;
 use image::{RgbaImage, imageops::overlay};
 use openmm_data::assets::Font;
@@ -23,6 +23,10 @@ impl<'a> Block<'a> {
     fn new(font: &'a Font, text: &str, width: u32) -> Self {
         let mut lines = Vec::new();
         for paragraph in text.lines() {
+            if paragraph.trim().is_empty() {
+                lines.push(String::new());
+                continue;
+            }
             crate::game::ui::journal::wrap(paragraph, |s| font.measure(s) < width as i32, &mut lines);
         }
         Self { font, lines, width }
@@ -40,6 +44,9 @@ impl<'a> Block<'a> {
     fn paint(&self, color: [u8; 4], centered: bool) -> Image {
         let mut canvas = RgbaImage::new(self.width, self.height() + 3);
         for (i, line) in self.lines.iter().enumerate() {
+            if line.is_empty() {
+                continue;
+            }
             let (w, h, bytes) = self.font.render_text(line, color);
             let x = if centered { self.width.saturating_sub(w) / 2 } else { 0 };
             if let Some(bitmap) = RgbaImage::from_raw(w, h, bytes) {
@@ -68,6 +75,51 @@ fn choice_positions(heights: &[u32]) -> Vec<u32> {
             y += height + gap.saturating_sub(1);
             top
         })
+        .collect()
+}
+
+/// Return each choice's top and rendered height in the 640×480 UI.
+fn panel_rows(screen: &str, bounds: (f32, f32, f32, f32), heights: &[u32]) -> Vec<(f32, f32)> {
+    let total = heights.iter().sum::<u32>();
+    // Leave room for the bottom three pixels of the last glyph before the exit button.
+    if total + 3 > 170 {
+        let scale = 170. / (total + 3) as f32;
+        let mut y = 138.;
+        return heights
+            .iter()
+            .map(|&height| {
+                let top = y;
+                y += height as f32 * scale;
+                (top, (height + 3) as f32 * scale)
+            })
+            .collect();
+    }
+    // 0x49a3ef centers one offer in the training region.
+    if screen == "training"
+        && let [height] = heights
+    {
+        let (_, y, _, h) = bounds;
+        return vec![(y + ((h - *height as f32) * 0.5).trunc(), (*height + 3) as f32)];
+    }
+    // 0x49d0ef and 0x49d55e draw the fare at 146 and leave a blank line before each route.
+    let positions = if screen == "travel" && heights.len() > 1 && total <= 159 {
+        let gap = ((159 - total) / (heights.len() as u32 - 1)).min(16);
+        let mut y = 146;
+        heights
+            .iter()
+            .map(|height| {
+                let top = y;
+                y += height + gap;
+                top
+            })
+            .collect()
+    } else {
+        choice_positions(heights)
+    };
+    positions
+        .into_iter()
+        .zip(heights)
+        .map(|(top, h)| (top as f32, (h + 3) as f32))
         .collect()
 }
 
@@ -113,8 +165,8 @@ pub(super) fn update(
         if !relayout && !text.is_changed() {
             continue;
         }
-        let training = element.screen_id == "training";
-        let value = if training {
+        let building = text.source.starts_with("house.");
+        let value = if building {
             house
                 .as_ref()
                 .and_then(|h| h.resolve(text.source.trim_start_matches("house.")))
@@ -145,10 +197,10 @@ pub(super) fn update(
             panel_height = (block.height() + 7).min(344) as f32;
             height = panel_height - 4.;
             354. - panel_height
-        } else if element.element_id == "name" {
+        } else if element.element_id == "name" || element.screen_id == "bank" {
             y
         } else {
-            choices[usize::from(training)].push((y as u32, entity, block.height()));
+            choices[usize::from(building)].push((y as u32, entity, block.height()));
             0.
         };
         if relayout {
@@ -166,19 +218,16 @@ pub(super) fn update(
             continue;
         }
         rows.sort_unstable_by_key(|row| row.0);
-        let positions = choice_positions(&rows.iter().map(|row| row.2).collect::<Vec<_>>());
-        for (&(_, entity, height), top) in rows.iter().zip(positions) {
-            let Ok((_, element, text, mut node, ..)) = texts.get_mut(entity) else {
-                continue;
-            };
-            // 0x49a3ef centers the wrapped training offer in its 212-pixel region.
-            let y = if element.screen_id == "training" && rows.len() == 1 {
-                let (_, y, _, h) = text.bounds;
-                y + ((h - height as f32) * 0.5).trunc()
-            } else {
-                top as f32
-            };
-            node.top = Val::Percent(y * 100. / REF_H);
+        let heights: Vec<_> = rows.iter().map(|row| row.2).collect();
+        let Ok((_, first, text, ..)) = texts.get(rows[0].1) else {
+            continue;
+        };
+        let positions = panel_rows(&first.screen_id, text.bounds, &heights);
+        for (&(_, entity, _), (top, height)) in rows.iter().zip(positions) {
+            if let Ok((_, _, _, mut node, ..)) = texts.get_mut(entity) {
+                node.top = Val::Percent(top * 100. / REF_H);
+                node.height = Val::Percent(height * 100. / REF_H);
+            }
         }
     }
     for (element, mut node, mut image, mut visibility) in &mut panels {
@@ -293,4 +342,19 @@ fn npc_reply_reflows_the_shipped_screen_and_preserves_choice_targets() {
     app.update();
     assert_eq!(get(&mut app, "dialogue_background").2, Visibility::Hidden);
     assert_eq!(get(&mut app, "dialogue_border").2, Visibility::Hidden);
+}
+
+#[test]
+fn service_rows_follow_wrapped_text_and_leave_the_exit_clear() {
+    let bounds = (483., 146., 148., 19.);
+    assert_eq!(
+        panel_rows("travel", bounds, &[16, 32, 16]),
+        [(146., 19.), (178., 35.), (226., 19.)]
+    );
+    assert_eq!(panel_rows("temple", bounds, &[16, 16]), [(193., 19.), (240., 19.)]);
+    assert_eq!(panel_rows("temple", bounds, &[16]), [(217., 19.)]);
+    let rows = panel_rows("guild", bounds, &[32, 48, 48, 48, 48]);
+    assert!(rows.windows(2).all(|pair| pair[0].0 < pair[1].0));
+    let (top, height) = rows.last().unwrap();
+    assert!(top + height <= 308.001);
 }

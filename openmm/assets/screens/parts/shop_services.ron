@@ -2,24 +2,24 @@
     id: "shop_services",
     elements: [
         Text((
-            id: "service_0", position: (485.0, 146.0), size: (144.0, 17.0), z: 34,
-            source: "house.service_0", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"0\")"],
+            id: "service_0", position: (483.0, 146.0), size: (148.0, 19.0), z: 34,
+            source: "house.service_0", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["HouseService(\"0\")"],
         )),
         Text((
-            id: "service_1", position: (485.0, 176.0), size: (144.0, 17.0), z: 34,
-            source: "house.service_1", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"1\")"],
+            id: "service_1", position: (483.0, 172.0), size: (148.0, 19.0), z: 34,
+            source: "house.service_1", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["HouseService(\"1\")"],
         )),
         Text((
-            id: "service_2", position: (485.0, 206.0), size: (144.0, 17.0), z: 34,
-            source: "house.service_2", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"2\")"],
+            id: "service_2", position: (483.0, 198.0), size: (148.0, 19.0), z: 34,
+            source: "house.service_2", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["HouseService(\"2\")"],
         )),
         Text((
-            id: "service_3", position: (485.0, 236.0), size: (144.0, 17.0), z: 34,
-            source: "house.service_3", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"3\")"],
+            id: "service_3", position: (483.0, 224.0), size: (148.0, 19.0), z: 34,
+            source: "house.service_3", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["HouseService(\"3\")"],
         )),
         Text((
-            id: "service_4", position: (485.0, 266.0), size: (144.0, 17.0), z: 34,
-            source: "house.service_4", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"4\")"],
+            id: "service_4", position: (483.0, 250.0), size: (148.0, 19.0), z: 34,
+            source: "house.service_4", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["HouseService(\"4\")"],
         )),
         Image((
             id: "shelf", position: (8.0, 8.0), size: (460.0, 344.0), z: 31,

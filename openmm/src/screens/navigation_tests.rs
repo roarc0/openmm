@@ -172,6 +172,23 @@ fn building_variants_share_the_live_panel() {
     for key in ["1", "2", "3", "4", "Tab"] {
         assert_eq!(all["npc_speak"].keys[key], all["playing"].keys[key]);
     }
+    for (id, y) in [
+        ("service_0", 146.),
+        ("service_1", 176.),
+        ("amount", 186.),
+        ("balance", 220.),
+    ] {
+        let row = all["bank"]
+            .elements
+            .iter()
+            .find(|e| e.id() == id)
+            .unwrap()
+            .as_text()
+            .unwrap();
+        assert_eq!(row.position, (483., y));
+        assert_eq!(row.size.0, 148.);
+        assert_eq!(row.font, "arrus");
+    }
     for kind in [
         "Bank",
         "Tavern",

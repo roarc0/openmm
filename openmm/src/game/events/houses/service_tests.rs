@@ -81,14 +81,14 @@ fn native_services_use_the_live_world_and_existing_transition_queue() {
     member.conditions = 1;
     world.resource_mut::<WorldState>().game_vars.gold = 10000;
     enter(&mut app, 69, "temple");
-    click(&mut app, 0);
-    assert_eq!(app.world().resource::<ActiveSave>().party.reputation, 200);
     click(&mut app, 1);
+    assert_eq!(app.world().resource::<ActiveSave>().party.reputation, 200);
+    click(&mut app, 0);
     let member = &app.world().resource::<Party>().members[0];
     assert_eq!((member.hp, member.conditions), (member.max_hp, 0));
     let after = app.world().resource::<ActiveSave>().party.gold;
     assert!(after < 10000);
-    click(&mut app, 1);
+    click(&mut app, 0);
     assert_eq!(app.world().resource::<ActiveSave>().party.gold, after);
     enter(&mut app, 92, "tavern");
     let before = app.world().resource::<GameTime>().total_minutes();
@@ -449,7 +449,7 @@ fn incapacitated_portraits_can_receive_treatment_but_cannot_train() {
     assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 10000);
     enter(&mut app, 69, "temple");
     assert_eq!(app.world().resource::<HouseProfile>().services.len(), 2);
-    click(&mut app, 1);
+    click(&mut app, 0);
     let party = app.world().resource::<Party>();
     assert_eq!((party.members[0].conditions, party.members[1].conditions), (1 << 12, 0));
     enter(&mut app, 79, "training");
@@ -495,10 +495,10 @@ fn house_audio_follows_service_result_and_active_portrait() {
     assert!(reaction(&mut app).is_empty());
     app.world_mut().resource_mut::<WorldState>().game_vars.gold = 0;
     enter(&mut app, 69, "temple");
-    click(&mut app, 0);
+    click(&mut app, 1);
     assert_eq!(sounds(&mut app), [line(&app, 69, 2)]);
     app.world_mut().resource_mut::<WorldState>().game_vars.gold = 1000;
-    click(&mut app, 0);
+    click(&mut app, 1);
     assert!(sounds(&mut app).is_empty());
     assert_eq!(reaction(&mut app), [(2, 83)]);
     for (house, cue) in [(48, 71), (57, 72)] {
@@ -518,4 +518,42 @@ fn house_audio_follows_service_result_and_active_portrait() {
         assert_eq!(sounds(&mut app), [line(&app, house, 2)]);
         assert_eq!(reaction(&mut app), [(2, cue)]);
     }
+}
+
+#[test]
+#[ignore = "requires installed MM6 data"]
+fn active_portrait_changes_temples_and_departures_and_bank_prompts() {
+    use crate::screens::PropertySource;
+    let mut app = service_app();
+    let mut party = app.world_mut().resource_mut::<Party>();
+    party.members[0].conditions = 1 << 12;
+    party.members[1].conditions = 0;
+    party.members[1].hp = party.members[1].max_hp;
+    party.members[1].sp = party.members[1].max_sp;
+    let mut clock = app.world_mut().resource_mut::<GameTime>();
+    while clock.day_of_week() != 0 {
+        clock.advance_hours(24.);
+    }
+    enter(&mut app, 48, "travel");
+    assert!(app.world().resource::<HouseProfile>().services.is_empty());
+    app.world_mut().write_message(HouseAction::Select(None));
+    app.update();
+    assert!(!app.world().resource::<HouseProfile>().services.is_empty());
+    enter(&mut app, 69, "temple");
+    let house = app.world().resource::<HouseProfile>();
+    assert_eq!(house.resolve("service_0").as_deref(), Some(""));
+    assert_eq!(house.resolve("service_1").as_deref(), Some("Donate"));
+    app.world_mut().write_message(HouseAction::Select(Some(0)));
+    app.update();
+    let house = app.world().resource::<HouseProfile>();
+    assert!(house.resolve("service_0").unwrap().starts_with("Heal "));
+    enter(&mut app, 113, "bank");
+    click(&mut app, 1);
+    app.world_mut().write_message(HouseAction::Digit(2));
+    app.update();
+    let bank = app.world().resource::<HouseProfile>();
+    assert_eq!(bank.resolve("service_0").as_deref(), Some("Withdraw\nHow Much?"));
+    assert_eq!(bank.resolve("service_1"), None);
+    assert_eq!(bank.resolve("amount").as_deref(), Some("2_"));
+    assert_eq!(bank.resolve("balance").as_deref(), Some("Balance: 0"));
 }

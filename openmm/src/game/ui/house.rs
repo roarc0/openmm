@@ -195,18 +195,19 @@ impl PropertySource for HouseProfile {
         if let Some(i) = indexed("service_") {
             return match &self.page {
                 Page::Main => self.services.get(i).map(|row| row.label.clone()),
-                Page::Amount { deposit, .. } if i == 0 => {
-                    self.services.get(usize::from(!deposit)).map(|row| row.label.clone())
-                }
+                Page::Amount { deposit, .. } if i == 0 => self
+                    .services
+                    .get(usize::from(!deposit))
+                    .map(|row| format!("{}\n{}", row.label, self.amount_label)),
                 _ => None,
             };
         }
         match path {
             "notice" => Some(self.notice.clone()),
-            "balance" if !self.balance_label.is_empty() => Some(format!("{}  {}", self.balance_label, self.balance)),
+            "balance" if !self.balance_label.is_empty() => Some(format!("{}: {}", self.balance_label, self.balance)),
             "amount" => {
                 if let Page::Amount { digits, .. } = &self.page {
-                    Some(format!("{}  {}_", self.amount_label, digits))
+                    Some(format!("{digits}_"))
                 } else {
                     None
                 }

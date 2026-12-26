@@ -122,6 +122,7 @@ pub enum Label {
     Year = 245,
     NoRoute = 561,
     NoCondition = 427,
+    NameAndProfession = 429,
     LevelGained = 430,
     TrainingLimit = 529,
     TrainingTeacher = 536,
@@ -152,6 +153,14 @@ impl GlobalText {
                 .collect(),
         ))
     }
+    /// MM6 0x497414 reads the localized name and profession pattern.
+    pub fn npc_title(&self, name: &str, profession: &str) -> String {
+        self.get(Label::NameAndProfession)
+            .unwrap_or("%s %s")
+            .replacen("%s", name, 1)
+            .replacen("%s", profession, 1)
+    }
+
     pub fn get(&self, key: Label) -> Option<&str> {
         self.0.get(&(key as u16)).map(String::as_str)
     }
@@ -174,6 +183,7 @@ fn bank_labels_match_global_table() {
         assets.data().text.get(Label::KillingBlow),
         Some("%s inflicts %lu points killing %s")
     );
+    assert_eq!(assets.data().text.npc_title("A", "B"), "A the B");
     assert_eq!(assets.data().text.get(Label::Deposit), Some("Deposit"));
     assert_eq!(assets.data().text.get(Label::Withdraw), Some("Withdraw"));
 }

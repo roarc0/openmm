@@ -16,20 +16,20 @@
     },
     elements: [
         Text((
-            id: "service_0", position: (485.0, 160.0), size: (144.0, 17.0), z: 34,
-            source: "house.service_0", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"0\")"],
+            id: "service_0", position: (483.0, 146.0), size: (148.0, 19.0), z: 34,
+            source: "house.service_0", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["HouseService(\"0\")"],
         )),
         Text((
-            id: "service_1", position: (485.0, 188.0), size: (144.0, 17.0), z: 34,
-            source: "house.service_1", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["HouseService(\"1\")"],
+            id: "service_1", position: (483.0, 176.0), size: (148.0, 19.0), z: 34,
+            source: "house.service_1", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["HouseService(\"1\")"],
         )),
         Text((
-            id: "balance", position: (485.0, 130.0), size: (144.0, 17.0), z: 34,
-            source: "house.balance", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
+            id: "balance", position: (483.0, 220.0), size: (148.0, 19.0), z: 34,
+            source: "house.balance", font: "arrus", color: "white", align: "center",
         )),
         Text((
-            id: "amount", position: (485.0, 215.0), size: (144.0, 17.0), z: 34,
-            source: "house.amount", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center", hover_color: Some("yellow"), on_click: ["ConfirmAmount()"],
+            id: "amount", position: (483.0, 186.0), size: (148.0, 19.0), z: 34,
+            source: "house.amount", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["ConfirmAmount()"],
         )),
     ],
 )

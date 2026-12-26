@@ -23,6 +23,7 @@ pub struct NpcProfile {
     pub(crate) invitation: Option<String>,
     pub topics: Vec<(u16, String)>,
     pub name: String,
+    pub(crate) title: Option<String>,
     pub profession: Option<String>,
     /// Greeting line resolved from npcbtb based on the NPC's current greeting_id.
     pub greeting_text: Option<String>,
@@ -147,6 +148,7 @@ pub fn prepare_npc_dialogue(
             })
             .map(str::to_owned),
 
+        title: prof_entry.map(|p| game_assets.data().text.npc_title(display_name, &p.name)),
         profession: prof_entry.map(|p| p.name.clone()),
         greeting_text: greeting_text.as_deref().map(expand),
         day_topic: day_topic.as_deref().map(expand),
@@ -195,13 +197,7 @@ impl PropertySource for NpcProfile {
                 .get(key.strip_prefix("topic_")?.parse::<usize>().ok()?)
                 .map(|(_, label)| label.clone()),
             "name" => Some(self.name.clone()),
-            "full_name" => {
-                if let Some(ref prof) = self.profession {
-                    Some(format!("{} the {}", self.name, prof))
-                } else {
-                    Some(self.name.clone())
-                }
-            }
+            "full_name" => Some(self.title.as_ref().unwrap_or(&self.name).clone()),
             "profession" => self.profession.clone(),
             "greeting" => self.greeting_text.clone(),
             "day_topic" => self.day_topic.clone(),

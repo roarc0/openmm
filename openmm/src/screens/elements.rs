@@ -707,8 +707,9 @@ pub(super) fn spawn_text_element(
     ));
 
     if screen_id == "npc_speak"
-        || (screen_id == "training"
-            && (txt.source.starts_with("house.service_") || txt.source.starts_with("house.resident_")))
+        || txt.source.starts_with("house.service_")
+        || txt.source.starts_with("house.resident_")
+        || matches!(txt.source.as_str(), "house.notice" | "house.balance" | "house.amount")
     {
         entity.insert(super::dialogue::DialogueText);
     }

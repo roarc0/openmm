@@ -613,7 +613,7 @@ impl TrainingRefusal {
         let label = |key| assets.data().text.get(key).unwrap_or_default();
         match self {
             Self::Incapacitated => unable_to_act(member, assets),
-            Self::Limit => format!("{} {}", label(Label::TrainingTeacher), label(Label::TrainingLimit)),
+            Self::Limit => format!("{}\n \n{}", label(Label::TrainingTeacher), label(Label::TrainingLimit)),
             Self::Experience(missing) => label(Label::NeedExperience)
                 .replacen("%d", &missing.to_string(), 1)
                 .replacen("%d", &(member.level + 1).to_string(), 1),
@@ -714,22 +714,12 @@ pub(super) fn add_services(
             }
         }
         "temple" => {
-            profile.add_service(
-                Service::Donate,
-                format!("{} {} {}", label(Label::Donate), entry.val as i32, label(Label::Gold)),
-            );
-            if let Some(price) = healing_price(entry, member, &save.party.characters[party.active]) {
-                profile.add_service(
-                    Service::Heal,
-                    format!(
-                        "{} {} {} {}",
-                        label(Label::Heal),
-                        member.name,
-                        price,
-                        label(Label::Gold)
-                    ),
-                );
-            }
+            // 0x49e2a9 formats the optional healing price above the donation choice.
+            let heal = healing_price(entry, member, &save.party.characters[party.active])
+                .map(|price| format!("{} {} {}", label(Label::Heal), price, label(Label::Gold)))
+                .unwrap_or_default();
+            profile.add_service(Service::Heal, heal);
+            profile.add_service(Service::Donate, label(Label::Donate).into());
         }
         "tavern" => {
             let (days, price) = entry.food_offer(merchant);
@@ -750,6 +740,11 @@ pub(super) fn add_services(
             profile.add_service(Service::Train, training_label(member, entry, limit, assets, save));
         }
         "travel" => {
+            // 0x49d050 disables all destinations for a speaker who cannot act.
+            if !openmm_data::save::character::can_act(member.conditions) {
+                profile.notice = unable_to_act(member, assets);
+                return;
+            }
             let Some(clock) = clock else {
                 return;
             };

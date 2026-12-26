@@ -107,6 +107,7 @@ pub(super) fn handle(
                     .map(|_| substitute_npc_text(&job.action_text, &ctx))
                     .filter(|s| !s.is_empty()),
                 hire_label: Some(label(Label::Dismiss).replace("%s", &npc.name)),
+                title: Some(assets.data().text.npc_title(&npc.name, &job.name)),
                 name: npc.name,
                 profession: Some(job.name.clone()),
                 greeting_text: Some(benefit),

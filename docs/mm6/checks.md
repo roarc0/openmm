@@ -273,6 +273,10 @@ These tests do not establish matched random draws or a live original-engine play
 
 MM6.exe 0x497A2C–0x497B11 measures the reply in Arrus with a 458-pixel frame and 13-pixel inset. It adds seven pixels to the measured height and switches to Create when the top would pass y=8. Leather ends at y=352. The line advance is the font height minus three at 0x442EB8. The name uses Create at 0x49744E. The right-hand choices use Arrus in a 148-pixel column starting at x=483. The two paths at 0x4977DF and 0x43B9B2 divide the spare space in 174 pixels between visible choices and cap spacing at 32.
 
+0x497414 uses Global 429 for the name and profession. Preserve explicit blank lines when measuring a reply or the training limit message. 0x49E2A9–0x49E40C places the optional healing price above Donate and uses the NPC spacing rule. The travel menu starts the fare at y=146 and leaves a blank line before each destination (0x49D0EF and 0x49D55E). The bank uses y=146 and 176 for the two choices, y=186 for typed digits and y=220 for the balance (0x49E523, 0x49E66E, 0x49E68B, 0x49E8D8 and 0x49E904).
+
+Check `service_rows_follow_wrapped_text_and_leave_the_exit_clear`, `building_variants_share_the_live_panel` and `active_portrait_changes_temples_and_departures_and_bank_prompts`. OpenMM also uses measured spacing for shop and guild choices. It reduces spacing and then scales exceptionally tall lists to keep the exit accessible. These fallback choices need comparison against individual original screens.
+
 Run `cargo test --workspace --lib npc_reply -- --include-ignored` with MM6 installed. NPCText 374 exercises the Windows-1252 en dash and 12-line reply. Entry 93 exercises the smaller font. The screen test uses two sample topics and checks their positions and the empty reply state. A matched live comparison of individual conversations is still pending.
 
 ## Encounter refills
