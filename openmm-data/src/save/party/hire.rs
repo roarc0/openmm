@@ -251,3 +251,37 @@ fn hire_actions_survive_saves_and_reset_per_slot() {
     assert_eq!(loaded.hire_action(0), None);
     assert_eq!(loaded.hire_action(2), None);
 }
+
+impl SaveParty {
+    /// MM6.exe 0x49D920–0x49D99F. Stable and dock discounts stack by profession.
+    pub fn transport_days(&self, npcs: &[crate::save::npc::SavedNpc], house: u32, base: u8) -> u8 {
+        let has = |id| u8::from(self.has_profession(npcs, id));
+        let discount = if house < 57 {
+            2 * has(35)
+        } else {
+            2 * has(8) + 3 * has(9) + 2 * has(45)
+        };
+        base.saturating_sub(discount + has(44)).max(1)
+    }
+}
+
+#[test]
+fn transport_uses_matching_jobs_and_takes_at_least_one_day() {
+    let mut party = SaveParty::parse(&[0; super::PARTY_BIN_SIZE]);
+    let mut gold = 10000;
+    let mut npc = Hireling {
+        name: "Ada".into(),
+        portrait: 81,
+        profession: 35,
+    };
+    party.recruit(&npc, 200, &mut gold).unwrap();
+    npc.profession = 44;
+    party.recruit(&npc, 100, &mut gold).unwrap();
+    assert_eq!(party.transport_days(&[], 56, 5), 2);
+    assert_eq!(party.transport_days(&[], 57, 5), 4);
+    party.dismiss(0);
+    npc.profession = 9;
+    party.recruit(&npc, 200, &mut gold).unwrap();
+    assert_eq!(party.transport_days(&[], 57, 6), 2);
+    assert_eq!(party.transport_days(&[], 57, 3), 1);
+}

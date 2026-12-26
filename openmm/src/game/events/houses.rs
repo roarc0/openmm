@@ -326,6 +326,8 @@ pub(crate) fn handle(
                         if !house.trained {
                             let hours = training_hours(clock.hour(), clock.minute());
                             clock.advance_hours(hours);
+                            // Training and transport call 0x496180, which resets both hireling records.
+                            save.party.reset_hire_actions();
                             house.trained = true;
                         }
                         house.services[index].label = training_label(member, entry, limit, &assets);
@@ -346,7 +348,9 @@ pub(crate) fn handle(
                         }
                         state.game_vars.gold -= price;
                         save.party.gold = state.game_vars.gold;
-                        clock.advance_hours(f32::from(destination.days) * 24.);
+                        let days = save.party.transport_days(&save.npcs, house_id, destination.days);
+                        clock.advance_hours(f32::from(days) * 24.);
+                        save.party.reset_hire_actions();
                         let [x, y, z] = destination.xyz;
                         queue.clear();
                         queue.push_single(GameEvent::MoveToMap {
@@ -686,10 +690,11 @@ pub(super) fn add_services(
                 let Some(map) = data.mapstats.get(&route.map) else {
                     continue;
                 };
+                let days = save.party.transport_days(&save.npcs, entry.id, route.days);
                 profile.add_service(
                     Service::Travel { route: index, price },
                     label(Label::Route)
-                        .replacen("%d", &route.days.to_string(), 1)
+                        .replacen("%d", &days.to_string(), 1)
                         .replace("%s", &map.name),
                 );
             }
