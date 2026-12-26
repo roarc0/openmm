@@ -360,3 +360,9 @@ Run `native_real_time_preserves_half_minutes_and_calendar_jumps` for one-second 
 ## Linux desktop sound
 
 On a host with PipeWire running and an installed but inactive ALSA PipeWire configuration, `wpctl status` showed both OpenMM channels connected to the default HDMI sink during live intro playback. The Linux startup fallback applies only to this process and leaves explicit ALSA configuration alone. No system mixer settings are changed.
+
+## Original game under Wine
+
+With no system Wine, scripts/run_og.sh can use Steam Flatpak's Proton Experimental and matching i386 runtime. Set OPENMM_PATH_MM6 to a copy of the game root and WINEPREFIX to an isolated directory. Run `scripts/run_og.sh -nomovie` to skip startup. The supplied 32-bit PulseAudio client needs its private pulseaudio library directory. Avoid applications holding the output device directly. An earlier failed DirectSound reopen (8889000f) ended in MSS32+0x130b.
+
+With intact GOG DLLs and two live PipeWire streams, loaded Warlord's Fortress and entered turn mode. A fresh prefix using the launcher also loaded New Sorpigal save004. In both, S fired Toxic Cloud down an empty sightline. Music and effects were routed to the desktop HDMI sink. This checks live playback and the free shot, without establishing exact audio balance or combat parity.
