@@ -158,7 +158,7 @@ fn check_exit_input(keys: &ButtonInput<KeyCode>, gamepads: &Query<&Gamepad>) -> 
 
 /// Compute the Y-axis rotation that makes a billboard at `center` face `cam_origin`.
 /// Matches the logic in `billboard_face_camera` for non-SpriteSheet entities.
-fn facing_rotation(cam_origin: Vec3, cam_forward: Vec3, center: Vec3) -> Quat {
+pub(crate) fn facing_rotation(cam_origin: Vec3, cam_forward: Vec3, center: Vec3) -> Quat {
     crate::game::sprites::billboard_face_rotation(cam_origin, cam_forward, center)
 }
 

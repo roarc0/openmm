@@ -253,7 +253,7 @@ pub(crate) fn handle(
             continue;
         }
         let cost = match site.cost(world.player.fly_mode) {
-            Ok(n) => n,
+            Ok(n) => save.party.camp_cost(&save.npcs, n),
             Err(key) => {
                 ui.footer.set_status(text(key), 2., time.elapsed_secs_f64());
                 reactions.write(Reaction::house(party.active, Cue::CannotRest));

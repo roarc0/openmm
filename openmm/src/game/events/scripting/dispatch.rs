@@ -353,7 +353,28 @@ pub(crate) fn process_events(
                 let show_note =
                     *var == EvtVariable::AUTONOTES_BITS && *value != 0 && !world_state.game_vars.has_autonote(*value);
                 let is_pickup = *value > 0 && matches!(*var, EvtVariable::GOLD | EvtVariable::FOOD);
-                variables::add_variable(&mut world_state.game_vars, &mut party, *var, *value);
+                let credit = if *var == EvtVariable::GOLD
+                    && *value > 0
+                    && let Some(table) = game_assets.data().prof_table.as_ref()
+                {
+                    use openmm_data::assets::global_text::Label;
+                    let (total, fee) = transition.active_save.party.found_gold(*value, table);
+                    let label = if fee > 0 {
+                        Label::FoundGoldShared
+                    } else {
+                        Label::FoundGold
+                    };
+                    if let Some(text) = game_assets.data().text.get(label) {
+                        let text = text
+                            .replacen("%lu", &total.to_string(), 1)
+                            .replacen("%lu", &fee.to_string(), 1);
+                        ui.footer.set_status(&text, 2.0, time.elapsed_secs_f64());
+                    }
+                    total - fee
+                } else {
+                    *value
+                };
+                variables::add_variable(&mut world_state.game_vars, &mut party, *var, credit);
                 if is_pickup {
                     event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
                 }
@@ -537,30 +558,24 @@ pub(crate) fn process_events(
                     z
                 );
             }
-            GameEvent::CastSpell {
-                spell_id,
-                skill_level,
-                skill_mastery,
-                from_x,
-                from_y,
-                from_z,
-                to_x,
-                to_y,
-                to_z,
-            } => {
-                stub_event!(
-                    "CastSpell",
-                    "spell={} level={} mastery={} from=({},{},{}) to=({},{},{})",
-                    spell_id,
-                    skill_level,
-                    skill_mastery,
-                    from_x,
-                    from_y,
-                    from_z,
-                    to_x,
-                    to_y,
-                    to_z
+            GameEvent::CastSpell { .. } => {
+                let now = audio.game_time.as_ref().map_or_else(
+                    || transition.active_save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+                    |clock| clock.total_minutes(),
                 );
+                if let Ok(player) = entities.player.single()
+                    && let Some(sound_id) = crate::game::actors::trap::fire(
+                        &mut commands,
+                        event,
+                        game_assets.data(),
+                        player.translation,
+                        &mut party,
+                        &mut transition.active_save,
+                        now,
+                    )
+                {
+                    audio.ui_sound.try_write(PlayUiSoundEvent { sound_id });
+                }
             }
             GameEvent::ReceiveDamage { damage_type, amount } => {
                 stub_event!("ReceiveDamage", "type={} amount={}", damage_type, amount);
@@ -635,8 +650,16 @@ pub(crate) fn process_events(
                 }
             }
             GameEvent::IsNPCInParty { npc_id, jump_step } => {
-                stub_event!("IsNPCInParty", "npc={} (assuming fail)", npc_id);
-                if !execute_conditional_jump(steps, &mut pc, *jump_step, "IsNPCInParty fail") {
+                let present =
+                    transition
+                        .active_save
+                        .npcs
+                        .iter()
+                        .any(|npc| npc.id == *npc_id && npc.hired)
+                        || world_state.game_vars.hires.iter().flatten().any(|(map, id)| {
+                            id == npc_id && (map.is_empty() || *map == world_state.map.name.to_string())
+                        });
+                if !present && !execute_conditional_jump(steps, &mut pc, *jump_step, "IsNPCInParty fail") {
                     return;
                 }
             }

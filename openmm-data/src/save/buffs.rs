@@ -21,7 +21,15 @@ fn buffs_roundtrip_and_expire_on_game_clock() {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum PartyBuff {
+    Fire = 0,
+    Cold = 1,
+    Electricity = 2,
+    Magic = 3,
+    Poison = 4,
+    FeatherFall = 5,
     WaterWalk = 6,
+    Fly = 7,
+    GuardianAngel = 8,
     Eye = 10,
     Torch = 11,
 }
@@ -56,19 +64,207 @@ impl SaveParty {
         })
     }
     pub fn grant_buff(&mut self, kind: PartyBuff, mastery: u16, expires: u64, caster: usize) {
-        let row = &mut self.raw[kind.offset()..][..16];
-        let ticks = expires.saturating_mul(TICKS_PER_MINUTE).min(i64::MAX as u64);
-        if ticks < i64::from_le_bytes(row[..8].try_into().unwrap()).max(0) as u64 {
-            return;
+        let power = if kind == PartyBuff::Torch {
+            mastery.saturating_add(1)
+        } else {
+            0
+        };
+        let source = matches!(kind, PartyBuff::WaterWalk | PartyBuff::Fly).then_some(caster);
+        grant(&mut self.raw[kind.offset()..][..16], power, mastery, expires, source);
+    }
+    pub fn grant_protection(&mut self, kind: PartyBuff, power: u16, mastery: u16, expires: u64) {
+        grant(&mut self.raw[kind.offset()..][..16], power, mastery, expires, None);
+    }
+}
+impl PartyBuff {
+    pub const PROTECTIONS: [Self; 5] = [Self::Fire, Self::Electricity, Self::Cold, Self::Poison, Self::Magic];
+}
+
+#[test]
+fn personal_powers_are_temporary_and_haste_exhausts_once() {
+    let mut party = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
+    let c = &mut party.characters[2];
+    c.grant_personal(Personal::Might, 18, 1, 100);
+    c.grant_personal(Personal::Might, 1, 1, 90);
+    c.grant_personal(Personal::Haste, 0, 2, 70);
+    let mut loaded = SaveParty::parse(&party.to_bytes());
+    let c = &mut loaded.characters[2];
+    assert_eq!(c.empowered(99).stat_bonuses[0], 18);
+    assert_eq!(c.empowered(100).stat_bonuses[0], 0);
+    assert_eq!(c.stat_bonuses[0], 0);
+    assert!(!c.expire_haste(69));
+    assert!(c.expire_haste(70));
+    assert!(!c.expire_haste(71));
+}
+
+use super::character::SaveCharacter;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+pub enum Personal {
+    Bless,
+    Heroism,
+    Haste,
+    Shield,
+    StoneSkin,
+    Luck,
+    Intellect,
+    Personality,
+    Accuracy,
+    Speed,
+    Might,
+    Endurance,
+}
+impl Personal {
+    fn offset(self) -> usize {
+        0x1268 + self as usize * 16
+    }
+    pub const STATS: [Self; 7] = [
+        Self::Might,
+        Self::Intellect,
+        Self::Personality,
+        Self::Endurance,
+        Self::Speed,
+        Self::Accuracy,
+        Self::Luck,
+    ];
+}
+
+fn expiry(row: &[u8]) -> u64 {
+    i64::from_le_bytes(row[..8].try_into().unwrap()).max(0) as u64
+}
+fn grant(row: &mut [u8], power: u16, mastery: u16, expires: u64, caster: Option<usize>) {
+    let ticks = expires.saturating_mul(TICKS_PER_MINUTE).min(i64::MAX as u64);
+    if ticks < expiry(row) {
+        return;
+    }
+    row.fill(0);
+    row[..8].copy_from_slice(&ticks.to_le_bytes());
+    row[8..10].copy_from_slice(&power.to_le_bytes());
+    row[10..12].copy_from_slice(&mastery.to_le_bytes());
+    if let Some(i @ 0..4) = caster {
+        row[14] = i as u8 + 1;
+    }
+}
+
+impl SaveCharacter {
+    pub fn grant_personal(&mut self, kind: Personal, power: u16, mastery: u16, expires: u64) {
+        grant(&mut self.raw[kind.offset()..][..16], power, mastery, expires, None);
+    }
+    pub fn personal(&self, kind: Personal, now: u64) -> Option<u16> {
+        let row = &self.raw[kind.offset()..][..16];
+        (expiry(row) > now.saturating_mul(TICKS_PER_MINUTE)).then(|| u16::from_le_bytes([row[8], row[9]]))
+    }
+    pub fn expire_haste(&mut self, now: u64) -> bool {
+        let row = &mut self.raw[Personal::Haste.offset()..][..16];
+        if expiry(row) == 0 || expiry(row) > now.saturating_mul(TICKS_PER_MINUTE) {
+            return false;
         }
         row.fill(0);
-        row[..8].copy_from_slice(&ticks.to_le_bytes());
-        row[10..12].copy_from_slice(&mastery.to_le_bytes());
-        match kind {
-            // 0x423021 sets power 2,3,4. 0x433083 multiplies it by the normal light radius.
-            PartyBuff::Torch => row[8..10].copy_from_slice(&(mastery.saturating_add(1)).to_le_bytes()),
-            PartyBuff::Eye => {}
-            PartyBuff::WaterWalk => row[14] = if caster < 4 { caster as u8 + 1 } else { 0 },
+        true
+    }
+    /// Disposable stat view for combat calculations. Never persist these transient bonuses.
+    pub fn empowered(&self, now: u64) -> Self {
+        let mut c = self.clone();
+        let bonus = |kind| self.personal(kind, now).unwrap_or_default().min(i16::MAX as u16) as i16;
+        for (attr, kind) in c.stat_bonuses.iter_mut().zip(Personal::STATS) {
+            *attr = attr.saturating_add(bonus(kind));
         }
+        let armor = i16::from_le_bytes([c.raw[0x30], c.raw[0x31]]).saturating_add(bonus(Personal::StoneSkin));
+        c.raw[0x30..0x32].copy_from_slice(&armor.to_le_bytes());
+        for (at, kind) in [
+            (0x1570, Personal::Bless),
+            (0x1574, Personal::Bless),
+            (0x1572, Personal::Heroism),
+        ] {
+            c.raw[at] = i16::from(c.raw[at] as i8).saturating_add(bonus(kind)).min(127) as u8;
+        }
+        c
+    }
+}
+
+#[test]
+fn intervention_limits_are_per_member_and_survive_reload() {
+    let mut c = SaveCharacter::parse(&[0; super::character::CHARACTER_SIZE]);
+    assert!(c.use_intervention(1));
+    let mut c = SaveCharacter::parse(&c.to_bytes());
+    assert!(!c.use_intervention(1));
+    assert_eq!(c.raw[0x36], 10);
+    c.reset_daily_spells();
+    assert!(c.use_intervention(1));
+    assert_eq!(c.raw[0x36], 20);
+}
+impl SaveCharacter {
+    pub fn use_armageddon(&mut self, limit: u8) -> bool {
+        if self.raw[0x1619] >= limit {
+            return false;
+        }
+        self.raw[0x1619] += 1;
+        true
+    }
+    pub fn reset_daily_spells(&mut self) {
+        self.raw[0x1618..0x161a].fill(0);
+    }
+    /// MM6 42900b tests the per-caster counter, 4290ae caps unnatural age at 120.
+    pub fn use_intervention(&mut self, limit: u8) -> bool {
+        if self.raw[0x1618] >= limit {
+            return false;
+        }
+        self.raw[0x1618] += 1;
+        let age = i16::from_le_bytes([self.raw[0x36], self.raw[0x37]])
+            .saturating_add(10)
+            .min(120);
+        self.raw[0x36..0x38].copy_from_slice(&age.to_le_bytes());
+        true
+    }
+}
+
+#[test]
+fn protections_affect_only_matching_damage_and_expire() {
+    let mut party = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
+    party.grant_protection(PartyBuff::Fire, 15, 3, 200);
+    assert_eq!(party.resist_spell(1, 199, None, "Fire", 32, || 32), 2);
+    assert_eq!(party.resist_spell(1, 199, None, "Cold", 32, || 32), 32);
+    assert_eq!(party.resist_spell(1, 200, None, "Fire", 32, || 32), 32);
+}
+
+impl SaveParty {
+    pub fn protected(&self, i: usize, now: u64) -> SaveCharacter {
+        let mut c = self.characters[i].empowered(now);
+        for (resistance, kind) in c.resistance_bonuses.iter_mut().zip(PartyBuff::PROTECTIONS) {
+            if let Some(buff) = self.buff(kind, now) {
+                *resistance = resistance.saturating_add_unsigned(buff.power);
+            }
+        }
+        c
+    }
+    /// Party splash and Armageddon follow the same four resistance rolls as missiles.
+    pub fn resist_spell(
+        &self,
+        i: usize,
+        now: u64,
+        growth: Option<&crate::assets::progression::Growth>,
+        kind: &str,
+        mut amount: i16,
+        mut next: impl FnMut() -> u64,
+    ) -> i16 {
+        let slot = match kind.to_ascii_lowercase().as_str() {
+            "fire" => 0,
+            "elec" => 1,
+            "cold" => 2,
+            "pois" => 3,
+            "magic" => 4,
+            _ => return amount,
+        };
+        let c = self.protected(i, now);
+        let resist = i32::from(c.resistances[slot])
+            + i32::from(c.resistance_bonuses[slot])
+            + growth.map_or(0, |g| g.effect(&c, 6));
+        for _ in 0..4 {
+            if next() % (30 + resist.max(0) as u64) < 30 {
+                break;
+            }
+            amount /= 2;
+        }
+        amount
     }
 }

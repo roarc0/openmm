@@ -1,4 +1,4 @@
-//! Monster melee attack system.
+//! Monster melee and missile attack system.
 //! Manages swing timing, animation, audio and death transitions.
 
 use bevy::{ecs::message::MessageWriter, prelude::*};
@@ -18,7 +18,7 @@ use crate::system::config::GameConfig;
 use openmm_data::ActorSoundSlot;
 
 /// Per-attack animation duration in seconds (approx 5 frames at 0.15s).
-const ATTACK_ANIM_SECS: f32 = 0.75;
+pub(crate) const ATTACK_ANIM_SECS: f32 = 0.75;
 /// Min/max seconds between attack attempts per actor (position-staggered).
 const ATTACK_COOLDOWN_MIN: f32 = 0.8;
 const ATTACK_COOLDOWN_MAX: f32 = 1.5;
@@ -40,6 +40,10 @@ pub struct DyingTimer(pub f32);
 /// The entity stays in the world as a lootable corpse.
 #[derive(Component)]
 pub struct ActorDead;
+
+/// Survives Reanimate even after the visible death state has been cleared.
+#[derive(Component)]
+pub(super) struct Credited;
 
 #[derive(Resource, Default)]
 struct AttackBudget {
@@ -77,6 +81,8 @@ fn monster_attack_system(
     cfg: Res<GameConfig>,
     mut budget: ResMut<AttackBudget>,
     mut incoming: Incoming,
+    mut commands: Commands,
+    clock: Res<crate::game::state::GameTime>,
     mut actors: Query<
         (&Transform, &mut Actor, &mut AnimationState, &Enemy, &MonsterAiMode),
         (Without<DyingTimer>, Without<ActorDead>),
@@ -103,7 +109,12 @@ fn monster_attack_system(
     let draw_dist_sq = cfg.draw_distance * cfg.draw_distance;
 
     for (transform, mut actor, mut anim_state, enemy, mode) in actors.iter_mut() {
-        if !actor.hostile || actor.hp <= 0 || actor.attack_range <= 0.0 {
+        if !actor.hostile
+            || actor.hp <= 0
+            || actor.effects.incapacitated(clock.ticks())
+            || actor.effects.afraid(clock.ticks())
+            || actor.effects.charmed(clock.ticks())
+        {
             continue;
         }
 
@@ -141,12 +152,16 @@ fn monster_attack_system(
             ATTACK_COOLDOWN_MIN + stagger * (ATTACK_COOLDOWN_MAX - ATTACK_COOLDOWN_MIN)
         };
         actor.attack_timer = base + stagger * 0.2;
+        if actor.effects.slowed(clock.ticks()) {
+            actor.attack_timer *= 2.;
+        }
 
-        if actor
-            .party_delta(transform.translation, player_pos, settings.eye_height)
-            .length_squared()
-            > actor.attack_range * actor.attack_range
-        {
+        let melee = actor.attack_range > 0.
+            && actor
+                .party_delta(transform.translation, player_pos, settings.eye_height)
+                .length_squared()
+                <= actor.attack_range * actor.attack_range;
+        if !melee && dist_sq > actor.aggro_range.powi(2) {
             continue;
         }
 
@@ -155,10 +170,12 @@ fn monster_attack_system(
         }
 
         // Only hostile actors in active pursuit can damage the party.
+        if !incoming.attempt(enemy, &actor, transform.translation, player_pos, melee, &mut commands) {
+            continue;
+        }
         budget.count += 1;
         *anim_state = AnimationState::Attacking;
         actor.attack_anim_remaining = ATTACK_ANIM_SECS;
-        incoming.attempt(enemy, transform.translation, player_pos);
 
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];
         if attack_sound > 0 {
@@ -173,7 +190,16 @@ fn monster_attack_system(
 /// Handle lethal damage: set dying animation, play die sound, add DyingTimer.
 pub(super) fn monster_die_system(
     mut kill_events: bevy::ecs::message::MessageReader<KillActorEvent>,
-    mut actors: Query<(&mut Actor, &Transform, &mut AnimationState, Option<&Enemy>), Without<DyingTimer>>,
+    mut actors: Query<
+        (
+            &mut Actor,
+            &Transform,
+            &mut AnimationState,
+            Option<&Enemy>,
+            Has<Credited>,
+        ),
+        Without<DyingTimer>,
+    >,
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
     mut commands: Commands,
@@ -181,14 +207,30 @@ pub(super) fn monster_die_system(
     mut world_state: Option<ResMut<crate::game::state::WorldState>>,
 ) {
     for KillActorEvent(entity) in kill_events.read() {
-        let Ok((mut actor, transform, mut anim_state, enemy)) = actors.get_mut(*entity) else {
+        let Ok((mut actor, transform, mut anim_state, enemy, credited)) = actors.get_mut(*entity) else {
             continue;
         };
         if matches!(*anim_state, AnimationState::Dying | AnimationState::Dead) {
             continue;
         }
+        // The EVT group override takes priority over the source DDM group.
+        // Reanimated corpses retain their original death and cannot pay twice.
+        let mut first_death = !credited;
+        if let Some(ws) = world_state.as_deref_mut() {
+            if actor.ddm_id >= 0 {
+                let key = ws.map.name.to_string();
+                first_death &= ws.game_vars.dead_actor_ids.entry(key).or_default().insert(actor.ddm_id);
+            }
+            if first_death {
+                let vars = &mut ws.game_vars;
+                let group = vars.actor_groups.get(&actor.ddm_id).copied().unwrap_or(actor.group_id);
+                let count = vars.killed_groups.entry(group).or_default();
+                *count = count.saturating_add(1);
+            }
+        }
         if let Some(enemy) = enemy
             && actor.hostile
+            && first_death
         {
             reward(enemy, &mut party, &mut save);
         }
@@ -210,19 +252,7 @@ pub(super) fn monster_die_system(
                 position: transform.translation,
             });
         }
-        // Persist death: DDM-placed actors (ddm_id >= 0) are recorded so they don't
-        // respawn when the map is reloaded. ODM spawn groups (ddm_id == -1) are skipped.
-        if actor.ddm_id >= 0
-            && let Some(ref mut ws) = world_state
-        {
-            let map_key = ws.map.name.to_string();
-            ws.game_vars
-                .dead_actor_ids
-                .entry(map_key)
-                .or_default()
-                .insert(actor.ddm_id);
-        }
-        commands.entity(*entity).insert(DyingTimer(DYING_ANIM_SECS));
+        commands.entity(*entity).insert((DyingTimer(DYING_ANIM_SECS), Credited));
     }
 }
 

@@ -1,5 +1,8 @@
 //! Player spell requests are distinct from map EVT traps, which have no player caster.
-mod impact;
+mod control;
+pub(crate) mod impact;
+pub(crate) mod reanimate;
+mod telekinesis;
 use super::reactions::{Kind, Reaction};
 use crate::{
     assets::GameAssets,
@@ -68,10 +71,36 @@ pub(crate) fn handle(
     indoor: Option<Res<crate::prepare::loading::PreparedIndoorWorld>>,
     mut reactions: MessageWriter<Reaction>,
     mut sounds: MessageWriter<PlayUiSoundEvent>,
-    mut impact: impact::Impact,
+    mut effects: ParamSet<(
+        impact::Impact,
+        reanimate::Reanimate,
+        super::travel::Travel,
+        telekinesis::Reach,
+    )>,
+    mut item: super::item_magic::ItemMagic,
+    (mut world, mut last_minute): (Option<ResMut<crate::game::state::WorldState>>, Local<Option<u64>>),
 ) {
     let data = assets.data();
     let now = clock.total_minutes();
+    if *last_minute != Some(now) {
+        let previous = last_minute.replace(now).unwrap_or(now);
+        for (i, saved) in save.party.characters.iter_mut().enumerate() {
+            if now / 1440 > previous / 1440 {
+                saved.reset_daily_spells();
+            }
+            if openmm_data::save::buffs::Personal::STATS
+                .into_iter()
+                .any(|kind| saved.personal(kind, now) != saved.personal(kind, previous))
+            {
+                party.members[i].refresh_maxima(data.growth.as_ref(), &saved.empowered(now));
+            }
+            if saved.expire_haste(now) {
+                let m = &mut party.members[i];
+                m.conditions |= 2;
+                saved.sync_conditions(m.conditions, now);
+            }
+        }
+    }
     let mut status = |key| {
         ui.footer
             .set_status(data.text.get(key).unwrap_or_default(), 2., time.elapsed_secs_f64())
@@ -130,6 +159,116 @@ pub(crate) fn handle(
         };
         let mut report = spell.name.clone();
         match effect {
+            Effect::Telekinesis => {
+                if world.as_deref().and_then(|w| effects.p3().activate(w)).is_none() {
+                    status(Label::NoTarget);
+                    continue;
+                }
+            }
+            Effect::Reanimate { level, rank } => {
+                if !effects.p1().cast(level, rank, &clock) {
+                    status(Label::NoTarget);
+                    continue;
+                }
+            }
+            Effect::Armageddon { damage, limit } => {
+                if indoor.is_some() || !save.party.characters[caster].use_armageddon(limit) {
+                    status(Label::SpellFailed);
+                    continue;
+                }
+                effects.p0().armageddon(damage, &clock, &mut rng);
+                for i in 0..party.members.len() {
+                    if SaveCharacter::can_receive_healing(party.members[i].conditions) {
+                        let amount = save
+                            .party
+                            .resist_spell(i, now, data.growth.as_ref(), "Magic", damage, || rng.next_u64());
+                        if amount > 0 {
+                            reactions.write(crate::game::actors::damage::wound(
+                                &mut party, &mut save, i, amount, now,
+                            ));
+                        }
+                    }
+                }
+            }
+            Effect::Travel { id, level, rank } | Effect::Item { id, level, rank } => {
+                let done = if matches!(effect, Effect::Item { .. }) {
+                    let Some(world) = world.as_mut() else {
+                        continue;
+                    };
+                    item.cast(
+                        id,
+                        level,
+                        rank,
+                        &mut party,
+                        &mut save,
+                        &assets,
+                        &mut close,
+                        &mut world.game_vars.gold,
+                    )
+                } else {
+                    effects.p2().cast(
+                        id,
+                        level,
+                        rank,
+                        &mut party,
+                        &mut save,
+                        &clock,
+                        indoor.is_some(),
+                        &assets,
+                        &mut close,
+                    )
+                };
+                if !done {
+                    if close.iter().any(|a: &String| a.contains("ShowScreen")) {
+                        actions.write(ScreenActions { actions: close });
+                        break;
+                    }
+                    status(Label::SpellFailed);
+                    continue;
+                }
+            }
+            Effect::Control { id, level, rank } => {
+                if !effects.p0().control(id, level, rank, &clock, &mut rng) {
+                    status(Label::NoTarget);
+                    continue;
+                }
+            }
+            Effect::Boon(boon) => {
+                boon.apply(
+                    &mut save.party,
+                    target,
+                    party.members.each_ref().map(|m| m.conditions),
+                    now,
+                );
+                for (m, c) in party.members.iter_mut().zip(&save.party.characters) {
+                    m.refresh_maxima(data.growth.as_ref(), &c.empowered(now));
+                }
+            }
+            Effect::Food(days) => {
+                let Some(world) = world.as_mut() else {
+                    continue;
+                };
+                if world.game_vars.food > days {
+                    status(Label::SpellFailed);
+                    continue;
+                }
+                world.game_vars.food = days;
+                save.party.food = days;
+            }
+            Effect::Intervention { limit } => {
+                if !matches!(clock.hour(), 5 | 20) || !save.party.characters[caster].use_intervention(limit) {
+                    status(Label::SpellFailed);
+                    continue;
+                }
+                for (m, c) in party.members.iter_mut().zip(&mut save.party.characters) {
+                    m.conditions = 0;
+                    c.clear_conditions();
+                    m.hp = m.max_hp;
+                    m.sp = m.max_sp;
+                    c.hp = i32::from(m.hp);
+                    c.sp = i32::from(m.sp);
+                }
+            }
             Effect::ShareLife(bonus) => {
                 let result = shared_life(party.members.each_ref().map(|m| (m.hp, m.max_hp, m.conditions)), bonus);
                 for (i, hp) in result.into_iter().enumerate() {
@@ -145,11 +284,11 @@ pub(crate) fn handle(
                 save.party.grant_buff(kind, mastery, now + minutes, caster);
             }
             Effect::Attack(attack) => {
-                if attack.requires_sun() && (indoor.is_some() || !(6..18).contains(&clock.hour())) {
+                if !attack.allowed(indoor.is_some(), clock.hour()) {
                     status(Label::SpellFailed);
                     continue;
                 }
-                let Some(text) = impact.apply(
+                let Some(text) = effects.p0().apply(
                     attack,
                     spell,
                     &mut party,
@@ -162,6 +301,11 @@ pub(crate) fn handle(
                     status(Label::NoTarget);
                     continue;
                 };
+                if let Some(amount) = attack.moon_healing(|| rng.next_u64()) {
+                    for (m, c) in party.members.iter_mut().zip(&mut save.party.characters) {
+                        heal(m, c, amount);
+                    }
+                }
                 report = text;
             }
             _ => {
@@ -172,13 +316,27 @@ pub(crate) fn handle(
                     match effect {
                         Effect::Heal { amount, .. } => heal(member, saved, amount),
                         Effect::HealingTouch { minimum } => heal(member, saved, minimum + rng.index(5) as i16),
-                        Effect::Cure { mask, minutes, .. } => saved.cure(&mut member.conditions, mask, now, minutes),
+                        Effect::Cure { mask, minutes, .. } => {
+                            let affected = member.conditions & mask != 0;
+                            saved.cure(&mut member.conditions, mask, now, minutes);
+                            if affected && member.conditions & mask == 0 && matches!(id, 53 | 55 | 64) {
+                                member.conditions |= 2;
+                                if id != 64 {
+                                    member.hp = 1;
+                                    saved.hp = 1;
+                                    saved.wake_from_unconsciousness(&mut member.conditions);
+                                }
+                                saved.sync_conditions(member.conditions, now);
+                            }
+                        }
                         _ => unreachable!(),
                     }
                 }
             }
         }
-        party.members[caster].sp -= cast.cost;
+        if id != 88 {
+            party.members[caster].sp -= cast.cost;
+        }
         let saved = &mut save.party.characters[caster];
         saved.sp = i32::from(party.members[caster].sp);
         saved.recovery_delay = cast.recovery;

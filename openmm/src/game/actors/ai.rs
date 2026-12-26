@@ -154,6 +154,7 @@ fn steer_toward(
 }
 
 fn monster_ai_system(
+    clock: Res<crate::game::state::GameTime>,
     time: Res<Time>,
     tick_cfg: Res<GameTickConfig>,
     cfg: Res<GameConfig>,
@@ -203,6 +204,16 @@ fn monster_ai_system(
             continue;
         }
 
+        if actor.effects.incapacitated(clock.ticks()) {
+            *anim_state = AnimationState::Idle;
+            continue;
+        }
+        let afraid = actor.effects.afraid(clock.ticks());
+        let charmed = actor.effects.charmed(clock.ticks()) || afraid;
+        if charmed {
+            *ai_mode = MonsterAiMode::Wander;
+        }
+
         // Distance-tiered ticking: close actors every tick, medium every 2nd, far every 4th.
         let my_pos = transform.translation;
         let dist_sq = my_pos.distance_squared(player_pos);
@@ -210,7 +221,7 @@ fn monster_ai_system(
         let Some(steps) = actor_steps(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) else {
             continue;
         };
-        let dt = dt * steps as f32;
+        let dt = dt * steps as f32 * if actor.effects.slowed(clock.ticks()) { 0.5 } else { 1. };
 
         if actor.move_speed < 1.0 {
             continue;
@@ -243,7 +254,7 @@ fn monster_ai_system(
         }
 
         // ── Aggro state transitions ──────────────────────────────────────────
-        if actor.hostile && actor.aggro_range > 0.0 {
+        if actor.hostile && !charmed && actor.aggro_range > 0.0 {
             let effective_aggro = match actor.ai_type {
                 MonsterAiType::Aggress => actor.aggro_range,
                 MonsterAiType::Wimp => actor.aggro_range * 0.25,
@@ -277,6 +288,12 @@ fn monster_ai_system(
             }
         }
 
+        if afraid {
+            let away = (my_pos - player_pos).with_y(0.).try_normalize().unwrap_or(Vec3::X);
+            actor.wander_target = my_pos + away * 1024.;
+            actor.wander_timer = 1.;
+            *anim_state = AnimationState::Walking;
+        }
         // ── Aggro: chase the player with obstacle steering ───────────────────
         if *ai_mode == MonsterAiMode::Aggro {
             let stop_sq = actor.attack_range * actor.attack_range;

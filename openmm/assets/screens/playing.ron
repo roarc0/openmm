@@ -42,6 +42,10 @@
         ],
     },
     elements: [
+        Image((id:"follower_0",position:(491.0,149.0),size:(63.0,73.0),z:14,hidden:true,
+            states:{"default":(texture:"")},on_click:["Follower(\"0\")"])),
+        Image((id:"follower_1",position:(561.0,149.0),size:(63.0,73.0),z:14,hidden:true,
+            states:{"default":(texture:"")},on_click:["Follower(\"1\")"])),
         Image((
             id: "icons/BUTTBK1",
             position: (495.0, 270.0),

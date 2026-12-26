@@ -64,7 +64,8 @@ pub(super) fn spawn_npc_actors(
                 recovery_secs: actor.recovery_secs,
                 can_fly: actor.can_fly,
                 ai_type: &actor.ai_type,
-                ddm_id: actor.source_index as i32,
+                origin: crate::game::save::actors::Origin::Placed(actor.source_index),
+                native: Some(actor),
                 group_id: actor.group,
                 hostile: actor.combat.hostile,
             };
@@ -120,7 +121,8 @@ pub(super) fn spawn_npc_actors(
             recovery_secs: actor.recovery_secs,
             can_fly: actor.can_fly,
             ai_type: &actor.ai_type,
-            ddm_id: actor.source_index as i32,
+            origin: crate::game::save::actors::Origin::Placed(actor.source_index),
+            native: Some(actor),
             group_id: actor.group,
             hostile: false,
         };
@@ -181,7 +183,8 @@ pub(super) fn spawn_odm_monsters(
             recovery_secs: mon.recovery_secs,
             can_fly: mon.can_fly,
             ai_type: &mon.ai_type,
-            ddm_id: -1,
+            origin: crate::game::save::actors::Origin::Generated(i),
+            native: None,
             group_id: 0,
             hostile: mon.hostile,
         };

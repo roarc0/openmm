@@ -17,10 +17,15 @@ pub(crate) struct HostileTarget<'w, 's> {
 }
 impl HostileTarget<'_, '_> {
     pub fn nearest(&mut self) -> Option<Entity> {
-        let (camera, tf) = self.camera.single().ok()?;
+        self.visible().into_iter().next()
+    }
+    pub fn visible(&mut self) -> Vec<Entity> {
+        let Ok((camera, tf)) = self.camera.single() else {
+            return vec![];
+        };
         let origin = tf.translation();
-        let mut best = None;
-        let mut limit = self.cfg.draw_distance;
+        let mut seen = Vec::new();
+        let limit = self.cfg.draw_distance;
         for (entity, actor, pos) in &self.actors {
             if !actor.hostile || actor.hp <= 0 {
                 continue;
@@ -41,9 +46,9 @@ impl HostileTarget<'_, '_> {
             {
                 continue;
             }
-            limit = distance;
-            best = Some(entity);
+            seen.push((distance, entity));
         }
-        best
+        seen.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        seen.into_iter().map(|(_, e)| e).collect()
     }
 }

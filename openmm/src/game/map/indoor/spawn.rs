@@ -17,6 +17,8 @@ use super::types::{
 
 /// Main entry point: spawn the entire indoor world from prepared data.
 pub(crate) fn spawn_indoor_world(
+    save: Res<crate::game::save::ActiveSave>,
+    current: Res<crate::game::map::CurrentMap>,
     prepared: Res<PreparedIndoorWorld>,
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
@@ -44,6 +46,7 @@ pub(crate) fn spawn_indoor_world(
     );
     spawn_blv_lights(&prepared, &mut commands);
     spawn_indoor_monsters(
+        save.actors_on(&current.0),
         &prepared,
         &mut commands,
         &mut images,
@@ -242,6 +245,7 @@ fn spawn_decorations(
     let mut dec_sprite_cache = crate::game::spawn::decoration::DecSpriteCache::default();
 
     let mut ctx = SpawnCtx {
+        actors: None,
         game_assets,
         images,
         meshes,
@@ -286,6 +290,7 @@ fn spawn_blv_lights(prepared: &PreparedIndoorWorld, commands: &mut Commands) {
 
 /// Spawn BLV monsters from spawn_points (same pipeline as ODM).
 fn spawn_indoor_monsters(
+    actors: Option<&crate::game::save::actors::MapActors>,
     prepared: &PreparedIndoorWorld,
     commands: &mut Commands,
     images: &mut Assets<Image>,
@@ -300,6 +305,7 @@ fn spawn_indoor_monsters(
     };
 
     let mut ctx = SpawnCtx {
+        actors,
         game_assets,
         images,
         meshes,
@@ -336,8 +342,9 @@ fn spawn_indoor_monsters(
             recovery_secs: mon.recovery_secs,
             can_fly: mon.can_fly,
             ai_type: &mon.ai_type,
-            ddm_id: mon.source_index as i32,
-            group_id: 0,
+            origin: crate::game::save::actors::Origin::Placed(mon.source_index),
+            native: Some(mon),
+            group_id: mon.group,
             hostile: mon.is_monster() && mon.combat.hostile,
         };
         if spawn_actor(commands, &mut ctx, &params, None).is_some() {

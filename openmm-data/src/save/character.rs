@@ -320,6 +320,7 @@ impl SaveCharacter {
         (self.raw[0x1578] as i8, self.raw[0x157a] as i8)
     }
     pub fn reset_progression(&mut self) {
+        self.clear_beacons();
         for id in GUILD_AWARDS {
             self.raw[AWARDS_OFFSET + usize::from(id / 8)] &= !(0x80 >> (id % 8));
         }

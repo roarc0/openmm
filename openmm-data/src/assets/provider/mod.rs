@@ -26,6 +26,7 @@ pub use lod_decoder::LodDecoder;
 
 /// Global game data loaded once at startup — map-independent, shared across all maps.
 pub struct StaticGameData {
+    pub projectiles: crate::assets::dobjlist::projectile::Projectiles,
     pub interface: crate::assets::interface::Interface,
     pub text: crate::assets::global_text::GlobalText,
     pub growth: Option<crate::assets::progression::Growth>,
@@ -54,6 +55,7 @@ pub struct StaticGameData {
     /// Item definitions (icons/items.txt).
     pub items_table: Option<crate::assets::items::ItemsTable>,
     /// Native per-mastery costs, delays and spell sounds.
+    pub portals: crate::save::travel::Portals,
     pub casting: crate::assets::spells::casting::CastingTable,
     /// Spell definitions (icons/spells.txt).
     pub spells_table: Option<crate::assets::spells::SpellsTable>,
@@ -119,6 +121,8 @@ impl StaticGameData {
 
         Ok(Self {
             text: crate::assets::global_text::GlobalText::load(assets).unwrap_or_default(),
+            projectiles: crate::assets::dobjlist::projectile::Projectiles::load(assets, &exe),
+            portals: crate::save::travel::Portals::read(&exe, assets),
             casting: crate::assets::spells::casting::CastingTable::read(&exe),
             interface: crate::assets::interface::Interface::load(assets, &exe),
             growth: crate::assets::progression::Growth::read(&exe),

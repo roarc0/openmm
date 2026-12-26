@@ -31,6 +31,7 @@ use crate::game::sprites::material::SpriteMaterial;
 /// this from whatever system params they have (Bevy system args, or manual
 /// refs during sync indoor spawn).
 pub struct SpawnCtx<'a> {
+    pub(crate) actors: Option<&'a crate::game::save::actors::MapActors>,
     pub game_assets: &'a GameAssets,
     pub images: &'a mut Assets<Image>,
     pub meshes: &'a mut Assets<Mesh>,

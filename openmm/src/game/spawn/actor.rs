@@ -48,7 +48,8 @@ pub struct ActorSpawnParams<'a> {
     pub recovery_secs: f32,
     pub can_fly: bool,
     pub ai_type: &'a str,
-    pub ddm_id: i32,
+    pub(crate) origin: crate::game::save::actors::Origin,
+    pub native: Option<&'a openmm_data::assets::provider::actors::Actor>,
     pub group_id: i32,
     pub hostile: bool,
 }
@@ -63,6 +64,8 @@ pub fn spawn_actor(
     params: &ActorSpawnParams,
     parent: Option<Entity>,
 ) -> Option<Entity> {
+    let saved = ctx.actors.and_then(|rows| rows.get(&params.origin));
+
     let (states, state_masks, raw_w, raw_h) = sprites::load_entity_sprites(
         params.standing_sprite,
         params.walking_sprite,
@@ -86,13 +89,42 @@ pub fn spawn_actor(
 
     let dsft_scale = ctx.game_assets.lod().dsft_scale_for_group(params.standing_sprite);
     let (sw, sh) = (raw_w * dsft_scale, raw_h * dsft_scale);
-    let pos = params.ground_pos + Vec3::new(0.0, sh / 2.0, 0.0);
+    let mut pos = params.ground_pos + Vec3::new(0.0, sh / 2.0, 0.0);
     let state_count = states.len();
 
     let (entity_name, entity_kind) = match &params.kind {
         ActorKind::Monster(_) => (format!("monster:{}", params.name), EntityKind::Monster),
         ActorKind::Npc { .. } => (format!("npc:{}", params.name), EntityKind::Npc),
     };
+
+    let mut actor = Actor::new(ActorParams {
+        name: params.name.to_string(),
+        hp: params.hp,
+        move_speed: params.move_speed,
+        position: pos,
+        hostile: params.hostile,
+        variant: params.variant,
+        sound_ids: params.sound_ids,
+        tether_distance: params.tether_distance,
+        attack_range: params.attack_range,
+        ddm_id: params.origin.ddm_id(),
+        group_id: params.group_id,
+        aggro_range: params.aggro_range,
+        recovery_secs: params.recovery_secs,
+        sprite_half_height: sh / 2.0,
+        collision_radius: collision_radius_from_sprite_width(sw),
+        can_fly: params.can_fly,
+        ai_type: MonsterAiType::from_str(params.ai_type),
+    });
+    if let Some(native) = params.native {
+        actor.max_hp = native.max_hp;
+        actor.effects = openmm_data::assets::ddm::effects::ActorEffects::from_slots(&native.spell_buffs);
+    }
+    let mut mode = MonsterAiMode::Wander;
+    if let Some(snapshot) = saved {
+        snapshot.restore(&mut actor, &mut pos, &mut mode);
+    }
+    let dead = actor.hp <= 0;
 
     let ent = commands
         .spawn((
@@ -102,36 +134,21 @@ pub fn spawn_actor(
             Transform::from_translation(pos),
             WorldEntity,
             entity_kind,
-            if params.hp <= 0 {
+            if dead {
                 AnimationState::Dead
+            } else if actor.attack_anim_remaining > 0. {
+                AnimationState::Attacking
             } else {
                 AnimationState::Idle
             },
             Billboard,
             SpriteSheet::new(states, vec![(sw, sh); state_count], state_masks),
-            MonsterAiMode::Wander,
+            mode,
             WorldObstacle {
                 radius: collision_radius_from_sprite_width(sw),
             },
-            Actor::new(ActorParams {
-                name: params.name.to_string(),
-                hp: params.hp,
-                move_speed: params.move_speed,
-                position: pos,
-                hostile: params.hostile,
-                variant: params.variant,
-                sound_ids: params.sound_ids,
-                tether_distance: params.tether_distance,
-                attack_range: params.attack_range,
-                ddm_id: params.ddm_id,
-                group_id: params.group_id,
-                aggro_range: params.aggro_range,
-                recovery_secs: params.recovery_secs,
-                sprite_half_height: sh / 2.0,
-                collision_radius: collision_radius_from_sprite_width(sw),
-                can_fly: params.can_fly,
-                ai_type: MonsterAiType::from_str(params.ai_type),
-            }),
+            actor,
+            params.origin,
             InGame,
         ))
         .id();
@@ -154,7 +171,7 @@ pub fn spawn_actor(
     }
 
     // Dead actors from save data need ActorDead so combat/AI systems skip them.
-    if params.hp <= 0 {
+    if dead {
         commands.entity(ent).insert(ActorDead);
     }
 

@@ -133,8 +133,12 @@ pub(super) fn update(
     mut canvas: Query<(&mut ImageNode, &mut Visibility), With<Canvas>>,
     mut held: Query<(&mut ImageNode, &mut Node, &mut Visibility), (With<Held>, Without<Canvas>)>,
     mut commands: MessageWriter<Command>,
+    mut selection: ResMut<crate::game::events::item_magic::Selection>,
+    mut casting: MessageWriter<crate::game::events::casting::Command>,
 ) {
-    if layers.input_screen("chdetails").is_none() {
+    let targeting = layers.top_modal_id() == Some("item_target");
+    let screen = if targeting { "item_target" } else { "chdetails" };
+    if layers.input_screen(screen).is_none() {
         if !state.hits.is_empty() {
             *state = Sheet::default();
             ui.footer.clear();
@@ -156,13 +160,18 @@ pub(super) fn update(
         *ghost_vis = Visibility::Hidden;
     }
     let c = &save.party.characters[party.active];
-    let Some(toggle) = rect(&layers, "chdetails", if state.rings { "normal" } else { "magnify" }) else {
+    let Some(toggle) = rect(&layers, screen, if state.rings { "normal" } else { "magnify" }) else {
         return;
     };
-    let Some(doll) = rect(&layers, "chdetails", "icons/BACKDOLL") else {
+    let Some(doll) = rect(&layers, screen, "icons/BACKDOLL") else {
         return;
     };
-    let grid = rect(&layers, "chdetails_inventory", "icons/fr_inven").map(|r| r.min);
+    let grid = rect(
+        &layers,
+        if targeting { screen } else { "chdetails_inventory" },
+        "icons/fr_inven",
+    )
+    .map(|r| r.min);
     let pos = window
         .cursor_position()
         .map(|p| p * Vec2::new(REF_W / window.width(), REF_H / window.height()));
@@ -177,7 +186,23 @@ pub(super) fn update(
             };
             Some((loc, db.get(id)?))
         });
-        if let Some(d) = state.drag {
+        if targeting {
+            if let Some((Location::Pack(i), info)) = hit
+                && let Some(item) = c.pack_item(i)
+            {
+                ui.footer.set(&info.name);
+                if mouse.just_pressed(left) {
+                    casting.write(selection.choose(item));
+                }
+            } else if let Some(spell) = assets
+                .data()
+                .spells_table
+                .as_ref()
+                .and_then(|table| table.get(selection.id as u16))
+            {
+                ui.footer.set(&spell.name);
+            }
+        } else if let Some(d) = state.drag {
             if mouse.just_released(left) {
                 if let Some(destination) =
                     release(d, p, grid, &Layout { toggle, doll }, &layers, state.rings, &assets, c)
@@ -239,7 +264,7 @@ pub(super) fn update(
         *ghost_vis = Visibility::Hidden;
     }
     if dirty {
-        let Some(toggle) = rect(&layers, "chdetails", if state.rings { "normal" } else { "magnify" }) else {
+        let Some(toggle) = rect(&layers, screen, if state.rings { "normal" } else { "magnify" }) else {
             return;
         };
         let painter = art::Painter::new(&assets, db, c, state.drag.map(|d| d.from));

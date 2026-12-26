@@ -46,6 +46,8 @@ pub struct GameVariables {
     pub flying: bool,
     /// Number of hired NPCs in party (EvtVariable 0xD6).
     pub npcs_in_party: i32,
+    /// Slot identities. Generated street IDs are local to the source map.
+    pub hires: [Option<(String, i32)>; 2],
     /// Total circus prize accumulated (EvtVariable 0xE0).
     pub total_circus_prize: i32,
     /// NPC topic overrides: (npc_id, slot) → event_id (set by SetNPCTopic).
@@ -147,6 +149,7 @@ impl Default for GameVariables {
             days_counters: [0; 6],
             flying: false,
             npcs_in_party: 0,
+            hires: Default::default(),
             total_circus_prize: 0,
             npc_topics: std::collections::HashMap::new(),
             items: std::collections::HashMap::new(),

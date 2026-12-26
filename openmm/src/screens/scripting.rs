@@ -43,6 +43,7 @@ pub enum Action {
     Party(crate::game::player::party::turns::Command),
     Spell(super::spellbook::Command),
     DayTopic,
+    Hire(crate::game::ui::npc_dialogue::hire::Command),
     MoreDialogue,
     /// Close the active UI overlay and return to World mode.
     CloseWindow,
@@ -72,6 +73,15 @@ pub fn parse_action(input: &str) -> Action {
         return Action::Unknown(s.into());
     }
 
+    use crate::game::ui::npc_dialogue::hire::Command as Hire;
+    match s {
+        "HireNpc()" => return Action::Hire(Hire::Join),
+        "HireInfo()" => return Action::Hire(Hire::Info),
+        _ => {}
+    }
+    if let Some(slot) = parse_string_arg(s, "Follower").and_then(|s| s.parse().ok()) {
+        return Action::Hire(Hire::Follower(slot));
+    }
     use crate::game::events::rest::Command as Rest;
     match s {
         "OpenRest()" => return Action::Rest(Rest::Open),

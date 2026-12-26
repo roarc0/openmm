@@ -5,6 +5,19 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, Debug)]
 #[repr(u16)]
 pub enum Label {
+    FoundGoldShared = 466,
+    FoundGold = 467,
+    Join = 122,
+    Hire = 406,
+    MoreInformation = 407,
+    Dismiss = 408,
+    PartyFull = 533,
+    PortalTo = 35,
+    EmptyBeacon = 72,
+    SetBeacon = 375,
+    Lloyd = 376,
+    RecallBeacon = 377,
+    RecallTo = 474,
     Roderick = 506,
     Alexis = 507,
     Serena = 508,
@@ -181,5 +194,56 @@ impl GlobalText {
         };
         let suffix = mastery.and_then(|m| self.get(m)).unwrap_or_default();
         format!("{} {}", suffix, skill & 0x3f).trim().to_owned()
+    }
+}
+
+#[test]
+fn native_reputation_tiers_and_primary_condition() {
+    let text = GlobalText(
+        [
+            (510, "Saintly"),
+            (515, "Average"),
+            (516, "Bad"),
+            (520, "Notorious"),
+            (14, "Asleep"),
+            (76, "Eradicated"),
+        ]
+        .into_iter()
+        .map(|(i, name)| (i, name.to_owned()))
+        .collect(),
+    );
+    assert_eq!(text.reputation(1000), "Saintly");
+    assert_eq!(text.reputation(199), "Average");
+    assert_eq!(text.reputation(-1), "Bad");
+    assert_eq!(text.reputation(-1000), "Notorious");
+    assert_eq!(text.condition((1 << 2) | (1 << 12)), "Asleep");
+    assert_eq!(text.condition((1 << 2) | (1 << 16)), "Eradicated");
+}
+
+impl GlobalText {
+    /// MM6 0x489c60, with an asymmetric threshold between Vile and Bad.
+    pub fn reputation(&self, value: i32) -> &str {
+        let index = [-999, -799, -599, -299, 0, 200, 400, 600, 800, 1000].partition_point(|&n| n <= value);
+        self.0.get(&(520 - index as u16)).map_or("", String::as_str)
+    }
+    /// 482d30 reads priority from 4c276c. 47d370 fills the translation IDs.
+    pub fn condition(&self, mask: u32) -> &str {
+        let idx = [16, 15, 14, 13, 2, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 1, 0]
+            .into_iter()
+            .find(|&i| mask & (1u32 << i) != 0)
+            .unwrap_or(17);
+        let id = [
+            52, 241, 14, 4, 69, 117, 166, 65, 166, 65, 166, 65, 162, 231, 58, 220, 76, 98,
+        ][idx];
+        self.0.get(&id).map_or("", String::as_str)
+    }
+    pub fn reference_label(&self, row: usize) -> &str {
+        // Quick reference drawing routine at 41692e..417347.
+        [
+            149, 131, 41, 107, 209, 0, 18, 66, 203, 66, 205, 168, 45, 170, 180, 84, 153,
+        ]
+        .get(row)
+        .and_then(|id| self.0.get(id))
+        .map_or("", String::as_str)
     }
 }

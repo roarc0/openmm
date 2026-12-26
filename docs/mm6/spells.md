@@ -14,9 +14,9 @@ Current coverage includes the following effects.
 
 - Torch Light, Wizard Eye and Water Walk use party.bin buff slots 11, 10 and 6. The sixteen 16-byte entries begin at 0x1C4. The first eight bytes are the expiry in game ticks. Power, mastery and overlay occupy two bytes each, then one byte each for the one-based caster and flags. 0x423021 sets Torch Light power to 2, 3 or 4. The renderer approximates this with brighter party lights. Wizard Eye adds actors to the outdoor minimap and event decorations at Master. Expert treasure dots still need world items. Water Walk uses the existing water collision permission and charges the caster at 20-minute boundaries on water. Expiry while standing on water still needs drowning behavior.
 - Awaken, Stone to Flesh, Remove Curse, Remove Fear, Cure Paralysis, Cure Insanity, Cure Weakness, Cure Poison and Cure Disease apply the mastery time limit to each condition’s onset. 0x484840 uses a strict age check. Healing Touch, First Aid, Cure Wounds and Power Cure clamp to the character maximum. Shared Life follows the eligibility and single division at 0x427142, then caps each member individually.
-- Offensive spell IDs 2, 4, 6, 7, 11, 13, 18, 20, 24, 28, 30, 35, 37, 39, 44, 45, 58, 65, 70, 76, 87 and 95 resolve immediately against visible enemies or around the party. Damage rolls follow 0x47f0a0. Cold Beam uses 2d3 and Acid Burst adds 0–8 per skill point. Fireball has a 512-unit radius (0x45d584) and can wound party members. Ring of Fire uses a 512 or 1024 unit radius (0x423999). The combat check applies monster defenses from MONSTERS.TXT. The text value Imm means immunity. 0x421dc0 halves damage up to four times on consecutive resistance rolls. The four inaccurate spells use the close-range hit threshold plus five per school level.
+- Offensive spell IDs 2, 4, 6, 7, 11, 13, 18, 20, 24, 28, 30, 35, 37, 39, 44, 45, 58, 65, 70, 76, 87 and 95 resolve against visible enemies or around the party. Damage rolls follow 0x47f0a0. Cold Beam uses 2d3 and Acid Burst adds 0–8 per skill point. Fireball has a 512-unit radius (0x45d584) and can wound party members. Ring of Fire uses a 512 or 1024 unit radius (0x423999). The combat check applies monster defenses from MONSTERS.TXT. The text value Imm means immunity. 0x421dc0 halves damage up to four times on consecutive resistance rolls. The four inaccurate spells use the close-range hit threshold plus five per school level.
 
-Projectile travel, impact art, explicit enemy picking, range bands for arrow spells, party protection against splash damage, blast occlusion, neutral casualties and the other spell effects remain open. The time windows, light rendering and minimap markers still need visual comparison with the original.
+All 99 IDs now dispatch to effects. This includes projectile travel, timed buffs, cures, item targeting, travel menus and control effects. Exact spread, impact art, special spell availability, blast occlusion and neutral casualties need further checks. The time windows, light rendering and minimap markers still need visual comparison with the original.
 
 ## Fire
 
@@ -148,6 +148,8 @@ ID | Spell | Res field | SP text | SP exe | Delay | Test
 
 ## Dark
 
+Reanimate uses the nearest visible monster corpse within 4096 units. The executable selects a corpse at 0x429148, then tests its maximum HP at 0x429249 against 10, 20 or 30 times Dark Magic skill. Eligible corpses stand up at full HP (0x40353d). As stated in the installed MM6 Spells.txt, this does not pacify a hostile monster. Targeting uses visible entities and indoor occlusion. The rise animation and spell effects still need visual comparison with MM6.
+
 ID | Spell | Res field | SP text | SP exe | Delay | Test
 --- | --- | --- | --- | --- | --- | ---
 89 | Reanimate | none | 20, 20, 20 | 20, 20, 20 | 100, 100, 100 | Corpse eligibility
@@ -163,3 +165,5 @@ ID | Spell | Res field | SP text | SP exe | Delay | Test
 99 | Dark Containment | Magic | 200, 200, 200 | 200, 200, 200 | 300, 300, 300 | Special availability
 
 **Regression case** · Static Charge (13) has Expert SP 1 in the text and 2 in the executable. Verify the untouched game and patch behavior separately. Check actual before/after SP, not just the tooltip. The mere presence of a row, especially 99, does not establish player availability.
+
+Enchant Item and Golden Touch use a backpack picker and validate the item again on cast. The native handlers at 0x4254c3 and 0x4286bc constrain IDs, existing bonuses, value, mastery, failure and breakage. STDITEMS and SPCITEMS supply slot weights and values. The native valuation function at 0x448610 adds 100 per ordinary bonus point or applies a special multiplier/addition. Special enchantment combat effects and the exact bonus distribution still need verification.

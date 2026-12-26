@@ -83,6 +83,16 @@ impl Plugin for ScreenRuntimePlugin {
                     .run_if(in_state(GameState::Game)),
             )
             .add_message::<crate::game::events::casting::Command>()
+            .init_resource::<crate::game::events::travel::Picker>()
+            .init_resource::<crate::game::events::item_magic::Selection>()
+            .add_systems(OnEnter(GameState::Game), crate::game::events::travel::remember_town)
+            .add_systems(
+                Update,
+                crate::game::events::travel::select
+                    .after(process_pending_actions)
+                    .before(crate::game::events::casting::handle)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_systems(
                 Update,
                 crate::game::events::casting::handle

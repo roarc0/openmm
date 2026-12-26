@@ -24,14 +24,7 @@ pub(super) fn step_build_models_indoor(
 ) {
     let blv = progress.blv.as_ref().unwrap();
     let map_key = load_request.map_name.to_string();
-    let snapshot = world_state.and_then(|ws| {
-        ws.game_vars
-            .dead_actor_ids
-            .get(&map_key)
-            .map(|ids| openmm_data::assets::provider::actors::MapStateSnapshot {
-                dead_actor_ids: ids.iter().filter_map(|&id| u16::try_from(id).ok()).collect(),
-            })
-    });
+    let snapshot = world_state.and_then(|ws| active_save.legacy_deaths(&load_request.map_name, ws));
 
     // Try loading from save first, then fall back to BLV spawn points.
     let resolved_actors = super::try_load_actors_from_save(active_save, &map_key, snapshot.as_ref(), game_assets)

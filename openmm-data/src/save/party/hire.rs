@@ -1,0 +1,165 @@
+//! Native MM6 Party.HiredNPC and HiredNPCName arrays.
+use super::SaveParty;
+use crate::assets::{global_text::Label, npcprof::NpcProfession};
+
+const RECORDS: usize = 0x5b34;
+const SIZE: usize = 0x3c;
+const NAMES: usize = 0xfbfe;
+const NAME_SIZE: usize = 100;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hireling {
+    pub name: String,
+    pub portrait: u32,
+    pub profession: u16,
+}
+
+#[test]
+fn fees_and_two_slots_roundtrip_independently() {
+    let mut party = SaveParty::parse(&[0; super::PARTY_BIN_SIZE]);
+    let mut gold = 199;
+    let mut npc = Hireling {
+        name: "René".into(),
+        portrait: 130,
+        profession: 1,
+    };
+    assert!(matches!(party.recruit(&npc, 200, &mut gold), Err(Label::Insufficient)));
+    assert_eq!(gold, 199);
+    gold = 200;
+    assert_eq!(party.recruit(&npc, 200, &mut gold).ok(), Some(0));
+    assert_eq!(gold, 0);
+    npc.profession = 51;
+    assert_eq!(party.recruit(&npc, 2000, &mut gold).ok(), Some(1));
+    assert!(matches!(party.recruit(&npc, 0, &mut gold), Err(Label::PartyFull)));
+    let mut loaded = SaveParty::parse(&party.to_bytes());
+    assert_eq!(loaded.hireling(1), Some(npc));
+    assert_eq!(loaded.hireling(0).unwrap().name, "René");
+    loaded.dismiss(0);
+    assert!(loaded.hireling(0).is_none());
+    assert!(loaded.hireling(1).is_some());
+}
+
+impl SaveParty {
+    pub fn hireling(&self, slot: usize) -> Option<Hireling> {
+        if slot >= 2 {
+            return None;
+        }
+        let offset = RECORDS + slot * SIZE;
+        let row = self.raw.get(offset..offset + SIZE)?;
+        let field = |i: usize| u32::from_le_bytes(row[i..i + 4].try_into().unwrap());
+        if field(0) == 0 {
+            return None;
+        }
+        let at = NAMES + slot * NAME_SIZE;
+        let bytes = self.raw.get(at..at + NAME_SIZE)?;
+        let end = bytes.iter().position(|&b| b == 0).unwrap_or(NAME_SIZE);
+        Some(Hireling {
+            name: encoding_rs::WINDOWS_1252
+                .decode_without_bom_handling(&bytes[..end])
+                .0
+                .into_owned(),
+            portrait: field(4),
+            profession: field(0x18).try_into().ok()?,
+        })
+    }
+
+    /// MM6 0x4967e3 checks both slots, then 0x496814 exempts Burglar.
+    pub fn hire(&mut self, npc: &Hireling, profession: &NpcProfession, gold: &mut i32) -> Result<usize, Label> {
+        if profession.id != npc.profession {
+            return Err(Label::Insufficient);
+        }
+        self.recruit(npc, profession.cost_per_week, gold)
+    }
+
+    fn recruit(&mut self, npc: &Hireling, cost: u32, gold: &mut i32) -> Result<usize, Label> {
+        let slot = (0..2).find(|&i| self.hireling(i).is_none()).ok_or(Label::PartyFull)?;
+        let price = if npc.profession == 51 {
+            0
+        } else {
+            i32::try_from(cost).map_err(|_| Label::Insufficient)?
+        };
+        if *gold < price {
+            return Err(Label::Insufficient);
+        }
+        self.dismiss(slot);
+        let at = NAMES + slot * NAME_SIZE;
+        let (bytes, _, _) = encoding_rs::WINDOWS_1252.encode(&npc.name);
+        let n = bytes.len().min(NAME_SIZE - 1);
+        self.raw[at..at + n].copy_from_slice(&bytes[..n]);
+        // Original load rebinds the name pointer to this in-party buffer.
+        let offset = RECORDS + slot * SIZE;
+        let row = &mut self.raw[offset..offset + SIZE];
+        row[..4].copy_from_slice(&(0x91886e + slot as u32 * 100).to_le_bytes());
+        row[4..8].copy_from_slice(&npc.portrait.to_le_bytes());
+        row[8] = 0x80;
+        row[0x18..0x1c].copy_from_slice(&u32::from(npc.profession).to_le_bytes());
+        row[0x1c] = 1;
+        *gold -= price;
+        Ok(slot)
+    }
+
+    pub fn dismiss(&mut self, slot: usize) {
+        if slot >= 2 {
+            return;
+        }
+        let offset = RECORDS + slot * SIZE;
+        self.raw[offset..offset + SIZE].fill(0);
+        let at = NAMES + slot * NAME_SIZE;
+        self.raw[at..at + NAME_SIZE].fill(0);
+    }
+}
+
+#[test]
+fn profession_effects_round_per_bonus_and_never_waive_the_last_ration() {
+    let mut party = SaveParty::parse(&[0; super::PARTY_BIN_SIZE]);
+    let mut gold = 10000;
+    let mut npc = Hireling {
+        name: "Ella".into(),
+        portrait: 130,
+        profession: 29,
+    };
+    party.recruit(&npc, 100, &mut gold).unwrap();
+    npc.profession = 30;
+    party.recruit(&npc, 200, &mut gold).unwrap();
+    assert_eq!(party.camp_cost(&[], 5), 2);
+    assert_eq!(party.camp_cost(&[], 3), 1);
+    assert_eq!(divide_gold(100, [31, 32], 1500), (132, 19));
+    assert_eq!(divide_gold(1, [29, 30], 300), (1, 1));
+    assert_eq!(divide_gold(100, [0, 0], 0), (100, 0));
+}
+
+impl SaveParty {
+    /// 0x41d611 applies Porter, Quarter Master and Gypsy separately.
+    pub fn camp_cost(&self, npcs: &[crate::save::npc::SavedNpc], base: i32) -> i32 {
+        let discount = |id| i32::from(self.has_profession(npcs, id));
+        (base - discount(29) - 2 * discount(30) - discount(48)).max(1)
+    }
+
+    /// MM6 0x41ef11 first sums the two slots' costs, then applies
+    /// Factor, Banker and Pirate bonuses before dividing the party share.
+    pub fn found_gold(&self, amount: i32, table: &crate::assets::NpcProfTable) -> (i32, i32) {
+        let professions = [0, 1].map(|i| self.hireling(i).map_or(0, |npc| npc.profession));
+        let costs = professions
+            .iter()
+            .filter_map(|&id| table.get(id))
+            .map(|job| i64::from(job.cost_per_week))
+            .sum();
+        divide_gold(amount, professions, costs)
+    }
+}
+
+fn divide_gold(amount: i32, professions: [u16; 2], costs: i64) -> (i32, i32) {
+    let mut total = i64::from(amount);
+    for (id, rate) in [(31, 10), (32, 20), (45, 10)] {
+        if professions.contains(&id) {
+            total += total * rate / 100;
+        }
+    }
+    let total = total.clamp(0, i64::from(i32::MAX));
+    let fee = if costs > 0 && total > 0 {
+        ((costs / 100) * total / 100).clamp(1, total)
+    } else {
+        0
+    };
+    (total as i32, fee as i32)
+}

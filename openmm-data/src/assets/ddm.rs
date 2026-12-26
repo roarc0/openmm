@@ -730,6 +730,7 @@ impl DdmActor {
     }
 }
 
+pub mod effects;
 #[cfg(test)]
 #[path = "ddm_tests.rs"]
 mod tests;

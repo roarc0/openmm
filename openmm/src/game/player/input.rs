@@ -188,6 +188,7 @@ fn push_out_of_obstacles(
 }
 
 pub(super) fn player_movement(
+    air: Option<Res<super::air::AirMagic>>,
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
     settings: Res<PlayerSettings>,
@@ -290,8 +291,13 @@ pub(super) fn player_movement(
             movement += right_flat * gp_left.x;
         }
 
-        if movement != Vec3::ZERO {
-            movement = movement.normalize() * base_speed * time.delta_secs();
+        let leap = air.as_ref().map_or(Vec3::ZERO, |a| a.leap);
+        if movement != Vec3::ZERO || leap != Vec3::ZERO {
+            movement = if leap != Vec3::ZERO {
+                leap
+            } else {
+                movement.normalize() * base_speed
+            } * time.delta_secs();
 
             if world_state.player.fly_mode {
                 let from = transform.translation;

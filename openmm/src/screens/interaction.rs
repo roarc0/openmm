@@ -588,6 +588,7 @@ pub(super) struct ScreenActionParams<'w, 's> {
     pub skills: MessageWriter<'w, crate::game::events::skills::Command>,
     pub turns: MessageWriter<'w, crate::game::player::party::turns::Command>,
     pub spells: MessageWriter<'w, super::spellbook::Command>,
+    pub hire_commands: MessageWriter<'w, crate::game::ui::npc_dialogue::hire::Command>,
     pub house_commands: MessageWriter<'w, crate::game::events::houses::HouseAction>,
     pub house: Option<ResMut<'w, crate::game::ui::HouseProfile>>,
     pub journal: ResMut<'w, crate::game::ui::journal::Journal>,
@@ -704,8 +705,7 @@ pub(super) fn process_pending_actions(
                                 error!("Cannot equip default party: {reason}");
                                 continue;
                             }
-                            commands.insert_resource(save);
-                            commands.set_state(crate::GameState::Loading);
+                            save.enter(&mut commands);
                         }
                         Err(e) => error!("Could not start campaign: {e}"),
                     }
@@ -760,6 +760,14 @@ pub(super) fn process_pending_actions(
                         continue;
                     };
                     use crate::game::events::houses::HouseAction;
+                    if npc.recruiting && !matches!(action, Action::MoreDialogue) {
+                        if matches!(action, Action::NpcTopic(0)) {
+                            params
+                                .hire_commands
+                                .write(crate::game::ui::npc_dialogue::hire::Command::Info);
+                        }
+                        continue;
+                    }
                     if npc.offer.is_some() {
                         let choice = match action {
                             Action::NpcTopic(i) => Some(i),
@@ -801,6 +809,9 @@ pub(super) fn process_pending_actions(
                                     .max(1)
                         }
                     }
+                }
+                Action::Hire(command) => {
+                    params.hire_commands.write(command);
                 }
                 Action::Rest(command) => {
                     params.rest.write(command);

@@ -239,7 +239,60 @@ pub struct BuildingColliders {
     pub grid: SpatialGrid,
 }
 
+#[test]
+fn outdoor_missiles_stop_at_walls_with_or_without_grid() {
+    let mut scene = BuildingColliders::default();
+    let corner = Vec3::new(100., 0., -50.);
+    scene.walls.push(CollisionWall::new(
+        Vec3::X,
+        100.,
+        &[corner, corner + Vec3::Y * 200., corner + Vec3::Z * 100.],
+    ));
+    for grid in [false, true] {
+        if grid {
+            scene.build_grid();
+        }
+        assert_eq!(scene.wall_hit(Vec3::Y * 100., Vec3::X, 200.), 100.);
+        assert_eq!(scene.wall_hit(Vec3::Y * 300., Vec3::X, 200.), 200.);
+    }
+}
+
 impl BuildingColliders {
+    /// Earliest two-sided wall crossing for a projectile segment.
+    pub(crate) fn wall_hit(&self, start: Vec3, dir: Vec3, limit: f32) -> f32 {
+        let end = start + dir * limit;
+        let mut length = limit;
+        let mut test = |wall: &CollisionWall| {
+            let dot = dir.dot(wall.normal);
+            if dot.abs() < 1e-6 {
+                return;
+            }
+            let t = -wall.signed_distance(start) / dot;
+            if !(0.0..length).contains(&t) {
+                return;
+            }
+            let p = start + dir * t;
+            if (wall.min_y..=wall.max_y).contains(&p.y) && wall.contains_xz(p.x, p.z, 1.) {
+                length = t;
+            }
+        };
+        if self.grid.size == 0 {
+            self.walls.iter().for_each(test);
+        } else {
+            for cell in self.grid.cells_overlapping(
+                start.x.min(end.x),
+                start.x.max(end.x),
+                start.z.min(end.z),
+                start.z.max(end.z),
+            ) {
+                for &i in &self.grid.walls[cell] {
+                    test(&self.walls[i as usize]);
+                }
+            }
+        }
+        length
+    }
+
     /// Resolve movement: push the player out of any wall they would penetrate.
     /// Uses face planes with outward normals — if the player is within `radius`
     /// of a face plane on the front side, and within the face's XZ footprint,

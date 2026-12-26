@@ -83,3 +83,9 @@ Slot | Selector file offset | Map | XYZ | Facing | Pitch
 3 | 0x2e5f7 | oute3.odm | -9705, -6858, 161 | 1536 | 0
 4 | 0x2e60f | outd1.odm | 13146, -9194, 1 | 0 | 0
 5 | 0x2e633 | outc1.odm | -9138, 14518, 97 | 0 | 0
+
+OpenMM reads the MM6 portal button dispatch at 0x42e5ec and the 0x4c1f98 arrival table. The six click rectangles come from 0x4bcae4 through 0x4bcb08. Party offset 0x8b tracks the most recently visited portal region. A master picks a town. Lower ranks use the last valid region. Only Expert and Master can cast indoors.
+
+Lloyd's Beacon uses five 28-byte records per character starting at 0x158c. Each stores the expiry in game ticks, position, yaw, pitch and zero-based Games.lod index (0x42e42c through 0x42e4b6). Placement captures feet and heading. Tab switches Set/Recall, 1–5 selects a slot. The picker shows names and time left in place of PCX previews. Pitch restoration remains open. Choosing a destination rechecks casting before paying and dispatches MoveToMap. Escape cancels without spending SP.
+
+Fly works outdoors, with Insert to ascend and Page Up to descend. Drains one SP per five continuous airborne game minutes. Jump uses the collision sweep with approximate scaled impulse and a fixed launch heading. Feather Fall caps descent. General falling damage is still absent.

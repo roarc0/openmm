@@ -94,7 +94,7 @@ Opening a chest enters `UiMode::Chest`. Returning to the world through the norma
 
 F3 and Save Game use the same RON action. Each save patches a temporary copy of the active archive, reads back every changed entry, verifies the destination map, then publishes a new timestamped file in `data/Saves`. A separate PNG holds a 150 × 112 capture of the world for the Load panel. The GOG save directory remains a read source.
 
-The native party record holds the current position at foot level, heading, clock, resources, quest bits, notes, character records, inventory, skills, spells and shop stock. NPC moves and topics update `npcdata.bin`. The extra `openmm.ron` entry stores the active member, EVT variables, and defeated actor IDs used by the loader. Existing DDM and DLV chunks are retained. Individual living actor positions and partial damage are not written back. These checkpoints target OpenMM. Compatibility with the original executable is unverified.
+The native party record holds the current position at foot level, heading, clock, resources, quest bits, notes, character records, inventory, skills, spells and shop stock. NPC moves and topics update `npcdata.bin`. Existing DDM and DLV chunks are retained. The extra `openmm.ron` entry stores the active member, EVT variables and per-map actors. These checkpoints target OpenMM. Compatibility with the original executable is unverified.
 
 MM6 stores 256 ticks per game minute at offset 0x98 of `party.bin`. The preview uses that clock because installed saves have zero in the header time field. The native calendar starts at midnight on 1 January 1165 and uses twelve 28-day months (0x450305 through 0x450320). Time advances at the engine's configured simulation rate.
 
@@ -111,3 +111,11 @@ MM6 stores 256 ticks per game minute at offset 0x98 of `party.bin`. The preview 
 `GameAssets` resource (from `assets/mod.rs`) wraps `LodManager` + `GameData` + `BillboardManager`.
 
 `game_lod()` returns a `GameLod<'_>` view for decoded sprites, bitmaps, icons, and fonts.
+
+### Actor state across map changes
+
+Checkpoints and map exits capture each loaded actor under the outgoing `CurrentMap`. The travel request can already name the next map. Entering a new campaign or a different save cancels any pending travel request and replaces the session. The source slot identifies an actor before filtering or distance sorting. Outdoor spawn groups use separate keys from placed DDM actors. Capturing a partially loaded map updates only its loaded slots.
+
+The loader rebuilds sprites, collision and combat profiles from the original assets. It restores position, patrol and guard points, facing, pursuit mode, attack recovery, HP, group, hostility and timed effects from the session. Native actor records provide the full HP separately from current HP. The fourteen MM6 spell slots retain occupied records, including unrecognized effects. The party clock controls expiration. Corpses remain available for Reanimate. Older checkpoints with only defeated IDs continue to suppress those slots. Projectiles in flight, sprite frames and transient visual effects are omitted.
+
+Paid followers use the two native hireling records. The HUD portraits link to the follower dialog. Hiring checks the profession fee and available slots. Dismissal frees the slot. The original DDM actor remains distinct from the follower record.

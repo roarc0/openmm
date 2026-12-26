@@ -74,7 +74,7 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     fs::remove_dir(dir).unwrap();
 }
 
-fn write_checkpoint(
+pub(super) fn write_checkpoint(
     dir: &Path,
     active: &ActiveSave,
     world: &WorldState,
@@ -121,7 +121,7 @@ fn write_checkpoint(
     let session = super::Session {
         active: party.active,
         variables: vars.clone(),
-        fresh_maps: active.session.fresh_maps,
+        ..snapshot.session
     };
     chunks.push((super::SESSION_ENTRY, ron::to_string(&session)?.into_bytes()));
     if !snapshot.npcs.is_empty() {
@@ -184,7 +184,9 @@ fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::Scr
 
 pub(crate) fn checkpoint(
     mut commands: Commands,
-    save: Res<ActiveSave>,
+    mut save: ResMut<ActiveSave>,
+    current: Res<crate::game::map::CurrentMap>,
+    actors: super::actors::LiveActors,
     world: Res<WorldState>,
     party: Res<Party>,
     clock: Res<GameTime>,
@@ -193,6 +195,7 @@ pub(crate) fn checkpoint(
     mut ui: ResMut<UiState>,
     time: Res<Time>,
 ) {
+    save.session.actors.record(&current.0, &actors);
     let text = match write_checkpoint(
         &slots::local_saves_dir(),
         &save,

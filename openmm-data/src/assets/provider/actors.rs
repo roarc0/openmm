@@ -5,8 +5,8 @@
 //! no direct LOD queries during spawn.
 
 use crate::Assets;
-use crate::assets::GameData;
 use crate::assets::ddm::{MonsterSchedule, SpellBuff};
+use crate::assets::{AIState, GameData};
 use std::error::Error;
 
 /// Stub for future map-state persistence. When populated, actors whose index
@@ -40,6 +40,7 @@ pub struct Actor {
     pub height: u16,
     pub move_speed: u16,
     pub hp: i16,
+    pub max_hp: i16,
     pub tether_distance: u16,
     npc_id: i16,
     pub monlist_id: u8,
@@ -119,11 +120,12 @@ impl Actors {
         let mut actors = Vec::with_capacity(raw_actors.len());
 
         for (idx, raw) in raw_actors.iter().enumerate() {
-            if dead_ids.contains(&(idx as u16)) {
+            let ai_state = AIState::from_u16(raw.ai_state);
+            if ai_state == Some(AIState::Removed) || dead_ids.contains(&(idx as u16)) {
                 continue;
             }
             // Zero HP can mean uninitialized on a fresh map.
-            let is_dead = raw.ai_state == crate::assets::AIState::Dead as u16;
+            let is_dead = matches!(ai_state, Some(AIState::Dead | AIState::Dying));
 
             let Some(entry) = super::monster::resolve_entry(raw.monlist_id, game_data, assets) else {
                 log::warn!(
@@ -157,13 +159,18 @@ impl Actors {
                 (None, None, raw.name.clone())
             };
 
+            let prefix = entry.internal_name.trim_end_matches(|c: char| c.is_ascii_uppercase());
+            let full_hp = i16::try_from(raw.common_props.full_hp)
+                .ok()
+                .filter(|hp| *hp > 0)
+                .or_else(|| game_data.monsters.max_hp(prefix, entry.variant))
+                .unwrap_or(1);
             let hp = if is_dead {
                 0
             } else if raw.hp > 0 {
                 raw.hp
             } else {
-                let prefix = entry.internal_name.trim_end_matches(|c: char| c.is_ascii_uppercase());
-                game_data.monsters.max_hp(prefix, entry.variant).unwrap_or(1)
+                full_hp
             };
 
             actors.push(Actor {
@@ -190,6 +197,7 @@ impl Actors {
                 height: raw.height,
                 move_speed: raw.move_speed,
                 hp,
+                max_hp: full_hp.max(hp),
                 tether_distance: raw.tether_distance,
                 npc_id: raw.npc_id,
                 monlist_id: raw.monlist_id,
@@ -246,6 +254,7 @@ impl Actors {
                 height: m.height,
                 move_speed: m.move_speed,
                 hp: m.hp,
+                max_hp: m.hp,
                 tether_distance: m.radius.saturating_mul(2),
                 npc_id: 0,
                 monlist_id: 0, // not strictly needed for spawn-point conversion

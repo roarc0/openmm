@@ -20,10 +20,17 @@ fn physical_attack_depends_on_actual_equipment() {
         c.equip(c.pack_item(0).unwrap(), items, None).unwrap();
         assert_eq!(c.strike(items, growth, ranged, || 0), Some(expected));
     }
+    assert_eq!(c.weapon_sound(items, false), 84);
+    assert_eq!(c.weapon_sound(items, true), 71);
+    for id in SWINGS {
+        assert!(a.dsounds().unwrap().get_by_id(id).is_some());
+    }
+    assert_eq!(c.damage_range(items, growth, false), Some((6, 12)));
     assert_eq!(c.attack_bonus(items, growth, false), 4);
     assert_eq!(c.attack_bonus(items, growth, true), 1);
     assert_eq!(c.strike(items, growth, false, || 2), Some((12, 90)));
     c.raw[ITEMS + FLAGS] |= 2;
+    assert_eq!(c.weapon_sound(items, false), 83);
     assert_eq!(c.strike(items, growth, false, || 0), Some((1, 100)));
 }
 
@@ -39,7 +46,17 @@ fn roll(dice: &str, extra: bool, next: &mut impl FnMut() -> u64) -> Option<i32> 
     Some(crate::assets::monsters::combat::Dice::parse(dice)?.roll(extra, next))
 }
 
+/// MM6.exe jump table 0x42a408, indexed by one-based item skill. Zero is unarmed.
+const SWINGS: [u32; 9] = [83, 81, 84, 85, 78, 80, 71, 83, 67];
+
 impl SaveCharacter {
+    pub fn weapon_sound(&self, items: &ItemsTable, ranged: bool) -> u32 {
+        let slot = if ranged { Slot::Bow } else { Slot::MainHand };
+        self.intact(slot, items)
+            .and_then(|item| SWINGS.get(item.gear_skill()? + 1))
+            .copied()
+            .unwrap_or(SWINGS[0])
+    }
     /// Returns damage and recovery ticks. A distant target requires a functional bow.
     pub fn strike(
         &self,
@@ -47,6 +64,26 @@ impl SaveCharacter {
         growth: &Growth,
         ranged: bool,
         mut next: impl FnMut() -> u64,
+    ) -> Option<(i16, i16)> {
+        self.strike_with(items, growth, ranged, |spec, extra| roll(spec, extra, &mut next))
+    }
+    pub fn damage_range(&self, items: &ItemsTable, growth: &Growth, ranged: bool) -> Option<(i16, i16)> {
+        let low = self.strike(items, growth, ranged, || 0)?.0;
+        let high = self
+            .strike_with(items, growth, ranged, |spec, extra| {
+                let (_, sides) = spec.split_once(['d', 'D'])?;
+                let sides = sides.split('+').next()?.parse::<u64>().ok()?.checked_sub(1)?;
+                roll(spec, extra, &mut || sides)
+            })?
+            .0;
+        Some((low, high))
+    }
+    fn strike_with(
+        &self,
+        items: &ItemsTable,
+        growth: &Growth,
+        ranged: bool,
+        mut evaluate: impl FnMut(&str, bool) -> Option<i32>,
     ) -> Option<(i16, i16)> {
         let worn = |slot| {
             let item = self.intact(slot, items)?;
@@ -62,7 +99,7 @@ impl SaveCharacter {
         for &slot in slots {
             let Some((item, index)) = worn(slot) else { continue };
             let spear = item.skill_group.eq_ignore_ascii_case("Spear") && self.link(Slot::OffHand).is_none();
-            let Some(base) = roll(&item.mod1, spear, &mut next) else {
+            let Some(base) = evaluate(&item.mod1, spear) else {
                 continue;
             };
             damage = damage.saturating_add(base).saturating_add(item.mod2);

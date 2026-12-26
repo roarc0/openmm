@@ -18,8 +18,10 @@ mod defeat;
 pub mod npc_dialogue;
 pub mod npc_text;
 pub mod physics;
+pub(crate) mod projectile;
 mod strike;
 pub(crate) mod target;
+pub(crate) mod trap;
 
 pub use actor::{Actor, ActorParams, MonsterAiType, collision_radius_from_sprite_width};
 pub use ai::MonsterAiMode;
@@ -31,6 +33,7 @@ impl Plugin for ActorsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             combat::ActorCombatPlugin,
+            projectile::ProjectilePlugin,
             defeat::DefeatPlugin,
             physics::ActorPhysicsPlugin,
             ai::MonsterAiPlugin,

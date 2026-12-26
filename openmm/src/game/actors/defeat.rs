@@ -128,8 +128,12 @@ fn check(
             let travel = save.party.recover_defeat(party.members.each_ref().map(|m| m.max_hp));
             world.game_vars.gold = save.party.gold;
             world.game_vars.npcs_in_party = 0;
+            world.game_vars.hires = default();
             world.game_vars.flying = false;
             for npc in &mut save.npcs {
+                if npc.hired {
+                    world.game_vars.npc_locations.insert(npc.id, npc.location);
+                }
                 npc.hired = false;
             }
             let paused = clock.is_paused();

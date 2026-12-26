@@ -161,3 +161,24 @@ fn map_flags_do_not_override_sprite_or_create_hostile_peasants() {
     assert!(npc.is_peasant && !npc.is_monster());
     assert!(npc.generated_npc.is_none());
 }
+
+#[test]
+fn saved_actor_preserves_full_hp_and_omits_removed_slots() {
+    use crate::assets::{AIState, ddm::Ddm};
+    let Some(assets) = test_lod() else {
+        return;
+    };
+    let gd = game_data(&assets);
+    let mut ddm = Ddm::load(&assets, "oute3.odm").unwrap();
+    ddm.actors[0].ai_state = AIState::Removed as u16;
+    ddm.actors[1].ai_state = AIState::Standing as u16;
+    ddm.actors[1].hp = 4;
+    ddm.actors[1].common_props.full_hp = 57;
+    ddm.actors[1].spell_buffs[6].expire_time = 1000;
+    ddm.actors[2].ai_state = AIState::Dying as u16;
+    let actors = Actors::from_raw_actors(&assets, "oute3.odm", &ddm.actors, None, &gd).unwrap();
+    let first = &actors.get_actors()[0];
+    assert_eq!((first.source_index, first.hp, first.max_hp), (1, 4, 57));
+    assert_eq!(first.spell_buffs[6].expire_time, 1000);
+    assert_eq!(actors.get_actors()[1].hp, 0);
+}

@@ -36,6 +36,7 @@ impl PropertySource for Lines {
 pub(crate) fn update(
     layers: Res<ScreenLayers>,
     save: Res<ActiveSave>,
+    clock: Res<crate::game::state::GameTime>,
     party: Res<Party>,
     assets: Res<GameAssets>,
     mut registry: ResMut<PropertyRegistry>,
@@ -55,6 +56,8 @@ pub(crate) fn update(
     if delta == 0 && !layers.is_changed() && !party.is_changed() && !save.is_changed() {
         return;
     }
+    use openmm_data::save::buffs::{PartyBuff, Personal};
+    let now = clock.total_minutes();
     let m = &party.members[party.active];
     let c = &save.party.characters[party.active];
     let data = assets.data();
@@ -71,7 +74,9 @@ pub(crate) fn update(
         lines.stats.push(format!(
             "{}    {} / {}",
             label(key),
-            i32::from(m.base_attrs[i]) + i32::from(m.attr_bonuses[i]),
+            i32::from(m.base_attrs[i])
+                + i32::from(m.attr_bonuses[i])
+                + i32::from(c.personal(Personal::STATS[i], now).unwrap_or_default()),
             m.base_attrs[i]
         ));
     }
@@ -96,7 +101,13 @@ pub(crate) fn update(
         lines.stats.push(format!(
             "{}    {}",
             label(key),
-            i32::from(m.resistances[i]) + i32::from(m.resistance_bonuses[i])
+            i32::from(m.resistances[i])
+                + i32::from(m.resistance_bonuses[i])
+                + i32::from(
+                    save.party
+                        .buff(PartyBuff::PROTECTIONS[i], now)
+                        .map_or(0, |buff| buff.power)
+                )
         ));
     }
     if layers.input_screen("chdetails_skills").is_some() {

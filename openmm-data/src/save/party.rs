@@ -4,6 +4,7 @@
 // and 4 character records. Keeps raw bytes for round-trip fidelity.
 
 pub mod defeat;
+pub mod hire;
 mod start;
 use super::character::{CHARACTER_SIZE, SaveCharacter};
 

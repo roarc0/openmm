@@ -25,7 +25,12 @@ impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             OnEnter(GameState::Loading),
-            (despawn_all::<crate::game::InGame>, loading_setup).chain(),
+            (
+                crate::game::save::actors::snapshot_outgoing,
+                despawn_all::<crate::game::InGame>,
+                loading_setup,
+            )
+                .chain(),
         )
         .add_systems(Update, loading_step.run_if(in_state(GameState::Loading)))
         .add_systems(OnExit(GameState::Loading), cleanup_loading_step);
@@ -592,14 +597,7 @@ fn build_preload_queue(
     let mut seen = std::collections::HashSet::new();
 
     let map_key = load_request.map_name.to_string();
-    let snapshot = world_state.and_then(|ws| {
-        ws.game_vars
-            .dead_actor_ids
-            .get(&map_key)
-            .map(|ids| openmm_data::assets::provider::actors::MapStateSnapshot {
-                dead_actor_ids: ids.iter().filter_map(|&id| u16::try_from(id).ok()).collect(),
-            })
-    });
+    let snapshot = world_state.and_then(|ws| active_save.legacy_deaths(&load_request.map_name, ws));
 
     // Try loading DDM/DLV from save file first (preserves killed monster state),
     // fall back to LOD archives for maps not yet visited.

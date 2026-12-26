@@ -1,0 +1,13 @@
+(
+    id: "town_portal", kind: Modal,
+    keys: {"Escape":["HideScreen(\"town_portal\")"]},
+    elements: [
+        Image((id:"area", position:(8.0,8.0), size:(460.0,344.0), z:1, hidden:false, states:{"default":(texture:"icons/townport")})),
+        Image((id:"slot0", position:(346.0,280.0), size:(62.0,31.0), z:2, hidden:true, states:{"default":(texture:"")})),
+        Image((id:"slot1", position:(360.0,186.0), size:(46.0,42.0), z:2, hidden:true, states:{"default":(texture:"")})),
+        Image((id:"slot2", position:(318.0,121.0), size:(52.0,26.0), z:2, hidden:true, states:{"default":(texture:"")})),
+        Image((id:"slot3", position:(223.0,156.0), size:(51.0,30.0), z:2, hidden:true, states:{"default":(texture:"")})),
+        Image((id:"slot4", position:(113.0,150.0), size:(51.0,33.0), z:2, hidden:true, states:{"default":(texture:"")})),
+        Image((id:"slot5", position:(192.0,81.0), size:(54.0,30.0), z:2, hidden:true, states:{"default":(texture:"")})),
+    ],
+)

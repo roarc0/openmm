@@ -1,0 +1,51 @@
+(
+    id: "item_target", kind: Modal,
+    keys: {"Escape":["HideScreen(\"item_target\")"]},
+    elements: [
+        Image((id:"equipment",position:(0.0,0.0),size:(640.0,353.0),z:10,hidden:true,bindings:{"source":"character.paper"})),
+        Image((id:"held",position:(0.0,0.0),size:(32.0,32.0),z:60,hidden:true,bindings:{"source":"character.held"})),
+        Image((id:"magnify",position:(603.0,299.0),size:(33.0,51.0),z:11,hidden:true,bindings:{"source":"character.jewelry"})),
+        Image((id:"normal",position:(527.0,300.0),size:(64.0,32.0),z:11,hidden:true,bindings:{"source":"character.normal"})),
+        Image((
+            id: "icons/detbgrnd",
+            position: (8.0, 8.0),
+            size: (460.0, 344.0),
+            z: 0,
+            states: {
+                "default": (
+                    texture: "icons/detbgrnd",
+                ),
+            },
+            on_click: [],
+            on_hover: [],
+            bindings: {},
+        )),
+        Image((
+            id: "icons/BACKDOLL",
+            position: (467.0, 0.0),
+            size: (173.0, 353.0),
+            z: 9,
+            states: {
+                "default": (
+                    texture: "icons/BACKDOLL",
+                ),
+            },
+            on_click: [],
+            on_hover: [],
+            bindings: {},
+        )),
+        Image((
+            id: "icons/fr_inven",
+            position: (15.0, 16.0),
+            size: (449.0, 289.0),
+            z: 2,
+            states: {
+                "default": (
+                    texture: "icons/fr_inven",
+                ),
+            },
+            on_click: [],
+            on_hover: [],
+            bindings: {"source":"character.grid"},
+        )),
+    ],)

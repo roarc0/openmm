@@ -3,6 +3,7 @@
 //! Screen lifecycle (show/hide) is handled by `overlay.rs`. This module
 //! only does mode-specific work: swapping the placeholder portrait texture.
 
+pub(crate) mod hire;
 use bevy::prelude::*;
 
 use crate::game::actors::npc_dialogue::NpcPortrait;
@@ -19,6 +20,12 @@ pub struct NpcDialoguePlugin;
 
 impl Plugin for NpcDialoguePlugin {
     fn build(&self, app: &mut App) {
+        app.add_message::<hire::Command>().add_systems(
+            Update,
+            (hire::handle, hire::portraits)
+                .chain()
+                .run_if(in_state(crate::GameState::Game)),
+        );
         app.add_systems(
             Update,
             (swap_npc_portrait, wrap_dialogue)

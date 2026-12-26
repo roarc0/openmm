@@ -40,7 +40,7 @@ fn native_spell_costs_override_text_and_track_mastery() {
             .iter()
             .filter(|s| effect(usize::from(s.index), 1, 0).is_some())
             .count(),
-        39
+        99
     );
 }
 
@@ -70,6 +70,35 @@ struct Row {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Effect {
     ShareLife(i16),
+    Telekinesis,
+    Boon(super::boon::Boon),
+    Food(i32),
+    Intervention {
+        limit: u8,
+    },
+    Reanimate {
+        level: i16,
+        rank: usize,
+    },
+    Armageddon {
+        damage: i16,
+        limit: u8,
+    },
+    Item {
+        id: usize,
+        level: i16,
+        rank: usize,
+    },
+    Travel {
+        id: usize,
+        level: i16,
+        rank: usize,
+    },
+    Control {
+        id: usize,
+        level: i16,
+        rank: usize,
+    },
     Buff {
         kind: PartyBuff,
         minutes: u64,
@@ -91,10 +120,11 @@ pub enum Effect {
 }
 impl Effect {
     pub fn needs_portrait(self) -> bool {
-        matches!(
-            self,
-            Self::Heal { all: false, .. } | Self::HealingTouch { .. } | Self::Cure { all: false, .. }
-        )
+        matches!(self, Self::Boon(boon) if boon.targeted())
+            || matches!(
+                self,
+                Self::Heal { all: false, .. } | Self::HealingTouch { .. } | Self::Cure { all: false, .. }
+            )
     }
 }
 pub struct Cast {
@@ -104,6 +134,9 @@ pub struct Cast {
     pub effect: Option<Effect>,
 }
 impl CastingTable {
+    pub(super) fn sound(&self, id: usize) -> Option<u32> {
+        self.0.get(id).map(|row| row.sound)
+    }
     pub(crate) fn read(exe: &[u8]) -> Self {
         const ROWS: usize = SCHOOLS * PER_SCHOOL + 1;
         let Some(info) = exe.get(0xbdd70..0xbdd70 + 14 * ROWS) else {
@@ -175,8 +208,27 @@ fn effect(id: usize, level: i16, rank: usize) -> Option<Effect> {
         minutes: minutes * level as u64,
         mastery: rank as u16 + 1,
     };
+    if let Some(boon) = super::boon::Boon::new(id, level, rank) {
+        return Some(Boon(boon));
+    }
     Some(match id {
         1 => buff(PartyBuff::Torch, 60),
+        16 => buff(PartyBuff::FeatherFall, [5, 10, 60][rank]),
+        19 | 21 | 31 | 33 => Travel { id, level, rank },
+        29 | 79 => Item { id, level, rank },
+        50 => buff(PartyBuff::GuardianAngel, 60),
+        89 => Reanimate { level, rank },
+        98 => Armageddon {
+            damage: 50 + level,
+            limit: rank as u8 + 1,
+        },
+        34 | 42 | 52 | 61 | 62 | 63 | 80 | 81 | 86 | 91 | 93 | 99 => Control { id, level, rank },
+        53 => cure(1 << 14),
+        55 => cure(1 << 16),
+        // 428627 multiplies the weighted rank by -0.1 before rounding.
+        78 => Food(1 + (f64::from(level) * (rank + 1) as f64 / 10.).round_ties_even() as i32),
+        88 => Intervention { limit: rank as u8 + 1 },
+
         12 => buff(PartyBuff::Eye, 60),
         27 => buff(PartyBuff::WaterWalk, [5, 10, 60][rank]),
         23 => cure(1 << 2),
@@ -189,6 +241,7 @@ fn effect(id: usize, level: i16, rank: usize) -> Option<Effect> {
         57 => cure(1 << 3),
         60 => cure(1 << 12),
         64 => cure(1 << 5),
+        66 => Telekinesis,
         67 => cure(1 << 1),
         68 => Heal {
             amount: [5, 7, 10][rank],

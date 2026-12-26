@@ -16,6 +16,11 @@ pub struct NpcPortrait {
 #[derive(Resource, Default)]
 pub struct NpcProfile {
     pub id: i32,
+    pub(crate) recruit: Option<openmm_data::save::party::hire::Hireling>,
+    pub(crate) hire_label: Option<String>,
+    pub(crate) more_label: Option<String>,
+    pub(crate) recruiting: bool,
+    pub(crate) follower: Option<usize>,
     pub(crate) offer: Option<u16>,
     pub(crate) candidates: Vec<String>,
     pub(crate) invitation: Option<String>,
@@ -134,6 +139,19 @@ pub fn prepare_npc_dialogue(
     let profile = NpcProfile {
         id: npc_id,
         name: display_name.clone(),
+        recruit: offer.map(|p| openmm_data::save::party::hire::Hireling {
+            name: display_name.clone(),
+            portrait: portrait_id,
+            profession: p.id,
+        }),
+        hire_label: offer
+            .and_then(|_| {
+                game_assets
+                    .data()
+                    .text
+                    .get(openmm_data::assets::global_text::Label::Join)
+            })
+            .map(str::to_owned),
 
         profession: prof_entry.map(|p| p.name.clone()),
         greeting_text: greeting_text.as_deref().map(expand),
@@ -165,6 +183,17 @@ impl PropertySource for NpcProfile {
             }
             if path == "invitation" {
                 return self.invitation.clone();
+            }
+        }
+        if path == "invitation" {
+            return self.hire_label.clone();
+        }
+        if self.recruiting {
+            if path == "topic_0" {
+                return self.more_label.clone();
+            }
+            if path.starts_with("topic_") || path == "day_topic" {
+                return None;
             }
         }
         match path {

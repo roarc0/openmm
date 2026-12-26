@@ -24,6 +24,7 @@ use crate::LodSerialise;
 /// All per-variant stats for one monster from monsters.txt.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonsterStats {
+    pub id: u16,
     /// Display name shown in game (e.g. "Archer", "Hobgoblin"). Column 2.
     pub display_name: String,
     /// Monster level. Column 3.
@@ -128,6 +129,7 @@ impl MonsterStatsTable {
             }
 
             let stats = MonsterStats {
+                id: col_u16(&rec, 0),
                 display_name: display.to_string(),
                 level: col_u8(&rec, 3),
                 hp: col_i16(&rec, 4),
@@ -236,11 +238,11 @@ impl LodSerialise for MonsterStatsTable {
         let mut keys: Vec<&String> = self.entries.keys().collect();
         keys.sort(); // Sort for consistent output
 
-        for (i, key) in keys.into_iter().enumerate() {
+        for key in keys {
             let s = &self.entries[key];
             out.push_str(&format!(
                 "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\r\n",
-                i + 1, key, s.display_name, s.level, s.hp, s.armor_class, s.experience,
+                s.id, key, s.display_name, s.level, s.hp, s.armor_class, s.experience,
                 s.treasure, s.quest_item, if s.can_fly { "Y" } else { "N" },
                 s.move_type, s.ai_type, s.hostile_type, s.speed, s.recovery,
                 s.preferred_target, s.bonus_type, s.atk1_type, s.atk1_damage,

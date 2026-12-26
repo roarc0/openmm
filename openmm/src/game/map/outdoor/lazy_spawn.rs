@@ -79,7 +79,8 @@ pub(super) fn lazy_spawn(
     game_assets: Res<GameAssets>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    _materials: ResMut<Assets<StandardMaterial>>,
+    save: Res<crate::game::save::ActiveSave>,
+    current: Res<crate::game::map::CurrentMap>,
     mut sprite_materials: Option<ResMut<Assets<SpriteMaterial>>>,
     mut progress: ResMut<SpawnProgress>,
     mut sound_events: Option<MessageWriter<crate::game::sound::effects::PlaySoundEvent>>,
@@ -127,6 +128,7 @@ pub(super) fn lazy_spawn(
     let mut sprite_cache = std::mem::take(&mut p.sprite_cache);
 
     let mut ctx = SpawnCtx {
+        actors: save.actors_on(&current.0),
         game_assets: &game_assets,
         images: &mut images,
         meshes: &mut meshes,

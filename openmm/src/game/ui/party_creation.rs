@@ -614,8 +614,7 @@ pub(crate) fn handle_creation_actions(
                     cs.message = reason;
                     continue;
                 }
-                commands.insert_resource(save);
-                commands.set_state(crate::GameState::Loading);
+                save.enter(&mut commands);
             }
         }
     }

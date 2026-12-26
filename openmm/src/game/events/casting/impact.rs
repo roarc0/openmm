@@ -1,5 +1,6 @@
 //! Resolve offensive casts against the same visible hostiles as party attacks.
 use super::*;
+use crate::game::actors::projectile::{self, Arrival, Payload};
 use crate::game::{
     actors::damage::{Enemy, wound},
     player::Player,
@@ -20,9 +21,19 @@ type Victims<'w, 's> = Query<
 
 #[derive(SystemParam)]
 pub(crate) struct Impact<'w, 's> {
-    targets: ParamSet<'w, 's, (HostileTarget<'w, 's>, Victims<'w, 's>)>,
+    pub(super) targets: ParamSet<'w, 's, (HostileTarget<'w, 's>, Victims<'w, 's>)>,
+    sounds: Option<MessageWriter<'w, crate::game::sound::effects::PlayOnceSoundEvent>>,
+    commands: Commands<'w, 's>,
     player: Query<'w, 's, &'static Transform, With<Player>>,
-    kills: MessageWriter<'w, KillActorEvent>,
+    pub(super) kills: MessageWriter<'w, KillActorEvent>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Shot {
+    attack: Attack,
+    id: u16,
+    bonus: i32,
+    conditions: u32,
 }
 
 impl Impact<'_, '_> {
@@ -38,27 +49,82 @@ impl Impact<'_, '_> {
         reactions: &mut MessageWriter<Reaction>,
     ) -> Option<String> {
         let caster = party.active;
-        let c = &save.party.characters[caster];
+        let c = save.party.characters[caster].empowered(now);
         let bonus = c.attack_bonus(data.items_table.as_ref()?, data.growth.as_ref()?, true);
         let origin = self.player.single().ok()?.translation;
-        let target = if attack.centered_on_party() {
-            None
-        } else {
-            Some(self.targets.p0().nearest()?)
+        let shot = Shot {
+            attack,
+            id: spell.index,
+            bonus,
+            conditions: party.members[caster].conditions,
         };
+        let visible = if attack.all_visible() {
+            self.targets.p0().visible()
+        } else {
+            vec![]
+        };
+        let (target, center) = if attack.centered_on_party() {
+            (None, origin)
+        } else {
+            let target = self.targets.p0().nearest()?;
+            let victims = self.targets.p1();
+            let (_, _, at, enemy) = victims.get(target).ok()?;
+            if attack.undead_only() && !enemy.is_some_and(|e| e.0.undead) {
+                return None;
+            }
+            let point = at.translation();
+            if let Some(id) = data.projectiles.spell(spell.index) {
+                let count = attack.shots();
+                for i in 0..count {
+                    let (from, to) = trajectory(origin, point, spell.index, i, count);
+                    projectile::launch(&mut self.commands, data, id, from, to, Payload::Spell(shot));
+                }
+                return Some(spell.name.clone());
+            }
+            (Some(target), point)
+        };
+        self.resolve(
+            shot, spell, target, center, &visible, party, save, data, now, rng, reactions,
+        )
+    }
+    fn resolve(
+        &mut self,
+        shot: Shot,
+        spell: &SpellInfo,
+        target: Option<Entity>,
+        center: Vec3,
+        visible: &[Entity],
+        party: &mut Party,
+        save: &mut ActiveSave,
+        data: &openmm_data::GameData,
+        now: u64,
+        rng: &mut SplitMix64,
+        reactions: &mut MessageWriter<Reaction>,
+    ) -> Option<String> {
+        let origin = self.player.single().ok()?.translation;
+        let Shot {
+            attack,
+            bonus,
+            conditions,
+            ..
+        } = shot;
         let mut victims = self.targets.p1();
-        let center = if let Some(id) = target {
-            victims.get(id).ok()?.2.translation()
-        } else {
-            origin
-        };
         let mut report = spell.name.clone();
         let radius = attack.radius().map(f32::from).unwrap_or_default();
         for (entity, mut actor, tf, enemy) in &mut victims {
             if !actor.hostile || actor.hp <= 0 {
                 continue;
             }
-            if Some(entity) != target
+            if actor.effects.stoned(now * openmm_data::utils::time::TICKS_PER_MINUTE)
+                || (attack.undead_only() && !enemy.is_some_and(|e| e.0.undead))
+            {
+                continue;
+            }
+            if attack.all_visible() {
+                if !visible.contains(&entity) {
+                    continue;
+                }
+            } else if Some(entity) != target
                 && (radius == 0. || center.distance(tf.translation()) > radius + actor.collision_radius)
             {
                 continue;
@@ -68,12 +134,25 @@ impl Impact<'_, '_> {
                 enemy.map_or_else(default, |e| e.0),
                 actor.hp,
                 bonus,
-                party.members[caster].conditions,
+                conditions,
                 || rng.next_u64(),
             );
+            if damage > 0 {
+                actor.effects.break_charm();
+            }
             actor.hp = actor.hp.saturating_sub(damage).max(0);
             if actor.hp == 0 {
                 self.kills.write(KillActorEvent(entity));
+            } else if damage > 0
+                && let Some(out) = self.sounds.as_mut()
+            {
+                let id = actor.sound_ids[openmm_data::ActorSoundSlot::GotHit as usize];
+                if id > 0 {
+                    out.write(crate::game::sound::effects::PlayOnceSoundEvent {
+                        sound_id: u32::from(id),
+                        position: tf.translation(),
+                    });
+                }
             }
             if Some(entity) == target {
                 report = data
@@ -89,6 +168,14 @@ impl Impact<'_, '_> {
             for i in 0..party.members.len() {
                 if SaveCharacter::can_receive_healing(party.members[i].conditions) {
                     let amount = attack.splash(|| rng.next_u64());
+                    let amount = save.party.resist_spell(
+                        i,
+                        now,
+                        data.growth.as_ref(),
+                        spell.resistance.as_str(),
+                        amount,
+                        || rng.next_u64(),
+                    );
                     if amount > 0 {
                         reactions.write(wound(party, save, i, amount, now));
                     }
@@ -96,5 +183,52 @@ impl Impact<'_, '_> {
             }
         }
         Some(report)
+    }
+}
+
+/// Approximate spread. Use odd symmetric fans for bolts, a disk for falling barrages.
+fn trajectory(origin: Vec3, point: Vec3, spell: u16, i: usize, count: usize) -> (Vec3, Vec3) {
+    if matches!(spell, 9 | 22) {
+        let offset = Quat::from_rotation_y(i as f32 * 2.399963) * Vec3::X * 512. * (i as f32 / count as f32).sqrt();
+        return (point + offset + Vec3::Y * 1800., point + offset);
+    }
+    let from = origin - Vec3::Y * 20.;
+    let angle = (i as f32 - (count - 1) as f32 * 0.5) * 0.07;
+    (from, from + Quat::from_rotation_y(angle) * (point - from))
+}
+
+pub(crate) fn landed(
+    mut arrivals: MessageReader<Arrival>,
+    mut impact: Impact,
+    mut party: ResMut<Party>,
+    mut save: ResMut<ActiveSave>,
+    assets: Res<GameAssets>,
+    clock: Res<GameTime>,
+    time: Res<Time>,
+    mut reactions: MessageWriter<Reaction>,
+    mut ui: ResMut<UiState>,
+    mut random: Local<Option<SplitMix64>>,
+) {
+    let data = assets.data();
+    for a in arrivals.read() {
+        let Payload::Spell(shot) = a.payload else { continue };
+        let Some(spell) = data.spells_table.as_ref().and_then(|db| db.get(shot.id)) else {
+            continue;
+        };
+        if let Some(text) = impact.resolve(
+            shot,
+            spell,
+            a.target,
+            a.point,
+            &[],
+            &mut party,
+            &mut save,
+            data,
+            clock.total_minutes(),
+            random.get_or_insert_with(SplitMix64::seeded),
+            &mut reactions,
+        ) {
+            ui.footer.set_status(&text, 2., time.elapsed_secs_f64());
+        }
     }
 }

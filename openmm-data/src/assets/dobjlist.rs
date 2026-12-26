@@ -1,3 +1,4 @@
+pub mod projectile;
 use bitflags::bitflags;
 use byteorder::{LittleEndian, ReadBytesExt};
 use serde::{Deserialize, Serialize};
@@ -43,7 +44,7 @@ pub struct ObjectDesc {
     pub lifetime: i16,
     /// Particle trail color packed as RGB. Offset 0x2C.
     pub particles_color: u16,
-    /// Initial projectile speed in MM6 units/tick. Offset 0x2E.
+    /// Initial projectile speed in MM6 units/second. Offset 0x2E.
     pub speed: u16,
     /// Particle trail red component. Offset 0x30.
     pub particle_r: u8,

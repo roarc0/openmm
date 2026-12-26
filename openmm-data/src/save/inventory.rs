@@ -1,6 +1,7 @@
 //! MM6 party.bin uses the same 28-byte item record for shops and backpacks.
 //! Preserve the entire record so modifiers and charges survive a purchase.
 pub mod equipment;
+mod magic;
 pub mod starting;
 use super::{character::SaveCharacter, party::SaveParty};
 

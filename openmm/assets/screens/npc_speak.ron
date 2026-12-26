@@ -27,7 +27,7 @@
         )),
         Text((
             id: "invitation", position: (485.0, 126.0), size: (144.0, 17.0), z: 41,
-            source: "npc.invitation", fit_width: true, font: "smallnum", color: "gold", align: "center",
+            source: "npc.invitation", hover_color: Some("yellow"), on_click: ["HireNpc()"], fit_width: true, font: "smallnum", color: "gold", align: "center",
         )),
         Text((
             id: "topic_0", position: (485.0, 153.0), size: (144.0, 18.0), z: 41,

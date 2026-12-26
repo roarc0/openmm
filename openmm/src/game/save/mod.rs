@@ -1,5 +1,6 @@
 //! Bevy-side save integration: ActiveSave resource, state sync, slot helpers.
 
+pub(crate) mod actors;
 pub mod load;
 mod new_game;
 pub mod slots;
@@ -23,7 +24,7 @@ fn mm6_to_bevy_position(mm6: &[i32; 3]) -> Vec3 {
 }
 
 /// Convert Bevy Vec3 back to MM6 position [x, y, z].
-fn bevy_to_mm6_position(pos: Vec3) -> [i32; 3] {
+pub(crate) fn bevy_to_mm6_position(pos: Vec3) -> [i32; 3] {
     [pos.x as i32, -(pos.z as i32), pos.y as i32]
 }
 
@@ -34,7 +35,7 @@ fn mm6_to_bevy_yaw(mm6_dir: i32) -> f32 {
 }
 
 /// Convert Bevy yaw back to MM6 direction (0-2047).
-fn bevy_to_mm6_direction(yaw: f32) -> i32 {
+pub(crate) fn bevy_to_mm6_direction(yaw: f32) -> i32 {
     let raw = ((yaw + std::f32::consts::FRAC_PI_2) * MM6_DIRECTION_RANGE / std::f32::consts::TAU).round() as i32;
     raw.rem_euclid(MM6_DIRECTION_RANGE as i32)
 }
@@ -46,6 +47,7 @@ const SESSION_ENTRY: &str = "openmm.ron";
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct Session {
+    actors: actors::History,
     fresh_maps: bool,
     active: usize,
     variables: crate::game::state::state::GameVariables,
@@ -69,6 +71,13 @@ pub struct ActiveSave {
 }
 
 impl ActiveSave {
+    /// An explicit slot change supersedes any map crossing queued this frame.
+    pub(crate) fn enter(self, commands: &mut Commands) {
+        commands.remove_resource::<crate::prepare::loading::LoadRequest>();
+        commands.insert_resource(self);
+        commands.set_state(crate::GameState::Loading);
+    }
+
     /// Open a `.mm6` save file, parse header + party, convert coords to Bevy space.
     pub fn from_file(path: PathBuf) -> Result<Self, Box<dyn Error>> {
         let save_file = SaveFile::open(&path)?;
@@ -132,8 +141,7 @@ impl ActiveSave {
 pub fn try_load_save(commands: &mut Commands, path: PathBuf) -> bool {
     match ActiveSave::from_file(path) {
         Ok(save) => {
-            commands.insert_resource(save);
-            commands.set_state(crate::GameState::Loading);
+            save.enter(commands);
             true
         }
         Err(e) => {

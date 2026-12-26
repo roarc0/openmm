@@ -1,0 +1,171 @@
+//! Travel spells hand off map transitions to the normal EVT queue.
+//! A destination picker submits a second cast for validation and payment.
+mod picker;
+use super::{EventQueue, casting};
+use crate::{
+    assets::GameAssets,
+    game::{
+        player::{
+            Player, PlayerPhysics, PlayerSettings,
+            party::{Party, creation::SplitMix64},
+        },
+        save::{ActiveSave, bevy_to_mm6_direction, bevy_to_mm6_position},
+        state::GameTime,
+    },
+    screens::{PropertyRegistry, PropertySource},
+};
+use bevy::{ecs::system::SystemParam, prelude::*};
+use openmm_data::{
+    evt::GameEvent,
+    save::{buffs::PartyBuff, travel::*},
+};
+pub(crate) use picker::select;
+const TOWN: &str = "town_portal";
+const SET: &str = "beacon_set";
+const RECALL: &str = "beacon_recall";
+
+#[derive(Resource, Default)]
+pub(crate) struct Picker {
+    caster: usize,
+    spell: usize,
+    count: usize,
+    choice: Option<(&'static str, usize)>,
+}
+#[derive(SystemParam)]
+pub(crate) struct Travel<'w, 's> {
+    player: Query<'w, 's, (&'static Transform, &'static mut PlayerPhysics), With<Player>>,
+    settings: Option<Res<'w, PlayerSettings>>,
+    queue: Option<ResMut<'w, EventQueue>>,
+    picker: Option<ResMut<'w, Picker>>,
+    registry: Option<ResMut<'w, PropertyRegistry>>,
+    air: Option<ResMut<'w, crate::game::player::air::AirMagic>>,
+}
+impl Travel<'_, '_> {
+    pub fn cast(
+        &mut self,
+        id: usize,
+        level: i16,
+        rank: usize,
+        party: &mut Party,
+        save: &mut ActiveSave,
+        clock: &GameTime,
+        indoor: bool,
+        assets: &GameAssets,
+        close: &mut Vec<String>,
+    ) -> bool {
+        let caster = party.active;
+        let now = clock.total_minutes();
+        let skill = level.max(1) as u64;
+        match id {
+            19 | 21 => {
+                let (Ok((tf, mut physics)), Some(air)) = (self.player.single_mut(), self.air.as_deref_mut()) else {
+                    return false;
+                };
+                if id == 19 {
+                    let Some(settings) = self.settings.as_ref() else {
+                        return false;
+                    };
+                    return air.jump(tf, &mut physics, settings);
+                }
+                if indoor {
+                    return false;
+                }
+                save.party.grant_buff(
+                    PartyBuff::Fly,
+                    rank as u16 + 1,
+                    now + flight_minutes(rank, skill),
+                    caster,
+                );
+                air.takeoff(now);
+                return true;
+            }
+            31 | 33 => {}
+            _ => return false,
+        }
+        let Some(p) = self.picker.as_deref_mut() else {
+            return false;
+        };
+        let portals = &assets.data().portals;
+        let map = save.map_name.filename();
+        let is_portal = id == 31;
+        let count = if is_portal { portals.0.len() } else { beacon_slots(rank) };
+        let choice = p
+            .choice
+            .take()
+            .filter(|(panel, i)| p.caster == caster && p.spell == id && *i < count && (*panel == TOWN) == is_portal);
+        if is_portal
+            && choice.is_none()
+            && (count == 0 || !portal_success(rank, level, indoor, SplitMix64::seeded().index(100)))
+        {
+            return false;
+        }
+        let destination = if is_portal && rank < 2 {
+            portals.last(&save.party).cloned()
+        } else if let Some((panel, i)) = choice {
+            close.push(format!(r#"HideScreen("{panel}")"#));
+            match panel {
+                TOWN => portals.0.get(i).map(|(_, d)| d.clone()),
+                SET => {
+                    let (Ok((tf, _)), Some(settings)) = (self.player.single(), self.settings.as_ref()) else {
+                        return false;
+                    };
+                    let d = Destination {
+                        map,
+                        position: bevy_to_mm6_position(tf.translation - Vec3::Y * settings.eye_height),
+                        direction: bevy_to_mm6_direction(tf.rotation.to_euler(EulerRot::YXZ).0),
+                    };
+                    return save.party.characters[caster].mark(
+                        assets.assets(),
+                        i,
+                        &d,
+                        now + beacon_minutes(rank, skill),
+                    );
+                }
+                RECALL => save.party.characters[caster]
+                    .recall(assets.assets(), i, now)
+                    .map(|(d, _)| d),
+                _ => None,
+            }
+        } else {
+            let Some(reg) = self.registry.as_mut() else {
+                return false;
+            };
+            *p = Picker {
+                caster,
+                spell: id,
+                count,
+                choice: None,
+            };
+            let panel = if is_portal { TOWN } else { SET };
+            reg.register(Box::new(picker::Labels::new(
+                assets,
+                &save.party.characters[caster],
+                now,
+                count,
+            )));
+            close.push(format!(r#"ShowScreen("{panel}")"#));
+            return false;
+        };
+        let (Some(d), Some(queue)) = (destination, self.queue.as_mut()) else {
+            return false;
+        };
+        let [x, y, z] = d.position;
+        let map_name = if map.eq_ignore_ascii_case(&d.map) {
+            "0".into()
+        } else {
+            d.map
+        };
+        queue.push_single(GameEvent::MoveToMap {
+            x,
+            y,
+            z,
+            direction: d.direction,
+            map_name,
+        });
+        true
+    }
+}
+pub(crate) fn remember_town(mut save: ResMut<ActiveSave>, assets: Res<GameAssets>) {
+    let map = save.map_name.filename();
+    assets.data().portals.visit(&mut save.party, &map);
+}

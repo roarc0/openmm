@@ -12,6 +12,7 @@ pub mod inventory;
 pub mod npc;
 pub mod party;
 pub mod rest;
+pub mod travel;
 
 // Convenience re-exports for common types.
 pub use file::{SaveFile, list_saves};

@@ -29,6 +29,7 @@ const SLOPE_SLIDE_SPEED: f32 = 4000.0;
 const SLOPE_SAMPLE_DIST: f32 = 32.0;
 
 fn gravity_system(
+    air: Option<Res<super::air::AirMagic>>,
     time: Res<Time>,
     height_map: Option<Res<TerrainHeightMap>>,
     colliders: Option<Res<BuildingColliders>>,
@@ -90,6 +91,9 @@ fn gravity_system(
             }
         } else {
             physics.vertical_velocity -= settings.gravity * dt;
+            if air.as_ref().is_some_and(|a| a.feather && a.leap == Vec3::ZERO) {
+                physics.vertical_velocity = physics.vertical_velocity.max(-settings.speed);
+            }
             transform.translation.y += physics.vertical_velocity * dt;
 
             if transform.translation.y < ground_y {

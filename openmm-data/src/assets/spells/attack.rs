@@ -6,6 +6,11 @@ use crate::assets::monsters::{combat::Combat, resist::Damage};
 fn native_damage_rolls() {
     let damage = |id, roll| Attack::new(id, 4, 0).unwrap().roll(100, &mut || roll);
     assert_eq!(damage(6, 5), 24);
+    assert_eq!(damage(32, 1), 20);
+    assert_eq!(damage(90, 9), 65);
+    assert_eq!(damage(97, 24), 100);
+    assert_eq!(Attack::new(9, 2, 1).unwrap().shots(), 12);
+    assert!(Attack::new(84, 2, 1).unwrap().all_visible());
     assert_eq!(damage(24, 2), 6);
     assert_eq!(damage(30, 0), 9);
     assert_eq!(damage(30, 8), 41);
@@ -27,28 +32,102 @@ impl Attack {
     pub(super) fn new(id: usize, level: i16, rank: usize) -> Option<Self> {
         matches!(
             id,
-            2 | 4 | 6 | 7 | 11 | 13 | 18 | 20 | 24 | 28 | 30 | 35 | 37 | 39 | 44 | 45 | 58 | 65 | 70 | 76 | 87 | 95
+            2 | 4
+                | 6
+                | 7
+                | 11
+                | 13
+                | 18
+                | 20
+                | 24
+                | 28
+                | 30
+                | 35
+                | 37
+                | 39
+                | 44
+                | 45
+                | 58
+                | 65
+                | 70
+                | 76
+                | 87
+                | 95
+                | 8
+                | 9
+                | 10
+                | 15
+                | 22
+                | 26
+                | 32
+                | 41
+                | 43
+                | 82
+                | 84
+                | 90
+                | 92
+                | 96
+                | 97
         )
         .then_some(Self { id, level, rank })
     }
     /// Fireball impact at 0x45d584 and Ring of Fire at 0x423999.
     pub fn radius(self) -> Option<u16> {
         match self.id {
-            6 => Some(512),
+            6 | 9 | 22 | 41 | 97 => Some(512),
+            43 => Some([512, 1024, 1536][self.rank]),
             7 => Some(if self.rank == 0 { 512 } else { 1024 }),
             _ => None,
         }
     }
     pub fn centered_on_party(self) -> bool {
-        self.id == 7
+        self.id == 7 || self.all_visible()
     }
-    pub fn requires_sun(self) -> bool {
-        self.id == 87
+    pub fn all_visible(self) -> bool {
+        matches!(self.id, 10 | 84 | 96)
     }
-    fn roll(self, hp: i16, random: &mut impl FnMut() -> u64) -> i16 {
+    pub fn undead_only(self) -> bool {
+        self.id == 82
+    }
+    pub fn shots(self) -> usize {
+        match self.id {
+            8 | 15 | 92 => 3 + 2 * self.rank,
+            9 | 22 => 8 + 4 * self.rank,
+            26 => 1 + 2 * self.rank,
+            32 => 7,
+            _ => 1,
+        }
+    }
+    pub fn allowed(self, indoor: bool, hour: u32) -> bool {
+        match self.id {
+            9 | 22 | 43 => !indoor,
+            10 | 84 => indoor,
+            87 => !indoor && (6..20).contains(&hour),
+            96 => !indoor && !(5..21).contains(&hour),
+            _ => true,
+        }
+    }
+    pub fn moon_healing(self, mut roll: impl FnMut() -> u64) -> Option<i16> {
+        (self.id == 96).then(|| self.roll(0, &mut roll))
+    }
+    pub(super) fn roll(self, hp: i16, random: &mut impl FnMut() -> u64) -> i16 {
         let level = self.level;
         let mut dice = |n: i16, d: u64| (0..n).map(|_| 1 + (random() % d) as i16).sum::<i16>();
         match self.id {
+            8 => 4 + dice(level, 3),
+            9 => 8 + level,
+            10 => 12 + level,
+            15 => 2 + level,
+            22 | 43 => 20 + level,
+            26 => 2 + dice(level, 2),
+            32 => 12 + dice(level, 2),
+            41 => dice(level, 8),
+            82 => 16 + dice(level, 16),
+            84 => 25 + level,
+            90 => 25 + dice(level, 10),
+            92 => 6 + dice(level, 6),
+            96 => dice(level, 4),
+            97 => dice(level, 25),
             2 => dice(1, 8),
             4 => dice(level, 4),
             6 => dice(level, 6),
@@ -98,6 +177,10 @@ impl Attack {
         if conditions & 2 != 0 {
             amount /= 2;
         }
+        // Destroy Undead skips 421dc0 after the family check at 4318f3.
+        if self.undead_only() {
+            return amount;
+        }
         let kind = match spell.resistance.to_ascii_lowercase().as_str() {
             "fire" => Damage::Fire,
             "elec" => Damage::Electricity,
@@ -110,6 +193,10 @@ impl Attack {
     }
 
     pub fn splash(self, mut roll: impl FnMut() -> u64) -> i16 {
-        if self.id == 6 { self.roll(0, &mut roll) } else { 0 }
+        if self.radius().is_some() && !self.centered_on_party() {
+            self.roll(0, &mut roll)
+        } else {
+            0
+        }
     }
 }

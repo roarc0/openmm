@@ -1,0 +1,189 @@
+//! Map-local state overlaid on actors rebuilt from the installed game data.
+use super::ActiveSave;
+use crate::game::{
+    actors::{Actor, MonsterAiMode},
+    map::CurrentMap,
+};
+use crate::prepare::loading::LoadRequest;
+use bevy::prelude::*;
+use openmm_data::{assets::ddm::effects::ActorEffects, utils::MapName};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[cfg(test)]
+mod tests;
+
+/// Source indices are stable before dead-slot filtering or distance sorting.
+/// Generated ODM monsters share their map with a separate DDM actor table.
+#[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum Origin {
+    Placed(usize),
+    Generated(usize),
+}
+impl Origin {
+    pub(crate) fn ddm_id(self) -> i32 {
+        match self {
+            Self::Placed(i) => i as i32,
+            Self::Generated(_) => -1,
+        }
+    }
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(super) struct History(BTreeMap<String, MapActors>);
+pub(crate) type MapActors = BTreeMap<Origin, Snapshot>;
+pub(super) type LiveActors<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Origin,
+        &'static Actor,
+        &'static Transform,
+        &'static MonsterAiMode,
+    ),
+>;
+
+impl ActiveSave {
+    /// Only legacy saves need to discard defeated slots. A full record
+    /// restores the corpse as a target for Reanimate.
+    pub(crate) fn legacy_deaths(
+        &self,
+        map: &MapName,
+        ws: &crate::game::state::WorldState,
+    ) -> Option<openmm_data::assets::provider::actors::MapStateSnapshot> {
+        let rows = self.actors_on(map);
+        let ids = ws.game_vars.dead_actor_ids.get(&map.to_string())?;
+        Some(openmm_data::assets::provider::actors::MapStateSnapshot {
+            dead_actor_ids: ids
+                .iter()
+                .filter_map(|&id| u16::try_from(id).ok())
+                .filter(|&id| !rows.is_some_and(|r| r.contains_key(&Origin::Placed(usize::from(id)))))
+                .collect(),
+        })
+    }
+
+    pub(crate) fn actors_on(&self, map: &MapName) -> Option<&MapActors> {
+        self.session.actors.0.get(&map.to_string())
+    }
+}
+
+impl History {
+    pub(super) fn record(&mut self, map: &MapName, actors: &LiveActors) {
+        // Keep absent slots, including defeated actors and pending lazy spawns.
+        let saved = self.0.entry(map.to_string()).or_default();
+        for (origin, actor, transform, mode) in actors {
+            let row = Snapshot::capture(actor, transform.translation, *mode);
+            saved.insert(*origin, row);
+        }
+    }
+}
+
+pub(crate) fn snapshot_outgoing(
+    request: Option<Res<LoadRequest>>,
+    current: Option<Res<CurrentMap>>,
+    mut save: ResMut<ActiveSave>,
+    actors: LiveActors,
+) {
+    // At crossings the save header already names the destination. An explicit
+    // slot load or new game replaces ActiveSave and has no crossing request.
+    if let (Some(_), Some(map)) = (request, current) {
+        save.session.actors.record(&map.0, &actors);
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Snapshot {
+    hp: i16,
+    max_hp: i16,
+    position: [f32; 3],
+    home: [f32; 3],
+    guard: [f32; 3],
+    target: [f32; 3],
+    yaw: f32,
+    hostile: bool,
+    group: i32,
+    aggro: bool,
+    wander: f32,
+    fidget: f32,
+    attack: f32,
+    animation: f32,
+    vertical_velocity: f32,
+    steer: Option<f32>,
+    #[serde(default, skip_serializing_if = "ActorEffects::is_empty")]
+    effects: ActorEffects,
+}
+
+impl Snapshot {
+    fn capture(actor: &Actor, pos: Vec3, mode: MonsterAiMode) -> Self {
+        Self {
+            hp: actor.hp.max(0),
+            max_hp: actor.max_hp,
+            position: pos.to_array(),
+            home: actor.initial_position.to_array(),
+            guard: actor.guarding_position.to_array(),
+            target: actor.wander_target.to_array(),
+            yaw: actor.facing_yaw,
+            hostile: actor.hostile,
+            group: actor.group_id,
+            aggro: mode == MonsterAiMode::Aggro,
+            wander: actor.wander_timer,
+            fidget: actor.fidget_timer,
+            attack: actor.attack_timer,
+            animation: actor.attack_anim_remaining,
+            vertical_velocity: actor.vertical_velocity,
+            steer: actor.cached_steer_offset,
+            effects: actor.effects.clone(),
+        }
+    }
+
+    pub(crate) fn restore(&self, actor: &mut Actor, pos: &mut Vec3, mode: &mut MonsterAiMode) {
+        let Self {
+            hp,
+            max_hp,
+            position,
+            home,
+            guard,
+            target,
+            yaw,
+            hostile,
+            group,
+            aggro,
+            wander,
+            fidget,
+            attack,
+            animation,
+            vertical_velocity,
+            steer,
+            effects,
+        } = self;
+        if *hp < 0
+            || *max_hp < *hp
+            || ![position, home, guard, target]
+                .iter()
+                .all(|v| Vec3::from_array(**v).is_finite())
+        {
+            return;
+        }
+        *pos = Vec3::from_array(*position);
+        actor.hp = *hp;
+        actor.max_hp = *max_hp;
+        actor.initial_position = Vec3::from_array(*home);
+        actor.guarding_position = Vec3::from_array(*guard);
+        actor.wander_target = Vec3::from_array(*target);
+        actor.facing_yaw = *yaw;
+        actor.hostile = *hostile;
+        actor.group_id = *group;
+        *mode = if *aggro {
+            MonsterAiMode::Aggro
+        } else {
+            MonsterAiMode::Wander
+        };
+        actor.wander_timer = *wander;
+        actor.fidget_timer = *fidget;
+        actor.attack_timer = *attack;
+        actor.attack_anim_remaining = *animation;
+        actor.vertical_velocity = *vertical_velocity;
+        actor.cached_steer_offset = *steer;
+        actor.effects.clone_from(effects);
+    }
+}

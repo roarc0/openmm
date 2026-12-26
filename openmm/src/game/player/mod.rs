@@ -1,4 +1,5 @@
 //! Player systems — spawn, physics, camera, torch, and key bindings.
+pub(crate) mod air;
 mod input;
 pub(crate) mod party;
 pub(crate) mod physics;
@@ -161,6 +162,16 @@ impl Plugin for PlayerPlugin {
         app.init_resource::<PlayerSettings>()
             .init_resource::<PlayerKeyBindings>()
             .init_resource::<SpeedMultiplier>()
+            .init_resource::<air::AirMagic>()
+            .add_systems(OnEnter(GameState::Game), air::clear)
+            .add_systems(
+                Update,
+                air::update
+                    .after(toggle_fly_mode)
+                    .before(player_movement)
+                    .run_if(in_state(GameState::Game))
+                    .run_if(crate::game::ui::is_world_mode),
+            )
             .insert_resource(MouseLookEnabled(true))
             .insert_resource(MouseSensitivity {
                 x: cfg.mouse_sensitivity_x,

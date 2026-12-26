@@ -7,7 +7,10 @@
 //!   9: NormalEffect, 10: ExpertEffect, 11: MasterEffect
 
 pub mod attack;
+pub mod boon;
 pub mod casting;
+pub mod reanimate;
+pub mod trap;
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
 use std::error::Error;

@@ -7,6 +7,7 @@ const COUNT: usize = 400;
 const PICTURE: usize = 0x04;
 const FLAGS: usize = 0x08;
 const HIRED: i32 = 0x80;
+const PROFESSION: usize = 0x18;
 const HOUSE: usize = 0x14;
 const EVENTS: usize = 0x24;
 
@@ -14,6 +15,7 @@ const EVENTS: usize = 0x24;
 pub struct SavedNpc {
     pub id: i32,
     pub location: i32,
+    pub profession: i32,
     pub topics: [i32; 3],
     pub hired: bool,
 }
@@ -52,6 +54,7 @@ fn parse(data: &[u8]) -> Option<Vec<SavedNpc>> {
                 Some(SavedNpc {
                     id: id as i32,
                     location: field(HOUSE),
+                    profession: field(PROFESSION),
                     topics: std::array::from_fn(|i| field(EVENTS + 4 * i)),
                     hired: field(FLAGS) & HIRED != 0,
                 })
@@ -74,7 +77,9 @@ impl SaveFile {
             }
             let start = npc.id as usize * RECORD_SIZE;
             let row = &mut bytes[start..start + RECORD_SIZE];
-            if !npc.hired {
+            if npc.hired {
+                row[FLAGS] |= HIRED as u8;
+            } else {
                 row[FLAGS] &= !(HIRED as u8);
                 row[HOUSE..HOUSE + 4].copy_from_slice(&npc.location.to_le_bytes());
             }
@@ -84,5 +89,48 @@ impl SaveFile {
             }
         }
         Some(bytes)
+    }
+}
+
+impl super::party::SaveParty {
+    /// 0x467f30 checks hired story NPCs and two 0x3c-byte party records.
+    pub fn has_profession(&self, npcs: &[SavedNpc], profession: i32) -> bool {
+        profession > 0
+            && (npcs.iter().any(|npc| npc.hired && npc.profession == profession)
+                || self.raw[0x5b34..0x5bac]
+                    .chunks_exact(RECORD_SIZE)
+                    .any(|row| row[PROFESSION..PROFESSION + 4] == profession.to_le_bytes()))
+    }
+
+    /// MM6.exe 0x4215b9. Teacher and Instructor stack once per profession.
+    pub fn experience_bonus(&self, npcs: &[SavedNpc]) -> u8 {
+        10 * u8::from(self.has_profession(npcs, 13)) + 15 * u8::from(self.has_profession(npcs, 14))
+    }
+}
+#[test]
+fn experience_hirelings_stack_by_profession_and_leave_on_defeat() {
+    let mut party = super::party::SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
+    let mut bytes = vec![0; COUNT * RECORD_SIZE];
+    let row = &mut bytes[RECORD_SIZE..];
+    row[PICTURE] = 1;
+    row[FLAGS] = HIRED as u8;
+    row[PROFESSION] = 13;
+    let mut npcs = parse(&bytes).unwrap();
+    assert_eq!(party.experience_bonus(&npcs), 10);
+    party.raw[0x5b34 + PROFESSION] = 13;
+    party.raw[0x5b34 + RECORD_SIZE + PROFESSION] = 14;
+    assert_eq!(party.experience_bonus(&npcs), 25);
+    npcs[0].hired = false;
+    assert_eq!(party.experience_bonus(&npcs), 25);
+    party.recover_defeat([100; 4]);
+    assert_eq!(party.experience_bonus(&npcs), 0);
+}
+
+impl super::party::SaveParty {
+    /// 47d600 adds profession effects once per job.
+    pub fn effective_reputation(&self, npcs: &[SavedNpc], base: i32) -> i32 {
+        let effect = |id| if self.has_profession(npcs, id) { 200 } else { 0 };
+        base.saturating_add(effect(36))
+            .saturating_sub(effect(45) + effect(48) + effect(50) + effect(51))
     }
 }
