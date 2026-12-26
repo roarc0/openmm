@@ -4,15 +4,13 @@ use crate::game::events::MapEvents;
 use crate::game::sprites::loading::AlphaMask;
 
 /// Resolve a human-readable label for an event ID from its EVT steps.
-/// Returns the first non-empty text found, scanning steps in their script order —
-/// the EVT step order determines priority, not event type.
-/// Recognised events: Hint, StatusText, LocationName, SpeakInHouse, OpenChest, MoveToMap.
+/// StatusText belongs to the branch that executes it. Using it as a label
+/// can reveal a failure on hover even after the player has succeeded.
 pub fn resolve_event_name_from_evt(event_id: u16, evt: &openmm_data::evt::EvtFile) -> Option<String> {
     let steps = evt.events.get(&event_id)?;
     for s in steps {
         let text = match &s.event {
             openmm_data::evt::GameEvent::Hint { text, .. } if !text.is_empty() => text.clone(),
-            openmm_data::evt::GameEvent::StatusText { text, .. } if !text.is_empty() => text.clone(),
             openmm_data::evt::GameEvent::LocationName { text, .. } if !text.is_empty() => text.clone(),
             openmm_data::evt::GameEvent::SpeakInHouse { house_id } => format!("Building #{}", house_id),
             openmm_data::evt::GameEvent::OpenChest { id } => format!("Chest #{}", id),
@@ -179,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn resolve_event_name_first_match_wins() {
+    fn resolve_event_name_skips_status_before_hint() {
         use openmm_data::evt::{EvtFile, EvtStep, GameEvent};
         use std::collections::HashMap;
         let mut events: HashMap<u16, Vec<EvtStep>> = HashMap::new();
@@ -203,8 +201,7 @@ mod tests {
             ],
         );
         let evt = EvtFile { events };
-        // First non-empty match wins in step order
-        assert_eq!(resolve_event_name_from_evt(1, &evt), Some("status".to_string()));
+        assert_eq!(resolve_event_name_from_evt(1, &evt), Some("hint".to_string()));
     }
 
     #[test]
@@ -227,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn resolve_event_name_empty_text_skipped() {
+    fn resolve_event_name_empty_hint_does_not_expose_status() {
         use openmm_data::evt::{EvtFile, EvtStep, GameEvent};
         use std::collections::HashMap;
         let mut events: HashMap<u16, Vec<EvtStep>> = HashMap::new();
@@ -251,7 +248,7 @@ mod tests {
             ],
         );
         let evt = EvtFile { events };
-        assert_eq!(resolve_event_name_from_evt(3, &evt), Some("real".to_string()));
+        assert_eq!(resolve_event_name_from_evt(3, &evt), None);
     }
 
     #[test]
