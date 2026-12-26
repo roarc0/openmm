@@ -18,6 +18,19 @@ Set `LoadRequest` resource fields before transitioning to `GameState::Loading`:
 
 Each step runs in a single frame. `LoadingProgress` is a private resource that carries intermediate data between steps; it is discarded once the final prepared world resource is produced.
 
+## First visible frame
+
+The loading animation advances at 30 ticks per second, follows completed
+work and shows every frame even on fast loads. Its 22 frames take about
+0.73 seconds when the map is ready immediately.
+
+Entering gameplay creates the scene and HUD behind the final loading artwork.
+Virtual time pauses while Bevy prepares the renderer. Outdoors, the terrain
+mesh, atlas, water texture, mask and spawn queue must be ready. The cover
+comes down after three consecutive render checks with no pending pipelines.
+A ten-second timeout logs a warning if assets or pipelines never become ready.
+Leaving early restores the previous pause state.
+
 ## Cleanup on Load
 
 `loading_setup` explicitly removes all per-map resources before loading starts:

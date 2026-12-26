@@ -33,6 +33,7 @@ impl Plugin for ScreenRuntimePlugin {
             .or_else(in_state(GameState::Game))
             .or_else(in_state(GameState::Loading));
 
+        super::reveal::register(app);
         app.add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()
             .add_message::<crate::game::events::chest::Take>()
@@ -152,7 +153,13 @@ impl Plugin for ScreenRuntimePlugin {
             .add_systems(OnExit(GameState::Menu), screen_teardown)
             // Loading state: load "loading" screen.
             .add_systems(OnEnter(GameState::Loading), loading_screen_setup)
-            .add_systems(OnExit(GameState::Loading), screen_teardown)
+            .add_systems(
+                OnExit(GameState::Loading),
+                (
+                    super::reveal::hold.run_if(in_state(GameState::Game)),
+                    screen_teardown.run_if(not(in_state(GameState::Game))),
+                ),
+            )
             // Game state: load "ingame" screen as HUD overlay (no extra camera).
             .add_systems(OnEnter(GameState::Game), game_screen_setup)
             .add_systems(OnExit(GameState::Game), screen_teardown)

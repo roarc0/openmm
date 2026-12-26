@@ -284,7 +284,8 @@ impl LoadingTimeline {
         let target = (completed.clamp(0., 1.) * f32::from(self.last)).floor() as u16;
         if self.tick < target {
             self.tick += 1;
-            self.elapsed = 0.;
+            // Carry fractional frame time at high refresh rates without skipping animation ticks.
+            self.elapsed %= FRAME_SECONDS;
         }
         false
     }
@@ -710,6 +711,13 @@ fn build_preload_queue(
 #[cfg(test)]
 mod timeline_tests {
     use super::LoadingTimeline;
+
+    #[test]
+    fn fast_loads_keep_the_animation_at_thirty_ticks_per_second() {
+        let mut timeline = LoadingTimeline::new(21);
+        let frames = (1..=144).find(|_| timeline.advance(1., 1. / 144.)).unwrap();
+        assert!((105..=107).contains(&frames));
+    }
 
     #[test]
     fn stalls_cannot_skip_impact_or_advance_beyond_loaded_work() {

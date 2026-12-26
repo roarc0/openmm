@@ -16,6 +16,7 @@ mod portrait_meters;
 mod portrait_status;
 pub(crate) mod property_source;
 mod reference;
+mod reveal;
 pub(crate) mod runtime;
 pub(crate) mod scripting;
 mod setup;
