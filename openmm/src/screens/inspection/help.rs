@@ -258,7 +258,12 @@ impl Context<'_> {
                         let i = index("pack_cell_")?;
                         let offer = items.get(i)?.as_ref()?;
                         let item = save.party.characters[*recipient].inspect_item(Location::Pack(i))?;
-                        Some(Subject::Shop(item, format!("Merchant quote   {} gold", offer.price)))
+                        match offer.quote {
+                            crate::game::ui::house::Quote::Price(price) => {
+                                Some(Subject::Shop(item, format!("Merchant quote   {price} gold")))
+                            }
+                            _ => Some(Subject::Item(item)),
+                        }
                     }
                     _ => None,
                 }

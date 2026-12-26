@@ -47,10 +47,17 @@ impl Service {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Quote {
+    Price(i32),
+    NoServiceNeeded,
+    WrongShop,
+}
+
 pub(crate) struct PackOffer {
     pub image: Handle<Image>,
     pub item: PackItem,
-    pub price: i32,
+    pub quote: Quote,
     pub name: String,
 }
 pub(crate) struct Offer {

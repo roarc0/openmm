@@ -106,7 +106,10 @@ fn native_services_use_the_live_world_and_existing_transition_queue() {
     let (slot, price) = items
         .iter()
         .enumerate()
-        .find_map(|(i, row)| Some((i, row.as_ref()?.price)))
+        .find_map(|(i, row)| match row.as_ref()?.quote {
+            crate::game::ui::house::Quote::Price(price) => Some((i, price)),
+            _ => None,
+        })
         .unwrap();
     app.add_message::<PlayUiSoundEvent>();
     for expected in [vec![200], vec![]] {
@@ -732,4 +735,47 @@ fn guild_hides_known_and_forbidden_skills_and_rechecks_after_payment() {
     let save = SaveParty::parse(&app.world().resource::<ActiveSave>().party.to_bytes());
     assert_eq!(save.gold, gold);
     assert_eq!(save.characters[1].skills[13], 1);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 party inventory and sounds"]
+fn shop_rejections_leave_backpack_and_gold_unchanged() {
+    use crate::game::{events::reactions::Kind, ui::house::Quote};
+    let mut app = service_app();
+    app.add_message::<PlayUiSoundEvent>();
+    let original = app.world().resource::<ActiveSave>().party.characters[0].to_bytes();
+    for (row, quote, cue, sound) in [
+        (2, Quote::WrongShop, 79, vec![27]),
+        (4, Quote::NoServiceNeeded, 76, vec![]),
+    ] {
+        enter(&mut app, 1, "weapon_shop");
+        click(&mut app, row);
+        let Page::Pack { items, .. } = &app.world().resource::<HouseProfile>().page else {
+            panic!()
+        };
+        let cell = items
+            .iter()
+            .position(|v| v.as_ref().is_some_and(|o| o.quote == quote))
+            .unwrap();
+        app.world_mut().write_message(HouseAction::InspectItem(cell));
+        app.update();
+        assert!(sounds(&mut app).is_empty());
+        app.world_mut().write_message(HouseAction::ServiceItem(cell));
+        app.update();
+        assert_eq!(sounds(&mut app), sound);
+        let r = app
+            .world_mut()
+            .resource_mut::<Messages<Reaction>>()
+            .drain()
+            .next()
+            .unwrap();
+        assert!(matches!(r.kind,Kind::Animation(n) if n==cue));
+        assert_eq!(r.member, 0);
+        assert!(!app.world().resource::<HouseProfile>().traded);
+        assert_eq!(
+            app.world().resource::<ActiveSave>().party.characters[0].to_bytes(),
+            original
+        );
+        assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 200);
+    }
 }

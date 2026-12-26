@@ -408,3 +408,7 @@ At 0x43C445 MM6 clears four donation counters on entry. 0x49DDF7 compares the ac
 ### Guild skill visibility
 
 MM6 0x49C221 and 0x49CA81 skip unknown-to-class and already acquired skills, zeroing disabled hit regions at 0x49C23D. OpenMM retains stable command numbers and reflows visible rows. `guild_hides_known_and_forbidden_skills_and_rechecks_after_payment` checks switching from knight to sorcerer, a packed expert skill, spell browsing, repeated purchase and party.bin.
+
+### Shop refusals
+
+MM6 0x4A55BF and 0x4A576F check service flags before merchant acceptance. Keep refused items visible and issue reactions 76 or 79 without charging or removing them. Exercise shop_rejections_leave_backpack_and_gold_unchanged and verify the updated item after repair or identification.

@@ -586,25 +586,43 @@ pub(crate) fn handle(
                 }
             }
             HouseAction::ServiceItem(_) | HouseAction::InspectItem(_) => {
-                if let Some((message, success)) =
+                use super::shop::Transaction;
+                use openmm_data::save::inventory::ItemService::*;
+                let Page::Pack { recipient, service, .. } = house.page else {
+                    continue;
+                };
+                if recipient != party.active {
+                    continue;
+                }
+                let Some(result) =
                     super::shop::transact(&mut house.page, action, &mut save, &mut state.game_vars, &assets)
-                {
-                    status(&message);
-                    if success {
-                        if let Page::Pack { recipient, service, .. } = house.page {
-                            use openmm_data::save::inventory::ItemService::*;
-                            reactions.write(Reaction::house(
-                                recipient,
-                                match service {
-                                    Sell => Cue::Sale,
-                                    Repair => Cue::Repair,
-                                    Identify => Cue::Identify,
-                                },
-                            ));
-                        }
-                        house.traded = true;
-                    } else if matches!(action, HouseAction::ServiceItem(_)) {
+                else {
+                    continue;
+                };
+                match result {
+                    Transaction::Inspect(message) => status(&message),
+                    Transaction::Insufficient => {
+                        status(label(Label::Insufficient));
                         sfx.play_id(movie.and_then(|m| m.shop_refusal()));
+                    }
+                    Transaction::WrongShop => {
+                        sfx.play(FeedbackSound::ShopRejected);
+                        reactions.write(Reaction::house(recipient, Cue::WrongShop));
+                    }
+                    Transaction::NoServiceNeeded => {
+                        reactions.write(Reaction::house(recipient, Cue::NoServiceNeeded));
+                    }
+                    Transaction::Completed(message) => {
+                        status(&message);
+                        reactions.write(Reaction::house(
+                            recipient,
+                            match service {
+                                Sell => Cue::Sale,
+                                Repair => Cue::Repair,
+                                Identify => Cue::Identify,
+                            },
+                        ));
+                        house.traded = true;
                     }
                 }
             }

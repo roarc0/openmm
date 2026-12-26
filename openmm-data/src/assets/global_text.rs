@@ -84,6 +84,8 @@ pub enum Label {
     Room = 178,
     Drink = 398,
     Tip = 399,
+    Identified = 569,
+    Repaired = 570,
     Hiccup = 564,
     DrinkFirst = 565,
     Deposit = 60,

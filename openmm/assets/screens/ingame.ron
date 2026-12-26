@@ -6,6 +6,7 @@
         HouseEntered: "enter",
         HouseExited: "wooddrclose",
         TempleHealed: "heal",
+        ShopRejected: "Error",
     },
     elements: [
         Image((

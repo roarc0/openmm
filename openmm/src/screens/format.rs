@@ -203,6 +203,7 @@ pub enum FeedbackSound {
     HouseEntered,
     HouseExited,
     TempleHealed,
+    ShopRejected,
 }
 
 /// A UI screen definition — the root of a .screen.ron file.

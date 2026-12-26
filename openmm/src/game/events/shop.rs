@@ -6,7 +6,7 @@ use crate::{
         player::party::Party,
         save::ActiveSave,
         state::state::GameVariables,
-        ui::house::{PackOffer, Page},
+        ui::house::{PackOffer, Page, Quote},
     },
 };
 use bevy::prelude::*;
@@ -52,9 +52,6 @@ pub(super) fn pack_page(
         .map(|cell| {
             let item = character.pack_item(cell)?;
             let info = assets.data().items_table.as_ref()?.get(item.id)?;
-            if !entry.accepts_item(info) || !item.accepts(service) {
-                return None;
-            }
             let mut icon = crate::assets::dynamic_to_bevy_image(assets.lod().item_icon(&info.pic_file)?);
             icon.sampler = bevy::image::ImageSampler::nearest();
             let name = if item.identified() || info.not_identified_name.is_empty() {
@@ -62,20 +59,25 @@ pub(super) fn pack_page(
             } else {
                 info.not_identified_name.clone()
             };
-            let price = if service == ItemService::Sell && item.broken() {
-                1
+            // MM6 checks identified/broken flags before shop type (0x4a55bf, 0x4a576f).
+            let quote = if !item.accepts(service) {
+                Quote::NoServiceNeeded
+            } else if !entry.accepts_item(info) {
+                Quote::WrongShop
+            } else if service == ItemService::Sell && item.broken() {
+                Quote::Price(1)
             } else {
-                service_price(
+                Quote::Price(service_price(
                     service,
                     character.pack_value(item, assets.assets())?,
                     entry.val,
                     merchant,
-                )
+                ))
             };
             Some(PackOffer {
                 image: images.add(icon),
                 item,
-                price,
+                quote,
                 name,
             })
         })
@@ -87,13 +89,21 @@ pub(super) fn pack_page(
     }
 }
 
+pub(super) enum Transaction {
+    Inspect(String),
+    NoServiceNeeded,
+    WrongShop,
+    Insufficient,
+    Completed(String),
+}
+
 pub(super) fn transact(
     page: &mut Page,
     action: HouseAction,
     save: &mut ActiveSave,
     vars: &mut GameVariables,
     assets: &GameAssets,
-) -> Option<(String, bool)> {
+) -> Option<Transaction> {
     let Page::Pack {
         service,
         items,
@@ -111,7 +121,15 @@ pub(super) fn transact(
     let slot = items.get_mut(index)?;
     let offer = slot.as_ref()?;
     let item = offer.item;
-    let price = offer.price;
+    if save.party.characters.get(*recipient)?.pack_item(index) != Some(item) {
+        return None;
+    }
+    let price = match offer.quote {
+        Quote::Price(n) => n,
+        _ if !commit => return Some(Transaction::Inspect(offer.name.clone())),
+        Quote::WrongShop => return Some(Transaction::WrongShop),
+        Quote::NoServiceNeeded => return Some(Transaction::NoServiceNeeded),
+    };
     let text = &assets.data().text;
     let message = format!(
         "{}   {} {}",
@@ -120,14 +138,14 @@ pub(super) fn transact(
         text.get(Label::Gold).unwrap_or_default()
     );
     if !commit {
-        return Some((message, false));
+        return Some(Transaction::Inspect(message));
     }
     let selling = *service == ItemService::Sell;
     let next = if selling {
         vars.gold.checked_add(price)?
     } else {
         if vars.gold < price {
-            return Some((text.get(Label::Insufficient)?.into(), false));
+            return Some(Transaction::Insufficient);
         }
         vars.gold - price
     };
@@ -138,6 +156,26 @@ pub(super) fn transact(
         vars.remove_item(item.id.into(), 1);
     }
     vars.gold = next;
-    *slot = None;
-    Some((message, true))
+    let done = match service {
+        ItemService::Sell => {
+            *slot = None;
+            message
+        }
+        ItemService::Repair | ItemService::Identify => {
+            let current = save.party.characters[*recipient].pack_item(index)?;
+            let offer = slot.as_mut()?;
+            offer.item = current;
+            offer.quote = Quote::NoServiceNeeded;
+            let label = if *service == ItemService::Identify {
+                if let Some(info) = assets.data().items_table.as_ref().and_then(|t| t.get(item.id)) {
+                    offer.name = info.name.clone();
+                }
+                Label::Identified
+            } else {
+                Label::Repaired
+            };
+            text.get(label).map(str::to_owned).unwrap_or(message)
+        }
+    };
+    Some(Transaction::Completed(done))
 }
