@@ -85,6 +85,8 @@ pub fn populate_state_from_save(
 
     // ── Calendar -> GameTime ────────────────────────────────────────────
     *game_time = GameTime::from_ticks(sp.ticks());
+    world_state.game_vars.flying = save.map_name.is_outdoor() && sp.airborne(game_time.total_minutes());
+    world_state.player.fly_mode = world_state.game_vars.flying;
 
     // ── Characters -> Party members ─────────────────────────────────────
     for (i, sc) in sp.characters.iter().enumerate() {

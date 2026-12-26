@@ -451,3 +451,42 @@ fn profession_removal_preserves_unrelated_paid_slot() {
     assert!(!save.party.has_profession(&save.npcs, 34));
     assert!(save.party.has_profession(&save.npcs, 11));
 }
+
+#[test]
+#[ignore = "uses the installed New Sorpigal tower script, spell and projectile tables"]
+fn dragon_tower_requires_live_flight_and_an_intact_tower_after_reload() {
+    use crate::game::{InGame, player::Player};
+    use openmm_data::save::buffs::PartyBuff;
+
+    fn fire(app: &mut App) -> usize {
+        let w = app.world_mut();
+        let mut shots = w.query_filtered::<&Transform, With<InGame>>();
+        let before = shots.iter(w).count();
+        w.resource_scope(|w, mut queue: Mut<EventQueue>| {
+            queue.push_all(230, w.resource::<MapEvents>().evt.as_ref().unwrap());
+        });
+        app.update();
+        shots.iter(app.world()).count() - before
+    }
+
+    let mut app = campaign();
+    app.world_mut().spawn((Player, Transform::default()));
+    let now = app.world().resource::<GameTime>().total_minutes();
+    app.world_mut()
+        .resource_mut::<ActiveSave>()
+        .party
+        .grant_buff(PartyBuff::Fly, 1, now + 30, 0);
+    assert_eq!(fire(&mut app), 0);
+    app.world_mut().resource_mut::<WorldState>().game_vars.flying = true;
+    reload(&mut app);
+    assert!(app.world().resource::<WorldState>().player.fly_mode);
+    assert_eq!(fire(&mut app), 1);
+    app.world_mut().resource_mut::<WorldState>().game_vars.set_qbit(156);
+    reload(&mut app);
+    assert_eq!(fire(&mut app), 0);
+    app.world_mut().resource_mut::<WorldState>().game_vars.clear_qbit(156);
+    app.world_mut().resource_mut::<GameTime>().advance_minutes(30);
+    assert_eq!(fire(&mut app), 0);
+    reload(&mut app);
+    assert!(!app.world().resource::<WorldState>().game_vars.flying);
+}

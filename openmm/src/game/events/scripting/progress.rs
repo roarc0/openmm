@@ -106,6 +106,20 @@ pub(super) fn compare(
             .target_indices(party.active_target)
             .into_iter()
             .any(|i| party.members[i].get_var(v) >= value),
+        // All six dragon towers pass zero. This is a presence test, not a threshold.
+        V::FLYING => {
+            vars.flying
+                && save
+                    .party
+                    .buff(
+                        openmm_data::save::buffs::PartyBuff::Fly,
+                        time.map_or_else(
+                            || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+                            GameTime::total_minutes,
+                        ),
+                    )
+                    .is_some()
+        }
         V::NPCS => save.npcs.iter().any(|n| n.id == value && n.hired),
         V::REPUTATION_IS => save.party.effective_reputation(&save.npcs, vars.reputation) == value,
         V::TOTAL_CIRCUS_PRIZE => save.party.circus_prize() >= value,

@@ -45,6 +45,7 @@ Offsets are hexadecimal relative to party.bin. The reference uses VA 0x908C70 as
 Offset | Meaning | Required validation
 --- | --- | ---
 0028–0038 | XYZ, direction and look angle as five i32s | MM6 Z is vertical. Compare coordinates before and after the engine transform. A turn is 2,048 units.
+0078 | Flying flag, i32 | [OUTE3 tower](checks.md#c18) checks active flight and the Fly buff at 0234 together.
 0098 | i64 game time per reference | Reconcile with header, clock and broken-down calendar without losing fractions.
 00A0–00B8 | Year, month, week, day, hour, minute, second, i32 each | Month 0–11, week 0–3, day 0–27. Convert once for display.
 00BC, 00D8, 00E0, 00E4, 00E8 | Food, reputation, carried gold, bank gold, deaths | Preserve signs, caps, separate bank and carried transactions.

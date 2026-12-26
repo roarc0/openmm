@@ -45,6 +45,7 @@ pub struct GameVariables {
     #[serde(skip)]
     pub autonotes: std::collections::HashSet<i32>,
     /// Whether the party is currently flying (EvtVariable 0xDE).
+    #[serde(skip)]
     pub flying: bool,
     /// Number of hired NPCs in party (EvtVariable 0xD6).
     pub npcs_in_party: i32,
@@ -186,6 +187,7 @@ impl GameVariables {
         if source == destination {
             return;
         }
+        self.flying = false;
         self.visited_locals.insert(source.filename(), MapLocals(self.map_vars));
         self.map_vars = self
             .visited_locals

@@ -251,6 +251,7 @@ fn explicit_map_does_not_inherit_an_unrelated_checkpoint_position() {
 }
 
 fn spawn_player(
+    world: Res<crate::game::state::WorldState>,
     current: Res<crate::game::map::CurrentMap>,
     mut commands: Commands,
     prepared: Option<Res<PreparedWorld>>,
@@ -299,6 +300,11 @@ fn spawn_player(
         if has_save_pos {
             let y =
                 probe_ground_height(&prepared.map.height_map, colliders.as_deref(), pos.x, pos.z) + settings.eye_height;
+            let y = if world.game_vars.flying {
+                y.max(pos.y + settings.eye_height)
+            } else {
+                y
+            };
             (pos.x, y, pos.z, active_save.spawn_yaw)
         } else {
             let party_start = prepared.start_points.iter().find(|sp| {

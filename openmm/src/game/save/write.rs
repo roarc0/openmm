@@ -101,6 +101,7 @@ pub(super) fn write_checkpoint(
     let vars = &world.game_vars;
     let data = &mut snapshot.party;
     data.set_ticks(time.ticks());
+    data.set_airborne(vars.flying && world.map.name.is_outdoor());
     data.gold = vars.gold;
     data.food = vars.food;
     data.reputation = vars.reputation;

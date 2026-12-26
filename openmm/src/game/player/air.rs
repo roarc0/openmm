@@ -25,13 +25,12 @@ fn jump_requires_support_and_keeps_heading() {
 pub(crate) struct AirMagic {
     pub(super) leap: Vec3,
     pub(super) feather: bool,
-    flying: bool,
     launch: bool,
     paid: u64,
 }
 impl AirMagic {
     pub(crate) fn jump(&mut self, tf: &Transform, p: &mut PlayerPhysics, s: &PlayerSettings) -> bool {
-        if !p.on_ground || self.flying {
+        if !p.on_ground {
             return false;
         }
         // Scale the higher jump to this engine's gravity and keep 60 feet of horizontal travel.
@@ -46,11 +45,12 @@ impl AirMagic {
         self.paid = now;
     }
 }
-pub(super) fn clear(mut air: ResMut<AirMagic>, mut world: ResMut<WorldState>) {
-    if air.flying {
-        world.player.fly_mode = false;
-    }
-    *air = default();
+pub(super) fn clear(mut air: ResMut<AirMagic>, mut world: ResMut<WorldState>, clock: Res<GameTime>) {
+    world.player.fly_mode = world.game_vars.flying;
+    *air = AirMagic {
+        paid: clock.total_minutes(),
+        ..default()
+    };
 }
 pub(super) fn update(
     mut air: ResMut<AirMagic>,
@@ -59,8 +59,7 @@ pub(super) fn update(
     mut save: ResMut<ActiveSave>,
     mut party: ResMut<Party>,
     mut players: Query<&mut PlayerPhysics, With<Player>>,
-    keys: Res<ButtonInput<KeyCode>>,
-    bindings: Res<PlayerKeyBindings>,
+    (keys, bindings): (Res<ButtonInput<KeyCode>>, Res<PlayerKeyBindings>),
 ) {
     let Ok(mut physics) = players.single_mut() else { return };
     let now = clock.total_minutes();
@@ -73,12 +72,12 @@ pub(super) fn update(
         .buff(PartyBuff::Fly, now)
         .filter(|_| save.map_name.is_outdoor());
     let start = std::mem::take(&mut air.launch) || keys.just_pressed(bindings.fly_up);
-    if !air.flying && !start {
+    if !world.game_vars.flying && !start {
         return;
     }
     if let Some(buff) = flight {
         if let Some(i) = buff.caster {
-            if air.flying && !physics.on_ground {
+            if world.game_vars.flying && !physics.on_ground {
                 let drain = now.saturating_sub(air.paid) / FLIGHT_UPKEEP;
                 if drain > 0 {
                     let member = &mut party.members[i];
@@ -88,25 +87,24 @@ pub(super) fn update(
                 }
             }
             if party.members[i].sp <= 0 {
-                if air.flying {
+                if world.game_vars.flying {
                     world.player.fly_mode = false;
-                    air.flying = false;
+                    world.game_vars.flying = false;
                 }
                 return;
             }
         }
-        if start && !air.flying {
-            air.takeoff(now);
-            air.launch = false;
-            air.flying = true;
+        if start && !world.game_vars.flying {
+            air.paid = now;
+            world.game_vars.flying = true;
             physics.on_ground = false;
             world.player.fly_mode = true;
         } else if physics.on_ground || !world.player.fly_mode {
-            air.flying = false;
+            world.game_vars.flying = false;
             world.player.fly_mode = false;
         }
-    } else if air.flying {
+    } else if world.game_vars.flying {
         world.player.fly_mode = false;
-        air.flying = false;
+        world.game_vars.flying = false;
     }
 }

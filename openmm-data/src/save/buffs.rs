@@ -18,6 +18,22 @@ fn buffs_roundtrip_and_expire_on_game_clock() {
     assert_eq!(loaded.buff(PartyBuff::Eye, 42).unwrap().mastery, 1);
 }
 
+#[test]
+fn flight_flag_is_distinct_from_the_fly_spell() {
+    let mut party = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
+    party.grant_buff(PartyBuff::Fly, 1, 100, 0);
+    assert!(!party.airborne(99));
+    party.set_airborne(true);
+    let bytes = party.to_bytes();
+    assert_eq!(&bytes[0x78..0x7c], &[1, 0, 0, 0]);
+    let mut restored = SaveParty::parse(&bytes);
+    assert!(restored.airborne(99));
+    assert!(!restored.airborne(100));
+    restored.set_airborne(false);
+    assert!(!restored.airborne(99));
+    assert!(restored.buff(PartyBuff::Fly, 99).is_some());
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum PartyBuff {
@@ -46,6 +62,16 @@ pub struct Buff {
 use crate::utils::time::TICKS_PER_MINUTE;
 
 impl SaveParty {
+    // At 0x43FFDA MM6 checks both the in-flight flag (0x908CE8) and
+    // Fly's expiry (0x908EA4). A Fly buff alone can also mean walking.
+    pub fn airborne(&self, minutes: u64) -> bool {
+        self.raw[0x78..0x7c] != [0; 4] && self.buff(PartyBuff::Fly, minutes).is_some()
+    }
+
+    pub fn set_airborne(&mut self, airborne: bool) {
+        self.raw[0x78..0x7c].copy_from_slice(&u32::from(airborne).to_le_bytes());
+    }
+
     pub fn buff(&self, kind: PartyBuff, minutes: u64) -> Option<Buff> {
         let row = &self.raw[kind.offset()..][..16];
         let expires = i64::from_le_bytes(row[..8].try_into().ok()?);
