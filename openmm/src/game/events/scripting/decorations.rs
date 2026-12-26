@@ -1,4 +1,8 @@
 //! Runtime decoration selectors and visual overrides, keyed by source slot, not spawn order.
+use crate::game::{
+    events::events::MapEvents,
+    sprites::loading::{AlphaMask, sprite_to_material_with_mask},
+};
 use crate::{
     assets::GameAssets,
     game::{
@@ -15,6 +19,80 @@ use crate::{
     prepare::loading::{PreparedIndoorWorld, PreparedWorld},
 };
 use bevy::prelude::*;
+use openmm_data::{evt::GameEvent, provider::decorations::DecorationEntry};
+use std::{collections::HashMap, sync::Arc};
+
+// Prepare static SetSprite alternatives before the player can interact. A
+// replacement mesh spawned in PostUpdate misses the billboard facing pass.
+struct Skin {
+    material: Handle<SpriteMaterial>,
+    mask: Arc<AlphaMask>,
+}
+
+#[derive(Default)]
+pub(crate) struct Skins(HashMap<u16, Skin>);
+
+impl Skins {
+    fn prepare(
+        &mut self,
+        game: &GameAssets,
+        evt: &openmm_data::EvtFile,
+        images: &mut Assets<Image>,
+        materials: &mut Assets<SpriteMaterial>,
+    ) {
+        self.0.clear();
+        let lod = game.lod();
+        for step in evt.events.values().flatten() {
+            let GameEvent::SetSprite { sprite_name, .. } = &step.event else {
+                continue;
+            };
+            let Some((id, _)) = lod.billboard_item_by_name(sprite_name) else {
+                continue;
+            };
+            if self.0.contains_key(&id) || lod.billboard_animation_frame_count(id) > 1 {
+                continue;
+            }
+            if let Some(sprite) = lod.billboard(&sprite_name.to_ascii_lowercase(), id) {
+                let (material, mask) = sprite_to_material_with_mask(sprite.image.to_rgba8(), images, materials, false);
+                self.0.insert(id, Skin { material, mask });
+            }
+        }
+    }
+
+    fn change(
+        &self,
+        game: &GameAssets,
+        source: &DecorationEntry,
+        dest: &DecorationEntry,
+        info: &mut DecorationInfo,
+    ) -> Option<(Name, MeshMaterial3d<SpriteMaterial>)> {
+        let plain = |d: &DecorationEntry| {
+            !d.is_directional
+                && d.num_frames <= 1
+                && d.flicker_rate == 0.
+                && d.light_radius == 0
+                && d.sound_id == 0
+                && !d.emit_fire
+                && game.lod().billboard_luminous_light_radius(d.declist_id) == 0
+        };
+        if info.declist_id != source.declist_id
+            || !plain(source)
+            || !plain(dest)
+            || source.no_block_movement != dest.no_block_movement
+            || (source.width, source.height) != (dest.width, dest.height)
+        {
+            return None;
+        }
+        let skin = self.0.get(&dest.declist_id)?;
+        info.mask = Some(skin.mask.clone());
+        info.declist_id = dest.declist_id;
+        info.display_name.clone_from(&dest.display_name);
+        Some((
+            Name::new(format!("decoration:{}", dest.sprite_name)),
+            MeshMaterial3d(skin.material.clone()),
+        ))
+    }
+}
 
 #[derive(Default, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Change {
@@ -106,6 +184,8 @@ pub(crate) fn apply(
     cfg: Res<crate::system::config::GameConfig>,
     indoor: Option<Res<PreparedIndoorWorld>>,
     outdoor: Option<Res<PreparedWorld>>,
+    events: Option<Res<MapEvents>>,
+    mut skins: Local<Skins>,
     mut objects: Query<
         (
             Entity,
@@ -118,6 +198,12 @@ pub(crate) fn apply(
         Or<(Added<DecorationInfo>, With<Refresh>)>,
     >,
 ) {
+    if map.is_changed() || events.as_ref().is_some_and(|e| e.is_added()) {
+        skins.0.clear();
+        if let Some(evt) = events.as_ref().and_then(|e| e.evt.as_ref()) {
+            skins.prepare(&game, evt, &mut images, &mut materials);
+        }
+    }
     let changes = world.game_vars.decorations.get(&map.0.to_string());
     let mut cache = DecSpriteCache::default();
     let mut sprite_cache = SpriteCache::default();
@@ -164,6 +250,10 @@ pub(crate) fn apply(
             warn!("Missing SetSprite decoration {name}");
             continue;
         };
+        if let Some(bundle) = skins.change(&game, source, &replacement, &mut info) {
+            commands.entity(entity).insert(bundle);
+            continue;
+        }
         let [x, y, z] = source.position;
         let pos = crate::game::map::coords::mm6_position_to_bevy(x, y, z).into();
         let mut ctx = SpawnCtx {
@@ -213,4 +303,55 @@ fn visibility_only_preserves_sprite_and_checkpoint_selector() {
     change.redirect(0);
     assert_eq!(change.hidden, Some(true));
     assert_eq!(change.event, Some(0));
+}
+
+#[test]
+#[ignore = "uses the installed MM6 orchard sprites and OUTE3.EVT"]
+fn orchard_swaps() {
+    let game = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let map = openmm_data::odm::Odm::load(game.assets(), "oute3.odm").unwrap();
+    let roster = openmm_data::assets::Decorations::load(game.assets(), &map.billboards).unwrap();
+    let source = roster.iter().find(|d| d.event_id == 111).unwrap();
+    let dest = source.replacement(game.assets(), "Tree06").unwrap();
+
+    let evt = openmm_data::EvtFile::parse(game.assets(), "oute3").unwrap();
+    let mut skins = Skins::default();
+    let mut images = Assets::default();
+    let mut materials = Assets::default();
+    skins.prepare(&game, &evt, &mut images, &mut materials);
+    let mut world = World::new();
+    let transform = Transform::from_xyz(32., 150., 30.).with_rotation(Quat::from_rotation_y(1.2));
+    let mut info = DecorationInfo::from_entry(
+        source,
+        transform.translation,
+        source.width / 2.,
+        source.height / 2.,
+        None,
+    );
+    info.global_event = Some(415);
+    let entity = world.spawn((transform, info, Visibility::Inherited)).id();
+    let bundle = skins
+        .change(
+            &game,
+            source,
+            &dest,
+            &mut world.get_mut::<DecorationInfo>(entity).unwrap(),
+        )
+        .unwrap();
+    world.entity_mut(entity).insert(bundle);
+    assert_eq!(world.get::<Transform>(entity), Some(&transform));
+    assert_eq!(world.get::<Visibility>(entity), Some(&Visibility::Inherited));
+    let info = world.get::<DecorationInfo>(entity).unwrap();
+    assert_eq!(
+        (info.declist_id, info.event_id, info.global_event),
+        (dest.declist_id, 111, Some(415))
+    );
+    assert!(Arc::ptr_eq(
+        info.mask.as_ref().unwrap(),
+        &skins.0[&dest.declist_id].mask
+    ));
+    assert_eq!(
+        world.get::<MeshMaterial3d<SpriteMaterial>>(entity).unwrap().0,
+        skins.0[&dest.declist_id].material
+    );
 }

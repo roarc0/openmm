@@ -454,3 +454,24 @@ fn goblinwatch_teleport_and_trap_reset() {
     w.run_system_once(process_events).unwrap();
     assert_eq!(w.resource::<WorldState>().game_vars.map_vars[13], 0);
 }
+
+#[test]
+#[ignore = "uses the installed New Sorpigal map, EVT and campaign template"]
+fn orchard_each_tree_rewards_once_across_reload() {
+    let mut copies = Copies::default();
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    let mut w = start(save, assets);
+    let initial = w.resource::<WorldState>().game_vars.food;
+    local(&mut w, 111);
+    local(&mut w, 111);
+    assert_eq!(w.resource::<WorldState>().game_vars.food, initial + 1);
+    w = reload(w, &mut copies);
+    local(&mut w, 111);
+    let vars = &w.resource::<WorldState>().game_vars;
+    assert_eq!(vars.food, initial + 1);
+    assert_eq!(vars.map_vars[9], 1);
+    local(&mut w, 112);
+    assert_eq!(w.resource::<WorldState>().game_vars.food, initial + 2);
+}
