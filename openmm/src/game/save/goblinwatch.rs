@@ -342,6 +342,32 @@ fn goblinwatch_round_trip() {
     assert!(vars.has_qbit(84));
     assert_eq!(vars.gold, before.gold + 2000);
     assert_eq!(w.resource::<NpcProfile>().topics[0].0, 6);
+
+    // Janice's second assignment stays open without the Chime. Supply it
+    // in the last backpack to exercise party-wide lookup and removal.
+    w = reload(w, &mut copies);
+    assert_eq!(speak(&mut w), 6);
+    topic(&mut w, 6, 8);
+    assert!(w.resource::<WorldState>().game_vars.has_qbit(84));
+    w.resource_scope(|w, mut save: Mut<ActiveSave>| {
+        assert!(save.party.characters[3].receive_item(w.resource::<GameAssets>().assets(), 475));
+    });
+    w = reload(w, &mut copies);
+    assert!(owns(&w, 475));
+    assert_eq!(speak(&mut w), 6);
+    topic(&mut w, 6, 9);
+    w = reload(w, &mut copies);
+    assert_eq!(speak(&mut w), 7);
+    topic(&mut w, 7, 10);
+    assert!(!owns(&w, 475));
+    let vars = &w.resource::<WorldState>().game_vars;
+    assert!(!vars.has_qbit(84));
+    assert_eq!(vars.gold, before.gold + 7000);
+    assert_eq!(vars.reputation, before.reputation + 100);
+    for (i, c) in w.resource::<ActiveSave>().party.characters.iter().enumerate() {
+        assert!(c.has_award(54));
+        assert_eq!(c.experience, xp[i] + 12000);
+    }
 }
 
 #[test]

@@ -24,7 +24,7 @@ Use quests.txt's current text column only for visible journal entries. The old t
 
 - [ ] G296 adds Q126 and sets NPC 1 slot 1 to G297. G297 checks item 449. Absence selects message 306. Success selects 307, consumes the item, adds award 39 and 2,000 XP, switches to the active target, adds 1,000 gold, subtracts 200 reputation, clears Q126 and removes the topic. Test both outcomes and verify persistence of an explicitly zero topic.
 - [ ] NPC 291 starts G3. It sets Q83, gives Goblinwatch key 489 and installs G4. Explore D01. G4 checks code 543, handles award 53, XP, gold and reputation, clears Q83 and installs G5. Its other mutations include moving NPCs 296 and 43. Verify the two branches independently.
-- [ ] G5/G6 continue with the Chime of Harmony, Q84, item 475, award 54 and the follow-up G7. Use these two linked assignments to test chained quest availability.
+- [x] G5–G7 verify the Chime of Harmony hand-in after Goblinwatch. The test supplies item 475 in the fourth backpack, checks Q84 and award 54, and revisits Janice after reloading. Finding the Chime in the world remains untested.
 - [ ] In D02 check civilian rescue, Spider Queen, item pickup, chest, cure and exit paths. Confirm killed actors and emptied loot remain unchanged on an immediate return.
 
 ## Council and advancement

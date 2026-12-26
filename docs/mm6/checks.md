@@ -157,7 +157,7 @@ Run campaign_object_bursts_use_evt_speeds_and_drop_cd2_items. The 45 commands in
 
 ## C15
 
-**Goblinwatch · executable inspection and installed campaign regression.** Run `cargo test --workspace --lib goblinwatch -- --include-ignored`. It starts a fresh party and dispatches OUTE3 101, Town Hall entry via OUTE3 28, Janice's G3/G4/G5, D01 buttons, chest 1 and D01 51. The fixture checks locked entry, failed hand-in, non-active key and code holders, initial unlock, departure, re-entry, the six door groups and five chained checkpoints. It reloads into a fresh ECS world, checks messages against NPCText, verifies the reward and accepts G5 on the next visit without repeating the reward. It never writes to the original saves directory.
+**Goblinwatch · executable inspection and installed campaign regression.** Run `cargo test --workspace --lib goblinwatch -- --include-ignored`. It starts a fresh party and dispatches OUTE3 101, Town Hall entry via OUTE3 28, Janice's G3–G7, D01 buttons, chest 1 and D01 51. The fixture checks locked entry, failed hand-in, non-active key and code holders, initial unlock, departure, re-entry, the six door groups and chained checkpoints. It reloads into a fresh ECS world, checks messages against NPCText, verifies the reward and accepts G5 on the next visit without repeating the reward. The test supplies the Chime in the last backpack after a failed G6 hand-in, verifies removal and rewards, then checks G7 after reloading. It never writes to the original saves directory.
 
 Observation | Executable evidence
 ---|---
