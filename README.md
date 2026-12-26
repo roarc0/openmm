@@ -38,9 +38,9 @@ OpenMM/
 
 Pick **Classic** for the original lighting and water, **Modern** for enhanced lighting and smoother textures, or **Custom** to keep your current choices. Reflective water is optional and costs extra GPU time. Classic always uses the original water.
 
-Click **Save and continue** or press **Enter**. After the intro, choose **New** to create a party. **Esc** skips setup without saving changes. Once you reach the main menu, setup stays out of the way.
+Click **Save** or press **Enter**. After the intro, choose **New** to create a party. **Esc** skips setup without saving changes. Once you reach the main menu, setup stays out of the way.
 
-To reopen it, click **Setup** in the bottom-left corner of the main menu or press **S**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
+To reopen it, choose **Advanced** below **Exit** on the main menu or press **A**. The previous **S** shortcut still works. On a controller, move with the D-pad, select with **A** and cancel with **B**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
 
 While playing, press **F1** to open the developer menu if the console is enabled. Choose **Settings** there, or use **Options → World settings** with the console off. [See all world settings](#world-settings) · [Controls](#controls)
 

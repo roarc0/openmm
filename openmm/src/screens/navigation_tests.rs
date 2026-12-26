@@ -284,6 +284,8 @@ fn menu_hotkeys_match_button_actions() {
         ("menu", "C", "credits"),
         ("menu", "N", "new_game"),
         ("menu", "L", "load_game"),
+        ("menu", "A", "advanced"),
+        ("menu", "S", "advanced"),
         ("segue", "C", "create_party"),
         ("segue", "Q", "quick_start"),
     ] {

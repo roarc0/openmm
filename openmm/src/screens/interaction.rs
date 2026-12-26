@@ -777,6 +777,11 @@ pub(super) fn process_pending_actions(
                         }
                     }
                 }
+                Action::Advanced => {
+                    if *state.get() == crate::GameState::Menu {
+                        super::welcome::open_from_menu(&mut commands);
+                    }
+                }
                 Action::Quit => {
                     info!("action: Quit");
                     params.exit_writer.write(bevy::app::AppExit::Success);

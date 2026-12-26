@@ -9,6 +9,12 @@
 
 At reduced render scales, the camera reuses its GPU image across frames. A replacement camera binds the same image. Player motion and camera pitch updates avoid marking an unchanged pose dirty. Stationary billboards reuse their facing until the camera, sprite transform or visibility changes.
 
+## Advanced preferences
+
+The menu button and both keyboard shortcuts in `menu.ron` dispatch `Advanced()`. Returning from this page resumes the menu without replaying the opening movies. First launch uses the same page before the normal startup sequence.
+
+The page fits the full 640×480 `MM6TITLE.PCX` artwork inside the window at 4∶3. The controls use a 340×300 section of `TIME_BG` with the Book, Arrus, Create and Smallnum fonts. Pointer targets and controller focus use the same row bounds as the labels.
+
 ## HUD Elements
 
 - Six border pieces (border1–6)
