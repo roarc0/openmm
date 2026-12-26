@@ -34,6 +34,7 @@ impl Plugin for LoadingPlugin {
 
 fn cleanup_loading_step(mut commands: Commands) {
     commands.remove_resource::<LoadingStep>();
+    commands.remove_resource::<LoadingTimeline>();
 }
 
 /// Requested map to load. Insert this resource before transitioning to Loading state.
@@ -231,7 +232,61 @@ fn loading_setup(
     commands.insert_resource(LoadingStep::default());
 }
 
-fn loading_step(
+/// Fresh per load. Pace fast loads so both the cast and the impact get
+/// rendered. Never advance past completed work, or skip a frame on a stall.
+#[derive(Resource)]
+pub(crate) struct LoadingTimeline {
+    pub(crate) tick: u16,
+    last: u16,
+    elapsed: f32,
+}
+
+impl LoadingTimeline {
+    pub(crate) fn new(last: u16) -> Self {
+        Self {
+            tick: 0,
+            last,
+            elapsed: 0.,
+        }
+    }
+
+    fn advance(&mut self, completed: f32, delta: f32) -> bool {
+        const FRAME_SECONDS: f32 = 1. / 30.;
+        self.elapsed += delta;
+        if self.elapsed < FRAME_SECONDS {
+            return false;
+        }
+        if self.tick == self.last {
+            return true;
+        }
+        let target = (completed.clamp(0., 1.) * f32::from(self.last)).floor() as u16;
+        if self.tick < target {
+            self.tick += 1;
+            self.elapsed = 0.;
+        }
+        false
+    }
+}
+
+impl LoadingProgress {
+    fn fraction(&self) -> f32 {
+        let stages = LoadingStep::Done.index() as f32;
+        let mut completed = self.step.index() as f32;
+        if self.step == LoadingStep::PreloadSprites
+            && let Some(queue) = &self.preload_queue
+        {
+            let total = queue.sprite_roots.len() + self.decorations.as_ref().map_or(0, |d| d.len());
+            if total > 0 {
+                completed += (queue.sprite_idx + queue.billboard_idx) as f32 / total as f32;
+            }
+        }
+        completed / stages
+    }
+}
+
+pub(crate) fn loading_step(
+    time: Res<Time<Real>>,
+    mut timeline: Option<ResMut<LoadingTimeline>>,
     mut progress: ResMut<LoadingProgress>,
     game_assets: Res<GameAssets>,
     load_request: Res<LoadRequest>,
@@ -246,6 +301,9 @@ fn loading_step(
 ) {
     // Keep the public resource in sync with internal progress.
     step_res.set_if_neq(progress.step);
+    let animation_done = timeline
+        .as_mut()
+        .is_none_or(|t| t.advance(progress.fraction(), time.delta_secs()));
 
     match progress.step {
         LoadingStep::ParseMap => {
@@ -269,7 +327,6 @@ fn loading_step(
                 &game_assets,
                 &load_request,
                 &mut commands,
-                &mut game_state,
                 &active_save,
                 world_state.as_deref(),
             );
@@ -288,6 +345,12 @@ fn loading_step(
                 world_state.as_deref(),
                 &active_save,
             );
+        }
+        LoadingStep::Done if !animation_done => {}
+        LoadingStep::Done if progress.blv.is_some() => {
+            commands.remove_resource::<LoadingProgress>();
+            commands.remove_resource::<LoadRequest>();
+            game_state.set(GameState::Game);
         }
         LoadingStep::Done => {
             outdoor::step_done(
@@ -364,20 +427,11 @@ fn step_build_models(
     game_assets: &GameAssets,
     load_request: &LoadRequest,
     commands: &mut Commands,
-    game_state: &mut NextState<GameState>,
     active_save: &crate::game::save::ActiveSave,
     world_state: Option<&crate::game::state::WorldState>,
 ) {
     if progress.blv.is_some() {
-        indoor::step_build_models_indoor(
-            progress,
-            game_assets,
-            load_request,
-            commands,
-            game_state,
-            active_save,
-            world_state,
-        );
+        indoor::step_build_models_indoor(progress, game_assets, load_request, commands, active_save, world_state);
         return;
     }
     if progress.odm.is_some() {
@@ -633,4 +687,25 @@ fn build_preload_queue(
         sprite_idx: 0,
         music_resolved: false,
     });
+}
+
+#[cfg(test)]
+mod timeline_tests {
+    use super::LoadingTimeline;
+
+    #[test]
+    fn stalls_cannot_skip_impact_or_advance_beyond_loaded_work() {
+        let mut timeline = LoadingTimeline::new(4);
+        for _ in 0..5 {
+            assert!(!timeline.advance(0.5, 1.0));
+        }
+        assert_eq!(timeline.tick, 2);
+        for tick in 3..=4 {
+            assert!(!timeline.advance(1.0, 1.0));
+            assert_eq!(timeline.tick, tick);
+        }
+        assert!(!timeline.advance(1.0, 0.0));
+        assert!(timeline.advance(1.0, 1.0));
+        assert_eq!(LoadingTimeline::new(4).tick, 0);
+    }
 }

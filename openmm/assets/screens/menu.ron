@@ -6,6 +6,7 @@
         looping: true,
     ),
     keys: {
+        "C": ["LoadScreen(\"credits\")"],
         "N": ["LoadScreen(\"segue\")"],
         "L": ["LoadScreen(\"menu_load\")"],
     },
@@ -25,15 +26,16 @@
             bindings: {},
         )),
         Image((
-            id: "icons/MMCRE1",
+            id: "credits",
             position: (482.0, 133.0),
             size: (135.0, 45.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (132.0, 44.0))),
             z: 1,
             states: {
                 "clicked": (
                     texture: "icons/MMCRE1",
                 ),
-                "hover_texture": (
+                "hover": (
                     texture: "icons/Start00c",
                     animation: Some((
                         pattern: "icons/Start%02dc",
@@ -44,21 +46,22 @@
                     )),
                 ),
             },
-            on_click: [],
+            on_click: ["LoadScreen(\"credits\")"],
             on_hover: [],
             bindings: {},
             click_sound: "selectinganewcharacter",
         )),
         Image((
-            id: "icons/MMESC1",
+            id: "quit",
             position: (482.0, 195.0),
             size: (135.0, 45.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (132.0, 44.0))),
             z: 2,
             states: {
                 "clicked": (
                     texture: "icons/MMESC1",
                 ),
-                "hover_texture": (
+                "hover": (
                     texture: "icons/Start00d",
                     animation: Some((
                         pattern: "icons/Start%02dd",
@@ -77,15 +80,16 @@
             click_sound: "selectinganewcharacter",
         )),
         Image((
-            id: "icons/MMLOA1",
+            id: "load_game",
             position: (482.0, 71.0),
             size: (135.0, 45.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (132.0, 44.0))),
             z: 8,
             states: {
                 "clicked": (
                     texture: "icons/MMLOA1",
                 ),
-                "hover_texture": (
+                "hover": (
                     texture: "icons/Start00b",
                     animation: Some((
                         pattern: "icons/Start%02db",
@@ -104,15 +108,16 @@
             click_sound: "selectinganewcharacter",
         )),
         Image((
-            id: "icons/MMNEW1",
+            id: "new_game",
             position: (482.0, 9.0),
             size: (135.0, 45.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (132.0, 44.0))),
             z: 4,
             states: {
                 "clicked": (
                     texture: "icons/MMNEW1",
                 ),
-                "hover_texture": (
+                "hover": (
                     texture: "icons/Start00a",
                     animation: Some((
                         pattern: "icons/Start%02da",
@@ -133,11 +138,11 @@
     ],
     editor: (
         locked: [
-            "icons/MMCRE1",
-            "icons/MMLOA1",
-            "icons/MMESC1",
+            "credits",
+            "load_game",
+            "quit",
             "icons/Title.pcx",
-            "icons/MMNEW1",
+            "new_game",
         ],
     ),
 )

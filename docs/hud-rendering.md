@@ -136,3 +136,43 @@ Bevy’s screen-space transmission pass.
 buffer and blends hits with the moving sky plane and sun. Only visible opaque
 geometry can appear in the scene reflection. Misses and screen edges fade to
 the sky. Indoor maps, collision and water movement rules are unchanged.
+
+### Alternate screen catalogs
+
+Set `OPENMM_SCREEN_DIR` to a complete directory of screen RON files to use it
+for runtime loading, template lookup and editor reads, saves and deletes.
+An empty or unset variable uses `openmm/assets/screens`. There is no per-file fallback.
+
+Use `default`, `hover` and `clicked` for image states. The reader accepts
+`hover_texture` and `pressed` as aliases. Canonical entries win on conflict.
+Text colors accept named colors, `#RRGGBB` and `#RRGGBBAA`.
+Use `ShowSprite("journal#book")` or `HideSprite("journal#book")` to target
+an element in one layer. Bare IDs still affect every matching layer.
+
+Plain image buttons can specify `hit_area: Some((offset: (-1.0, -7.0), size: (30.0, 87.0)))`.
+The offset is relative to the image's top left. The rectangle scales with
+the screen and may extend past the artwork. Hover, press and animation
+use the same input node. Omit it to use the normal sprite bounds.
+
+### Title menu and loading
+
+The title screen uses N for New Game, L for Load Game and C for Credits.
+The credits movie comes from the installed VID archives. Escape returns
+to the title. Preloading a movie's soundtrack skips video decoding.
+On party selection C opens character creation and Q starts a quick game.
+Run `cargo run -p openmm --example ui_smoke` with the intro logos skipped
+to exercise the title menu. Append `-- --map oute3` for the HUD.
+
+The loading screen uses progress tracks on images. Each track has inclusive
+`first` and `last` ticks. The highest last tick determines the duration
+in steps. An optional `to` moves the image from its authored origin one
+tick before the visible interval to the destination on its final tick.
+Positions truncate to reference pixels before scaling.
+
+MM6's full-screen loading routine at `0x438e20` draws a caster at (122,151)
+on ticks 0 and 1, the fireball on ticks 2 through 19 and two demon frames
+at (449,56) on ticks 20 and 21. The projectile travels from (205,173)
+to (450,183) for the installed 29-pixel sprite. OpenMM maps its own map
+preparation stages and sprite queue progress onto that sequence. It limits
+advancement to 30 steps per second and one step per update to show the
+impact even when loading finishes quickly. A new load resets the timeline.

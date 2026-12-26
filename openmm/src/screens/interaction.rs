@@ -60,14 +60,14 @@ fn resolve_close_window_target(top_modal_id: Option<&str>, ui_mode: Option<UiMod
 pub(super) fn screen_hover(
     mut query: Query<
         (
-            &Interaction,
+            &ButtonState,
             Option<&Children>,
             Option<&mut ImageNode>,
             Option<&HoverTexture>,
             Option<&mut HoverAnimation>,
             Option<&super::runtime::FrameAnimation>,
         ),
-        (Changed<Interaction>, With<RuntimeElement>),
+        (Changed<ButtonState>, With<RuntimeElement>),
     >,
     mut hover_overlay_query: Query<&mut Visibility, With<HoverOverlay>>,
     mut child_image_query: Query<
@@ -80,7 +80,7 @@ pub(super) fn screen_hover(
         Without<RuntimeElement>,
     >,
 ) {
-    for (interaction, children, mut image_node, hover_tex, mut hover_anim, base_anim) in &mut query {
+    for (ButtonState(interaction), children, mut image_node, hover_tex, mut hover_anim, base_anim) in &mut query {
         let hovering = matches!(interaction, Interaction::Hovered | Interaction::Pressed);
 
         // Handle HoverOverlay (child entity toggle)
@@ -168,8 +168,8 @@ pub(super) fn screen_hover(
     }
 }
 
-pub(super) fn text_hover(mut query: Query<(&Interaction, &mut super::runtime::RuntimeText), Changed<Interaction>>) {
-    for (interaction, mut rt) in &mut query {
+pub(super) fn text_hover(mut query: Query<(&ButtonState, &mut super::runtime::RuntimeText), Changed<ButtonState>>) {
+    for (ButtonState(interaction), mut rt) in &mut query {
         let hovering = matches!(interaction, Interaction::Hovered | Interaction::Pressed);
         if hovering {
             if let Some(hover_color) = rt.hover_color {
@@ -186,8 +186,8 @@ pub(super) fn text_hover(mut query: Query<(&Interaction, &mut super::runtime::Ru
 /// Maintains ScreenUiHovered flag every frame (not just on change)
 /// so the world interaction system doesn't clear the footer while hovering.
 pub(super) fn hover_actions(
-    changed_query: Query<(&Interaction, &RuntimeElement), Changed<Interaction>>,
-    all_query: Query<(&Interaction, &RuntimeElement)>,
+    changed_query: Query<(&ButtonState, &RuntimeElement), Changed<ButtonState>>,
+    all_query: Query<(&ButtonState, &RuntimeElement)>,
     layers: Res<ScreenLayers>,
     mut ui_hovered: ResMut<ScreenUiHovered>,
     mut actions: Option<MessageWriter<ScreenActions>>,
@@ -203,7 +203,7 @@ pub(super) fn hover_actions(
     }
 
     // Check ALL hovered elements (not just changed) to keep the flag stable.
-    let any_hovered = all_query.iter().any(|(interaction, rt_elem)| {
+    let any_hovered = all_query.iter().any(|(ButtonState(interaction), rt_elem)| {
         matches!(interaction, Interaction::Hovered | Interaction::Pressed)
             && layers
                 .input_screen(&rt_elem.screen_id)
@@ -211,8 +211,8 @@ pub(super) fn hover_actions(
     });
     ui_hovered.0 = any_hovered;
 
-    // Dispatch actions only on hover start (Changed<Interaction>).
-    for (interaction, rt_elem) in &changed_query {
+    // Dispatch actions only on hover start (Changed<ButtonState>).
+    for (ButtonState(interaction), rt_elem) in &changed_query {
         if *interaction != Interaction::Hovered {
             continue;
         }
@@ -231,13 +231,13 @@ pub(super) fn hover_animate_tick(
     time: Res<Time>,
     // Animation is triggered by Interaction on elements with RuntimeElement
     mut query: Query<
-        (Entity, &Interaction, Option<&Children>),
+        (Entity, &ButtonState, Option<&Children>),
         (With<RuntimeElement>, Or<(With<HoverAnimation>, With<Children>)>),
     >,
     mut anim_query: Query<(&mut HoverAnimation, &mut ImageNode)>,
 ) {
     let delta = time.delta().as_secs_f32();
-    for (entity, interaction, children) in &mut query {
+    for (entity, ButtonState(interaction), children) in &mut query {
         if !matches!(interaction, Interaction::Hovered | Interaction::Pressed) {
             continue;
         }
@@ -291,20 +291,20 @@ pub(super) fn screen_click(
     mut query: Query<
         (
             Entity,
-            &Interaction,
+            &ButtonState,
             &RuntimeElement,
             Option<&mut ImageNode>,
             Option<&ClickedTexture>,
             Option<&mut ClickedAnimation>,
         ),
-        (Changed<Interaction>, With<ScreenButton>),
+        (Changed<ButtonState>, With<ScreenButton>),
     >,
     layers: Res<ScreenLayers>,
     mut ui_sound: Option<bevy::ecs::message::MessageWriter<crate::game::sound::effects::PlayUiSoundEvent>>,
     sound_manager: Option<Res<crate::game::sound::SoundManager>>,
     mut actions: Option<bevy::ecs::message::MessageWriter<ScreenActions>>,
 ) {
-    for (entity, interaction, rt_elem, mut image_node, clicked_tex, mut clicked_anim) in &mut query {
+    for (entity, ButtonState(interaction), rt_elem, mut image_node, clicked_tex, mut clicked_anim) in &mut query {
         if *interaction != Interaction::Pressed {
             continue;
         }
@@ -416,7 +416,7 @@ pub(super) fn click_flash_tick(
             &RuntimeElement,
             &mut ClickFlash,
             &mut Visibility,
-            &Interaction,
+            &ButtonState,
             Option<&mut ImageNode>,
             Option<&ClickedTexture>,
             Option<&mut ClickedAnimation>,
@@ -445,7 +445,7 @@ pub(super) fn click_flash_tick(
         element,
         mut flash,
         mut vis,
-        interaction,
+        ButtonState(interaction),
         mut image_node,
         clicked_tex,
         mut clicked_anim,
@@ -569,6 +569,24 @@ pub(super) struct ScreenActionParams<'w, 's> {
     pub cursor_query: Query<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
     pub journal: ResMut<'w, crate::game::ui::journal::Journal>,
     pub save_manager: ResMut<'w, crate::game::save::slots::SaveManager>,
+}
+
+/// The input node can differ from the image. Keep the resolved state on the
+/// element so hover, animation and click systems all observe the same changes.
+#[derive(Component, Default, PartialEq)]
+pub(super) struct ButtonState(Interaction);
+
+#[derive(Component)]
+pub(super) struct InputNode(pub Entity);
+
+pub(super) fn resolve_buttons(
+    mut buttons: Query<(Entity, Option<&InputNode>, &mut ButtonState)>,
+    interactions: Query<&Interaction>,
+) {
+    for (entity, input, mut state) in &mut buttons {
+        let target = input.map_or(entity, |node| node.0);
+        state.set_if_neq(ButtonState(interactions.get(target).copied().unwrap_or_default()));
+    }
 }
 
 /// Process queued actions with full system access (commands, layers, entities, exit).
@@ -707,14 +725,14 @@ pub(super) fn process_pending_actions(
                 }
                 Action::ShowSprite(id) => {
                     for (marker, mut vis) in &mut params.sprite_query {
-                        if marker.element_id == id {
+                        if marker.matches_target(&id) {
                             *vis = Visibility::Inherited;
                         }
                     }
                 }
                 Action::HideSprite(id) => {
                     for (marker, mut vis) in &mut params.sprite_query {
-                        if marker.element_id == id {
+                        if marker.matches_target(&id) {
                             *vis = Visibility::Hidden;
                         }
                     }

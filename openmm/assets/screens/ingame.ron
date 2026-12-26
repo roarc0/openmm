@@ -61,6 +61,7 @@
         Image((
             id: "icons/BUTTCAMP",
             position: (525.0, 399.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (30.0, 61.0))),
             size: (29.0, 61.0),
             z: 3,
             states: {
@@ -110,6 +111,7 @@
         Image((
             id: "icons/BUTTMENU",
             position: (594.0, 399.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (30.0, 61.0))),
             size: (29.0, 61.0),
             z: 7,
             states: {
@@ -131,6 +133,7 @@
         Image((
             id: "icons/BUTTCAST",
             position: (491.0, 399.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (30.0, 61.0))),
             size: (29.0, 61.0),
             z: 21,
             states: {
@@ -241,6 +244,7 @@
         Image((
             id: "icons/BUTTREF",
             position: (560.0, 399.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (30.0, 61.0))),
             size: (28.0, 62.0),
             z: 9,
             states: {

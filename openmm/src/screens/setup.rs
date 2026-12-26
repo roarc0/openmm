@@ -68,6 +68,16 @@ pub(super) fn loading_screen_setup(
         &mut cursor_query,
         &mut actions,
     );
+    if let Some(last) = layers
+        .screens
+        .get("loading")
+        .into_iter()
+        .flat_map(|screen| &screen.elements)
+        .filter_map(|e| e.as_image()?.progress.map(|track| track.last))
+        .max()
+    {
+        commands.insert_resource(crate::prepare::loading::LoadingTimeline::new(last));
+    }
 }
 
 /// Game state: spawn UI camera + load "ingame" screen as HUD overlay.

@@ -150,3 +150,106 @@ fn building_variants_share_the_live_panel() {
         assert_eq!(screen.keys["Escape"], ["CloseWindow()"]);
     }
 }
+
+#[test]
+fn legacy_button_states_load_and_save_with_canonical_names() {
+    let image: super::ImageElement = ron::from_str(
+        r#"(id:"btn", position:(0.,0.), states:{
+        "hover_texture":(texture:"old"), "hover":(texture:"current"), "pressed":(texture:"down")
+    })"#,
+    )
+    .unwrap();
+    assert_eq!(image.texture_for_state("hover"), Some("current"));
+    assert_eq!(image.texture_for_state("clicked"), Some("down"));
+    assert!(!ron::to_string(&image).unwrap().contains("hover_texture"));
+    let menu = screens().remove("menu").unwrap();
+    assert!(
+        menu.elements
+            .iter()
+            .filter_map(|e| e.as_image())
+            .any(|i| i.states.get("hover").is_some_and(|s| s.animation.is_some()))
+    );
+}
+
+#[test]
+fn hex_text_colors_preserve_channels() {
+    use super::fonts::{WHITE, resolve_text_color};
+    assert_eq!(resolve_text_color("#28180c"), [40, 24, 12, 255]);
+    assert_eq!(resolve_text_color("#ffff9b80"), [255, 255, 155, 128]);
+    assert_eq!(resolve_text_color("#incorrect"), WHITE);
+}
+
+#[test]
+fn sprite_targets_can_be_scoped_to_one_screen() {
+    let marker = super::runtime::RuntimeElement {
+        screen_id: "journal".into(),
+        index: 0,
+        element_id: "book".into(),
+    };
+    assert!(marker.matches_target("book"));
+    assert!(marker.matches_target("journal#book"));
+    assert!(!marker.matches_target("calendar#book"));
+}
+
+#[test]
+fn hit_area_offsets_are_relative_to_the_art_and_scale_with_it() {
+    let area: super::HitArea = ron::from_str("(offset:(-3.,-7.),size:(30.,87.))").unwrap();
+    let node = area.node((30., 75.)).unwrap();
+    use bevy::prelude::Val;
+    assert_eq!(node.left, Val::Percent(-10.));
+    assert_eq!(node.width, Val::Percent(100.));
+    assert!(area.node((0., 75.)).is_none());
+}
+
+#[test]
+fn menu_hotkeys_match_button_actions() {
+    let all = screens();
+    for (screen, key, id) in [
+        ("menu", "C", "credits"),
+        ("menu", "N", "new_game"),
+        ("menu", "L", "load_game"),
+        ("segue", "C", "create_party"),
+        ("segue", "Q", "quick_start"),
+    ] {
+        let s = &all[screen];
+        let button = s.elements.iter().find(|e| e.id() == id).unwrap();
+        assert_eq!(button.on_click(), s.keys[key]);
+    }
+}
+
+#[test]
+fn loading_tracks_keep_cast_flight_and_impact_exclusive() {
+    let loading = screens().remove("loading").unwrap();
+    let tracks = loading
+        .elements
+        .iter()
+        .filter_map(|e| e.as_image())
+        .filter_map(|img| img.progress.map(|track| (img, track)))
+        .collect::<Vec<_>>();
+    for step in 0..=21 {
+        let visible = tracks
+            .iter()
+            .filter(|(_, track)| track.includes(step))
+            .collect::<Vec<_>>();
+        assert_eq!(visible.len(), 1, "step {step}");
+        let (img, track) = visible[0];
+        let expected = match step {
+            0 => "cast",
+            1 => "release",
+            2..=19 => "fireball",
+            20 => "impact",
+            _ => "aftermath",
+        };
+        assert_eq!(img.id, expected);
+        if img.id == "fireball" {
+            let position = track.position(img.position, step);
+            assert_eq!(
+                position,
+                (
+                    (205 + 245 * (step - 1) / 18) as f32,
+                    (173 + 10 * (step - 1) / 18) as f32
+                )
+            );
+        }
+    }
+}

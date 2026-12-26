@@ -46,6 +46,19 @@ pub const GOLD: [u8; 4] = [212, 175, 55, 255];
 ///
 /// Unknown names fall back to white so malformed screen data stays readable.
 pub fn resolve_text_color(name: &str) -> [u8; 4] {
+    if let Some(hex) = name.strip_prefix('#')
+        && hex.bytes().all(|b| b.is_ascii_hexdigit())
+        && let Ok(value) = u32::from_str_radix(hex, 16)
+    {
+        match hex.len() {
+            6 => {
+                let [_, r, g, b] = value.to_be_bytes();
+                return [r, g, b, 255];
+            }
+            8 => return value.to_be_bytes(),
+            _ => {}
+        }
+    }
     match name {
         "black" => [0, 0, 0, 255],
         "yellow" => YELLOW,

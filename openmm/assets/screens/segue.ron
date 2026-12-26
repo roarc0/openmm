@@ -1,6 +1,8 @@
 (
     id: "segue",
     keys: {
+        "C": ["LoadScreen(\"makeme\")"],
+        "Q": ["NewGame()"],
         "Escape": [
             "LoadScreen(\"menu\")",
         ],
@@ -21,9 +23,10 @@
             bindings: {},
         )),
         Image((
-            id: "icons/CREAT_DN",
+            id: "create_party",
             position: (74.0, 434.0),
             size: (218.0, 40.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (217.0, 41.0))),
             z: 2,
             states: {
                 "clicked": (
@@ -38,9 +41,10 @@
             click_sound: "clickin",
         )),
         Image((
-            id: "icons/QUICK_DN",
+            id: "quick_start",
             position: (349.0, 434.0),
             size: (218.0, 40.0),
+            hit_area: Some((offset: (1.0, 0.0), size: (217.0, 41.0))),
             z: 2,
             states: {
                 "clicked": (
@@ -48,7 +52,6 @@
                 ),
             },
             on_click: [
-                "LoadScreen(\"loading\")",
                 "NewGame()",
             ],
             on_hover: [],
@@ -58,8 +61,8 @@
     ],
     editor: (
         locked: [
-            "icons/CREAT_DN",
-            "icons/QUICK_DN",
+            "create_party",
+            "quick_start",
         ],
     ),
 )

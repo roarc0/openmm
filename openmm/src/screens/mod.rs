@@ -21,7 +21,11 @@ pub use property_source::{PropertyRegistry, PropertySource, interpolate};
 
 // Pixel-perfect hit testing still relies on the UI focus system and FocusPolicy.
 #[derive(bevy::prelude::Component)]
-#[require(bevy::ui::DeprecatedInteraction, bevy::ui::FocusPolicy::Block)]
+#[require(
+    bevy::ui::DeprecatedInteraction,
+    bevy::ui::FocusPolicy::Block,
+    interaction::ButtonState
+)]
 struct ScreenButton;
 
 #[cfg(test)]

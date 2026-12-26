@@ -66,6 +66,27 @@ pub(super) fn spawn_runtime_element(
     }
 }
 
+impl super::HitArea {
+    pub(super) fn node(self, (w, h): (f32, f32)) -> Option<Node> {
+        if ![w, h, self.size.0, self.size.1]
+            .into_iter()
+            .all(|v| v.is_finite() && v > 0.)
+            || !self.offset.0.is_finite()
+            || !self.offset.1.is_finite()
+        {
+            return None;
+        }
+        Some(Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent(self.offset.0 / w * 100.),
+            top: Val::Percent(self.offset.1 / h * 100.),
+            width: Val::Percent(self.size.0 / w * 100.),
+            height: Val::Percent(self.size.1 / h * 100.),
+            ..default()
+        })
+    }
+}
+
 pub(super) fn spawn_image_element(
     commands: &mut Commands,
     ui_assets: &mut UiAssets,
@@ -116,7 +137,7 @@ pub(super) fn spawn_image_element(
         })
     });
 
-    let hover_state = img.states.get("hover").or_else(|| img.states.get("hover_texture"));
+    let hover_state = img.states.get("hover");
     let hover_texture_handle = hover_state.and_then(|state| {
         if state.texture.is_empty() {
             None
@@ -145,7 +166,7 @@ pub(super) fn spawn_image_element(
         || hover_anim_data.is_some()
         || !img.on_hover.is_empty();
 
-    let initial_vis = if img.hidden {
+    let initial_vis = if img.hidden || img.progress.is_some_and(|track| !track.includes(0)) {
         Visibility::Hidden
     } else {
         Visibility::Inherited
@@ -406,14 +427,6 @@ pub(super) fn spawn_image_element(
             Some("tap") => {
                 entity.insert(TapBinding);
             }
-            Some("loading") => {
-                let frame = img
-                    .bindings
-                    .get("frame")
-                    .and_then(|f| f.parse::<u32>().ok())
-                    .unwrap_or(0);
-                entity.insert(super::bindings::LoadingFrameBinding { frame });
-            }
             _ => {}
         }
     } else {
@@ -447,7 +460,13 @@ pub(super) fn spawn_image_element(
         if has_interaction {
             entity.insert((ScreenButton, BackgroundColor(Color::NONE)));
         }
-        if let Some(mask) = ui_assets.mask(&default_tex) {
+        if has_interaction && let Some(node) = img.hit_area.and_then(|area| area.node((w, h))) {
+            let input = entity
+                .commands()
+                .spawn((node, Interaction::None, bevy::ui::FocusPolicy::Block))
+                .id();
+            entity.add_child(input).insert(super::interaction::InputNode(input));
+        } else if let Some(mask) = ui_assets.mask(&default_tex) {
             entity.insert(super::runtime::ElementAlphaMask(mask));
         }
         if let Some(clicked) = clicked_handle {

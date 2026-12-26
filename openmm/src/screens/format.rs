@@ -344,6 +344,52 @@ impl ScreenElement {
     }
 }
 
+// Normalize once so the editor and runtime see the same state and animation.
+fn button_states<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, ElementState>, D::Error> {
+    let mut states = BTreeMap::<String, ElementState>::deserialize(deserializer)?;
+    for (alias, name) in [("hover_texture", "hover"), ("pressed", "clicked")] {
+        if let Some(state) = states.remove(alias) {
+            states.entry(name.into()).or_insert(state);
+        }
+    }
+    Ok(states)
+}
+
+/// Rectangular input bounds in reference pixels, relative to the artwork.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct HitArea {
+    #[serde(default)]
+    pub offset: (f32, f32),
+    pub size: (f32, f32),
+}
+
+/// An inclusive interval on a loading progress timeline. A moving image
+/// starts at its authored origin one tick before it first becomes visible.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct ProgressTrack {
+    pub first: u16,
+    pub last: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<(f32, f32)>,
+}
+
+impl ProgressTrack {
+    pub fn includes(self, tick: u16) -> bool {
+        (self.first..=self.last).contains(&tick)
+    }
+
+    pub fn position(self, origin: (f32, f32), tick: u16) -> (f32, f32) {
+        let Some(to) = self.to else { return origin };
+        let start = self.first.saturating_sub(1);
+        let span = self.last.saturating_sub(start).max(1);
+        let t = f64::from(tick.saturating_sub(start).min(span)) / f64::from(span);
+        let lerp = |a: f32, b: f32| (f64::from(a) + f64::from(b - a) * t).trunc() as f32;
+        (lerp(origin.0, to.0), lerp(origin.1, to.1))
+    }
+}
+
 /// A static image element with texture states.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImageElement {
@@ -354,8 +400,12 @@ pub struct ImageElement {
     pub size: (f32, f32),
     #[serde(default)]
     pub z: i32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "button_states")]
     pub states: BTreeMap<String, ElementState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit_area: Option<HitArea>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ProgressTrack>,
     #[serde(default)]
     pub on_click: Vec<String>,
     #[serde(default)]
@@ -597,6 +647,8 @@ impl ImageElement {
             size: (0.0, 0.0),
             z: 0,
             states,
+            hit_area: None,
+            progress: None,
             on_click: Vec::new(),
             on_hover: Vec::new(),
             bindings: BTreeMap::new(),

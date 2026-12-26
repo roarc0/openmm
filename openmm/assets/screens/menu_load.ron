@@ -21,9 +21,10 @@
             bindings: {},
         )),
         Image((
-            id: "icons/check_p",
+            id: "confirm",
             position: (357.0, 365.0),
             size: (64.0, 32.0),
+            hit_area: Some((offset: (1.0, 1.0), size: (61.0, 28.0))),
             z: 6,
             states: {
                 "clicked": (
@@ -38,9 +39,10 @@
             click_sound: "clickin",
         )),
         Image((
-            id: "icons/sarr1_pr",
+            id: "scroll_up",
             position: (298.0, 254.0),
             size: (16.0, 16.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (16.0, 16.0))),
             z: 5,
             states: {
                 "clicked": (
@@ -55,9 +57,10 @@
             click_sound: "clickout",
         )),
         Image((
-            id: "icons/sarr2_pr",
+            id: "scroll_down",
             position: (298.0, 383.0),
             size: (16.0, 16.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (16.0, 16.0))),
             z: 6,
             states: {
                 "clicked": (
@@ -72,9 +75,10 @@
             click_sound: "clickout",
         )),
         Image((
-            id: "icons/x_d",
+            id: "cancel",
             position: (457.0, 365.0),
             size: (64.0, 32.0),
+            hit_area: Some((offset: (1.0, 1.0), size: (61.0, 28.0))),
             z: 9,
             states: {
                 "clicked": (
@@ -241,8 +245,8 @@
     ],
     editor: (
         locked: [
-            "icons/check_p",
-            "icons/x_d",
+            "confirm",
+            "cancel",
             "game_time",
             "new/image.pcx",
             "savefile_0",
@@ -252,8 +256,8 @@
             "savefile_4",
             "savefile_5",
             "savefile_6",
-            "icons/sarr1_pr",
-            "icons/sarr2_pr",
+            "scroll_up",
+            "scroll_down",
             "save_area",
         ],
     ),

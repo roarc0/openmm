@@ -1,0 +1,13 @@
+(
+    id: "credits",
+    elements: [
+        Video((
+            id: "credits_movie",
+            position: (0.0, 0.0),
+            size: (640.0, 480.0),
+            video: "credits",
+            skippable: true,
+            on_end: ["LoadScreen(\"menu\")"],
+        )),
+    ],
+)

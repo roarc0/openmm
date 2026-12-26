@@ -8,19 +8,17 @@ use super::{
 };
 use crate::prepare::build_indoor::{blv_face_normal, blv_face_verts, extract_blv_collision};
 use crate::{
-    GameState,
     assets::GameAssets,
     game::map::coords::{mm6_binary_angle_to_radians, mm6_position_to_bevy},
 };
 
 /// Build indoor (BLV) geometry: meshes, doors, collision, clickable/touch/occluder faces,
-/// spawn points, lights, and sector ambient data. Transitions directly to Game state.
+/// spawn points, lights, and sector ambient data. The common completion step hands off to the game.
 pub(super) fn step_build_models_indoor(
     progress: &mut LoadingProgress,
     game_assets: &GameAssets,
     load_request: &LoadRequest,
     commands: &mut Commands,
-    game_state: &mut NextState<GameState>,
     active_save: &crate::game::save::ActiveSave,
     world_state: Option<&crate::game::state::WorldState>,
 ) {
@@ -345,9 +343,7 @@ pub(super) fn step_build_models_indoor(
         sector_ambients,
     });
     commands.insert_resource(crate::game::map::CurrentMap(load_request.map_name.clone()));
-    commands.remove_resource::<LoadingProgress>();
-    commands.remove_resource::<LoadRequest>();
-    game_state.set(GameState::Game);
+    progress.step = super::LoadingStep::Done;
 }
 
 /// Search outdoor EVT files for a MoveToMap targeting this BLV, or fall back

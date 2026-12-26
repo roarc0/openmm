@@ -113,8 +113,12 @@ impl SmkDecoder {
     /// Decode and return the next frame as RGBA pixels (`width * height * 4` bytes).
     /// Returns `None` when all frames are exhausted.
     pub fn next_frame(&mut self) -> Option<Vec<u8>> {
+        self.advance().then(|| self.decode_current_frame())
+    }
+
+    fn advance(&mut self) -> bool {
         if self.done {
-            return None;
+            return false;
         }
 
         let result = if !self.started {
@@ -127,13 +131,13 @@ impl SmkDecoder {
         match result {
             Err(_) | Ok(FrameStatus::Done) => {
                 self.done = true;
-                None
+                false
             }
             Ok(FrameStatus::Last) => {
                 self.done = true;
-                Some(self.decode_current_frame())
+                true
             }
-            Ok(FrameStatus::More) => Some(self.decode_current_frame()),
+            Ok(FrameStatus::More) => true,
         }
     }
 
@@ -171,7 +175,10 @@ impl SmkDecoder {
         let mut dec = Self::new(smk_bytes.to_vec()).ok()?;
         let info = dec.audio?;
         let mut pcm: Vec<u8> = Vec::new();
-        while dec.next_frame().is_some() {
+        // Menu preloading needs only the soundtrack. Avoid decoding and
+        // allocating an RGBA image for every frame of a long movie.
+        dec.inner.enable_video(false);
+        while dec.advance() {
             pcm.extend_from_slice(&dec.decode_current_audio());
         }
         if pcm.is_empty() {
@@ -226,6 +233,7 @@ mod tests {
             .and_then(|e| archive.get_file(&e.name))
             .expect("3dologo not found in Anims2.vid");
 
+        let audio_only = SmkDecoder::extract_audio_wav(&bytes);
         let mut dec = SmkDecoder::new(bytes).expect("SmkDecoder::new");
         assert_eq!(dec.width, 640);
         assert_eq!(dec.height, 480);
@@ -234,6 +242,16 @@ mod tests {
 
         let frame = dec.next_frame().expect("first frame should exist");
         assert_eq!(frame.len(), (dec.width * dec.height * 4) as usize);
+        if let Some(info) = dec.audio {
+            let mut pcm = dec.decode_current_audio();
+            while dec.advance() {
+                pcm.extend(dec.decode_current_audio());
+            }
+            assert_eq!(
+                audio_only.unwrap(),
+                super::build_wav(&pcm, info.channels, info.rate, info.bitdepth)
+            );
+        }
         assert!(frame.iter().skip(3).step_by(4).all(|&a| a == 255));
     }
 }

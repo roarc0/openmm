@@ -19,6 +19,7 @@
         Image((
             id: "icons/restb4",
             position: (26.0, 160.0),
+            hit_area: Some((offset: (1.0, 1.0), size: (225.0, 37.0))),
             size: (225.0, 36.0),
             z: 2,
             states: {
@@ -36,6 +37,7 @@
         Image((
             id: "icons/restb1",
             position: (63.0, 242.0),
+            hit_area: Some((offset: (1.0, 1.0), size: (154.0, 27.0))),
             size: (154.0, 27.0),
             z: 3,
             states: {
@@ -53,6 +55,7 @@
         Image((
             id: "icons/restb2",
             position: (63.0, 274.0),
+            hit_area: Some((offset: (1.0, 1.0), size: (154.0, 27.0))),
             size: (154.0, 27.0),
             z: 4,
             states: {
@@ -70,6 +73,7 @@
         Image((
             id: "icons/restb3",
             position: (63.0, 306.0),
+            hit_area: Some((offset: (1.0, 1.0), size: (154.0, 27.0))),
             size: (154.0, 27.0),
             z: 5,
             states: {
@@ -87,6 +91,7 @@
         Image((
             id: "icons/restexit",
             position: (282.0, 307.0),
+            hit_area: Some((offset: (1.0, 1.0), size: (154.0, 37.0))),
             size: (154.0, 37.0),
             z: 6,
             states: {

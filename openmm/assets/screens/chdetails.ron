@@ -44,6 +44,7 @@
         Image((
             id: "icons/BUTTESC1",
             position: (394.0, 318.0),
+            hit_area: Some((offset: (0.0, 0.0), size: (75.0, 33.0))),
             size: (61.0, 28.0),
             z: 10,
             states: {
@@ -67,6 +68,7 @@
         Image((
             id: "icons/buttawa1",
             position: (299.0, 315.0),
+            hit_area: Some((offset: (2.0, 3.0), size: (75.0, 33.0))),
             size: (64.0, 32.0),
             z: 11,
             states: {
@@ -91,6 +93,7 @@
         Image((
             id: "icons/buttski1",
             position: (113.0, 315.0),
+            hit_area: Some((offset: (2.0, 3.0), size: (75.0, 33.0))),
             size: (64.0, 32.0),
             z: 12,
             states: {
@@ -115,6 +118,7 @@
         Image((
             id: "icons/buttsta1",
             position: (20.0, 315.0),
+            hit_area: Some((offset: (2.0, 3.0), size: (75.0, 33.0))),
             size: (64.0, 32.0),
             z: 13,
             states: {
@@ -139,6 +143,7 @@
         Image((
             id: "icons/buttinv1",
             position: (206.0, 315.0),
+            hit_area: Some((offset: (2.0, 3.0), size: (75.0, 33.0))),
             size: (64.0, 32.0),
             z: 14,
             states: {

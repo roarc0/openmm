@@ -56,27 +56,6 @@ struct ArrowHandles(Vec<Handle<Image>>);
 #[derive(Resource)]
 struct TapHandles(Vec<Handle<Image>>);
 
-/// Loading animation frame — attached to overlay sprites in loading.ron.
-/// The `frame` number (1-based) determines when this sprite becomes visible
-/// during the loading sequence.
-#[derive(Component)]
-pub struct LoadingFrameBinding {
-    pub frame: u32,
-}
-
-/// Tracks the loading animation timeline independently from the actual loading
-/// pipeline. Each frame stays visible for at least `MIN_FRAME_SECS`.
-#[derive(Resource)]
-struct LoadingAnimState {
-    /// Current animation frame (0 = no overlays, 1..=5 = progressive reveals).
-    current_frame: u32,
-    /// Elapsed time in the current frame.
-    elapsed: f32,
-}
-
-const MIN_FRAME_SECS: f32 = 0.3;
-const TOTAL_FRAMES: u32 = 5;
-
 // ── Plugin ─────────────────────────────────────────────────────────────────
 
 pub struct BindingsPlugin;
@@ -97,7 +76,12 @@ impl Plugin for BindingsPlugin {
             )
                 .run_if(in_state(GameState::Menu).or_else(in_state(GameState::Game))),
         )
-        .add_systems(Update, loading_anim_update.run_if(in_state(GameState::Loading)));
+        .add_systems(
+            Update,
+            loading_anim_update
+                .after(crate::prepare::loading::loading_step)
+                .run_if(in_state(GameState::Loading)),
+        );
     }
 }
 
@@ -405,45 +389,34 @@ fn tap_update(
 
 // ── Loading animation ─────────────────────────────────────────────────────
 
-/// Advances the loading animation based on LoadingStep progress and wall-clock
-/// time. Each overlay frame stays visible for at least MIN_FRAME_SECS. The
-/// animation plays once (no cycling). Frame visibility is cumulative: once a
-/// frame is shown, it stays visible.
+/// Sample the RON tracks for the current load. Absolute reference positions
+/// avoid accumulating rounding errors across window resizes and map changes.
 fn loading_anim_update(
-    time: Res<Time>,
-    loading_step: Option<Res<crate::prepare::loading::LoadingStep>>,
-    mut anim: Local<Option<LoadingAnimState>>,
-    mut query: Query<(&LoadingFrameBinding, &mut Visibility)>,
+    timeline: Option<Res<crate::prepare::loading::LoadingTimeline>>,
+    layers: Res<super::runtime::ScreenLayers>,
+    mut images: Query<(&super::runtime::RuntimeElement, &mut Visibility, &mut Node)>,
 ) {
-    let Some(step) = loading_step else { return };
-
-    // Init anim state on first frame.
-    let state = anim.get_or_insert_with(|| LoadingAnimState {
-        current_frame: 0,
-        elapsed: 0.0,
-    });
-
-    state.elapsed += time.delta_secs();
-
-    // Target frame: map loading step index to animation frame.
-    // Steps 0-5 map to frames 0-5, but we cap at TOTAL_FRAMES.
-    // Frame 0 = just the background (no overlays).
-    let target_frame = (step.index() as u32).min(TOTAL_FRAMES);
-
-    // Advance one frame at a time, respecting min duration.
-    if state.current_frame < target_frame && state.elapsed >= MIN_FRAME_SECS {
-        state.current_frame += 1;
-        state.elapsed = 0.0;
-    }
-
-    // Show all frames up to and including current_frame (cumulative reveal).
-    for (binding, mut vis) in &mut query {
-        let should_show = binding.frame <= state.current_frame;
-        vis.set_if_neq(if should_show {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+    let Some(timeline) = timeline else { return };
+    for (marker, mut visibility, mut node) in &mut images {
+        let Some(img) = layers
+            .screens
+            .get(&marker.screen_id)
+            .and_then(|screen| screen.elements.get(marker.index))
+            .and_then(|element| element.as_image())
+        else {
+            continue;
+        };
+        let Some(track) = img.progress else { continue };
+        if !track.includes(timeline.tick) {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        }
+        visibility.set_if_neq(Visibility::Inherited);
+        if track.to.is_some() {
+            let (x, y) = track.position(img.position, timeline.tick);
+            node.left = Val::Percent(x / REF_W * 100.);
+            node.top = Val::Percent(y / REF_H * 100.);
+        }
     }
 }
 

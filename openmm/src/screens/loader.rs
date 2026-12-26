@@ -19,12 +19,19 @@ const SCREENS_DIR: &str = "openmm/assets/screens";
 /// Color key transparency options.
 pub const TRANSPARENCY_OPTIONS: &[&str] = &["", "black", "cyan", "lime", "red", "magenta", "blue"];
 
+fn screens_dir() -> PathBuf {
+    std::env::var_os("OPENMM_SCREEN_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| SCREENS_DIR.into())
+}
+
 pub fn screen_path(id: &str) -> PathBuf {
-    Path::new(SCREENS_DIR).join(format!("{}.ron", id))
+    screens_dir().join(format!("{}.ron", id))
 }
 
 pub fn load_screen(id: &str) -> Result<Screen, String> {
-    load_screen_in(Path::new(SCREENS_DIR), id)
+    load_screen_in(&screens_dir(), id)
 }
 
 /// A file can reference one complete screen as its starting layout. Saving
@@ -65,7 +72,7 @@ pub fn delete_screen(id: &str) {
 }
 
 pub fn save_screen(screen: &Screen) -> Result<(), String> {
-    let _ = fs::create_dir_all(SCREENS_DIR);
+    fs::create_dir_all(screens_dir()).map_err(|e| format!("Create screens directory: {e}"))?;
     let path = screen_path(&screen.id);
     let ron_str = ron::ser::to_string_pretty(screen, ron::ser::PrettyConfig::default())
         .map_err(|e| format!("RON serialize error: {e}"))?;
@@ -75,7 +82,7 @@ pub fn save_screen(screen: &Screen) -> Result<(), String> {
 }
 
 pub fn list_screens() -> Vec<String> {
-    let dir = Path::new(SCREENS_DIR);
+    let dir = screens_dir();
     if !dir.exists() {
         return Vec::new();
     }

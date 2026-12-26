@@ -55,6 +55,12 @@ impl Plugin for ScreenRuntimePlugin {
             .add_systems(OnEnter(GameState::Game), game_screen_setup)
             .add_systems(OnExit(GameState::Game), screen_teardown)
             // Interaction and text systems run in Menu, Loading, and Game states.
+            .add_systems(
+                PreUpdate,
+                super::interaction::resolve_buttons
+                    .after(bevy::ui::UiSystems::Focus)
+                    .run_if(screen_states.clone()),
+            )
             .add_systems(Update, pixel_perfect_focus.run_if(screen_states.clone()))
             .add_systems(Update, screen_hover.run_if(screen_states.clone()))
             .add_systems(Update, hover_actions.run_if(screen_states.clone()))
@@ -105,6 +111,15 @@ pub(crate) struct RuntimeElement {
     pub(crate) index: usize,
     /// The RON element `id` field — for ShowSprite/HideSprite lookup.
     pub(crate) element_id: String,
+}
+
+impl RuntimeElement {
+    pub(super) fn matches_target(&self, target: &str) -> bool {
+        match target.split_once('#') {
+            Some((screen, id)) => self.screen_id == screen && self.element_id == id,
+            None => self.element_id == target,
+        }
+    }
 }
 
 #[derive(Component)]

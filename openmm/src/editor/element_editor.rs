@@ -501,7 +501,7 @@ fn draw_image_textures(
         .as_image()
         .unwrap()
         .states
-        .get("hover_texture")
+        .get("hover")
         .map(|s| s.texture.clone())
         .unwrap_or_default();
     ui.horizontal(|ui| {
@@ -509,10 +509,10 @@ fn draw_image_textures(
         if ui.text_edit_singleline(&mut hover_tex).changed() {
             let img = editor.screen.elements[sel].as_image_mut().unwrap();
             if hover_tex.is_empty() {
-                img.states.remove("hover_texture");
+                img.states.remove("hover");
             } else {
                 img.states
-                    .entry("hover_texture".to_string())
+                    .entry("hover".to_string())
                     .and_modify(|s| s.texture = hover_tex.clone())
                     .or_insert(ElementState {
                         texture: hover_tex,
@@ -530,12 +530,12 @@ fn draw_image_textures(
         .as_image()
         .unwrap()
         .states
-        .get("hover_texture")
+        .get("hover")
         .and_then(|s| s.animation.as_ref())
         .is_some();
     if ui.checkbox(&mut has_anim, "Hover Animation").changed() {
         let img = editor.screen.elements[sel].as_image_mut().unwrap();
-        let state = img.states.entry("hover_texture".to_string()).or_insert(ElementState {
+        let state = img.states.entry("hover".to_string()).or_insert(ElementState {
             texture: String::new(),
             condition: String::new(),
             transparent_color: String::new(),
@@ -558,7 +558,7 @@ fn draw_image_textures(
     if has_anim {
         ui.indent("hover_anim", |ui| {
             let img = editor.screen.elements[sel].as_image_mut().unwrap();
-            let state = img.states.get_mut("hover_texture").unwrap();
+            let state = img.states.get_mut("hover").unwrap();
             let anim = state.animation.as_mut().unwrap();
             ui.horizontal(|ui| {
                 ui.label("Pattern:");
@@ -646,7 +646,7 @@ fn draw_image_textures(
         .keys()
         .filter(|k| {
             let k = k.as_str();
-            k != "default" && k != "clicked" && k != "hover_texture"
+            k != "default" && k != "clicked" && k != "hover"
         })
         .cloned()
         .collect();
