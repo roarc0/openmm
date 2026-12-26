@@ -141,6 +141,17 @@ pub(crate) struct Session {
     sleeping: bool,
 }
 
+type CampActors<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Transform,
+        &'static Actor,
+        Option<&'static crate::game::actors::damage::CombatProfile>,
+    ),
+    (Without<ActorDead>, Without<DyingTimer>),
+>;
+
 #[derive(SystemParam)]
 pub(crate) struct Site<'w, 's> {
     map: Option<Res<'w, PreparedWorld>>,
@@ -149,16 +160,7 @@ pub(crate) struct Site<'w, 's> {
     settings: Res<'w, PlayerSettings>,
     player: Query<'w, 's, (&'static Transform, &'static PlayerPhysics), With<Player>>,
     sounds: Option<MessageWriter<'w, crate::game::sound::effects::PlayUiSoundEvent>>,
-    enemies: Query<
-        'w,
-        's,
-        (
-            &'static Transform,
-            &'static Actor,
-            Option<&'static crate::game::actors::damage::CombatProfile>,
-        ),
-        (Without<ActorDead>, Without<DyingTimer>),
-    >,
+    enemies: CampActors<'w, 's>,
 }
 impl Site<'_, '_> {
     fn cost(&self, flying: bool) -> Result<i32, Label> {

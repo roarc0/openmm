@@ -67,7 +67,7 @@ fn patch(raw: &[u8], indoor: bool, updates: &[ActorUpdate]) -> Option<Vec<u8>> {
         let start = update.slot * ACTOR_SIZE_MM6;
         let row = &mut records[start..start + ACTOR_SIZE_MM6];
         row[0x28..0x2a].copy_from_slice(&update.hp.to_le_bytes());
-        for (field, coord) in row[0x7e..0x84].chunks_exact_mut(2).zip(update.position) {
+        for (field, coord) in row[0x7e..0x84].as_chunks_mut::<2>().0.iter_mut().zip(update.position) {
             field.copy_from_slice(&coord.to_le_bytes());
         }
         if update.alerted {

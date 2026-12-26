@@ -512,3 +512,64 @@ fn dragon_tower_requires_live_flight_and_an_intact_tower_after_reload() {
     reload(&mut app);
     assert!(!app.world().resource::<WorldState>().game_vars.flying);
 }
+
+#[test]
+#[ignore = "installed New Sorpigal, Goblinwatch and GLOBAL.EVT"]
+fn map_refill_retires_the_ambush_without_resetting_letter_progress() {
+    use openmm_data::assets::provider::monster::Ambush;
+    let mut app = campaign();
+    let map = app.world().resource::<WorldState>().map.name.clone();
+    let key = map.filename();
+    let days = app
+        .world()
+        .resource::<GameAssets>()
+        .data()
+        .mapstats
+        .get(&key)
+        .unwrap()
+        .respawn_days;
+    let start = app.world().resource::<GameTime>().total_minutes();
+    let mut save = app.world_mut().resource_mut::<ActiveSave>();
+    assert!(!save.enter_encounter_map(&map, start, days, true));
+    let first = save.spawn_seed(&map);
+    save.add_camp(
+        key.clone(),
+        Ambush {
+            pool: 1,
+            center: [-13480, -20192, 0],
+            seed: 224,
+        },
+    );
+    topic(&mut app, 1, 1, 1, 2);
+    visit(&mut app, "d01.blv");
+    let save = app.world().resource::<ActiveSave>();
+    assert_eq!(save.camps(&key)[0].seed, 224);
+    assert_eq!(save.spawn_seed(&map), first);
+    app.world_mut()
+        .resource_mut::<GameTime>()
+        .advance_minutes(u32::from(days) * 1440);
+    visit(&mut app, &key);
+    let now = app.world().resource::<GameTime>().total_minutes();
+    assert!(
+        app.world_mut()
+            .resource_mut::<ActiveSave>()
+            .enter_encounter_map(&map, now, days, true)
+    );
+    reload(&mut app);
+    let save = app.world().resource::<ActiveSave>();
+    assert!(save.camps(&key).is_empty());
+    assert_ne!(save.spawn_seed(&map), first);
+    topic(&mut app, 1, 2, 2, 2);
+    topic(&mut app, 4, 9, 12, 10);
+    reload(&mut app);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert_eq!((vars.gold, vars.item_count(505)), (6200, 0));
+    assert!(
+        app.world()
+            .resource::<ActiveSave>()
+            .party
+            .characters
+            .iter()
+            .all(|member| member.has_award(58))
+    );
+}

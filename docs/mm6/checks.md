@@ -277,7 +277,9 @@ Run `cargo test --workspace --lib npc_reply -- --include-ignored` with MM6 insta
 
 ## Encounter refills
 
-MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x48BEBE and 0x46DAC1 elapsed days equal to the interval trigger regeneration. OpenMM regenerates generated encounter slots on return to a map in fresh campaigns. It preserves placed NPCs, quest summons, doors and quest state. The New Sorpigal test checks day 168, including serialization, early returns and same-map reload. All eight schedule records on each of the 342 installed actors are zero. No daily route is inferred from those records.
+MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x48BEBE and 0x46DAC1 elapsed days equal to the interval trigger regeneration. OpenMM rerolls random encounters on return to a map in fresh campaigns. It preserves placed NPCs, quest summons, doors and quest state. The New Sorpigal test checks day 168, including serialization, early returns and same-map reload. All eight schedule records on each of the 342 installed actors are zero. No daily route is inferred from those records.
+
+Run `map_refill_retires_the_ambush_without_resetting_letter_progress` for a fresh party with an injected ambush. It drives dialogue events, simulates travel via Goblinwatch, advances the clock to the refill deadline and reopens checkpoints. It checks that the encounter seed changes, the old ambush expires and delivery still awards all four party members.
 
 ## Interrupted camps
 
