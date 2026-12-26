@@ -41,7 +41,9 @@ fn parse(data: &[u8]) -> Option<Vec<SavedNpc>> {
         return None;
     }
     Some(
-        data.chunks_exact(RECORD_SIZE)
+        data.as_chunks::<RECORD_SIZE>()
+            .0
+            .iter()
             .enumerate()
             .skip(1)
             .filter_map(|(id, row)| {

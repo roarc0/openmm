@@ -37,6 +37,22 @@ pub(super) fn decode_runtime(bytes: &[u8]) -> Result<Runtime, Box<dyn Error>> {
     Ok(Runtime { vars, active })
 }
 
+pub(super) struct Pose {
+    feet: Vec3,
+    yaw: f32,
+    pitch: f32,
+}
+
+impl Pose {
+    pub(super) fn from_camera(transform: &Transform, eye_height: f32, pitch: f32) -> Self {
+        Self {
+            feet: transform.translation - Vec3::Y * eye_height,
+            yaw: transform.rotation.to_euler(EulerRot::YXZ).0,
+            pitch,
+        }
+    }
+}
+
 impl ActiveSave {
     pub(super) fn save_as(
         &self,
@@ -45,9 +61,7 @@ impl ActiveSave {
         world: &WorldState,
         party: &Party,
         clock: &GameTime,
-        transform: &Transform,
-        eye_height: f32,
-        pitch: f32,
+        pose: Pose,
     ) -> Result<(), Box<dyn Error>> {
         let mut header = self.header.clone();
         header.map_name = world.map.name.filename();
@@ -55,9 +69,9 @@ impl ActiveSave {
         header.playing_time = clock.playing_time().ok_or("time outside MM6 calendar")?;
         let mut saved = self.party.clone();
         let vars = &world.game_vars;
-        saved.position = bevy_to_mm6_position(transform.translation - Vec3::Y * eye_height);
-        saved.direction = bevy_to_mm6_direction(transform.rotation.to_euler(EulerRot::YXZ).0);
-        saved.look_angle = (pitch * MM6_DIRECTION_RANGE / std::f32::consts::TAU).round() as i32;
+        saved.position = bevy_to_mm6_position(pose.feet);
+        saved.direction = bevy_to_mm6_direction(pose.yaw);
+        saved.look_angle = (pose.pitch * MM6_DIRECTION_RANGE / std::f32::consts::TAU).round() as i32;
         saved.gold = vars.gold;
         saved.food = vars.food;
         saved.reputation = vars.reputation;
@@ -97,16 +111,21 @@ impl ActiveSave {
     }
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub(in crate::game) struct LiveSession<'w, 's> {
+    player: Query<'w, 's, &'static Transform, With<Player>>,
+    camera: Query<'w, 's, &'static Transform, With<PlayerCamera>>,
+    settings: Res<'w, PlayerSettings>,
+    active: Res<'w, ActiveSave>,
+    world: Res<'w, WorldState>,
+    party: Res<'w, Party>,
+    clock: Res<'w, GameTime>,
+}
+
 pub(in crate::game) fn quicksave(
     dir: Res<SaveDirectory>,
     keys: Res<ButtonInput<KeyCode>>,
-    player: Query<&Transform, With<Player>>,
-    camera: Query<&Transform, With<PlayerCamera>>,
-    settings: Res<PlayerSettings>,
-    active: Res<ActiveSave>,
-    world: Res<WorldState>,
-    party: Res<Party>,
-    clock: Res<GameTime>,
+    session: LiveSession,
     mut ui: ResMut<UiState>,
     time: Res<Time>,
     transition: Option<Res<crate::prepare::loading::LoadRequest>>,
@@ -114,7 +133,7 @@ pub(in crate::game) fn quicksave(
     if !keys.just_pressed(KeyCode::F5) || transition.is_some() {
         return;
     }
-    let (Ok(transform), Ok(camera)) = (player.single(), camera.single()) else {
+    let (Ok(transform), Ok(camera)) = (session.player.single(), session.camera.single()) else {
         return;
     };
     let now = chrono::Local::now();
@@ -125,15 +144,13 @@ pub(in crate::game) fn quicksave(
     let result = std::fs::create_dir_all(dir)
         .map_err(Box::<dyn Error>::from)
         .and_then(|()| {
-            active.save_as(
+            session.active.save_as(
                 &path,
                 &name,
-                &world,
-                &party,
-                &clock,
-                transform,
-                settings.eye_height,
-                pitch,
+                &session.world,
+                &session.party,
+                &session.clock,
+                Pose::from_camera(transform, session.settings.eye_height, pitch),
             )
         });
     match result {
@@ -187,13 +204,37 @@ fn f5_publishes_a_loadable_slot_only_in_world_mode() {
     assert!((reloaded.pitch() - 0.25).abs() < 0.002);
     assert_eq!(reloaded.party.position[0], 23);
     let mut restored = Party::default();
-    super::load::populate_state_from_save(
-        &reloaded,
-        &mut WorldState::default(),
-        &mut restored,
-        &mut GameTime::default(),
-    );
+    let mut world = WorldState::default();
+    let mut clock = GameTime::default();
+    super::load::populate_state_from_save(&reloaded, &mut world, &mut restored, &mut clock);
     assert_eq!(restored.active, 2);
+
+    // Re-saving a loaded OpenMM slot must replace, not append, its extension.
+    let next = dir.join("second.mm6");
+    world.game_vars.gold = 991;
+    world.game_vars.map_vars[0] = 42;
+    restored.active = 1;
+    reloaded
+        .save_as(
+            &next,
+            "Second",
+            &world,
+            &restored,
+            &clock,
+            Pose::from_camera(&Transform::IDENTITY, 0., 0.),
+        )
+        .unwrap();
+    let second = ActiveSave::from_file(next.clone()).unwrap();
+    super::load::populate_state_from_save(&second, &mut world, &mut restored, &mut clock);
+    assert_eq!(restored.active, 1);
+    assert_eq!(world.game_vars.gold, 991);
+    assert_eq!(world.game_vars.map_vars[0], 42);
+    assert_eq!(second.header.playing_time, reloaded.header.playing_time);
+    assert_eq!(
+        ActiveSave::from_file(path.clone()).unwrap().header.save_name,
+        reloaded.header.save_name
+    );
+    std::fs::remove_file(next).unwrap();
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
@@ -221,7 +262,14 @@ fn native_slot_corpus() {
         let transform = Transform::from_translation(active.spawn_position + Vec3::Y * 80.)
             .with_rotation(Quat::from_rotation_y(active.spawn_yaw));
         active
-            .save_as(&path, "Test", &world, &party, &clock, &transform, 80., active.pitch())
+            .save_as(
+                &path,
+                "Test",
+                &world,
+                &party,
+                &clock,
+                Pose::from_camera(&transform, 80., active.pitch()),
+            )
             .unwrap();
         let check = ActiveSave::from_file(path.clone()).unwrap();
         let before = SaveFile::open(&src).unwrap();

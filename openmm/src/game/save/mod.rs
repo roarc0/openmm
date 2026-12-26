@@ -182,9 +182,7 @@ fn live_quicksave_and_reload() {
             &world,
             &party,
             &clock,
-            &Transform::from_xyz(24., 101., -59.),
-            80.,
-            0.0,
+            write::Pose::from_camera(&Transform::from_xyz(24., 101., -59.), 80., 0.),
         )
         .unwrap();
     let mut saved = ActiveSave::from_file(path.clone()).unwrap();
