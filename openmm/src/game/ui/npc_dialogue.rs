@@ -20,12 +20,15 @@ pub struct NpcDialoguePlugin;
 
 impl Plugin for NpcDialoguePlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<hire::Command>().add_systems(
-            Update,
-            (hire::handle, hire::portraits)
-                .chain()
-                .run_if(in_state(crate::GameState::Game)),
-        );
+        app.init_resource::<hire::HireDay>()
+            .add_systems(OnEnter(crate::GameState::Game), hire::on_enter)
+            .add_message::<hire::Command>()
+            .add_systems(
+                Update,
+                (hire::reset_daily, hire::handle, hire::portraits)
+                    .chain()
+                    .run_if(in_state(crate::GameState::Game)),
+            );
         app.add_systems(
             Update,
             (swap_npc_portrait, wrap_dialogue)

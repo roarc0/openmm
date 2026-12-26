@@ -163,3 +163,91 @@ fn divide_gold(amount: i32, professions: [u16; 2], costs: i64) -> (i32, i32) {
     };
     (total as i32, fee as i32)
 }
+
+/// MM6.exe 0x4A2AB0 dispatches profession actions using the table at 0x4A2EFC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HireAction {
+    Heal { keep_conditions: u32 },
+    PrepareFood(i32),
+}
+
+const USED: usize = 0x34;
+
+impl SaveParty {
+    /// 0x4A4021 marks the action as used in the native 0x3c-byte NPC record.
+    pub fn hire_action(&self, slot: usize) -> Option<HireAction> {
+        let npc = self.hireling(slot)?;
+        let offset = RECORDS + slot * SIZE + USED;
+        if self.raw[offset..offset + 4] != [0; 4] {
+            return None;
+        }
+        // Expert healers preserve death, stone and eradication (0x4A2B00).
+        Some(match npc.profession {
+            10 => HireAction::Heal {
+                keep_conditions: u32::MAX,
+            },
+            11 => HireAction::Heal {
+                keep_conditions: 0b111 << 14,
+            },
+            12 => HireAction::Heal { keep_conditions: 0 },
+            33 => HireAction::PrepareFood(1),
+            34 => HireAction::PrepareFood(2),
+            _ => return None,
+        })
+    }
+
+    /// Check the live slot again at click time. A full pack leaves the action available.
+    pub fn use_hire_action(&mut self, slot: usize, food: i32) -> Result<Option<HireAction>, Label> {
+        let Some(action) = self.hire_action(slot) else {
+            return Ok(None);
+        };
+        if let HireAction::PrepareFood(amount) = action {
+            // 0x4A2BA4 and 0x4A2BC5 share a cap of fourteen days.
+            if !(0..14).contains(&food) {
+                return Err(Label::Full);
+            }
+            self.food = (food + amount).min(14);
+        }
+        let offset = RECORDS + slot * SIZE + USED;
+        self.raw[offset..offset + 4].copy_from_slice(&1u32.to_le_bytes());
+        Ok(Some(action))
+    }
+
+    pub fn reset_hire_actions(&mut self) {
+        for slot in 0..2 {
+            let at = RECORDS + slot * SIZE + USED;
+            self.raw[at..at + 4].fill(0);
+        }
+    }
+}
+
+#[test]
+fn hire_actions_survive_saves_and_reset_per_slot() {
+    let mut party = SaveParty::parse(&[0; super::PARTY_BIN_SIZE]);
+    let mut gold = 10000;
+    let mut npc = Hireling {
+        name: "Ada".into(),
+        portrait: 81,
+        profession: 34,
+    };
+    party.recruit(&npc, 400, &mut gold).unwrap();
+    npc.profession = 11;
+    party.recruit(&npc, 2000, &mut gold).unwrap();
+    assert!(matches!(party.use_hire_action(0, 14), Err(Label::Full)));
+    assert_eq!(party.use_hire_action(0, 13).unwrap(), Some(HireAction::PrepareFood(2)));
+    let mut loaded = SaveParty::parse(&party.to_bytes());
+    assert_eq!(loaded.food, 14);
+    assert_eq!(loaded.use_hire_action(0, 1).unwrap(), None);
+    assert_eq!(
+        loaded.hire_action(1),
+        Some(HireAction::Heal {
+            keep_conditions: 0b111 << 14
+        })
+    );
+    loaded.reset_hire_actions();
+    assert_eq!(loaded.use_hire_action(0, 1).unwrap(), Some(HireAction::PrepareFood(2)));
+    assert_eq!(loaded.food, 3);
+    loaded.dismiss(0);
+    assert_eq!(loaded.hire_action(0), None);
+    assert_eq!(loaded.hire_action(2), None);
+}

@@ -185,6 +185,9 @@ impl PropertySource for NpcProfile {
         if path == "invitation" {
             return self.hire_label.clone();
         }
+        if self.follower.is_some() && path == "topic_0" {
+            return self.action_text.clone();
+        }
         if self.recruiting {
             if path == "topic_0" {
                 return self.more_label.clone();

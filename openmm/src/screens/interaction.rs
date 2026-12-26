@@ -760,6 +760,12 @@ pub(super) fn process_pending_actions(
                         continue;
                     };
                     use crate::game::events::houses::HouseAction;
+                    if npc.follower.is_some() && matches!(action, Action::NpcTopic(0)) {
+                        params
+                            .hire_commands
+                            .write(crate::game::ui::npc_dialogue::hire::Command::UseAbility);
+                        continue;
+                    }
                     if npc.recruiting && !matches!(action, Action::MoreDialogue) {
                         if matches!(action, Action::NpcTopic(0)) {
                             params
