@@ -1,5 +1,5 @@
 //! House sounds follow a visit, including any nested resident dialogue.
-use super::{Cue, GameAssets, HouseProfile, Party, PlayUiSoundEvent, Reaction, UiMode, UiState, WorldState};
+use super::{Cue, Feedback, FeedbackSound, GameAssets, HouseProfile, Party, Reaction, UiMode, UiState, WorldState};
 use crate::game::{player::party::creation::SplitMix64, save::ActiveSave};
 use bevy::prelude::*;
 
@@ -27,7 +27,7 @@ pub(crate) fn update(
     context: VisitContext,
     assets: Res<GameAssets>,
     time: Res<Time>,
-    mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
+    mut sounds: Feedback,
     mut reactions: MessageWriter<Reaction>,
 ) {
     let VisitContext {
@@ -38,13 +38,6 @@ pub(crate) fn update(
         house,
     } = context;
     let now = time.elapsed_secs_f64();
-    let mut play = |sound_id| {
-        if let Some(writer) = sounds.as_mut()
-            && assets.dsounds().is_some_and(|t| t.get_by_id(sound_id).is_some())
-        {
-            writer.write(PlayUiSoundEvent { sound_id });
-        }
-    };
     let movie = |id| {
         let db = assets.data().houses.as_ref()?;
         db.movies.get(&db.houses.get(&id)?.picture_id)
@@ -63,7 +56,7 @@ pub(crate) fn update(
         }
         visit.inside = Some((id, house.traded));
         visit.reply = None;
-        play(6); // 0x43e0da, enter
+        sounds.play(FeedbackSound::HouseEntered); // 0x43e0da, enter
         // The route check at 0x43c770 suppresses the greeting on days without departures.
         if (48..=68).contains(&id) && house.services.is_empty() {
             return;
@@ -75,9 +68,7 @@ pub(crate) fn update(
                 .as_ref()
                 .and_then(|db| db.services.guild_award(id))
                 .is_some_and(|award| !save.party.characters[party.active].has_guild_award(award));
-            if let Some(line) = if denied { m.guild_refusal() } else { m.enter_sound() } {
-                play(line);
-            }
+            sounds.owner(if denied { m.guild_refusal() } else { m.enter_sound() });
         }
         if (204..=550).contains(&id) && party.capable(party.active) {
             reactions.write(Reaction::house(party.active, Cue::HelloHouse));
@@ -88,10 +79,8 @@ pub(crate) fn update(
             let (line, rude) = movie(id)
                 .map(|m| m.farewell(traded, state.game_vars.gold))
                 .unwrap_or_default();
-            if let Some(line) = line {
-                play(line);
-            }
-            play(7); // 0x42bd03, wooddrclose
+            sounds.owner(line);
+            sounds.play(FeedbackSound::HouseExited); // 0x42bd03, wooddrclose
             if rude {
                 let ready: Vec<_> = (0..party.members.len()).filter(|&i| party.capable(i)).collect();
                 if !ready.is_empty() {

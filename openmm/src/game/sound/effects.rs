@@ -1,6 +1,71 @@
 use bevy::{ecs::message::MessageReader, prelude::*};
 
 use super::SoundManager;
+use crate::{
+    assets::GameAssets,
+    screens::{FeedbackSound, runtime::ScreenLayers},
+};
+
+/// Resolve the outcome after the transaction, independently of the input device.
+/// The topmost screen with a binding wins, even when it deliberately mutes a cue.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct Feedback<'w> {
+    layers: Option<Res<'w, ScreenLayers>>,
+    assets: Res<'w, GameAssets>,
+    events: Option<MessageWriter<'w, PlayUiSoundEvent>>,
+}
+
+impl Feedback<'_> {
+    pub fn play(&mut self, cue: FeedbackSound) {
+        let Some(layers) = self.layers.as_deref() else { return };
+        let Some(name) = layers
+            .order
+            .iter()
+            .rev()
+            .find_map(|id| layers.screens.get(id)?.feedback_sounds.get(&cue))
+        else {
+            return;
+        };
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        if let Some(table) = self.assets.dsounds()
+            && let Some(writer) = self.events.as_mut()
+        {
+            if let Some(sound) = table.get_by_name(name) {
+                writer.write(PlayUiSoundEvent {
+                    sound_id: sound.sound_id,
+                });
+            } else {
+                warn!("No sound named {name:?} for {cue:?}");
+            }
+        }
+    }
+
+    /// Owner voices vary by building and come from the installed movie table.
+    pub fn owner(&mut self, id: Option<u32>) {
+        if let Some(sound_id) = id
+            && let Some(writer) = self.events.as_mut()
+            && self
+                .assets
+                .dsounds()
+                .is_some_and(|table| table.get_by_id(sound_id).is_some())
+        {
+            writer.write(PlayUiSoundEvent { sound_id });
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn test_hud() -> ScreenLayers {
+    let hud: crate::screens::Screen = ron::from_str(include_str!("../../../assets/screens/ingame.ron")).unwrap();
+    let mut layers = ScreenLayers::default();
+    layers.order.push(hud.id.clone());
+    layers.screens.insert(hud.id.clone(), hud);
+    layers
+}
+
 use crate::game::InGame;
 use crate::game::player::Player;
 

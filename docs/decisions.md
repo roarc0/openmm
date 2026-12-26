@@ -38,6 +38,10 @@ These are project policies and design targets. Implementation progress belongs i
 
 **Adopted for MM6.** House 47 uses its standard row and a separate deadline in openmm.ron. Its calculated native deadline and special stock would overlap guild 119. Reserve the native fields for the guild. Older checkpoints default to a first-visit refill for this store. Revisit this choice if an original save demonstrates a distinct native field. See [the refill check](mm6/checks.md#c20).
 
+## D07 · Bind transaction sounds to outcomes in screen RON
+
+**Adopted for MM6.** A shop click can fail or arrive twice. Rust checks the balance change per action and resolves the outcome through the mounted screens. The HUD supplies a DSounds name that individual screens can override or mute. This keeps mouse and controller feedback consistent. Use original tables when the sound varies by merchant or character. Revisit the screen lookup if feedback must play without a mounted HUD. See [building audio checks](mm6/checks.md#building-audio).
+
 ## New decision template
 
 Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

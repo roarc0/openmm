@@ -86,6 +86,7 @@ pub(super) fn load_screen_in(dir: &Path, id: &str) -> Result<Screen, String> {
                     screen.elements.push(element);
                 }
             }
+            screen.feedback_sounds.extend(extra.feedback_sounds);
             screen.keys.extend(extra.keys);
             screen.on_load.extend(extra.on_load);
             screen.on_close.extend(extra.on_close);

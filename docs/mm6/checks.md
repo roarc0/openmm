@@ -371,6 +371,8 @@ With intact GOG DLLs and two live PipeWire streams, loaded Warlord's Fortress an
 
 MM6.exe requests sound 6 at 0x43E0DA after successful entry and sound 7 at 0x42BD03 after the exit handler. The movie record supplies the type at byte 12 and sound group at byte 13. At 0x43C71C–0x43C7A5 guild membership and route availability affect the greeting, and houses 204–550 trigger reaction 84. The owner line uses 30000 + 100 × group + slot.
 
+The purchase path at 0x4A5164 calls the gold deduction routine at 0x487680. It requests sound 200 (`gold01`) at 0x4876C7. Sales at 0x4A54B0 and bank withdrawals at 0x49E627 call 0x487630, which requests the same sound. Deposits at 0x49E79E use the deduction routine. The house audio tests check one coin sound per purchase, silence on inspection and repeat attempts against empty stock, and replacement or muting through RON.
+
 The shop refusal paths at 0x4A5053 and 0x4A520C use slot 2. At 0x496310, types 1, 2 and 4 use slot 4 after trading. Without a trade they use slot 3 only above 10,000 carried gold and queue reaction 80 for a capable party member after 384 ticks. Types 3 and 22 use slot 3 after trading. Type 23 uses slot 3 on exit.
 
 `house_audio_follows_service_result_and_active_portrait` checks the active member on deposits (81 at 0x49E7C4), coach and ship departures (71 and 72 at 0x49D92F). Travel plays owner line 2 on departure and 3 when short of gold. The temple plays line 2 on insufficient gold (0x49DFB7 and 0x49E148). A successful donation triggers reaction 83 and a text reply. Training uses line 3 for missing experience and 4 for missing gold.
