@@ -1,11 +1,6 @@
-//! Side-effect event handlers — each handles a specific `GameEvent` variant
-//! that produces heavy side effects (Commands, image loading, map transitions).
-//
-// Each function handles a specific GameEvent variant that produces heavy
-// side effects (Commands, image loading, map transitions, view switching).
+//! EVT handlers that open a screen or transfer the party between maps.
 
 use bevy::prelude::*;
-use bevy::window::{CursorOptions, PrimaryWindow};
 
 use openmm_data::utils::MapName;
 
@@ -20,9 +15,8 @@ use crate::game::state::WorldState;
 use crate::game::ui::{self, HouseProfile, UiMode, UiState};
 use crate::prepare::loading::LoadRequest;
 
-use super::events::MapEvents;
 use super::scripting::EventQueue;
-use super::scripting::dispatch::{AudioParams, MapEntityParams, TransitionParams};
+use super::scripting::dispatch::{EventFeedback, EventOutput, EventSources, MapEntityParams, TransitionParams};
 
 /// Show the autonote text in the footer when a note is newly acquired.
 pub(super) fn show_autonote_text(id: i32, assets: &GameAssets, ui: &mut UiState, time_secs: f64) {
@@ -60,15 +54,19 @@ pub(super) fn handle_speak_in_house(
     save: &crate::game::save::ActiveSave,
     house_id: u32,
     party: &crate::game::player::party::Party,
-    audio: &mut AudioParams,
+    feedback: &mut EventFeedback,
     vars: &crate::game::state::state::GameVariables,
-    game_assets: &GameAssets,
-    map_events: &Option<Res<MapEvents>>,
-    images: &mut Assets<Image>,
-    commands: &mut Commands,
-    ui: &mut UiState,
-    cursor_query: &mut Query<&mut CursorOptions, With<PrimaryWindow>>,
-    time: &Time,
+    EventSources {
+        game_assets,
+        map_events,
+    }: &EventSources,
+    EventOutput {
+        commands,
+        ui,
+        images,
+        cursor_query,
+        time,
+    }: &mut EventOutput,
 ) {
     let events = map_events.as_deref();
     let houses = events.and_then(|me| me.houses.as_deref());
@@ -76,13 +74,13 @@ pub(super) fn handle_speak_in_house(
         warn!("No house record for {house_id}");
         return;
     };
-    if audio
+    if feedback
         .game_time
         .as_ref()
         .is_some_and(|clock| !entry.open_at(clock.hour()))
     {
         use super::reactions::{Cue, Reaction};
-        audio.reactions.write(Reaction::house(party.active, Cue::Closed));
+        feedback.reactions.write(Reaction::house(party.active, Cue::Closed));
         ui.footer.set_status(
             &entry.closed_message(&game_assets.data().text),
             2.,
@@ -95,12 +93,12 @@ pub(super) fn handle_speak_in_house(
     commands.insert_resource(ui::BuildingScreen(screen_name.to_owned()));
     let movie = houses.and_then(|h| h.movies.get(&entry.picture_id));
     if let Some(sound_id) = movie.and_then(|m| m.enter_sound())
-        && audio
+        && feedback
             .sound_manager
             .as_ref()
             .is_some_and(|sm| sm.dsounds.get_by_id(sound_id).is_some())
     {
-        audio.ui_sound.try_write(PlayUiSoundEvent { sound_id });
+        feedback.ui_sound.try_write(PlayUiSoundEvent { sound_id });
     }
     let portrait = u32::try_from(entry.owner_picture)
         .ok()
@@ -125,7 +123,7 @@ pub(super) fn handle_speak_in_house(
         game_assets,
         vars,
         party,
-        audio.game_time.as_deref(),
+        feedback.game_time.as_deref(),
         save,
     );
     commands.insert_resource(profile);
@@ -138,16 +136,22 @@ pub(super) fn handle_speak_in_house(
     }
 }
 
+pub(super) struct Destination<'a> {
+    pub map_name: &'a str,
+    pub position: [i32; 3],
+    pub direction: i32,
+}
+
 /// Handle MoveToMap: same-map teleport or cross-map transition.
 /// Always clears the event queue and terminates the current sequence.
 pub(super) fn handle_move_to_map(
-    map_name: &str,
-    x: i32,
-    y: i32,
-    z: i32,
-    direction: i32,
+    Destination {
+        map_name,
+        position: [x, y, z],
+        direction,
+    }: Destination,
     event_queue: &mut EventQueue,
-    audio: &mut AudioParams,
+    feedback: &mut EventFeedback,
     entities: &mut MapEntityParams,
     transition: &mut TransitionParams,
     world_state: &mut WorldState,
@@ -158,10 +162,10 @@ pub(super) fn handle_move_to_map(
     // The original MM6 engine hardcodes playing the teleport sound here
     // (there is no PlaySound step in the EVT data for MoveToMap events).
     if !map_name.chars().any(|c| c.is_ascii_alphabetic()) {
-        if let Some(ref sm) = audio.sound_manager
+        if let Some(ref sm) = feedback.sound_manager
             && let Some(s) = sm.dsounds.get_by_name("teleport")
         {
-            audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: s.sound_id });
+            feedback.ui_sound.try_write(PlayUiSoundEvent { sound_id: s.sound_id });
         }
         if let Ok(mut tf) = entities.player.single_mut() {
             apply_teleport(&mut tf, [x, y, z], direction, entities.player_settings.eye_height);
@@ -216,23 +220,28 @@ fn profession_day(monday_first: u32) -> u32 {
 /// Handle SpeakNPC: prepare NPC dialogue portrait and profile, switch to dialogue view.
 pub(super) fn handle_speak_npc(
     npc_id: i32,
-    game_assets: &GameAssets,
-    map_events: &Option<Res<MapEvents>>,
-    images: &mut Assets<Image>,
-    commands: &mut Commands,
-    ui: &mut UiState,
-    cursor_query: &mut Query<&mut CursorOptions, With<PrimaryWindow>>,
-    audio: &AudioParams,
+    EventSources {
+        game_assets,
+        map_events,
+    }: &EventSources,
+    EventOutput {
+        commands,
+        ui,
+        images,
+        cursor_query,
+        ..
+    }: &mut EventOutput,
+    feedback: &EventFeedback,
     world_state: &WorldState,
     speaker: &crate::game::player::party::member::PartyMember,
 ) {
     // day_of_week: GameTime uses 0=Monday epoch; proftext uses 0=Sunday.
-    let dow = audio
+    let dow = feedback
         .game_time
         .as_ref()
         .map(|gt| profession_day(gt.day_of_week()))
         .unwrap_or(0);
-    let hour = audio.game_time.as_ref().map(|gt| gt.hour()).unwrap_or(9);
+    let hour = feedback.game_time.as_ref().map(|gt| gt.hour()).unwrap_or(9);
     if let Some((portrait, mut profile)) = npc_dialogue::prepare_npc_dialogue(
         npc_id,
         map_events,

@@ -23,7 +23,30 @@ use super::{progress, queue::EventQueue};
 use crate::game::events::event_handlers;
 use crate::game::events::events::MapEvents;
 
-/// Bundles save + state transition to stay within Bevy's 16-param system limit.
+/// Assets and map programs used by EVT and dialogue handlers.
+#[derive(SystemParam)]
+pub(crate) struct EventSources<'w> {
+    pub game_assets: Res<'w, GameAssets>,
+    pub map_events: Option<Res<'w, MapEvents>>,
+}
+
+/// Deferred world changes, screen state and the real-time clock for UI messages.
+#[derive(SystemParam)]
+pub(crate) struct EventOutput<'w, 's> {
+    pub commands: Commands<'w, 's>,
+    pub ui: ResMut<'w, UiState>,
+    pub images: ResMut<'w, Assets<Image>>,
+    pub cursor_query: Query<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
+    pub time: Res<'w, Time>,
+}
+
+#[derive(SystemParam)]
+pub(crate) struct Campaign<'w> {
+    world_state: ResMut<'w, crate::game::state::WorldState>,
+    party: ResMut<'w, Party>,
+    transition: TransitionParams<'w>,
+}
+
 #[derive(SystemParam)]
 pub(crate) struct TransitionParams<'w> {
     pub active_save: ResMut<'w, crate::game::save::ActiveSave>,
@@ -34,6 +57,7 @@ pub(crate) struct TransitionParams<'w> {
 /// Wraps the decoration sprite-swap query and actor visibility/flag query.
 #[derive(SystemParam)]
 pub(crate) struct MapEntityParams<'w, 's> {
+    pub doors: Option<ResMut<'w, crate::game::map::indoor::BlvDoors>>,
     pub lights: Query<'w, 's, (&'static crate::game::map::indoor::IndoorLight, &'static mut PointLight)>,
     pub decorations: Query<'w, 's, (Entity, &'static DecorationInfo)>,
     pub actors: Query<'w, 's, (&'static mut Actor, &'static mut Visibility)>,
@@ -41,9 +65,9 @@ pub(crate) struct MapEntityParams<'w, 's> {
     pub player_settings: Res<'w, crate::game::player::PlayerSettings>,
 }
 
-/// Bundles audio + mesh assets + game_time to stay within Bevy's 16-param limit.
+/// Dialogue profiles, game clock and feedback channels used by event scripts.
 #[derive(SystemParam)]
-pub(crate) struct AudioParams<'w> {
+pub(crate) struct EventFeedback<'w> {
     pub reactions: MessageWriter<'w, Reaction>,
     pub spatial_sound: Option<MessageWriter<'w, crate::game::sound::effects::PlayOnceSoundEvent>>,
     pub ui_sound: Option<bevy::ecs::message::MessageWriter<'w, PlayUiSoundEvent>>,
@@ -54,6 +78,15 @@ pub(crate) struct AudioParams<'w> {
     pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
     pub registry: Option<Res<'w, crate::screens::PropertyRegistry>>,
     pub fonts: Res<'w, crate::screens::fonts::GameFonts>,
+}
+
+impl EventFeedback<'_> {
+    fn minutes(&self, save: &crate::game::save::ActiveSave) -> u64 {
+        self.game_time.as_ref().map_or_else(
+            || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+            |clock| clock.total_minutes(),
+        )
+    }
 }
 
 /// Macro for concise stub logging in event arms.
@@ -113,21 +146,21 @@ pub(crate) fn dispatch_on_map_reload(map_events: Option<Res<MapEvents>>, mut eve
 pub(crate) fn process_events(
     mut random: Local<Option<crate::game::player::party::creation::SplitMix64>>,
     mut event_queue: ResMut<EventQueue>,
-    map_events: Option<Res<MapEvents>>,
-    game_assets: Res<GameAssets>,
-    mut images: ResMut<Assets<Image>>,
-    mut commands: Commands,
-    mut ui: ResMut<UiState>,
-    mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>,
-    mut transition: TransitionParams,
-    mut blv_doors: Option<ResMut<crate::game::map::indoor::BlvDoors>>,
-    mut audio: AudioParams,
-    mut world_state: ResMut<crate::game::state::WorldState>,
-    mut party: ResMut<Party>,
-    time: Res<Time>,
+    sources: EventSources,
+    mut output: EventOutput,
+    Campaign {
+        mut world_state,
+        mut party,
+        mut transition,
+    }: Campaign,
+    mut feedback: EventFeedback,
     mut entities: MapEntityParams,
 ) {
-    if ui.mode == crate::game::ui::UiMode::EventPrompt {
+    let EventSources {
+        game_assets,
+        map_events,
+    } = &sources;
+    if output.ui.mode == crate::game::ui::UiMode::EventPrompt {
         return;
     }
     let resumed = event_queue.resumed.take();
@@ -139,13 +172,13 @@ pub(crate) fn process_events(
         Some(cont.sequence)
     } else {
         let dialogue = event_queue.take_dialogue();
-        if ui.mode == crate::game::ui::UiMode::World {
+        if output.ui.mode == crate::game::ui::UiMode::World {
             event_queue.pop()
         } else {
             dialogue
                 .filter(|_| {
                     matches!(
-                        ui.mode,
+                        output.ui.mode,
                         crate::game::ui::UiMode::Building | crate::game::ui::UiMode::NpcDialogue
                     )
                 })
@@ -190,14 +223,14 @@ pub(crate) fn process_events(
                 &mut world_state.game_vars,
                 &mut party,
                 &mut transition.active_save,
-                &game_assets,
+                game_assets,
                 event,
-                audio.game_time.as_deref(),
+                feedback.game_time.as_deref(),
             )
         {
             use openmm_data::assets::portraits::{AWARD_REACTION, QUEST_REACTION, REWARD_SOUND};
             if matches!(*var, EvtVariable::NPCS | EvtVariable::HAS_NPC_PROFESSION)
-                && let Some(house) = audio.house.as_mut()
+                && let Some(house) = feedback.house.as_mut()
             {
                 house.refresh_residents(
                     map_events.as_deref().and_then(|e| e.npc_table.as_ref()),
@@ -205,7 +238,7 @@ pub(crate) fn process_events(
                 );
             }
             if changed && !reward_sound {
-                audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: REWARD_SOUND });
+                feedback.ui_sound.try_write(PlayUiSoundEvent { sound_id: REWARD_SOUND });
                 reward_sound = true;
             }
             if changed
@@ -218,14 +251,14 @@ pub(crate) fn process_events(
                     AWARD_REACTION
                 };
                 for member in party.target_indices(party.active_target) {
-                    audio.reactions.write(Reaction {
+                    feedback.reactions.write(Reaction {
                         member,
                         kind: Kind::Animation(cue),
                     });
                 }
             }
             if !changed && *var == EvtVariable::INVENTORY && !matches!(event, GameEvent::Subtract { .. }) {
-                audio
+                feedback
                     .reactions
                     .write(Reaction::house(party.active, crate::game::events::reactions::Cue::Full));
                 return;
@@ -236,36 +269,36 @@ pub(crate) fn process_events(
             // ── UI / feedback ────────────────────────────────────────
             GameEvent::Hint { str_id, text } => {
                 debug!("Hint(id={}): {}", str_id, text);
-                let mut resolved = if let Some(ref reg) = audio.registry {
+                let mut resolved = if let Some(ref reg) = feedback.registry {
                     crate::screens::interpolate(text, reg).into_owned()
                 } else {
                     text.clone()
                 };
                 // Fallback for $ placeholders
-                if let Some(ref gt) = audio.game_time {
+                if let Some(ref gt) = feedback.game_time {
                     resolved = resolved.replace("$currentTime", &gt.format_full());
                     resolved = resolved.replace("$current_date", &gt.format_datetime());
                 }
-                ui.footer.set(&resolved);
+                output.ui.footer.set(&resolved);
             }
             GameEvent::StatusText { str_id, text } => {
                 debug!("StatusText(id={}): {}", str_id, text);
-                ui.footer.set_status(text, 2.0, time.elapsed_secs_f64());
+                output.ui.footer.set_status(text, 2.0, output.time.elapsed_secs_f64());
             }
             GameEvent::LocationName { str_id, text } => {
                 debug!("LocationName(id={}): {}", str_id, text);
-                ui.footer.set_status(text, 2.0, time.elapsed_secs_f64());
+                output.ui.footer.set_status(text, 2.0, output.time.elapsed_secs_f64());
             }
             GameEvent::ShowMessage { str_id, text } => {
                 debug!("ShowMessage(id={}): {}", str_id, text);
                 message.clone_from(text);
-                if ui.mode == crate::game::ui::UiMode::NpcDialogue
-                    && let Some(profile) = audio.npc.as_mut()
+                if output.ui.mode == crate::game::ui::UiMode::NpcDialogue
+                    && let Some(profile) = feedback.npc.as_mut()
                 {
                     profile.greeting_text = Some(text.clone());
                 } else {
                     if !steps[pc..].iter().any(|s| matches!(s.event, GameEvent::PressAnyKey)) {
-                        ui.footer.set_status(text, 4.0, time.elapsed_secs_f64());
+                        output.ui.footer.set_status(text, 4.0, output.time.elapsed_secs_f64());
                     }
                 }
             }
@@ -274,7 +307,7 @@ pub(crate) fn process_events(
                     && let Ok(id) = u8::try_from(*expression)
                 {
                     for member in party.target_indices(target) {
-                        audio.reactions.write(Reaction {
+                        feedback.reactions.write(Reaction {
                             member,
                             kind: Kind::Expression(id),
                         });
@@ -284,7 +317,7 @@ pub(crate) fn process_events(
             GameEvent::CharacterAnimation { player, anim_id } => {
                 if let Some(target) = openmm_data::enums::EvtTargetCharacter::from_u8(*player) {
                     for member in party.target_indices(target) {
-                        audio.reactions.write(Reaction {
+                        feedback.reactions.write(Reaction {
                             member,
                             kind: Kind::Animation(*anim_id),
                         });
@@ -296,14 +329,14 @@ pub(crate) fn process_events(
                 warn!("PlayVideo('{}') — not yet wired to screen runtime", name);
             }
             GameEvent::PressAnyKey => {
-                if !message.is_empty() && ui.mode == crate::game::ui::UiMode::World {
+                if !message.is_empty() && output.ui.mode == crate::game::ui::UiMode::World {
                     let mut cont = super::prompt::Continuation {
                         sequence,
                         target: party.active_target,
                         message,
                     };
                     cont.sequence.entry = pc;
-                    cont.display(&mut ui, &audio.fonts);
+                    cont.display(&mut output.ui, &feedback.fonts);
                     event_queue.waiting = Some(cont);
                     return;
                 }
@@ -312,7 +345,7 @@ pub(crate) fn process_events(
             // ── Sound ────────────────────────────────────────────────
             GameEvent::PlaySoundAt { sound_id, x, y } if (*x, *y) != (0, 0) => {
                 if let Ok(player) = entities.player.single() {
-                    audio
+                    feedback
                         .spatial_sound
                         .try_write(crate::game::sound::effects::PlayOnceSoundEvent {
                             sound_id: *sound_id,
@@ -321,7 +354,7 @@ pub(crate) fn process_events(
                 }
             }
             GameEvent::PlaySound { sound_id } | GameEvent::PlaySoundAt { sound_id, .. } => {
-                audio.ui_sound.try_write(PlayUiSoundEvent { sound_id: *sound_id });
+                feedback.ui_sound.try_write(PlayUiSoundEvent { sound_id: *sound_id });
             }
 
             // ── Navigation / doors / houses ──────────────────────────
@@ -330,37 +363,29 @@ pub(crate) fn process_events(
                     &transition.active_save,
                     *house_id,
                     &party,
-                    &mut audio,
+                    &mut feedback,
                     &world_state.game_vars,
-                    &game_assets,
-                    &map_events,
-                    &mut images,
-                    &mut commands,
-                    &mut ui,
-                    &mut cursor_query,
-                    &time,
+                    &sources,
+                    &mut output,
                 );
             }
             GameEvent::OpenChest { id } => {
-                let now = audio.game_time.as_ref().map_or_else(
-                    || transition.active_save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
-                    |clock| clock.total_minutes(),
-                );
+                let now = feedback.minutes(&transition.active_save);
                 if !crate::game::events::chest::open(
                     *id,
                     &world_state.map.name,
                     &mut transition.active_save,
                     &mut party,
-                    &game_assets,
+                    game_assets,
                     now,
                     random,
-                    &mut audio.reactions,
-                    &mut audio.ui_sound,
-                    &mut commands,
+                    &mut feedback.reactions,
+                    &mut feedback.ui_sound,
+                    &mut output.commands,
                 ) {
                     return;
                 }
-                crate::game::ui::set_ui_mode(&mut ui, &mut cursor_query, crate::game::ui::UiMode::Chest);
+                crate::game::ui::set_ui_mode(&mut output.ui, &mut output.cursor_query, crate::game::ui::UiMode::Chest);
             }
             GameEvent::MoveToMap {
                 x,
@@ -371,23 +396,23 @@ pub(crate) fn process_events(
                 ..
             } => {
                 event_handlers::handle_move_to_map(
-                    map_name,
-                    *x,
-                    *y,
-                    *z,
-                    *direction,
+                    event_handlers::Destination {
+                        map_name,
+                        position: [*x, *y, *z],
+                        direction: *direction,
+                    },
                     &mut event_queue,
-                    &mut audio,
+                    &mut feedback,
                     &mut entities,
                     &mut transition,
                     &mut world_state,
-                    &mut commands,
+                    &mut output.commands,
                 );
                 return; // MoveToMap always terminates the sequence
             }
             GameEvent::ChangeDoorState { door_id, action } => {
                 debug!("ChangeDoorState door_id={} action={}", door_id, action);
-                if let Some(ref mut doors) = blv_doors {
+                if let Some(ref mut doors) = entities.doors {
                     crate::game::map::indoor::trigger_door(doors, *door_id as u32, action.as_u8());
                 }
             }
@@ -403,7 +428,7 @@ pub(crate) fn process_events(
                     &world_state.game_vars,
                     &party,
                     &transition.active_save,
-                    audio.game_time.as_deref(),
+                    feedback.game_time.as_deref(),
                     *var,
                     *value,
                 ) && !execute_conditional_jump(steps, &mut pc, *jump_step, "Compare true")
@@ -477,7 +502,7 @@ pub(crate) fn process_events(
                         let text = text
                             .replacen("%lu", &total.to_string(), 1)
                             .replacen("%lu", &fee.to_string(), 1);
-                        ui.footer.set_status(&text, 2.0, time.elapsed_secs_f64());
+                        output.ui.footer.set_status(&text, 2.0, output.time.elapsed_secs_f64());
                     }
                     total - fee
                 } else {
@@ -486,10 +511,19 @@ pub(crate) fn process_events(
                 variables::add_variable(&mut world_state.game_vars, &mut party, *var, credit);
                 if is_pickup && !reward_sound {
                     reward_sound = true;
-                    event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
+                    event_handlers::play_ui_sound_named(
+                        "Quest",
+                        feedback.sound_manager.as_deref(),
+                        &mut feedback.ui_sound,
+                    );
                 }
                 if show_note {
-                    event_handlers::show_autonote_text(*value, &game_assets, &mut ui, time.elapsed_secs_f64());
+                    event_handlers::show_autonote_text(
+                        *value,
+                        game_assets,
+                        &mut output.ui,
+                        output.time.elapsed_secs_f64(),
+                    );
                 }
             }
             GameEvent::Subtract { var, value } => {
@@ -500,7 +534,12 @@ pub(crate) fn process_events(
                     *var == EvtVariable::AUTONOTES_BITS && *value != 0 && !world_state.game_vars.has_autonote(*value);
                 variables::set_variable(&mut world_state.game_vars, &mut party, *var, *value);
                 if show_note {
-                    event_handlers::show_autonote_text(*value, &game_assets, &mut ui, time.elapsed_secs_f64());
+                    event_handlers::show_autonote_text(
+                        *value,
+                        game_assets,
+                        &mut output.ui,
+                        output.time.elapsed_secs_f64(),
+                    );
                 }
             }
 
@@ -508,7 +547,9 @@ pub(crate) fn process_events(
             GameEvent::SetFacetBitOutdoors { .. } | GameEvent::SetFacesBit { .. } | GameEvent::SetTexture { .. } => {
                 let map = world_state.map.name.to_string();
                 world_state.game_vars.map_effects.entry(map).or_default().record(event);
-                commands.insert_resource(crate::game::map::indoor::effects::Refresh);
+                output
+                    .commands
+                    .insert_resource(crate::game::map::indoor::effects::Refresh);
             }
             GameEvent::ToggleActorGroupFlag { group_id, flag, on } => {
                 let flag = *flag as u32;
@@ -538,7 +579,9 @@ pub(crate) fn process_events(
             }
 
             // ── World / decoration operations ────────────────────────
-            GameEvent::SetSnow { effect, on } => crate::game::rendering::snow::Snow::set(&mut commands, *effect, *on),
+            GameEvent::SetSnow { effect, on } => {
+                crate::game::rendering::snow::Snow::set(&mut output.commands, *effect, *on)
+            }
             GameEvent::SetSprite {
                 decoration_id,
                 visibility,
@@ -548,7 +591,7 @@ pub(crate) fn process_events(
                     super::decorations::update(
                         &mut world_state,
                         &entities.decorations,
-                        &mut commands,
+                        &mut output.commands,
                         index,
                         |change| change.swap(*visibility, sprite_name),
                     );
@@ -563,7 +606,7 @@ pub(crate) fn process_events(
                     "SetTextureOutdoors: model={} facet={} tex='{}'",
                     model, facet, texture_name
                 );
-                audio.texture_outdoors.write(ApplyTextureOutdoors {
+                feedback.texture_outdoors.write(ApplyTextureOutdoors {
                     model: *model,
                     facet: *facet,
                     texture_name: texture_name.clone(),
@@ -591,7 +634,7 @@ pub(crate) fn process_events(
                     *on,
                     &world_state.map.name,
                     &mut transition.active_save,
-                    &game_assets,
+                    game_assets,
                 );
             }
             GameEvent::StopAnimation { decoration_id } => {
@@ -602,13 +645,9 @@ pub(crate) fn process_events(
             GameEvent::SpeakNPC { npc_id } => {
                 event_handlers::handle_speak_npc(
                     *npc_id,
-                    &game_assets,
-                    &map_events,
-                    &mut images,
-                    &mut commands,
-                    &mut ui,
-                    &mut cursor_query,
-                    &audio,
+                    &sources,
+                    &mut output,
+                    &feedback,
                     &world_state,
                     &party.members[party.active],
                 );
@@ -622,11 +661,11 @@ pub(crate) fn process_events(
                     .game_vars
                     .npc_topics
                     .insert((*npc_id, *topic_index), *event_id);
-                if let Some(profile) = audio.npc.as_mut()
+                if let Some(profile) = feedback.npc.as_mut()
                     && profile.id == *npc_id
-                    && let Some(events) = &map_events
+                    && let Some(events) = map_events
                 {
-                    profile.refresh_topics(events, &game_assets, &world_state.game_vars);
+                    profile.refresh_topics(events, game_assets, &world_state.game_vars);
                 }
             }
             GameEvent::MoveNPC { npc_id, map_id } => {
@@ -638,7 +677,7 @@ pub(crate) fn process_events(
                     }
                 }
                 world_state.game_vars.npc_locations.insert(*npc_id, visible_location);
-                if let Some(house) = audio.house.as_mut() {
+                if let Some(house) = feedback.house.as_mut() {
                     house.refresh_residents(
                         map_events.as_deref().and_then(|e| e.npc_table.as_ref()),
                         &world_state.game_vars,
@@ -676,13 +715,10 @@ pub(crate) fn process_events(
                 );
             }
             GameEvent::CastSpell { .. } => {
-                let now = audio.game_time.as_ref().map_or_else(
-                    || transition.active_save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
-                    |clock| clock.total_minutes(),
-                );
+                let now = feedback.minutes(&transition.active_save);
                 if let Ok(player) = entities.player.single()
                     && let Some(sound_id) = crate::game::actors::trap::fire(
-                        &mut commands,
+                        &mut output.commands,
                         event,
                         game_assets.data(),
                         player.translation,
@@ -691,7 +727,7 @@ pub(crate) fn process_events(
                         now,
                     )
                 {
-                    audio.ui_sound.try_write(PlayUiSoundEvent { sound_id });
+                    feedback.ui_sound.try_write(PlayUiSoundEvent { sound_id });
                 }
             }
             GameEvent::ReceiveDamage {
@@ -702,10 +738,7 @@ pub(crate) fn process_events(
                 let Some(target) = openmm_data::enums::EvtTargetCharacter::from_u8(*player) else {
                     continue;
                 };
-                let now = audio.game_time.as_ref().map_or_else(
-                    || transition.active_save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
-                    |clock| clock.total_minutes(),
-                );
+                let now = feedback.minutes(&transition.active_save);
                 for i in party.target_indices(target) {
                     let damage = transition.active_save.party.resist_spell(
                         i,
@@ -718,7 +751,7 @@ pub(crate) fn process_events(
                     if damage > 0 {
                         let reaction =
                             crate::game::actors::damage::wound(&mut party, &mut transition.active_save, i, damage, now);
-                        audio.reactions.write(reaction);
+                        feedback.reactions.write(reaction);
                     }
                 }
             }
@@ -741,19 +774,21 @@ pub(crate) fn process_events(
                     &mut transition.active_save,
                     &mut world_state.game_vars,
                     &party,
-                    &game_assets,
+                    game_assets,
                     id.into(),
                 ) {
-                    audio
+                    feedback
                         .reactions
                         .write(Reaction::house(party.active, crate::game::events::reactions::Cue::Full));
                     return;
                 }
-                event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
+                event_handlers::play_ui_sound_named("Quest", feedback.sound_manager.as_deref(), &mut feedback.ui_sound);
                 info!("GiveItem: id={} str={} type={}", item_id, strength, item_type);
             }
             GameEvent::SummonObject { .. } => {
-                crate::game::actors::projectile::summon(&mut commands, event, game_assets.data(), |n| random.index(n))
+                crate::game::actors::projectile::summon(&mut output.commands, event, game_assets.data(), |n| {
+                    random.index(n)
+                })
             }
             GameEvent::RemoveItems { item_id, count } => {
                 info!("RemoveItems: id={} cnt={}", item_id, count);
@@ -819,7 +854,7 @@ pub(crate) fn process_events(
                 }
             }
             GameEvent::CheckSeason { season, jump_step } => {
-                let current = (audio.game_time.as_ref().map(|gt| gt.calendar_date().1).unwrap_or(1) - 1) / 3;
+                let current = (feedback.game_time.as_ref().map(|gt| gt.calendar_date().1).unwrap_or(1) - 1) / 3;
                 if current as i32 == *season
                     && !execute_conditional_jump(steps, &mut pc, *jump_step, "CheckSeason jump")
                 {
@@ -891,7 +926,7 @@ pub(crate) fn process_events(
                     super::decorations::update(
                         &mut world_state,
                         &entities.decorations,
-                        &mut commands,
+                        &mut output.commands,
                         index,
                         |change| change.redirect(*new_event_id),
                     );
@@ -904,7 +939,7 @@ pub(crate) fn process_events(
                     message,
                 };
                 cont.sequence.entry = pc;
-                cont.display(&mut ui, &audio.fonts);
+                cont.display(&mut output.ui, &feedback.fonts);
                 event_queue.waiting = Some(cont);
                 return;
             }

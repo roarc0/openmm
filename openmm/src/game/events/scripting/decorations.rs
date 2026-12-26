@@ -18,7 +18,7 @@ use crate::{
     },
     prepare::loading::{PreparedIndoorWorld, PreparedWorld},
 };
-use bevy::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*};
 use openmm_data::{evt::GameEvent, provider::decorations::DecorationEntry};
 use std::{collections::HashMap, sync::Arc};
 
@@ -40,7 +40,6 @@ impl Skins {
         images: &mut Assets<Image>,
         materials: &mut Assets<SpriteMaterial>,
     ) {
-        self.0.clear();
         let lod = game.lod();
         for step in evt.events.values().flatten() {
             let GameEvent::SetSprite { sprite_name, .. } = &step.event else {
@@ -123,37 +122,47 @@ pub(crate) struct Hidden;
 #[derive(Component)]
 pub(crate) struct Refresh;
 
-pub(super) fn initialize(
-    map: Res<CurrentMap>,
-    game: Res<GameAssets>,
-    mut world: ResMut<WorldState>,
-    indoor: Option<Res<PreparedIndoorWorld>>,
-    outdoor: Option<Res<PreparedWorld>>,
-) {
-    let entries = if map.0.is_indoor() {
-        indoor.as_ref().map(|p| &p.decorations)
-    } else {
-        outdoor.as_ref().map(|p| &p.decorations)
-    };
-    let Some(entries) = entries else { return };
-    world.game_vars.decorations.entry(map.0.to_string()).or_insert_with(|| {
-        let mut rng = SplitMix64::seeded();
-        entries
-            .iter()
-            .filter(|d| d.event_id == 0)
-            .filter_map(|d| {
-                let event = game.data().decoration_events.roll(d.declist_id, |n| rng.index(n))?;
-                Some((
-                    d.billboard_index,
-                    Change {
-                        event: Some(event),
-                        ..default()
-                    },
-                ))
-            })
-            .take(124)
-            .collect()
-    });
+#[derive(SystemParam)]
+pub(crate) struct DecorationMap<'w> {
+    current: Res<'w, CurrentMap>,
+    indoor: Option<Res<'w, PreparedIndoorWorld>>,
+    outdoor: Option<Res<'w, PreparedWorld>>,
+}
+
+impl DecorationMap<'_> {
+    fn entries(&self) -> Option<&openmm_data::assets::Decorations> {
+        if self.current.0.is_indoor() {
+            self.indoor.as_ref().map(|m| &m.decorations)
+        } else {
+            self.outdoor.as_ref().map(|m| &m.decorations)
+        }
+    }
+}
+
+pub(super) fn initialize(map: DecorationMap, game: Res<GameAssets>, mut world: ResMut<WorldState>) {
+    let Some(entries) = map.entries() else { return };
+    world
+        .game_vars
+        .decorations
+        .entry(map.current.0.to_string())
+        .or_insert_with(|| {
+            let mut rng = SplitMix64::seeded();
+            entries
+                .iter()
+                .filter(|d| d.event_id == 0)
+                .filter_map(|d| {
+                    let event = game.data().decoration_events.roll(d.declist_id, |n| rng.index(n))?;
+                    Some((
+                        d.billboard_index,
+                        Change {
+                            event: Some(event),
+                            ..default()
+                        },
+                    ))
+                })
+                .take(124)
+                .collect()
+        });
 }
 pub(super) fn update(
     world: &mut WorldState,
@@ -173,45 +182,54 @@ pub(super) fn update(
     }
 }
 
+#[derive(SystemParam)]
+pub(crate) struct DecorationAssets<'w> {
+    game: Res<'w, GameAssets>,
+    images: ResMut<'w, Assets<Image>>,
+    materials: ResMut<'w, Assets<SpriteMaterial>>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    cfg: Res<'w, crate::system::config::GameConfig>,
+}
+
+type ChangedDecorations<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut DecorationInfo,
+        &'static mut Visibility,
+        Option<&'static ChildOf>,
+        Option<&'static DecorationTrigger>,
+        Has<Refresh>,
+    ),
+    Or<(Added<DecorationInfo>, With<Refresh>)>,
+>;
+
 pub(crate) fn apply(
     mut commands: Commands,
-    map: Res<CurrentMap>,
+    map: DecorationMap,
     world: Res<WorldState>,
-    game: Res<GameAssets>,
-    mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<SpriteMaterial>>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    cfg: Res<crate::system::config::GameConfig>,
-    indoor: Option<Res<PreparedIndoorWorld>>,
-    outdoor: Option<Res<PreparedWorld>>,
+    DecorationAssets {
+        game,
+        mut images,
+        mut materials,
+        mut meshes,
+        cfg,
+    }: DecorationAssets,
     events: Option<Res<MapEvents>>,
     mut skins: Local<Skins>,
-    mut objects: Query<
-        (
-            Entity,
-            &mut DecorationInfo,
-            &mut Visibility,
-            Option<&ChildOf>,
-            Option<&DecorationTrigger>,
-            Has<Refresh>,
-        ),
-        Or<(Added<DecorationInfo>, With<Refresh>)>,
-    >,
+    mut objects: ChangedDecorations,
 ) {
-    if map.is_changed() || events.as_ref().is_some_and(|e| e.is_added()) {
+    if map.current.is_changed() || events.as_ref().is_some_and(|e| e.is_added()) {
         skins.0.clear();
         if let Some(evt) = events.as_ref().and_then(|e| e.evt.as_ref()) {
             skins.prepare(&game, evt, &mut images, &mut materials);
         }
     }
-    let changes = world.game_vars.decorations.get(&map.0.to_string());
+    let changes = world.game_vars.decorations.get(&map.current.0.to_string());
     let mut cache = DecSpriteCache::default();
     let mut sprite_cache = SpriteCache::default();
-    let entries = if map.0.is_indoor() {
-        indoor.as_ref().map(|m| &m.decorations)
-    } else {
-        outdoor.as_ref().map(|m| &m.decorations)
-    };
+    let entries = map.entries();
     for (entity, mut info, mut visibility, parent, trigger, refresh) in &mut objects {
         if refresh {
             commands.entity(entity).remove::<Refresh>();
