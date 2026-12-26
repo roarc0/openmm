@@ -30,12 +30,28 @@ pub fn mm6_fixed_normal_to_bevy(normal: [i32; 3]) -> [f32; 3] {
     ]
 }
 
-/// Convert an MM6 "binary radian" angle to f32 radians.
-///
-/// MM6 stores angles as 16-bit integers covering a full turn (`0..=65535` →
-/// `0..2π`). The argument is `i32` because EVT data uses 4-byte fields even
-/// though only the low 16 bits are meaningful. Used for billboard facing
-/// yaws, `MoveToMap` directions, and decoration orientations.
-pub fn mm6_binary_angle_to_radians(angle: i32) -> f32 {
-    (angle as f32) * std::f32::consts::TAU / 65536.0
+/// MM6 direction range: 0-2047 maps to a full circle (TAU radians).
+const MM6_DIRECTION_RANGE: f32 = 2048.0;
+
+/// Convert MM6 direction (0=east, 512=north, counterclockwise) to Bevy yaw.
+/// Bevy rotation_y: 0 = -Z (north), positive = counterclockwise from above.
+pub(crate) fn mm6_to_bevy_yaw(mm6_dir: i32) -> f32 {
+    (mm6_dir as f32) * std::f32::consts::TAU / MM6_DIRECTION_RANGE - std::f32::consts::FRAC_PI_2
+}
+
+/// Convert Bevy yaw back to MM6 direction (0-2047).
+pub(crate) fn bevy_to_mm6_direction(yaw: f32) -> i32 {
+    let raw = ((yaw + std::f32::consts::FRAC_PI_2) * MM6_DIRECTION_RANGE / std::f32::consts::TAU).round() as i32;
+    raw.rem_euclid(MM6_DIRECTION_RANGE as i32)
+}
+
+#[test]
+fn heading_roundtrips_and_points_along_the_map_axes() {
+    use bevy::prelude::*;
+    for dir in 0..2048 {
+        assert_eq!(bevy_to_mm6_direction(mm6_to_bevy_yaw(dir)), dir);
+    }
+    for (dir, expected) in [(0, Vec3::X), (512, Vec3::NEG_Z), (1024, Vec3::NEG_X), (1536, Vec3::Z)] {
+        assert!((Quat::from_rotation_y(mm6_to_bevy_yaw(dir)) * Vec3::NEG_Z).distance(expected) < 1e-5);
+    }
 }

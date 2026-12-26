@@ -9,7 +9,7 @@ use super::{
 use crate::prepare::build_indoor::{blv_face_normal, blv_face_verts, extract_blv_collision};
 use crate::{
     assets::GameAssets,
-    game::map::coords::{mm6_binary_angle_to_radians, mm6_position_to_bevy},
+    game::map::coords::{mm6_position_to_bevy, mm6_to_bevy_yaw},
 };
 
 /// Build indoor (BLV) geometry: meshes, doors, collision, clickable/touch/occluder faces,
@@ -374,9 +374,9 @@ fn resolve_indoor_spawn(blv: &Blv, load_request: &LoadRequest, game_assets: &Gam
     });
     if let Some((x, y, z, dir)) = evt_entry {
         let pos = Vec3::from(mm6_position_to_bevy(x, y, z));
-        let yaw = mm6_binary_angle_to_radians(dir);
+        let yaw = mm6_to_bevy_yaw(dir);
         info!(
-            "Indoor spawn from EVT self-MoveToMap: mm6=({},{},{}) dir={}",
+            "Indoor spawn from outdoor MoveToMap: mm6=({},{},{}) dir={}",
             x, y, z, dir
         );
         (pos, yaw)

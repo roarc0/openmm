@@ -59,3 +59,7 @@ The [route matrix](travel.md) contains raw schedules and arrival transforms. New
 - [ ] Handle Town Portal discovery and restrictions, six target regions and Lloyd’s Beacon destination, preview, age, expiration and recall. Verify special exclusions in zArena and Hive. Dump lines 41798–41825 contain explicit map comparisons in a spell path.
 - [ ] Track last-visited, refill time and reset number. Compare a first visit with re-entry just before and after the threshold. MapStats gives 168 days for OUTE3, 672 for D01, 7 for Hive and 1 for zArena. Confirm which clocks trigger a reset. Preserve global quest progress, unique artifacts, exploration and special permanent overrides as the original does.
 - [ ] Test recovery from an absent optional asset, malformed delta or failed destination without leaving a half-loaded party. Drop stale timers, dialogues, targeted entities, audio and render objects when changing maps.
+
+### Player arrival
+
+An explicit map launch can load party data from a checkpoint on another map. Use the saved position only when its map matches the destination. Otherwise use the prepared entrance. For example, OUTC2 supplies the Oracle entry (7059, −6153, 1) and heading 128. This produces Bevy yaw −67.5°. Map arrivals and saves share the 2,048-unit heading conversion. Same-map teleports preserve each zero position component and zero heading, following MM6.exe 0x43deed–0x43df14. Pitch and vertical velocity still need hookup.
