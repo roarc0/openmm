@@ -237,7 +237,28 @@ fn grab_cursor_on_enter(mut cursor_query: Query<&mut CursorOptions, With<Primary
     }
 }
 
+fn saved_spawn_matches(
+    current: &openmm_data::utils::MapName,
+    saved: &openmm_data::utils::MapName,
+    position: Vec3,
+) -> bool {
+    current == saved && position != Vec3::ZERO
+}
+
+#[test]
+fn explicit_map_does_not_inherit_an_unrelated_checkpoint_position() {
+    use openmm_data::utils::MapName;
+    let oracle = MapName::try_from("oracle.blv").unwrap();
+    let coast = MapName::try_from("oute3.odm").unwrap();
+    let pos = Vec3::new(16532., 96., 15888.);
+    assert!(!saved_spawn_matches(&oracle, &coast, pos));
+    assert!(!saved_spawn_matches(&coast, &oracle, pos));
+    assert!(saved_spawn_matches(&coast, &coast, pos));
+    assert!(!saved_spawn_matches(&oracle, &oracle, Vec3::ZERO));
+}
+
 fn spawn_player(
+    current: Res<crate::game::map::CurrentMap>,
     mut commands: Commands,
     prepared: Option<Res<PreparedWorld>>,
     indoor: Option<Res<PreparedIndoorWorld>>,
@@ -248,12 +269,14 @@ fn spawn_player(
 ) {
     let is_indoor = indoor.is_some();
 
+    // A CLI map override can coexist with an autosave from a different scene.
+    // MoveToMap updates both the destination and position before loading.
+    let has_save_pos = saved_spawn_matches(&current.0, &active_save.map_name, active_save.spawn_position);
     // Resolve spawn position
     let (start_x, start_y, start_z, start_yaw) = if let Some(ref _indoor) = indoor {
         // Indoor: prefer save position if non-zero (loading a save),
         // otherwise use start_points (MoveToMap / console load).
         let pos = active_save.spawn_position;
-        let has_save_pos = pos.x != 0.0 || pos.y != 0.0 || pos.z != 0.0;
         if has_save_pos {
             info!(
                 "Indoor spawn from save: pos={:?} yaw={:.1}",
@@ -280,7 +303,6 @@ fn spawn_player(
         // Outdoor: prefer save_data position (set by MoveToMap / dungeon exit) if non-zero,
         // otherwise use the map's default "party start" spawn point
         let pos = active_save.spawn_position;
-        let has_save_pos = pos.x != 0.0 || pos.y != 0.0 || pos.z != 0.0;
         if has_save_pos {
             let y =
                 probe_ground_height(&prepared.map.height_map, colliders.as_deref(), pos.x, pos.z) + settings.eye_height;
