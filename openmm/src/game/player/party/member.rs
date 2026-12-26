@@ -26,9 +26,6 @@ pub struct PartyMember {
     pub max_hp: i16,
     pub sp: i16,
     pub max_sp: i16,
-    pub ac_bonus: i16,
-    pub level_bonus: u8,
-    pub age_bonus: i16,
 
     // ── Attributes ──────────────────────────────────────────────────────
     /// Base (permanent) attributes: [Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck].
@@ -77,9 +74,6 @@ impl PartyMember {
             max_hp: 50,
             sp: 20,
             max_sp: 20,
-            ac_bonus: 0,
-            level_bonus: 0,
-            age_bonus: 0,
             base_attrs: [15; ATTR_COUNT],
             attr_bonuses: [0; ATTR_COUNT],
             resistances: [0; RESIST_COUNT],
@@ -118,10 +112,7 @@ impl PartyMember {
             EvtVariable::HAS_FULL_HP => (self.hp >= self.max_hp) as i32,
             EvtVariable::SP => self.sp as i32,
             EvtVariable::HAS_FULL_SP => (self.sp >= self.max_sp) as i32,
-            EvtVariable::AC_BONUS => self.ac_bonus as i32,
             EvtVariable::BASE_LEVEL => self.level as i32,
-            EvtVariable::LEVEL_BONUS => self.level_bonus as i32,
-            EvtVariable::AGE_BONUS => self.age_bonus as i32,
             EvtVariable::AWARDS => self.awards,
             EvtVariable::EXPERIENCE => self.experience as i32,
             EvtVariable::SKILL_POINTS => self.skill_points,
@@ -161,10 +152,7 @@ impl PartyMember {
         match var {
             EvtVariable::HP => self.hp = value as i16,
             EvtVariable::SP => self.sp = value as i16,
-            EvtVariable::AC_BONUS => self.ac_bonus = value as i16,
             EvtVariable::BASE_LEVEL => self.level = value as u8,
-            EvtVariable::LEVEL_BONUS => self.level_bonus = value as u8,
-            EvtVariable::AGE_BONUS => self.age_bonus = value as i16,
             EvtVariable::AWARDS => self.awards = value,
             EvtVariable::EXPERIENCE => self.experience = value as i64,
             EvtVariable::SKILL_POINTS => self.skill_points = value,

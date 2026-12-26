@@ -89,6 +89,13 @@ fn write_i16_pairs<const N: usize>(buf: &mut [u8], offset: usize, base: &[i16; N
     }
 }
 
+// Character records store Cold before Electricity. Keep the public arrays
+// in EVT order for the character sheet and combat (0x440246, 0x441b1b).
+fn resistance_order(mut values: [i16; RESISTANCE_COUNT]) -> [i16; RESISTANCE_COUNT] {
+    values.swap(1, 2);
+    values
+}
+
 impl SaveCharacter {
     /// Parse a character from raw bytes. Panics if `data.len() < CHARACTER_SIZE`.
     pub fn parse(data: &[u8]) -> Self {
@@ -136,8 +143,8 @@ impl SaveCharacter {
             base_stats,
             stat_bonuses,
             skills,
-            resistances,
-            resistance_bonuses,
+            resistances: resistance_order(resistances),
+            resistance_bonuses: resistance_order(resistance_bonuses),
             recovery_delay,
             hp,
             sp,
@@ -167,8 +174,8 @@ impl SaveCharacter {
         write_i16_pairs(
             &mut buf,
             RESISTANCES_OFFSET,
-            &self.resistances,
-            &self.resistance_bonuses,
+            &resistance_order(self.resistances),
+            &resistance_order(self.resistance_bonuses),
         );
 
         buf[RECOVERY_DELAY_OFFSET..RECOVERY_DELAY_OFFSET + 2].copy_from_slice(&self.recovery_delay.to_le_bytes());
@@ -607,4 +614,16 @@ fn player_bits_use_zero_based_msb_numbering() {
     assert!(!loaded.has_player_bit(1));
     assert!(loaded.has_player_bit(0) && loaded.has_player_bit(7));
     assert!(!loaded.has_player_bit(-1) && !loaded.has_player_bit(512));
+}
+
+#[test]
+fn electrical_and_cold_resistances_use_native_pairs() {
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    c.resistances = [1, 2, 3, 4, 5];
+    c.resistance_bonuses = [6, 7, 8, 9, 10];
+    let bytes = c.to_bytes();
+    assert_eq!(&bytes[0x1258..0x1260], &[3, 0, 8, 0, 2, 0, 7, 0]);
+    let restored = SaveCharacter::parse(&bytes);
+    assert_eq!(restored.resistances, c.resistances);
+    assert_eq!(restored.resistance_bonuses, c.resistance_bonuses);
 }

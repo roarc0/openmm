@@ -87,7 +87,7 @@ pub(super) fn update(
         let c = save.party.characters[i].empowered(clock.total_minutes());
         let col = &mut panel.columns[i + 1];
         col[0] = m.name.clone();
-        col[1] = (u16::from(m.level) + u16::from(m.level_bonus)).to_string();
+        col[1] = (i32::from(m.level) + i32::from(c.level_bonus())).to_string();
         col[2] = m.class.name().to_owned();
         col[3] = m.hp.to_string();
         col[4] = m.sp.to_string();

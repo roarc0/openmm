@@ -31,15 +31,15 @@ SCRIPT | Partial | [Dispatch](mm6/events.md) and [map timer tests](mm6/checks.md
 SAVE | Tested | [C06](mm6/checks.md#c06) local checkpoint and source preservation | Verify native DDM/DLV deltas, doors, overlays, beacons and original-engine readback on copies. See [persistence](mm6/persistence.md).
 TIME | Partial | [Calendar](mm6/world.md), rest, waiting, training and clock jumps | Measure seconds per game minute, pause, midnight, travel, interrupted rest and respawn.
 QUEST | Partial | [Branch catalogs](mm6/events.md), journal labels and variable dispatch | Compare the [automated letter delivery and stable deadline](mm6/checks.md#c07) with an original playthrough.
-NPC | Partial | [Conversations and services](mm6/services.md), roster filtering, recruitment and overrides | Compare fixed and generated names, sex, portraits, voices, professions, topics, hire fees and schedules by source ID and seed.
+NPC | Partial | [Conversations and services](mm6/services.md), roster filtering, recruitment and [follower actions](mm6/checks.md#c17) | Compare fixed and generated names, sex, portraits, voices, professions, topics, hire fees and schedules by source ID and seed.
 ECON | Partial | [Economy](mm6/economy.md), shops, training and bank operations | Compare rounding, insufficient funds, stock refresh, reputation and travel days.
 PARTY | Partial | [Party](mm6/party.md), creation, equipment, inventory links and [personal quest flags and conditions](mm6/checks.md#c16) | Compare class limits, training, resistances, conditions, promotions and death penalties.
 LOOT | Partial | Inventory moves and [map state](mm6/persistence.md) | Compare chest traps, overflow, ground pickups and corpse loot across reloads.
 WORLD | Partial | [Goblinwatch route and door persistence](mm6/checks.md#c15), [Outdoor and indoor maps](mm6/maps.md), collision, doors, flight and [travel](mm6/travel.md) | Compare slopes, falls, obstruction, portals, boundary spawns and time charged on cancellation.
 AI | Partial | [Monster profiles](mm6/bestiary.md), pursuit and persistent enemies | Recover starting RNG state, then compare spawn, factions, sight, pathing, targeting, fleeing and recovery.
-FIGHT | Partial | [Melee, ranged attacks, damage and XP](mm6/combat.md) | Trace real-time and turn-based order, misses, projectiles, interrupted actions, party wipe and recovery.
+FIGHT | Partial | [Melee, ranged attacks, damage and XP](mm6/combat.md), [secondary effects](mm6/checks.md#c17) | Trace real-time and turn-based order, misses, projectiles, interrupted actions, party wipe and recovery.
 MAGIC | Partial | [99 spell targets and implemented effects](mm6/spells.md) | Record each mastery, target, SP cost, expiry, failure and immunity. Check monster and scripted casts too.
-UI | Partial | Menus, HUD, books, inventory, dialogue and input | Replay mouse and keyboard actions at 4:3 and 16:9. Check edge targeting, modal pause, text and portrait feedback.
+UI | Partial | Menus, HUD, [autonotes](mm6/checks.md#c17), inventory, dialogue and input | Replay mouse and keyboard actions at 4:3 and 16:9. Check edge targeting, modal pause, text and portrait feedback.
 GPU | Partial | Terrain, interiors, sprites, day/night, shadows and experimental reflective water | Capture [paired views and timings](README.md#modern-presentation) on a fixed route with moving and fixed sun. Compare gameplay state.
 MEDIA | Partial | Spatial audio and movie playback paths | Check music transitions, speech, combat cues, movie interruption and return to input.
 END | Planned | [End-to-end acceptance](mm6/release.md) | Complete a clean campaign, reload milestone saves and verify ending, score and credits.

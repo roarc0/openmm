@@ -278,3 +278,79 @@ fn baa_head_rewards_each_eligible_character_once_across_reloads() {
         assert_eq!(party.members[i].experience, xp[i] + if rewarded { 50000 } else { 0 });
     }
 }
+
+#[test]
+#[ignore = "uses the installed growth table and campaign template"]
+fn event_bonuses_and_full_vitals_follow_the_saved_character() {
+    use openmm_data::{
+        enums::EvtVariable as V,
+        evt::GameEvent::{Add, Set, Subtract},
+    };
+    let mut app = campaign();
+    let fire = |app: &mut App, event| {
+        app.world_mut().resource_mut::<EventQueue>().push_single(event);
+        app.update();
+    };
+    app.world_mut().resource_mut::<Party>().active = 3;
+    for event in [
+        Set {
+            var: V::LEVEL_BONUS,
+            value: 2,
+        },
+        Add {
+            var: V::AC_BONUS,
+            value: 300,
+        },
+        Subtract {
+            var: V::AC_BONUS,
+            value: 3,
+        },
+        Add {
+            var: V::AGE_BONUS,
+            value: 7,
+        },
+        Set { var: V::HP, value: 1 },
+        Set { var: V::SP, value: 1 },
+        Add {
+            var: V::HAS_FULL_HP,
+            value: 0,
+        },
+        Set {
+            var: V::HAS_FULL_SP,
+            value: 0,
+        },
+    ] {
+        fire(&mut app, event);
+    }
+    reload(&mut app);
+    let w = app.world();
+    let c = &w.resource::<ActiveSave>().party.characters[3];
+    assert_eq!(c.level_bonus(), 2);
+    assert_eq!(c.evt_bonus(V::AC_BONUS, 1165), Some(252));
+    assert_eq!(c.evt_bonus(V::AGE_BONUS, 1165), Some(1165 - c.birth_year + 7));
+    let max = w
+        .resource::<GameAssets>()
+        .data()
+        .growth
+        .as_ref()
+        .unwrap()
+        .maxima(c)
+        .unwrap();
+    assert_eq!((c.hp, c.sp), (i32::from(max.0), i32::from(max.1)));
+    fire(
+        &mut app,
+        Subtract {
+            var: V::SP,
+            value: 1000,
+        },
+    );
+    fire(
+        &mut app,
+        Add {
+            var: V::HP,
+            value: 1000,
+        },
+    );
+    let member = &app.world().resource::<Party>().members[3];
+    assert_eq!((member.hp, member.sp), (max.0, 0));
+}

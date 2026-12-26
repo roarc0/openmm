@@ -77,6 +77,18 @@ pub(super) fn compare(
         return days >= value;
     }
     match var {
+        V::AC_BONUS | V::LEVEL_BONUS | V::AGE_BONUS => {
+            let year = time.map_or(save.party.year, |clock| clock.calendar_date().0 as i32);
+            party.target_indices(party.active_target).into_iter().any(|i| {
+                save.party.characters[i]
+                    .evt_bonus(var, year)
+                    .is_some_and(|n| n >= value)
+            })
+        }
+        V::HAS_FULL_HP | V::HAS_FULL_SP => party
+            .target_indices(party.active_target)
+            .into_iter()
+            .any(|i| party.members[i].get_var(var) != 0),
         // 0x440338 tests presence directly. 0x440346 accepts a healthy
         // character unconditionally and compares other primary conditions by ID.
         V::COND_MAIN => party.target_indices(party.active_target).into_iter().any(|i| {
@@ -165,6 +177,40 @@ pub(super) fn change(
         return Some(false);
     }
     match var {
+        V::AC_BONUS | V::LEVEL_BONUS | V::AGE_BONUS => {
+            for i in party.target_indices(party.active_target) {
+                let saved = &mut save.party.characters[i];
+                saved.apply_evt_bonus(event);
+                if var == V::LEVEL_BONUS {
+                    party.members[i].refresh_maxima(assets.data().growth.as_ref(), saved);
+                }
+            }
+            Some(false)
+        }
+        V::HP | V::SP | V::HAS_FULL_HP | V::HAS_FULL_SP => {
+            let now = time.map_or_else(
+                || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+                GameTime::total_minutes,
+            );
+            for i in party.target_indices(party.active_target) {
+                let saved = &mut save.party.characters[i];
+                let member = &mut party.members[i];
+                let (max_hp, max_sp) = assets
+                    .data()
+                    .growth
+                    .as_ref()
+                    .and_then(|g| g.maxima(&saved.empowered(now)))
+                    .unwrap_or((member.max_hp, member.max_sp));
+                member.max_hp = max_hp;
+                member.max_sp = max_sp;
+                saved.hp = i32::from(member.hp);
+                saved.sp = i32::from(member.sp);
+                saved.apply_evt_vitals(event, &mut member.conditions, now, max_hp, max_sp);
+                member.hp = saved.hp as i16;
+                member.sp = saved.sp as i16;
+            }
+            Some(false)
+        }
         v if (V::COND_CURSED.0..=V::COND_MAIN.0).contains(&v.0) => {
             let ticks = time.map_or_else(|| save.party.ticks(), GameTime::ticks);
             for i in party.target_indices(party.active_target) {
