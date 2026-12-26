@@ -9,6 +9,7 @@ fn native_damage_rolls() {
     assert_eq!(damage(32, 1), 20);
     assert_eq!(damage(90, 9), 65);
     assert_eq!(damage(97, 24), 100);
+    assert_eq!(Attack::new(32, 2, 1).unwrap().shots(), 1);
     assert_eq!(Attack::new(9, 2, 1).unwrap().shots(), 12);
     assert!(Attack::new(84, 2, 1).unwrap().all_visible());
     assert_eq!(damage(24, 2), 6);
@@ -94,7 +95,6 @@ impl Attack {
             8 | 15 | 92 => 3 + 2 * self.rank,
             9 | 22 => 8 + 4 * self.rank,
             26 => 1 + 2 * self.rank,
-            32 => 7,
             _ => 1,
         }
     }

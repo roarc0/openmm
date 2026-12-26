@@ -134,6 +134,10 @@ pub struct Cast {
     pub effect: Option<Effect>,
 }
 impl CastingTable {
+    /// Ice Blast uses the next sound in its group when it splits (45CB42).
+    pub fn ice_blast_sound(&self) -> Option<u32> {
+        self.sound(32).filter(|id| *id != 0).map(|id| id + 1)
+    }
     pub(super) fn sound(&self, id: usize) -> Option<u32> {
         self.0.get(id).map(|row| row.sound)
     }

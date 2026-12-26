@@ -304,3 +304,7 @@ Run `telekinesis_collects_only_the_nearest_visible_drop` to learn the spell from
 ## Sparks and bouncing objects
 
 The installed DOBJLIST marks Sparks and Flare for bouncing. MM6.exe 0x4625B2 and 0x462EA4 apply gravity, 0x46293D and 0x462FE7 halve vertical speed and discard rebounds below 10. Run `sparks_rebound_without_impact_then_expire` for an indoor floor, outdoor terrain and six-second expiry. Slope response and partial-frame contact timing are approximate.
+
+## Ice Blast
+
+MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at speed 1000, advancing 45 degrees per shard. 0x45CB71 converts a shard to effect 3091 and dispatches damage. Run `ice_blast_splits_on_contact_and_only_shards_deal_damage` and `installed_spell_missile_and_impact_graphics`. Compare crowd hits and wall contact points in live play.

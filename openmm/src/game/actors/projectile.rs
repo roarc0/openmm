@@ -92,16 +92,28 @@ struct Visual {
 pub(crate) fn launch(commands: &mut Commands, data: &GameData, id: i16, from: Vec3, to: Vec3, payload: Payload) {
     let Some(obj) = data.projectiles.get(id) else { return };
     let delta = to - from;
+    let distance = if obj.flags.contains(Flags::BOUNCE) {
+        f32::INFINITY
+    } else {
+        delta.length().min(f32::from(obj.speed) * obj.seconds())
+    };
+    spawn_flight(
+        commands,
+        id,
+        from,
+        delta.normalize_or_zero() * f32::from(obj.speed),
+        distance,
+        payload,
+    );
+}
+
+fn spawn_flight(commands: &mut Commands, id: i16, from: Vec3, velocity: Vec3, remaining: f32, payload: Payload) {
     commands.spawn((
         InGame,
         Transform::from_translation(from),
         Flight {
-            velocity: delta.normalize_or_zero() * f32::from(obj.speed),
-            remaining: if obj.flags.contains(Flags::BOUNCE) {
-                f32::INFINITY
-            } else {
-                delta.length().min(f32::from(obj.speed) * obj.seconds())
-            },
+            velocity,
+            remaining,
             payload,
         },
         Visual {
@@ -274,12 +286,13 @@ fn advance(
         let dt = time.delta_secs();
         let scripted = matches!(f.payload, Payload::Object);
         let bouncing = obj.flags.contains(Flags::BOUNCE);
-        if bouncing && visual.age >= obj.seconds() {
+        let ballistic = bouncing || visual.id == 3092;
+        if ballistic && visual.age >= obj.seconds() {
             commands.entity(entity).despawn();
             continue;
         }
         // 4625B2 and 462EA4 subtract five velocity units per 128 Hz tick.
-        let gravity = if bouncing {
+        let gravity = if ballistic {
             5. * 128.
         } else if scripted && !obj.flags.contains(Flags::NO_GRAVITY) {
             settings.gravity
@@ -370,6 +383,24 @@ fn advance(
         if drop_item {
             tf.translation.y += f32::from(obj.height) * 0.5;
             commands.entity(entity).remove::<Flight>();
+            continue;
+        }
+        if let Some(shard) = table.shard(visual.id) {
+            // 45CAF6–45CB1E starts half a turn behind the launch yaw,
+            // then advances one eighth turn before each of seven launches.
+            let forward = heading.with_y(0.).try_normalize().unwrap_or(Vec3::NEG_Z);
+            let origin = tf.translation - heading * 0.1;
+            for step in -3..=3 {
+                let yaw = step as f32 * std::f32::consts::FRAC_PI_4;
+                let velocity = Quat::from_rotation_y(yaw) * forward * 1000.;
+                spawn_flight(&mut commands, shard.id, origin, velocity, f32::INFINITY, f.payload);
+            }
+            if let Some(sound_id) = assets.data().casting.ice_blast_sound()
+                && let Some(output) = sounds.as_mut()
+            {
+                output.write(PlayUiSoundEvent { sound_id });
+            }
+            commands.entity(entity).despawn();
             continue;
         }
         if (party_hit || target.is_some())
@@ -811,4 +842,55 @@ fn sparks_rebound_without_impact_then_expire() {
     let w = app.world_mut();
     assert_eq!(w.query::<&Flight>().iter(w).count(), 0);
     assert!(w.resource::<Messages<Arrival>>().is_empty());
+}
+
+#[test]
+#[ignore = "installed MM6 Ice Blast and shard descriptors"]
+fn ice_blast_splits_on_contact_and_only_shards_deal_damage() {
+    use openmm_data::assets::spells::trap::EventSpell;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let data = assets.data();
+    let Some((_, EventSpell::Bolt(bolt))) = data.casting.event_spell(32, 0, 3) else {
+        panic!()
+    };
+    let id = data.projectiles.spell(bolt.id).unwrap();
+    assert_eq!(id, 3090);
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(50));
+    let mut app = App::new();
+    app.insert_resource(time)
+        .init_resource::<PlayerSettings>()
+        .add_message::<Arrival>()
+        .add_message::<PlayUiSoundEvent>()
+        .add_systems(Update, advance);
+    let w = app.world_mut();
+    w.spawn((Player, Transform::default()));
+    launch(
+        &mut w.commands(),
+        data,
+        id,
+        -Vec3::X * 350.,
+        Vec3::ZERO,
+        Payload::Trap(bolt),
+    );
+    w.flush();
+    app.insert_resource(assets);
+    app.update();
+    let w = app.world_mut();
+    assert_eq!(w.query::<&Flight>().iter(w).count(), 1);
+    app.update();
+    let w = app.world_mut();
+    assert!(w.resource::<Messages<Arrival>>().is_empty());
+    assert_eq!(w.resource::<Messages<PlayUiSoundEvent>>().len(), 1);
+    let mut velocities = Vec::new();
+    for (flight, visual) in w.query::<(&Flight, &Visual)>().iter(w) {
+        assert_eq!(visual.id, 3092);
+        assert!((flight.velocity.length() - 1000.).abs() < 0.01);
+        assert_eq!(flight.velocity.y, 0.);
+        velocities.push(flight.velocity);
+    }
+    assert_eq!(velocities.len(), 7);
+    assert_eq!(velocities.iter().filter(|v| v.x < -1.).count(), 2);
+    app.update();
+    assert!(!app.world().resource::<Messages<Arrival>>().is_empty());
 }
