@@ -1,6 +1,7 @@
 //! Exercise the real dialogue queue, dispatcher and checkpoint path together.
 mod council;
 mod handoffs;
+mod oracle;
 mod promotions;
 
 use super::{ActiveSave, load::restore_session, write::write_checkpoint};

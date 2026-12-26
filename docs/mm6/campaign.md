@@ -48,6 +48,8 @@ See the [installed hand-in tests](checks.md#c18) for promotion, Council and Seer
 
 ## Oracle through Control Center
 
+[Checkpoint coverage](checks.md#c18) includes two crystal orders, a map revisit, the Control Cube and the follow-up topics.
+
 - [ ] Resolve NPC 8 in house 170, G73 and G74. G73 introduces Q162–Q165. Collect Alpha from T6, Beta from CD1, Delta from CD2 and Epsilon from CD3. Test inserting crystals in different orders, leaving mid-puzzle and loading after the last insertion.
 - [ ] Trace how the Oracle switches to G76. Its first branch adds award 33 and Q166, removes Q162–Q165 and selects message 90. When Q166 is already set, check Control Cube 456 from the Tomb of VARN. A successful turn-in adds 500,000 XP and award 34, removes Q166, item 456 and Q195, installs G77 and G78 and selects message 91. Verify the reward is issued only once.
 - [ ] Implement VARN locks, keys, passwords, damage zones, timers and radiation-related protections. Exercise entry to SCI-FI, ancient weapon training and the use of Blaster 64 and Blaster Rifle 65. Compare attack recovery and energy resistance to ordinary bows.
