@@ -46,7 +46,6 @@ pub(super) fn spawn(
         meshes: &mut meshes,
         sprite_materials: &mut materials,
         sprite_cache: &mut cache,
-        shadows: cfg.shadows,
         billboard_shadows: cfg.billboard_shadows,
         actor_shadows: cfg.actor_shadows,
     };
