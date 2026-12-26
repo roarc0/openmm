@@ -14,11 +14,10 @@ pub struct WaterPlugin;
 
 impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
-        // Register on the saved preference so Classic can switch back live.
-        if app.world().resource::<GameConfig>().reflective_water {
-            app.add_plugins(MaterialPlugin::<ReflectiveWater>::default())
-                .add_systems(PreUpdate, water_systems());
-        }
+        // Setup can opt in from the main menu after plugins are built.
+        // The runtime conditions keep the pass inactive until requested.
+        app.add_plugins(MaterialPlugin::<ReflectiveWater>::default())
+            .add_systems(PreUpdate, water_systems());
     }
 }
 

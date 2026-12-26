@@ -26,6 +26,7 @@ mod setup;
 pub(crate) mod spellbook;
 pub mod ui_assets;
 mod video;
+mod welcome;
 mod wizard_eye;
 
 pub use format::*;

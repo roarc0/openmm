@@ -13,6 +13,9 @@ const CONFIG_PATH: &str = "openmm.toml";
 #[derive(Parser, Debug)]
 #[command(name = "openmm", about = "Open-source Might and Magic VI engine")]
 struct Cli {
+    /// Show or bypass the welcome screen on a normal menu launch
+    #[arg(long)]
+    welcome: Option<bool>,
     #[arg(long, value_enum)]
     profile: Option<Profile>,
     #[arg(long, value_enum)]
@@ -307,6 +310,8 @@ struct ConfigFile {
 /// Resolved game configuration — available as a Bevy resource.
 #[derive(Resource, Debug, Clone, Serialize)]
 pub struct GameConfig {
+    #[serde(skip)]
+    pub welcome: Option<Profile>,
     pub profile: Profile,
     pub weather: Weather,
     /// Path to the config file (not serialized).
@@ -426,6 +431,7 @@ pub struct GameConfig {
 impl Default for GameConfig {
     fn default() -> Self {
         Self {
+            welcome: None,
             profile: Profile::Custom,
             weather: Weather::Clear,
             config_path: PathBuf::from(CONFIG_PATH),
@@ -529,7 +535,8 @@ impl GameConfig {
         let cli = Cli::parse();
         let config_path = Self::resolve_config_path(cli.config.clone());
 
-        if !config_path.exists() {
+        let new_file = !config_path.exists();
+        if new_file {
             let defaults = GameConfig::default();
             match defaults.encode(&config_path) {
                 Ok(contents) => {
@@ -557,18 +564,28 @@ impl GameConfig {
             })
             .unwrap_or_default();
 
-        Self::resolve(cli, file_cfg, config_path)
+        let suggest_modern = new_file && cli.profile.is_none();
+        let mut cfg = Self::resolve(cli, file_cfg, config_path);
+        if suggest_modern && cfg.welcome.is_some() && cfg.profile == Profile::Custom {
+            cfg.welcome = Some(Profile::Modern);
+        }
+        cfg
     }
 
     fn resolve(cli: Cli, file_cfg: ConfigFile, config_path: PathBuf) -> Self {
         let d = GameConfig::default();
 
         let profile = cli.profile.or(file_cfg.profile).unwrap_or_default();
+        let marker = config_path.with_added_extension("ran-once");
+        let offer_setup = cli
+            .welcome
+            .unwrap_or_else(|| cli.profile.is_none() && !marker.is_file());
         let mut resolved = GameConfig {
+            welcome: None,
             profile,
             weather: file_cfg.weather.unwrap_or_default(),
             config_path: config_path.clone(),
-            startup_marker: Some(config_path.with_added_extension("ran-once")),
+            startup_marker: Some(marker),
             path_mm6: resolve!(None::<String>, file_cfg.path_mm6, d.path_mm6),
             map: cli.map.or(file_cfg.map).or(d.map),
             save: cli.save,
@@ -670,8 +687,52 @@ impl GameConfig {
         override_setting!(shadows);
         override_setting!(weather);
         override_setting!(bloom);
+        if !resolved.editor && resolved.map.is_none() && resolved.save.is_none() && offer_setup {
+            resolved.welcome = Some(resolved.profile);
+        }
         resolved.validate();
         resolved
+    }
+
+    /// Save only deliberate welcome-screen edits, never unrelated launch overrides.
+    pub(crate) fn save_choices(&self, profile: Profile, console: bool, water: bool) -> Result<(), String> {
+        if profile == self.profile && console == self.console && water == self.reflective_water {
+            return Ok(());
+        }
+        let path = &self.config_path;
+        let input = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        Self::decode(path, &input)?;
+        let name = match profile {
+            Profile::Classic => "classic",
+            Profile::Modern => "modern",
+            Profile::Custom => "custom",
+        };
+        let output = if Self::yaml(path) {
+            let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&input).map_err(|e| e.to_string())?;
+            if self.profile != profile {
+                doc["profile"] = name.into();
+            }
+            if self.console != console {
+                doc["console"] = console.into();
+            }
+            if self.reflective_water != water {
+                doc["reflective_water"] = water.into();
+            }
+            serde_yaml_ng::to_string(&doc).map_err(|e| e.to_string())?
+        } else {
+            let mut doc = input.parse::<toml_edit::DocumentMut>().map_err(|e| e.to_string())?;
+            if self.profile != profile {
+                doc["profile"] = toml_edit::value(name);
+            }
+            if self.console != console {
+                doc["console"] = toml_edit::value(console);
+            }
+            if self.reflective_water != water {
+                doc["reflective_water"] = toml_edit::value(water);
+            }
+            doc.to_string()
+        };
+        std::fs::write(path, output).map_err(|e| e.to_string())
     }
 
     /// Save current config to disk.
@@ -810,5 +871,53 @@ fn classic_water_takes_priority_over_file_and_cli_opt_in() {
         assert!(!cfg.uses_reflective_water());
         cfg.apply_profile(Profile::Custom);
         assert!(cfg.uses_reflective_water());
+    }
+}
+
+#[test]
+fn welcome_only_precedes_normal_startup_and_can_be_reopened() {
+    let path = std::env::temp_dir().join(format!("openmm-welcome-{}.toml", std::process::id()));
+    let resolve = |args: &[&str]| {
+        let cli = Cli::try_parse_from(std::iter::once("openmm").chain(args.iter().copied())).unwrap();
+        GameConfig::resolve(cli, ConfigFile::default(), path.clone()).welcome
+    };
+    assert_eq!(resolve(&[]), Some(Profile::Custom));
+    assert_eq!(resolve(&["--welcome", "false"]), None);
+    assert_eq!(resolve(&["--profile", "modern"]), None);
+    assert_eq!(resolve(&["--welcome", "true", "--map", "oute3"]), None);
+    assert_eq!(resolve(&["--save", "autosave"]), None);
+    let marker = path.with_added_extension("ran-once");
+    std::fs::write(&marker, "").unwrap();
+    assert_eq!(resolve(&[]), None);
+    assert_eq!(resolve(&["--welcome", "true"]), Some(Profile::Custom));
+    std::fs::remove_file(marker).unwrap();
+}
+
+#[test]
+fn welcome_saves_only_chosen_preferences_in_both_formats() {
+    for (ext, input) in [
+        ("toml", "# keep this comment\nfps_cap = 90\nextra = 'keep'\n"),
+        ("yaml", "fps_cap: 90\nextra: keep\n"),
+    ] {
+        let path = std::env::temp_dir().join(format!("openmm-choice-{}.{ext}", std::process::id()));
+        std::fs::write(&path, input).unwrap();
+        let cli = Cli::try_parse_from(["openmm", "--fps-cap", "0"]).unwrap();
+        let cfg = GameConfig::resolve(cli, GameConfig::decode(&path, input).unwrap(), path.clone());
+        assert_eq!(cfg.fps_cap, 0);
+        cfg.save_choices(Profile::Modern, false, true).unwrap();
+        let contents = std::fs::read_to_string(&path).unwrap();
+        let file = GameConfig::decode(&path, &contents).unwrap();
+        assert_eq!(file.profile, Some(Profile::Modern));
+        assert_eq!(file.console, Some(false));
+        assert_eq!(file.reflective_water, Some(true));
+        assert_eq!(file.fps_cap, Some(90));
+        assert!(contents.contains("extra"));
+        if ext == "toml" {
+            assert!(contents.contains("# keep this comment"));
+        }
+        std::fs::write(&path, "[broken").unwrap();
+        assert!(cfg.save_choices(Profile::Classic, true, false).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[broken");
+        std::fs::remove_file(path).unwrap();
     }
 }
