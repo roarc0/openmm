@@ -149,6 +149,14 @@ OPENMM_BENCH_YAW=-172.3 cargo run --release -p openmm --example frame_times -- \
   --map d01 --profile modern --fps-cap 0 --vsync off --ssao false --width 1920 --height 1080
 ```
 
+Set `OPENMM_BENCH_WALK=1` for six seconds of walking and turning after
+warmup. The benchmark uses the default arrow bindings and reports distance
+travelled, median, p95 and p99 frame times. It ignores manual keyboard
+and mouse motion during the run. Keep the window focused, use the same
+controls and compare distances to check that both runs followed the same
+route. Set `OPENMM_BENCH_SHOT=/tmp/view.png` to capture a warmup frame
+before movement starts.
+
 A compositor can still limit presentation to the monitor refresh rate. Check
 for a flat frame time before attributing a performance limit to the renderer.
 
