@@ -106,3 +106,9 @@ Copy this section under the next C number. Keep both observations even when they
 - **Original** — observed message, values before and after, elapsed ticks, visible or audible feedback and persisted bytes. Give a VA range for static evidence.
 - **OpenMM** — same measurements, differences and reproduction command. Keep private captures and assets outside Git.
 - **Verdict** — verified scope, intentional difference with decision link, or outstanding mismatch with next test. Update [status](../status.md).
+
+## C08
+
+**Timers · data and scheduler integration.** Both timer opcodes use the same ten-byte layout. C05 covers 42 OnTimer and 23 OnRefillTimer records. Run `timer_operands_preserve_flags_interval_and_reserved_word` to check nonzero reserved bytes independently of the installed examples.
+
+Run `trap_clock_resumes_after_marker_once_across_rest_and_map_changes` with ignored tests enabled. CD1 event 70 queues its spell once after ten game minutes, including when a rest spans multiple deadlines. D04 event 56 queues at noon. `simultaneous_deadlines_keep_each_script_and_rewind_rearms_them` checks stable order and rewinds. These are local scheduling checks. Original execution of T4 events 16–18, refill timing and phase across saves remain open. See [timer behavior](events.md).

@@ -36,7 +36,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 1C | Cmd1C | 1 | 1 | D09 39 | one unknown byte | [Dispatcher advances without reading operands](checks.md#c05)
 1D | StatusText | 723 | 4 | CD1 8 | string32 | Use appropriate map or global string context
 1E | SetMessage | 676 | 4 | CD1 64 | string32 | Select conversation text and retain pending message
-1F | OnTimer | 42 | 10 | CD1 70 | 10-byte timer | Register schedule per map and handle time skips
+1F | OnTimer | 42 | 10 | CD1 70 | 10-byte timer | Map clock dispatches continuations. Verify T4 hours, save phase and catch-up
 20 | SetLight | 312 | 5 | ORACLE 2 | light32, on8 | Mutate indoor light and illumination
 21 | SimpleMessage | 77 | 1 | CD1 64 | pad | Show pending message, wait and resume
 22 | SummonObject | 45 | 22 | CD2 35 | type32, xyz, speed32, count8, random angle8 | Resolve MM6 object type and movement

@@ -387,3 +387,16 @@ fn encode_command(event: &GameEvent) -> Vec<u8> {
         _ => panic!("unexpected MM6 command: {event:?}"),
     }
 }
+
+#[test]
+fn timer_operands_preserve_flags_interval_and_reserved_word() {
+    // The installed scripts have zero padding, so also exercise nonzero bytes.
+    let bytes = [2, 3, 4, 17, 58, 59, 0x34, 0x12, 0xcd, 0xab];
+    let timer = EvtTimer::parse(&bytes).unwrap();
+    assert_eq!(timer.interval_half_minutes, 0x1234);
+    assert_eq!(timer.reserved, 0xabcd);
+    assert!(EvtTimer::parse(&bytes[..9]).is_none());
+    for event in [GameEvent::OnTimer(timer), GameEvent::OnLongTimer(timer)] {
+        assert_eq!(encode_command(&event)[1..], bytes);
+    }
+}
