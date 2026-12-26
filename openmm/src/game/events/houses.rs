@@ -217,6 +217,7 @@ pub(crate) fn handle(
                 };
                 match service {
                     Service::Study(skill) => {
+                        let row = index;
                         let index = party.active;
                         let Some(member) = party.members.get_mut(index) else {
                             continue;
@@ -263,6 +264,8 @@ pub(crate) fn handle(
                         state.game_vars.gold -= price;
                         save.party.characters[index].skills[skill] = 1;
                         member.skills[skill] = 1;
+                        house.services[row].label.clear();
+                        guild_notice(house, member, &assets);
                         reactions.write(Reaction::house(index, Cue::Study));
                     }
                     Service::Pack(service) => {
@@ -765,6 +768,20 @@ fn healing_price(
         .then(|| ((entry.val * saved.healing_factor(member.conditions) as f32) as i32).max(1))
 }
 
+fn guild_notice(house: &mut HouseProfile, member: &PartyMember, assets: &GameAssets) {
+    if house.services.iter().all(|row| row.label.is_empty()) {
+        let text = &assets.data().text;
+        house.notice = format!(
+            "{}\n \n{}",
+            text.get(Label::Ineligible)
+                .unwrap_or_default()
+                .replacen("%s", &member.name, 1)
+                .replacen("%s", member.class.name(), 1),
+            text.get(Label::NothingFurther).unwrap_or_default()
+        );
+    }
+}
+
 pub(super) fn add_services(
     profile: &mut HouseProfile,
     screen: &str,
@@ -786,20 +803,50 @@ pub(super) fn add_services(
     let merchant = super::shop::merchant(save, member);
     match screen {
         "guild" => {
+            // 0x49c221 and 0x49ca81 remove the label AND the hit area.
+            // Keep the command slots stable across rapid portrait changes.
+            let eligible = openmm_data::save::character::can_act(member.conditions);
+            let enrolled = db
+                .services
+                .guild_award(profile.id)
+                .is_some_and(|award| save.party.characters[party.active].has_guild_award(award));
+            profile.notice.clear();
+            if !eligible || !enrolled {
+                profile.services.clear();
+                profile.notice = if !eligible {
+                    unable_to_act(member, assets)
+                } else {
+                    assets
+                        .npctext()
+                        .and_then(|t| t.get(172))
+                        .map(|t| t.text.clone())
+                        .unwrap_or_default()
+                };
+                return;
+            }
             for skill in entry.guild_skills() {
-                if let Some(name) = data.text.skill_name(skill) {
-                    let price = entry.study_price(merchant);
-                    profile.add_service(
-                        Service::Study(skill),
+                let offer = data
+                    .text
+                    .skill_name(skill)
+                    .filter(|_| {
+                        member.skills.get(skill) == Some(&0)
+                            && data
+                                .growth
+                                .as_ref()
+                                .is_some_and(|g| g.can_learn(member.class.id(), skill))
+                    })
+                    .map(|name| {
                         format!(
                             "{}  {} {}",
                             label(Label::Study).replace("%s", name),
-                            price,
+                            entry.study_price(merchant),
                             label(Label::Gold)
-                        ),
-                    );
-                }
+                        )
+                    })
+                    .unwrap_or_default();
+                profile.add_service(Service::Study(skill), offer);
             }
+            guild_notice(profile, member, assets);
         }
         "temple" => {
             // 0x49e2a9 formats the optional healing price above the donation choice.

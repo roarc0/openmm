@@ -404,3 +404,7 @@ At 0x43C445 MM6 clears four donation counters on entry. 0x49DDF7 compares the ac
 ### Tavern drinks and tips
 
 0x49F45C charges one gold, sets the MSB-first house bit at party.bin + 0x180, and rolls reactions 68 or 69 with a chance of drunkenness or a 5–10 attribute bonus. 0x49F716 requires that bit before a one-gold tip. 0x43BC20 uses the one-based Games.lod directory position for NPCNews. Reuse the byte at 0x183 plus the tavern index. OpenMM resolves wrapped indices within the region and excludes the zero sentinel. `tavern_drink_unlocks_one_regional_tip_and_survives_reload` and `tavern_flags_and_news_are_distinct_and_roundtrip` verify regional selection, payment, outcome branches and save bytes.
+
+### Guild skill visibility
+
+MM6 0x49C221 and 0x49CA81 skip unknown-to-class and already acquired skills, zeroing disabled hit regions at 0x49C23D. OpenMM retains stable command numbers and reflows visible rows. `guild_hides_known_and_forbidden_skills_and_rechecks_after_payment` checks switching from knight to sorcerer, a packed expert skill, spell browsing, repeated purchase and party.bin.

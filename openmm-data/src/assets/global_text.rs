@@ -91,6 +91,7 @@ pub enum Label {
     Heal = 104,
     Healed = 106,
     Thanks = 527,
+    NothingFurther = 528,
     FillPacks = 86,
     Gold = 97,
     Amount = 112,

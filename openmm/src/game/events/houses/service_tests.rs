@@ -676,3 +676,60 @@ fn tavern_drink_unlocks_one_regional_tip_and_survives_reload() {
     assert_eq!(app.world().resource::<HouseProfile>().reply.as_ref(), Some(&text));
     assert_eq!(app.world().resource::<ActiveSave>().party.gold, gold - 3);
 }
+
+#[test]
+#[ignore = "uses the installed MM6 class, skill and guild tables"]
+fn guild_hides_known_and_forbidden_skills_and_rechecks_after_payment() {
+    use crate::game::player::party::class::Class;
+    use openmm_data::save::SaveParty;
+    let mut app = service_app();
+    let w = app.world_mut();
+    let award = w
+        .resource::<GameAssets>()
+        .data()
+        .houses
+        .as_ref()
+        .unwrap()
+        .services
+        .guild_award(137)
+        .unwrap();
+    for c in &mut w.resource_mut::<ActiveSave>().party.characters {
+        c.grant_guild_award(award);
+    }
+    w.resource_mut::<WorldState>().game_vars.gold = 10000;
+    let mut party = w.resource_mut::<Party>();
+    party.members[0].class = Class::from_id(0).unwrap();
+    party.members[1].class = Class::from_id(6).unwrap();
+    party.members[1].skills[12] = 0x44;
+    party.members[1].skills[13] = 0;
+    enter(&mut app, 137, "guild");
+    let visible = |app: &App| {
+        app.world()
+            .resource::<HouseProfile>()
+            .services
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| match row.action {
+                Service::Study(skill) if !row.label.is_empty() => Some((i, skill)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(visible(&app).is_empty());
+    assert!(matches!(
+        app.world().resource::<HouseProfile>().services[0].action,
+        Service::Browse(Stock::Guild)
+    ));
+    app.world_mut().write_message(HouseAction::Select(None));
+    app.update();
+    assert!(!visible(&app).iter().any(|r| r.1 == 12));
+    let row = visible(&app).into_iter().find(|r| r.1 == 13).unwrap().0;
+    click(&mut app, row);
+    let gold = app.world().resource::<WorldState>().game_vars.gold;
+    assert!(gold < 10000);
+    assert!(!visible(&app).iter().any(|r| r.1 == 13));
+    click(&mut app, row);
+    let save = SaveParty::parse(&app.world().resource::<ActiveSave>().party.to_bytes());
+    assert_eq!(save.gold, gold);
+    assert_eq!(save.characters[1].skills[13], 1);
+}
