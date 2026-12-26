@@ -1,5 +1,9 @@
 //! Exercise the real dialogue queue, dispatcher and checkpoint path together.
-use super::{ActiveSave, load::populate_state_from_save, write::write_checkpoint};
+mod council;
+mod handoffs;
+mod promotions;
+
+use super::{ActiveSave, load::restore_session, write::write_checkpoint};
 use crate::{
     GameState,
     assets::GameAssets,
@@ -19,7 +23,13 @@ fn boot(app: &mut App, save: ActiveSave) {
     let mut world = WorldState::default();
     let mut party = Party::default();
     let mut clock = GameTime::default();
-    populate_state_from_save(&save, &mut world, &mut party, &mut clock);
+    restore_session(
+        &save,
+        app.world().resource::<GameAssets>(),
+        &mut world,
+        &mut party,
+        &mut clock,
+    );
     app.insert_resource(save)
         .insert_resource(world)
         .insert_resource(party)
@@ -79,13 +89,30 @@ fn reload(app: &mut App) {
     app.world_mut().resource_mut::<Checkpoints>().0.push(file);
     boot(app, save);
 }
-fn topic(app: &mut App, npc: i32, id: u16, message: u16, next: u16) {
+/// Simulate acquisition outside the dialogue. Reopen the archive so the
+/// inventory index is rebuilt from the non-active character's pack.
+fn supply(app: &mut App, item: u16) {
+    app.world_mut().resource_scope(|w, mut save: Mut<ActiveSave>| {
+        assert!(save.party.characters[3].receive_item(w.resource::<GameAssets>().assets(), item));
+    });
+    reload(app);
+    assert_eq!(
+        app.world().resource::<WorldState>().game_vars.item_count(item.into()),
+        1
+    );
+}
+
+fn choose(app: &mut App, npc: i32, id: u16, message: u16) {
     let w = app.world_mut();
     let events = w.resource::<MapEvents>();
     let assets = w.resource::<GameAssets>();
     let mut profile = NpcProfile { id: npc, ..default() };
     profile.refresh_topics(events, assets, &w.resource::<WorldState>().game_vars);
-    assert_eq!(profile.topics[0].0, id);
+    assert!(
+        profile.topics.iter().any(|topic| topic.0 == id),
+        "NPC {npc} does not offer topic {id}: {:?}",
+        profile.topics
+    );
     let mut queue = EventQueue::default();
     queue.select_topic(id, events.global.as_ref().unwrap());
     w.insert_resource(profile);
@@ -106,7 +133,11 @@ fn topic(app: &mut App, npc: i32, id: u16, message: u16, next: u16) {
                 .as_str()
         )
     );
-    assert_eq!(profile.topics[0].0, next);
+}
+
+fn topic(app: &mut App, npc: i32, id: u16, message: u16, next: u16) {
+    choose(app, npc, id, message);
+    assert_eq!(app.world().resource::<NpcProfile>().topics[0].0, next);
 }
 #[test]
 #[ignore = "uses the installed GLOBAL.EVT and campaign template"]

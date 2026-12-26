@@ -185,10 +185,7 @@ fn loading_setup(
     // Only a new session should restore party.bin. A map crossing keeps the
     // current clock, party, NPC changes, quest bits and transactions.
     if load_request.is_none() {
-        crate::game::save::load::populate_state_from_save(&active_save, &mut world_state, &mut party, &mut game_time);
-        for (member, saved) in party.members.iter_mut().zip(&active_save.party.characters) {
-            member.refresh_maxima(assets.data().growth.as_ref(), saved);
-        }
+        crate::game::save::load::restore_session(&active_save, &assets, &mut world_state, &mut party, &mut game_time);
     }
     // --map only selects the initial scene. Later explicit loads own their map.
     let first_load = !std::mem::replace(&mut *started, true);

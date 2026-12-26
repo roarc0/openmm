@@ -102,7 +102,7 @@ pub(super) fn compare(
         // 0x44032B compares the packed byte. The skipped Thievery slot
         // reaches 0x440195 with the dispatcher's initial value of -1.
         V::SKILL_THIEVERY => -1 >= value,
-        v if v.is_skill() => party
+        v if v == V::BASE_LEVEL || v.is_skill() => party
             .target_indices(party.active_target)
             .into_iter()
             .any(|i| party.members[i].get_var(v) >= value),

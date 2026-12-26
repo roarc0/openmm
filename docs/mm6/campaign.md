@@ -22,7 +22,7 @@ Use quests.txt's current text column only for visible journal entries. The old t
 
 ### 2. Candelabra and local dungeons
 
-- [ ] G296 adds Q126 and sets NPC 1 slot 1 to G297. G297 checks item 449. Absence selects message 306. Success selects 307, consumes the item, adds award 39 and 2,000 XP, switches to the active target, adds 1,000 gold, subtracts 200 reputation, clears Q126 and removes the topic. Test both outcomes and verify persistence of an explicitly zero topic.
+- [x] G296 adds Q126 and sets NPC 1 slot 1 to G297. G297 checks item 449. Absence selects message 306. Success selects 307, consumes the item, adds award 39 and 2,000 XP, switches to the active target, adds 1,000 gold, subtracts 200 reputation, clears Q126 and removes the topic. Test both outcomes and verify persistence of an explicitly zero topic.
 - [ ] NPC 291 starts G3. It sets Q83, gives Goblinwatch key 489 and installs G4. Explore D01. G4 checks code 543, handles award 53, XP, gold and reputation, clears Q83 and installs G5. Its other mutations include moving NPCs 296 and 43. Verify the two branches independently.
 - [x] G5–G7 verify the Chime of Harmony hand-in after Goblinwatch. The test supplies item 475 in the fourth backpack, checks Q84 and award 54, and revisits Janice after reloading. Finding the Chime in the world remains untested.
 - [ ] In D02 check civilian rescue, Spider Queen, item pickup, chest, cure and exit paths. Confirm killed actors and emptied loot remain unchanged on an immediate return.
@@ -40,8 +40,10 @@ Award | Objective | Primary journal bit | System exercised
 6 | Fix prices at nine stables | 116 | Distributed progress, revisits, travel and counters
 7 | End winter | 120 | World state and report-back
 
+See the [installed hand-in tests](checks.md#c18) for promotion, Council and Seer coverage. The remaining route checks include acquisition, travel and objective timing.
+
 - [ ] Complete all 12 [class promotion scripts](progression-tables.md) in eligible, ineligible and mixed parties. Include escort objectives, castle and temple state, tower resets, stonecutter and carpenter, altar dates, deadline boundaries and honorary awards. Verify permanent changes separately from temporary level boosts.
-- [ ] Exercise the Silvertongue branch. G101 sets Q200, grants Cloak of Baa 485 and changes NPC 4's topic. G102 checks evidence 502 and cloak possession, with recovery and Q201 paths. G380 on NPC 304 contains tests for awards 2–7, Q200 and item 502. Distinguish exposure Q168 from admission Q167. Include missing evidence, early council visits and return after proof.
+- [x] Exercise the Silvertongue branch. G101 sets Q200, grants Cloak of Baa 485 and changes NPC 4's topic. G102 checks evidence 502 and cloak possession, with recovery and Q201 paths. G380 on NPC 304 contains tests for awards 2–7, Q200 and item 502. Distinguish exposure Q168 from admission Q167. Include missing evidence, early council visits and return after proof.
 - [ ] Test G46 after every milestone. Its branches inspect the opening letter, council awards, Oracle progress, weapons 64/65, item 544 and final award 36. Validate hint priority and the Seer's separate missing-item recovery behavior.
 
 ## Oracle through Control Center

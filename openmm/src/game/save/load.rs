@@ -7,7 +7,21 @@ use crate::game::player::party::portrait::PortraitId;
 use crate::game::state::state::WorldState;
 use crate::game::state::time::GameTime;
 
-/// Populate all live game state from an ActiveSave.
+/// Restore a playable party using the same class growth rules as promotion and training.
+pub(crate) fn restore_session(
+    save: &ActiveSave,
+    assets: &crate::assets::GameAssets,
+    world: &mut WorldState,
+    party: &mut Party,
+    clock: &mut GameTime,
+) {
+    populate_state_from_save(save, world, party, clock);
+    for (member, saved) in party.members.iter_mut().zip(&save.party.characters) {
+        member.refresh_maxima(assets.data().growth.as_ref(), saved);
+    }
+}
+
+/// Decode the native records before applying asset-dependent rules.
 ///
 /// Syncs position, map, gold/food, quest bits, autonotes, calendar, and
 /// party members. Called once after loading a save file.

@@ -3,11 +3,8 @@ use super::*;
 
 fn supply_evidence(app: &mut App) {
     // The party found the evidence in T7. Keep it outside the active pack.
-    app.world_mut().resource_scope(|w, mut save: Mut<ActiveSave>| {
-        assert!(save.party.characters[3].receive_item(w.resource::<GameAssets>().assets(), 502));
-    });
     app.world_mut().resource_mut::<WorldState>().game_vars.set_qbit(190);
-    reload(app);
+    supply(app, 502);
 }
 
 fn check_exposure(app: &mut App, admitted: bool) {

@@ -78,7 +78,7 @@ fn start(save: ActiveSave, assets: GameAssets) -> World {
     let mut state = WorldState::default();
     let mut party = Party::default();
     let mut time = GameTime::default();
-    load::populate_state_from_save(&save, &mut state, &mut party, &mut time);
+    load::restore_session(&save, &assets, &mut state, &mut party, &mut time);
     w.insert_resource(GameFonts::load(&assets));
     w.insert_resource(assets);
     w.insert_resource(save);

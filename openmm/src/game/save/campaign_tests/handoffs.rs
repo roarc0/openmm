@@ -2,17 +2,6 @@
 //! a non-active backpack. Acquisition from the dungeon is a separate step.
 use super::*;
 
-fn supply(app: &mut App, item: u16) {
-    app.world_mut().resource_scope(|w, mut save: Mut<ActiveSave>| {
-        assert!(save.party.characters[3].receive_item(w.resource::<GameAssets>().assets(), item));
-    });
-    reload(app);
-    assert_eq!(
-        app.world().resource::<WorldState>().game_vars.item_count(item.into()),
-        1
-    );
-}
-
 fn visible(app: &App, id: i32) -> Vec<u16> {
     let w = app.world();
     let mut profile = NpcProfile { id, ..default() };
