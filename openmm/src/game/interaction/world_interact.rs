@@ -177,7 +177,7 @@ pub(crate) fn world_interact_system(
             if origin.distance_squared(center) > MAX_INTERACT_RANGE * MAX_INTERACT_RANGE {
                 continue;
             }
-            let Some(&(sw, sh)) = sheet.state_dimensions.get(sheet.current_state) else {
+            let Some((center, sw, sh)) = sheet.display_bounds(center) else {
                 continue;
             };
             if let Some(t) = billboard_hit_test(
@@ -206,7 +206,7 @@ pub(crate) fn world_interact_system(
             if origin.distance_squared(center) > MAX_INTERACT_RANGE * MAX_INTERACT_RANGE {
                 continue;
             }
-            let Some(&(sw, sh)) = sheet.state_dimensions.get(sheet.current_state) else {
+            let Some((center, sw, sh)) = sheet.display_bounds(center) else {
                 continue;
             };
             if let Some(t) = billboard_hit_test(

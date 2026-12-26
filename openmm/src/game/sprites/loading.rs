@@ -133,6 +133,9 @@ pub struct SpriteSheet {
     pub states: Vec<Vec<[Handle<SpriteMaterial>; 5]>>,
     /// Width and height per state (sprites can differ between standing/walking).
     pub state_dimensions: Vec<(f32, f32)>,
+    // Actor quads are unique per entity. Retain the unscaled dimensions
+    // for exact restoration and for the collision-independent foot anchor.
+    shrink_divisor: i16,
     /// Per-state, per-frame, per-direction alpha masks (parallel to `states`).
     pub state_masks: Vec<Vec<[Arc<AlphaMask>; 5]>>,
     /// The alpha mask for the currently displayed (state, frame, direction). Updated by update_sprite_sheets.
@@ -146,6 +149,21 @@ pub struct SpriteSheet {
 }
 
 impl SpriteSheet {
+    pub(crate) fn display_bounds(&self, center: Vec3) -> Option<(Vec3, f32, f32)> {
+        let &(width, height) = self.state_dimensions.get(self.current_state)?;
+        // Both 433D7C and 46B58F use a truncated 16.16 reciprocal.
+        let scale = (65536 / i32::from(self.shrink_divisor)) as f32 / 65536.;
+        let offset = height * (1. - scale) * 0.5;
+        Some((center - Vec3::Y * offset, width * scale, height * scale))
+    }
+
+    fn resize_actor(&mut self, mesh: &mut Mesh, divisor: i16) {
+        self.shrink_divisor = divisor;
+        if let Some((offset, width, height)) = self.display_bounds(Vec3::ZERO) {
+            *mesh = Mesh::from(Rectangle::new(width, height)).translated_by(offset);
+        }
+    }
+
     pub fn new(
         states: Vec<Vec<[Handle<SpriteMaterial>; 5]>>,
         state_dimensions: Vec<(f32, f32)>,
@@ -154,6 +172,7 @@ impl SpriteSheet {
         Self {
             states,
             state_dimensions,
+            shrink_divisor: 1,
             state_masks,
             current_mask: None,
             current_frame: 0,
@@ -817,4 +836,41 @@ mod tests {
         assert!(!mask.test(0.75, 0.25)); // pixel (1,0) transparent
         assert!(mask.test(0.75, 0.75)); // pixel (1,1) semi-opaque → opaque
     }
+}
+
+pub(super) fn resize_actors(
+    clock: Res<crate::game::state::GameTime>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut actors: Query<(&Actor, &Mesh3d, &mut SpriteSheet)>,
+) {
+    for (actor, handle, mut sheet) in &mut actors {
+        let divisor = actor.effects.shrink(clock.ticks());
+        if divisor != sheet.shrink_divisor
+            && let Some(mut mesh) = meshes.get_mut(&handle.0)
+        {
+            sheet.resize_actor(&mut mesh, divisor);
+        }
+    }
+}
+
+#[test]
+fn shrinking_keeps_feet_and_pick_bounds_aligned_then_restores_the_quad() {
+    let mut sheet = SpriteSheet::new(vec![], vec![(96., 144.)], vec![]);
+    let mut mesh = Mesh::from(Rectangle::new(96., 144.));
+    let at = Vec3::new(10., 92., -1.);
+    for divisor in [2, 3, 4, 1] {
+        sheet.resize_actor(&mut mesh, divisor);
+        let (center, w, h) = sheet.display_bounds(at).unwrap();
+        assert_eq!(center.y - h * 0.5, 20.);
+        assert!((h - 144. / f32::from(divisor)).abs() < 0.01);
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!()
+        };
+        for &[x, y, _] in vertices {
+            assert_eq!(x.abs(), w / 2.);
+            assert_eq!((at.y + y - center.y).abs(), h / 2.);
+        }
+    }
+    assert_eq!(sheet.display_bounds(at), Some((at, 96., 144.)));
 }

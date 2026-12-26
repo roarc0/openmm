@@ -312,3 +312,7 @@ MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at sp
 ## Armageddon countdown
 
 0x4299E1–0x429A73 checks location, a mastery limit of one to three daily casts per caster and one shared countdown of 256 ticks. 0x401857–0x4019B9 resolves Magic damage on expiry, skipping petrified and paralyzed actors. Run `armageddon_is_shared_persistent_and_map_local` and `armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds`. The session stores pending damage. Camera shake, visual flash and live turn timing remain unverified.
+
+## Shrinking Ray visuals
+
+The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale by the active shrink power. Run `shrinking_keeps_feet_and_pick_bounds_aligned_then_restores_the_quad` to check vertex positions and mouse bounds at all three powers and expiry. Physical collision stays unchanged.

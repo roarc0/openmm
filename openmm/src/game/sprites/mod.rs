@@ -161,6 +161,12 @@ impl Plugin for SpritesPlugin {
         // iteration. Everything here runs after that set.
         app.add_systems(
             Update,
+            loading::resize_actors
+                .after(SpatialIndexSet)
+                .run_if(in_state(GameState::Game)),
+        );
+        app.add_systems(
+            Update,
             (flicker_system, loading::update_sprite_sheets, billboard_face_camera)
                 .chain()
                 .after(SpatialIndexSet)
