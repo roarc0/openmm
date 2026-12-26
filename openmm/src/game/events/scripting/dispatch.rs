@@ -532,9 +532,7 @@ pub(crate) fn process_events(
             }
 
             // ── World / decoration operations ────────────────────────
-            GameEvent::SetSnow { on, .. } => {
-                info!("SetSnow: on={} (no weather system)", on);
-            }
+            GameEvent::SetSnow { effect, on } => crate::game::rendering::snow::Snow::set(&mut commands, *effect, *on),
             GameEvent::SetSprite {
                 decoration_id,
                 visibility,

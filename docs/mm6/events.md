@@ -86,3 +86,7 @@ PlaySound (0x03, executable 0x43df77) supplies two signed map coordinates. At 0x
 ### Decoration scripts
 
 Clicks and Telekinesis carry the source billboard index through the global script and prompt continuation. All 41 ChangeEvent commands occur in GLOBAL.EVT. A zero replacement hides the source. Nonzero replacements change its next script. OpenMM saves selectors and SetSprite overrides per map and source slot, so outdoor lazy spawning and checkpoint reloads can restore them. A named replacement uses its first resolved frame, scale and alpha mask. The 22 visibility-only commands preserve the previous image. See [C11](checks.md#c11) for executable addresses and limits.
+
+### Weather
+
+OUTC1 211 enables viewport snow. OUTD3's selector 1 leaves the state unchanged. A single transparent mesh animates 700 flakes in the vertex shader. Map exit clears snow. Motion, size and opacity are approximations. See [C13](checks.md#c13).

@@ -138,3 +138,7 @@ Run the installed tests original_decoration_rolls_select_global_scripts and orig
 **OnRefillTimer.** At 0x439A38 MM6.exe selects the previous visit timestamp by map type. At 0x439AE1–0x439BCE a zero interval for opcode 0x26 takes a special path. A zero previous timestamp or a whole elapsed day sets deadline zero. The test at 0x439BB6 also runs after the year, month and week checks. At 0x43E939–0x43E9C2 due deadlines advance by one period and dispatch the stored script.
 
 Run all_refill_timers_check_previous_visit_and_resume_once against the installed maps. It isolates 23 records and compares first entry, one day away, one tick short and immediate reload. OpenMM coalesces missed periods. Check the original update loop for repeated catch-up and native visit timestamp import before declaring parity.
+
+## C13
+
+**Weather.** At 0x43D835–0x43D84A MM6.exe ignores nonzero effect selectors and stores the second byte as a boolean at 0x61A96C. Outdoor loading clears it at 0x469D8E. The draw gate at 0x4A7A10 checks that flag at offset 0xFA4 of 0x6199C8. The loop at 0x4A75D0 starts at 700. Test only_weather_selector_zero_changes_snow exercises both installed commands and the mesh size. Visual comparison remains open.

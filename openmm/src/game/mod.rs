@@ -52,6 +52,7 @@ impl Plugin for RenderingPlugin {
         app.add_plugins((
             rendering::lighting::LightingPlugin,
             rendering::sky::SkyPlugin,
+            rendering::snow::SnowPlugin,
             rendering::water::WaterPlugin,
             sprites::tint_buffer::SpriteTintBufferPlugin,
             MaterialPlugin::<map::outdoor::TerrainMaterial>::default(),
