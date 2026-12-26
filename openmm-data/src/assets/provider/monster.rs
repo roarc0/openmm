@@ -1,4 +1,5 @@
 //! Monster sprite resolution — maps DSFT group names to sprite file roots.
+pub mod hive;
 
 use crate::Assets;
 use crate::assets::GameData;
