@@ -12,6 +12,14 @@
 - `PlayUiSoundEvent` — once-and-despawn non-positional audio (UI clicks, menu sounds)
 - `PlayMusicEvent` — requests map music by track number + volume
 
+## Building visits
+
+The house audio system runs after EVT dispatch and house actions, before party reactions. Entering a building plays sound 6 and the appropriate owner greeting. Closed doors never start a visit. A service page or a conversation with a resident stays within the visit. Returning to the world plays the applicable farewell and sound 7. A map change clears any pending reply.
+
+Weapon, armor and general shops remember successful purchases, sales, repairs and identification. Leaving without trading with more than 10,000 gold prompts a rude farewell and a party reply three seconds later. Otherwise a quiet exit can be intentional. The original reaction table assigns expressions alone to buying and selling. In residential houses 204–550 the active character can speak a greeting. Door sounds and proprietors use effects volume. Character voices use voice volume.
+
+See [building audio checks](mm6/checks.md#building-audio) for the original branches and installed-data tests.
+
 ## Music
 
 - Music is loaded **from the filesystem** (`Music/{track}.mp3` relative to the game data directory), NOT from any LOD archive

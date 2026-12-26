@@ -49,6 +49,16 @@ impl Plugin for EventDispatchPlugin {
             )
             .add_message::<super::houses::HouseAction>()
             .add_message::<super::reactions::Reaction>()
+            .init_resource::<super::houses::audio::Visit>()
+            .add_systems(OnExit(GameState::Game), super::houses::audio::reset)
+            .add_systems(
+                Update,
+                super::houses::audio::update
+                    .after(dispatch::process_events)
+                    .after(super::houses::handle)
+                    .before(super::reactions::update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_systems(
                 Update,
                 super::reactions::update

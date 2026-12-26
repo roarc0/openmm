@@ -164,6 +164,7 @@ pub struct HouseMovie {
     pub name: String,
     pub panel: u8,
     pub portrait: u32,
+    house_type: u8,
     sound_group: u8,
 }
 
@@ -182,7 +183,32 @@ impl HouseMovie {
         self.cue(HouseCue::Enter)
     }
     pub fn cue(&self, which: HouseCue) -> Option<u32> {
-        (self.sound_group != 0).then_some(30000 + 100 * u32::from(self.sound_group) + which as u32)
+        self.line(which as u32)
+    }
+
+    fn line(&self, slot: u32) -> Option<u32> {
+        (self.sound_group != 0).then_some(30000 + 100 * u32::from(self.sound_group) + slot)
+    }
+
+    /// The same numbered line has different meanings in different buildings.
+    /// 0x496310 dispatches on the movie's type byte, not the house ID.
+    pub fn farewell(&self, traded: bool, gold: i32) -> (Option<u32>, bool) {
+        match self.house_type {
+            1 | 2 | 4 if traded => (self.line(4), false),
+            1 | 2 | 4 if gold > 10_000 => (self.line(3), true),
+            3 | 22 if traded => (self.line(3), false),
+            23 => (self.line(3), false),
+            _ => (None, false),
+        }
+    }
+
+    /// 0x4a5053, 0x4a520c, 0x4a5338 and 0x4a5665.
+    pub fn shop_refusal(&self) -> Option<u32> {
+        self.line(2)
+    }
+
+    pub fn guild_refusal(&self) -> Option<u32> {
+        self.line(3)
     }
     fn load(assets: &Assets) -> Option<(HashMap<u16, Self>, super::house_services::HouseServices)> {
         let path = crate::utils::find_path_case_insensitive(assets.game_dir().parent()?, "MM6.exe")?;
@@ -212,6 +238,7 @@ impl HouseMovie {
             name: name.to_owned(),
             panel: row[4],
             portrait,
+            house_type: row[12],
             sound_group: row[13],
         })
     }
@@ -259,6 +286,32 @@ mod tests {
 #[cfg(test)]
 mod movie_tests {
     use super::*;
+    #[test]
+    fn house_audio_exit_depends_on_shop_type_trade_and_gold() {
+        let mut movie = HouseMovie {
+            name: "test".into(),
+            panel: 0,
+            portrait: 0,
+            house_type: 1,
+            sound_group: 33,
+        };
+        for kind in [1, 2, 4] {
+            movie.house_type = kind;
+            assert_eq!(movie.farewell(false, 10_000), (None, false));
+            assert_eq!(movie.farewell(false, 10_001), (Some(33303), true));
+            assert_eq!(movie.farewell(true, 1), (Some(33304), false));
+        }
+        for kind in [3, 22] {
+            movie.house_type = kind;
+            assert_eq!(movie.farewell(false, 10_001), (None, false));
+            assert_eq!(movie.farewell(true, 1), (Some(33303), false));
+        }
+        movie.house_type = 23;
+        assert_eq!(movie.farewell(false, 0), (Some(33303), false));
+        movie.sound_group = 0;
+        assert_eq!(movie.farewell(false, 0), (None, false));
+    }
+
     #[test]
     fn rejects_incompatible_movie_records() {
         assert!(HouseMovie::read(b"MZ", 25).is_none());

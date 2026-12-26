@@ -356,3 +356,11 @@ Run `installed_classic_sky_colors` with ignored tests enabled, `classic_uses_who
 At 0x420EC0 MM6.exe calls GetTickCount through 0x4B9080 and converts milliseconds to 128 Hz. 0x453B01 updates the timer at 0x4D5180. During normal play 0x453B50 calls 0x4880A0, which adds the delta at 0x4D519C to the 64-bit time at 0x908D08. 0x4880E4 multiplies the tick count by the float at 0x4B9374 (0.234375 game seconds per tick). This gives 256 ticks per game minute and 48 real minutes per game day.
 
 Run `native_real_time_preserves_half_minutes_and_calendar_jumps` for one-second deltas, sub-minute reload, explicit calendar jumps and midnight. This verifies clock units, not the turn-mode and resting paths or wall-clock behavior under stalls.
+
+## Building audio
+
+MM6.exe requests sound 6 at 0x43E0DA after successful entry and sound 7 at 0x42BD03 after the exit handler. The movie record supplies the type at byte 12 and sound group at byte 13. At 0x43C71C–0x43C7A5 guild membership and route availability affect the greeting, and houses 204–550 trigger reaction 84. The owner line uses 30000 + 100 × group + slot.
+
+The shop refusal paths at 0x4A5053 and 0x4A520C use slot 2. At 0x496310, types 1, 2 and 4 use slot 4 after trading. Without a trade they use slot 3 only above 10,000 carried gold and queue reaction 80 for a capable party member after 384 ticks. Types 3 and 22 use slot 3 after trading. Type 23 uses slot 3 on exit.
+
+Run `cargo test -p openmm -p openmm-data --lib house_audio -- --include-ignored` with installed MM6 data. The tests dispatch an open and closed shop visit through the audio player, decode the door, merchant and party clips, cover the gold boundary and check that nested dialogue does not repeat the greeting. Compare mix levels and timing on an audio device during a live visit.

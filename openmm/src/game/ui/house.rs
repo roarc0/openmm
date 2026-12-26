@@ -88,6 +88,7 @@ pub struct HouseProfile {
     pub id: u32,
     pub(crate) trained: bool,
     pub(crate) direct_dialogue: bool,
+    pub(crate) traded: bool,
     pub(crate) notice: String,
     pub balance: i32,
     pub(crate) page: Page,
