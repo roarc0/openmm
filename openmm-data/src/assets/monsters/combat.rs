@@ -1,4 +1,4 @@
-//! Primary physical attacks and kill experience from MONSTERS.TXT.
+//! Monster attacks and kill experience from MONSTERS.TXT.
 use super::MonsterStats;
 
 #[test]
@@ -44,11 +44,10 @@ pub struct Combat {
     pub(super) resistances: [u8; 6],
     pub experience: i32,
     pub hostile: bool,
-    level: u8,
-    melee: Option<Dice>,
+
     pub undead: bool,
-    primary: Option<Missile>,
-    secondary: Option<Missile>,
+    primary: Option<Attack>,
+    secondary: Option<Attack>,
     chance: u8,
 }
 
@@ -80,22 +79,15 @@ impl Dice {
 impl MonsterStats {
     pub fn combat(&self) -> Combat {
         let hostile = self.hostile_type != 0;
-        let melee = if hostile && self.atk1_missile == "0" && self.atk1_type.eq_ignore_ascii_case("phys") {
-            Dice::parse(&self.atk1_damage)
-        } else {
-            None
-        };
         Combat {
             armor: self.armor_class,
             resistances: self.resistances(),
             experience: self.experience.max(0),
             hostile,
-            level: self.level,
-            melee,
             // MM6.exe 0x45cf5c, monster families susceptible to Destroy Undead.
             undead: matches!(self.id.saturating_sub(1) / 3, 24 | 31 | 51),
-            primary: Missile::new(self, &self.atk1_missile, &self.atk1_damage),
-            secondary: Missile::new(self, &self.atk2_missile, &self.atk2_damage),
+            primary: Attack::new(self, &self.atk1_type, &self.atk1_missile, &self.atk1_damage),
+            secondary: Attack::new(self, &self.atk2_type, &self.atk2_missile, &self.atk2_damage),
             chance: self.atk1_chance,
         }
     }
@@ -105,7 +97,7 @@ impl Combat {
     pub fn armor(self) -> u16 {
         self.armor.max(0) as u16
     }
-    pub fn missile(self, roll: u64) -> Option<Missile> {
+    pub fn attack(self, roll: u64) -> Option<Attack> {
         if !self.hostile {
             return None;
         }
@@ -116,17 +108,20 @@ impl Combat {
         }
     }
 
-    /// 0x421d50 compares a one-based roll to AC + 5. On hit 0x446c20
-    /// rolls the primary attack dice and adds the flat modifier.
+    pub fn missile(self, roll: u64) -> Option<Missile> {
+        match self.attack(roll)? {
+            Attack::Projectile(m) => Some(m),
+            Attack::Melee(_) => None,
+        }
+    }
+
+    /// Raw primary melee hit before the target's resistance and Shrinking Ray.
     pub fn damage(self, armor: u16, mut next: impl FnMut() -> u64) -> Option<i16> {
-        let dice = self.melee?;
-        let ac = u64::from(armor);
-        let range = ac + 2 * u64::from(self.level) + 10;
-        if next() % range < ac + 5 {
+        if !self.hostile {
             return None;
         }
-        let amount = dice.roll(false, &mut next).min(i32::from(i16::MAX)) as i16;
-        (amount > 0).then_some(amount)
+        let Attack::Melee(hit) = self.primary? else { return None };
+        Attack::Melee(hit).roll(armor, &mut next)
     }
 }
 
@@ -209,14 +204,44 @@ fn missiles_and_destroy_undead_families() {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Missile {
-    pub id: i16,
+pub struct Hit {
     level: u8,
     dice: Dice,
+    resistance: Option<usize>,
 }
-impl Missile {
-    /// 0x404f60 maps the missile category to an object, including Robot energy bolts.
-    fn new(stats: &MonsterStats, name: &str, dice: &str) -> Option<Self> {
+
+#[derive(Clone, Copy, Debug)]
+pub struct Missile {
+    pub id: i16,
+    hit: Hit,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Attack {
+    Melee(Hit),
+    Projectile(Missile),
+}
+
+impl Attack {
+    /// 0x431D8F and 0x43201F select the primary or secondary damage kind
+    /// independently of the object used for delivery (0x404F60).
+    fn new(stats: &MonsterStats, kind: &str, name: &str, dice: &str) -> Option<Self> {
+        let hit = Hit {
+            level: stats.level,
+            dice: Dice::parse(dice)?,
+            resistance: match kind.to_ascii_lowercase().as_str() {
+                "phys" | "ener" => None,
+                "fire" => Some(0),
+                "elec" => Some(1),
+                "cold" => Some(2),
+                "pois" => Some(3),
+                "magic" => Some(4),
+                _ => return None,
+            },
+        };
+        if name == "0" {
+            return Some(Self::Melee(hit));
+        }
         let id = match name.to_ascii_lowercase().as_str() {
             "arrow" => 500,
             "firear" => 510,
@@ -230,11 +255,13 @@ impl Missile {
             "rock" => 580,
             _ => return None,
         };
-        Some(Self {
-            id,
-            level: stats.level,
-            dice: Dice::parse(dice)?,
-        })
+        Some(Self::Projectile(Missile { id, hit }))
+    }
+
+    /// Melee and the two physical-check projectile objects pass through
+    /// the curse miss gate at 0x431C48 and 0x431F14.
+    pub fn checks_armor(self) -> bool {
+        matches!(self, Self::Melee(_) | Self::Projectile(Missile { id: 500 | 590, .. }))
     }
 
     pub fn damage(
@@ -243,26 +270,21 @@ impl Missile {
         armor: u16,
         growth: &crate::assets::progression::Growth,
         now: u64,
+        shrink: i16,
         mut next: impl FnMut() -> u64,
     ) -> Option<i16> {
-        let index = match self.id {
-            500 | 580 => {
-                let ac = u64::from(armor);
-                if next() % (ac + 2 * u64::from(self.level) + 10) < ac + 5 {
-                    return None;
-                }
-                None
-            }
-            510 | 520 => Some(0),
-            530 => Some(1),
-            540 => Some(2),
-            550 => Some(3),
-            570 => Some(4),
-            _ => None,
-        };
-        let mut amount = self.dice.roll(false, &mut next);
+        let mut amount = self.roll(armor, &mut next)?;
+        // 0x431EEE..0x431F54: only arrows and robot bolts check Shield.
+        if matches!(self, Self::Projectile(_))
+            && self.checks_armor()
+            && c.personal(crate::save::buffs::Personal::Shield, now).is_some()
+        {
+            amount /= 2;
+        }
+        // Shrinking Ray divides the attack before resistance (0x431D81).
+        amount /= shrink.max(1);
         // 0x47f9ba: up to four successive halvings against elemental resistance.
-        if let Some(i) = index {
+        if let Some(i) = self.hit().resistance {
             let resist = i32::from(c.resistances[i]) + i32::from(c.resistance_bonuses[i]) + growth.effect(c, 6);
             for _ in 0..4 {
                 if next() % (30 + resist.max(0) as u64) < 30 {
@@ -271,11 +293,72 @@ impl Missile {
                 amount /= 2;
             }
         }
-        if c.personal(crate::save::buffs::Personal::Shield, now).is_some() {
-            amount /= 2;
-        }
-        (amount > 0).then_some(amount.min(i32::from(i16::MAX)) as i16)
+        (amount > 0).then_some(amount)
     }
+}
+
+impl Attack {
+    fn hit(self) -> Hit {
+        match self {
+            Self::Melee(hit) => hit,
+            Self::Projectile(m) => m.hit,
+        }
+    }
+
+    fn roll(self, armor: u16, next: &mut impl FnMut() -> u64) -> Option<i16> {
+        let hit = self.hit();
+        let ac = u64::from(armor);
+        let misses = |roll: u64| roll % (ac + 2 * u64::from(hit.level) + 10) < ac + 5;
+        // 0x431C65 checks melee accuracy before rolling damage. Projectiles
+        // roll at 0x431EE3 before the optional hit check at 0x431F31.
+        if matches!(self, Self::Melee(_)) && misses(next()) {
+            return None;
+        }
+        let amount = hit.dice.roll(false, next).min(i32::from(i16::MAX)) as i16;
+        if matches!(self, Self::Projectile(_)) && self.checks_armor() && misses(next()) {
+            return None;
+        }
+        (amount > 0).then_some(amount)
+    }
+}
+
+#[test]
+#[ignore = "uses installed monster variants and attribute effects"]
+fn melee_damage_uses_selected_dice_and_target_resistance() {
+    use crate::save::{
+        buffs::Personal,
+        character::{CHARACTER_SIZE, SaveCharacter},
+    };
+    let assets = crate::assets::test_lod().unwrap();
+    let data = assets.data();
+    let growth = data.growth.as_ref().unwrap();
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    c.base_stats.fill(13);
+    c.grant_personal(Personal::Shield, 1, 1, 100);
+    let attack = |name: &str, roll| data.monsters.get(name, 1).unwrap().combat().attack(roll).unwrap();
+    for (name, slot, base) in [("Ghost", 4, 12), ("Ooze", 3, 6), ("Medusa", 4, 16), ("Cobra", 3, 12)] {
+        let strike = attack(name, 0);
+        assert!(matches!(strike, Attack::Melee(_)));
+        assert_eq!(strike.damage(&c, 0, growth, 1, 1, || 0), None);
+        c.resistances.fill(0);
+        assert_eq!(strike.damage(&c, 0, growth, 1, 1, || 5), Some(base));
+        c.resistances[slot] = 100;
+        let mut rolls = [5]
+            .into_iter()
+            .chain(std::iter::repeat_n(5, usize::from(strike.hit().dice.count)))
+            .chain([30, 0]);
+        assert_eq!(
+            strike.damage(&c, 0, growth, 1, 1, || rolls.next().unwrap()),
+            Some(base / 2)
+        );
+    }
+    assert_eq!(attack("Cobra", 20).damage(&c, 0, growth, 1, 1, || 5), Some(9));
+    assert_eq!(attack("Dwarf", 19).damage(&c, 0, growth, 1, 1, || 5), Some(24));
+    assert_eq!(attack("Dwarf", 20).damage(&c, 0, growth, 1, 1, || 5), Some(12));
+    let fire = attack("ElemFire", 99);
+    assert!(!fire.checks_armor());
+    let fire_damage = fire.damage(&c, u16::MAX, growth, 1, 1, || 5).unwrap();
+    assert_eq!(fire.damage(&c, 0, growth, 101, 1, || 5), Some(fire_damage));
 }
 
 impl Combat {

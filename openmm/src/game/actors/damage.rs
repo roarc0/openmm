@@ -1,4 +1,4 @@
-//! Runtime consequences of primary monster attacks and lethal player damage.
+//! Runtime consequences of monster attacks and lethal player damage.
 use super::projectile::{self, Arrival, Payload};
 use crate::{
     assets::GameAssets,
@@ -11,7 +11,7 @@ use crate::{
     },
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
-use openmm_data::assets::monsters::combat::{Combat, DAMAGED, kill_shares, rewarded_experience};
+use openmm_data::assets::monsters::combat::{Attack, Combat, DAMAGED, kill_shares, rewarded_experience};
 
 #[derive(Component)]
 pub(crate) struct Enemy(pub Combat);
@@ -80,15 +80,10 @@ pub(super) struct Incoming<'w, 's> {
     random: Local<'s, Option<SplitMix64>>,
 }
 
-enum Source<'a> {
-    Melee(&'a Enemy),
-    Missile(openmm_data::assets::monsters::combat::Missile),
-}
-
 pub(super) fn landed(mut arrivals: MessageReader<Arrival>, mut incoming: Incoming) {
     for shot in arrivals.read() {
         if let Payload::Monster(m, divisor) = shot.payload {
-            incoming.hit(Source::Missile(m), divisor);
+            incoming.hit(Attack::Projectile(m), divisor);
         }
     }
 }
@@ -112,14 +107,16 @@ impl Incoming<'_, '_> {
         }
         let rng = self.random.get_or_insert_with(SplitMix64::seeded);
         let divisor = actor.effects.shrink(self.clock.ticks());
-        let roll = rng.next_u64();
-        if actor.effects.cursed(self.clock.ticks())
-            && (melee || enemy.0.missile(roll).is_some())
-            && rng.next_u64() % 2 == 0
-        {
+        let Some(attack) = enemy.0.attack(rng.next_u64()) else {
+            return false;
+        };
+        if !melee && matches!(attack, Attack::Melee(_)) {
+            return false;
+        }
+        if actor.effects.cursed(self.clock.ticks()) && attack.checks_armor() && rng.next_u64() % 100 < 50 {
             return true;
         }
-        if let Some(missile) = enemy.0.missile(roll) {
+        if let Attack::Projectile(missile) = attack {
             projectile::launch(
                 commands,
                 self.assets.data(),
@@ -128,14 +125,12 @@ impl Incoming<'_, '_> {
                 to,
                 Payload::Monster(missile, divisor),
             );
-        } else if melee {
-            self.hit(Source::Melee(enemy), divisor);
         } else {
-            return false;
+            self.hit(attack, divisor);
         }
         true
     }
-    fn hit(&mut self, source: Source<'_>, divisor: i16) {
+    fn hit(&mut self, source: Attack, divisor: i16) {
         let data = self.assets.data();
         let (Some(db), Some(growth)) = (&data.items_table, &data.growth) else {
             return;
@@ -151,11 +146,7 @@ impl Incoming<'_, '_> {
         let now = self.clock.total_minutes();
         let c = self.save.party.protected(i, now);
         let armor = c.armor_class(db, growth);
-        let amount = match source {
-            Source::Melee(enemy) => enemy.0.damage(armor, || rng.next_u64()),
-            Source::Missile(missile) => missile.damage(&c, armor, growth, now, || rng.next_u64()),
-        };
-        if let Some(amount) = amount.map(|n| n / divisor).filter(|n| *n > 0) {
+        if let Some(amount) = source.damage(&c, armor, growth, now, divisor, || rng.next_u64()) {
             let reaction = wound(&mut self.party, &mut self.save, i, amount, self.clock.total_minutes());
             self.reactions.write(reaction);
         }
