@@ -8,6 +8,8 @@ A face, decoration, NPC, house, timer or map entry identifies a script context. 
 
 Record layout is size byte, little-endian u16 event ID, byte step, byte opcode, then operands. Size omits itself. Operands in the [inventory](opcodes.md) use widths in bits. XYZ means three signed 32-bit coordinates. Preserve signed sentinels, original byte offsets, parameter tails and opaque records. A malformed record needs a diagnostic naming the file and offset. A known but unsupported operation must remain visible in traces.
 
+**Hover text.** The label resolver ignores StatusText (0x1D). Only the dispatcher shows it when execution reaches that step. OUTE3 event 226 has no Hint, so hover and click use the current decoration name. Slot 339 changes from “a sword in a stone” to “rock” after collection. The failure message belongs to an attempt below 25 current Might while Q302 is clear. See [the regression](checks.md#c11).
+
 **Labels repeat.** The scan found 2,133 distinct (file, event, step) keys with more than one record. CD1 event 1 step 0 carries Hint, MazeInfo and SetDoorState. A dictionary mapping step to just one action loses information. Separate passive metadata and registration from executable instructions. Retain source order and test branch entry into a repeated label.
 
 Current implementation lives in `openmm-data/src/assets/{evt/mod.rs,event_enums.rs}` and `openmm/src/game/{events/scripting,state/variables.rs}`. The dispatcher has a program counter and a 500-iteration safety bound. Check the [runtime audit](#runtime-audit) for remaining limitations. An enum variant by itself gives no evidence that the game effect runs.

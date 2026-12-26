@@ -608,3 +608,55 @@ fn house_audio_dispatch_reaches_nonspatial_players_only_when_open() {
         }
     }
 }
+
+#[test]
+#[ignore = "installed New Sorpigal event and item data"]
+fn sword_failure_only_appears_on_an_unsuccessful_attempt() {
+    let mut app = campaign();
+    let sword_count = |app: &App| {
+        app.world()
+            .resource::<ActiveSave>()
+            .party
+            .characters
+            .iter()
+            .flat_map(|c| c.item_ids())
+            .filter(|&id| id == 6)
+            .count()
+    };
+    let initial = sword_count(&app);
+    let mut party = app.world_mut().resource_mut::<Party>();
+    party.active = 0;
+    party.members[0].base_attrs[0] = 24;
+    party.members[0].attr_bonuses[0] = 0;
+    map_event(&mut app, 226);
+    assert_eq!(
+        app.world().resource::<UiState>().footer.text(),
+        "The Sword won't budge!"
+    );
+    assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(302));
+    assert_eq!(sword_count(&app), initial);
+    app.world_mut().resource_mut::<UiState>().footer.dismiss_status();
+    app.world_mut().resource_mut::<Party>().members[0].attr_bonuses[0] = 1;
+    map_event(&mut app, 226);
+    assert!(app.world().resource::<WorldState>().game_vars.has_qbit(302));
+    assert_eq!(sword_count(&app), initial + 1);
+    reload(&mut app);
+    assert!(app.world().resource::<WorldState>().game_vars.has_qbit(302));
+    app.world_mut().resource_mut::<Party>().members[0].attr_bonuses[0] = 0;
+    map_event(&mut app, 226);
+    assert_eq!(sword_count(&app), initial + 1);
+    assert!(app.world().resource::<UiState>().footer.text().is_empty());
+    let evt = app.world().resource::<MapEvents>().evt.as_ref().unwrap();
+    let label = crate::game::interaction::raycast::resolve_event_name_from_evt(226, evt);
+    let assets = app.world().resource::<GameAssets>().assets();
+    let map = openmm_data::odm::Odm::load(assets, "oute3.odm").unwrap();
+    let decorations = openmm_data::assets::Decorations::load(assets, &map.billboards).unwrap();
+    let stone = decorations.iter().find(|d| d.billboard_index == 339).unwrap();
+    let empty = stone.replacement(assets, "swrdstx").unwrap();
+    assert_eq!((stone.event_id, empty.event_id), (226, 226));
+    assert_eq!(
+        label.as_deref().or(stone.display_name.as_deref()),
+        Some("a sword in a stone")
+    );
+    assert_eq!(label.as_deref().or(empty.display_name.as_deref()), Some("rock"));
+}
