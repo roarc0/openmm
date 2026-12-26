@@ -17,7 +17,7 @@ pub struct DoorFace {
     /// Base vertex positions (Bevy coords) at door distance=0.
     /// Used directly for animation: moved_pos = base_pos + direction_bevy * distance.
     pub base_positions: Vec<[f32; 3]>,
-    /// UV change per unit of door displacement for moving vertices.
+    /// UV gradient along the door direction, in texture repeats per world unit.
     pub uv_rate: [f32; 2],
     /// Base UV values per triangle vertex (at distance=0).
     pub base_uvs: Vec<[f32; 2]>,
