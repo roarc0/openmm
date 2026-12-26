@@ -396,3 +396,7 @@ MM6.exe reads the active player at 0x496C90 for a lesson and again at 0x49699A o
 - Open an expert lesson, switch between eligible and ineligible characters with Tab or a portrait, then accept once. Check the packed skill and gold in the save with `changing_pupil_refreshes_an_open_lesson_before_acceptance`.
 - Train two characters in the same visit, change packs while selling, then enter 14 at the bank. Check `cycling_portraits_preserves_training_visit_pack_and_bank_entry` and `building_variants_share_the_live_panel`.
 - Check an unconscious character at the hall and the temple with `incapacitated_portraits_can_receive_treatment_but_cannot_train`. MM6 calls the condition check at 0x49A211, centers the offer at 0x49A3EF and reports earned points at 0x49A05A. `npc_reply_reflows_the_shipped_screen_and_preserves_choice_targets` renders the wrapped XP message with the installed font and checks its vertical position.
+
+### Temple blessings
+
+At 0x43C445 MM6 clears four donation counters on entry. 0x49DDF7 compares the active member’s previous count to day modulo seven. Effective reputation strictly above 200, 400, 600, 800 and 1000 adds spells 50, 12, 83, 85 and 94 respectively at Master rank and level one plus the weekday. The Baa penalty follows this check. `temple_rewards_use_each_donor_and_survive_party_roundtrip` checks payment, selection, reset, duration and the saved buff records.

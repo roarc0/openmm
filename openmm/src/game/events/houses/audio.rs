@@ -68,7 +68,7 @@ pub(crate) fn update(
                 .as_ref()
                 .and_then(|db| db.services.guild_award(id))
                 .is_some_and(|award| !save.party.characters[party.active].has_guild_award(award));
-            sounds.owner(if denied { m.guild_refusal() } else { m.enter_sound() });
+            sounds.play_id(if denied { m.guild_refusal() } else { m.enter_sound() });
         }
         if (204..=550).contains(&id) && party.capable(party.active) {
             reactions.write(Reaction::house(party.active, Cue::HelloHouse));
@@ -79,7 +79,7 @@ pub(crate) fn update(
             let (line, rude) = movie(id)
                 .map(|m| m.farewell(traded, state.game_vars.gold))
                 .unwrap_or_default();
-            sounds.owner(line);
+            sounds.play_id(line);
             sounds.play(FeedbackSound::HouseExited); // 0x42bd03, wooddrclose
             if rude {
                 let ready: Vec<_> = (0..party.members.len()).filter(|&i| party.capable(i)).collect();

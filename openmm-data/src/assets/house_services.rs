@@ -229,12 +229,15 @@ pub fn can_treat(house: u32, conditions: u32) -> bool {
         _ => conditions & ERADICATED == 0,
     }
 }
-pub fn donation_reputation(house: u32, reputation: i32) -> i32 {
-    let next = if reputation < 200 {
+pub fn donation_standing(reputation: i32) -> i32 {
+    if reputation < 200 {
         (reputation + 200).min(200)
     } else {
         reputation
-    };
+    }
+}
+pub fn donation_reputation(house: u32, reputation: i32) -> i32 {
+    let next = donation_standing(reputation);
     if house == BAA && next > -800 { next - 200 } else { next }
 }
 

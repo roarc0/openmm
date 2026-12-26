@@ -201,7 +201,7 @@ pub(crate) fn handle(
             return;
         };
         let movie = db.movies.get(&entry.picture_id);
-        let play = |cue, sfx: &mut Feedback| sfx.owner(movie.and_then(|m| m.cue(cue)));
+        let play = |cue, sfx: &mut Feedback| sfx.play_id(movie.and_then(|m| m.cue(cue)));
         let label = |key| assets.data().text.get(key).unwrap_or_default();
         let mut status = |text: &str| ui.footer.set_status(text, 3., time.elapsed_secs_f64());
         let house_id = house.id;
@@ -256,7 +256,7 @@ pub(crate) fn handle(
                         }
                         let price = entry.study_price(super::shop::merchant(&save, member));
                         if state.game_vars.gold < price {
-                            sfx.owner(movie.and_then(|m| m.shop_refusal()));
+                            sfx.play_id(movie.and_then(|m| m.shop_refusal()));
                             status(label(Label::Insufficient));
                             continue;
                         }
@@ -319,7 +319,43 @@ pub(crate) fn handle(
                             continue;
                         }
                         state.game_vars.gold -= price;
-                        state.game_vars.reputation = donation_reputation(house_id, state.game_vars.reputation);
+                        // The Temple of Baa penalty follows the blessing checks at 0x49df33.
+                        let base = state.game_vars.reputation;
+                        let reputation = save.party.effective_reputation(
+                            &save.npcs,
+                            openmm_data::assets::house_services::donation_standing(base),
+                        );
+                        let i = party.active;
+                        let count = house.donations[i];
+                        house.donations[i] = count.wrapping_add(1);
+                        let now = clock.total_minutes();
+                        for (sound, effect) in
+                            assets
+                                .data()
+                                .casting
+                                .temple_blessings(count, clock.day_of_week(), reputation)
+                        {
+                            use openmm_data::assets::spells::casting::Effect;
+                            match effect {
+                                Effect::Buff { kind, minutes, mastery } => {
+                                    save.party.grant_buff(kind, mastery, now + minutes, i)
+                                }
+                                Effect::Boon(boon) => {
+                                    boon.apply(
+                                        &mut save.party,
+                                        None,
+                                        party.members.each_ref().map(|m| m.conditions),
+                                        now,
+                                    );
+                                    for (m, c) in party.members.iter_mut().zip(&save.party.characters) {
+                                        m.refresh_maxima(assets.data().growth.as_ref(), &c.empowered(now));
+                                    }
+                                }
+                                _ => continue,
+                            }
+                            sfx.play_id(Some(sound));
+                        }
+                        state.game_vars.reputation = donation_reputation(house_id, base);
                         save.party.reputation = state.game_vars.reputation;
                         reactions.write(Reaction::house(party.active, Cue::Donate));
                         status(label(Label::Thanks));
@@ -507,7 +543,7 @@ pub(crate) fn handle(
                         }
                         house.traded = true;
                     } else if matches!(action, HouseAction::ServiceItem(_)) {
-                        sfx.owner(movie.and_then(|m| m.shop_refusal()));
+                        sfx.play_id(movie.and_then(|m| m.shop_refusal()));
                     }
                 }
             }
@@ -536,7 +572,7 @@ pub(crate) fn handle(
                     continue;
                 }
                 if state.game_vars.gold < price {
-                    sfx.owner(movie.and_then(|m| m.shop_refusal()));
+                    sfx.play_id(movie.and_then(|m| m.shop_refusal()));
                     status(label(Label::Insufficient));
                     continue;
                 }

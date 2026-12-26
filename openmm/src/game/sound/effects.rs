@@ -44,7 +44,7 @@ impl Feedback<'_> {
     }
 
     /// Owner voices vary by building and come from the installed movie table.
-    pub fn owner(&mut self, id: Option<u32>) {
+    pub fn play_id(&mut self, id: Option<u32>) {
         if let Some(sound_id) = id
             && let Some(writer) = self.events.as_mut()
             && self

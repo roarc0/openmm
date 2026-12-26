@@ -189,6 +189,24 @@ impl CastingTable {
     pub fn costs(&self, id: usize) -> Option<[i16; 3]> {
         Some(self.0.get(id)?.cost)
     }
+    /// MM6 0x49ddf7 compares the active member's pre-increment counter with
+    /// the zero-based day modulo seven, then queues cumulative Master casts.
+    pub fn temple_blessings(
+        &self,
+        donations: u8,
+        weekday: u32,
+        reputation: i32,
+    ) -> impl Iterator<Item = (u32, Effect)> + '_ {
+        [(200, 50), (400, 12), (600, 83), (800, 85), (1000, 94)]
+            .into_iter()
+            .filter_map(move |(threshold, id)| {
+                if u32::from(donations) != weekday || weekday >= 7 || reputation <= threshold {
+                    return None;
+                }
+                Some((self.sound(id)?, effect(id, weekday as i16 + 1, 2)?))
+            })
+    }
+
     pub fn prepare_scroll(&self, id: usize) -> Option<Cast> {
         let row = self.0.get(id)?;
         Some(Cast {

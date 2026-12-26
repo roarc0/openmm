@@ -604,3 +604,47 @@ fn house_audio_ron_override_can_replace_or_mute_gold() {
         assert_eq!(sounds(&mut app), expected);
     }
 }
+
+#[test]
+#[ignore = "installed MM6 temple and spell records"]
+fn temple_rewards_use_each_donor_and_survive_party_roundtrip() {
+    use openmm_data::save::{
+        SaveParty,
+        buffs::{PartyBuff, Personal},
+    };
+    let mut app = service_app();
+    app.insert_resource(GameTime::from_ticks(1440 * 256));
+    let now = app.world().resource::<GameTime>().total_minutes();
+    assert_eq!(app.world().resource::<GameTime>().day_of_week(), 1);
+    let vars = &mut app.world_mut().resource_mut::<WorldState>().game_vars;
+    vars.reputation = 1001;
+    vars.gold = 0;
+    enter(&mut app, 69, "temple");
+    click(&mut app, 1);
+    assert_eq!(app.world().resource::<HouseProfile>().donations, [0; 4]);
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 10000;
+    click(&mut app, 1);
+    app.world_mut().write_message(HouseAction::Select(Some(2)));
+    click(&mut app, 1);
+    assert!(
+        app.world()
+            .resource::<ActiveSave>()
+            .party
+            .buff(PartyBuff::GuardianAngel, now)
+            .is_none()
+    );
+    click(&mut app, 1);
+    assert_eq!(app.world().resource::<HouseProfile>().donations, [1, 0, 2, 0]);
+    let saved = SaveParty::parse(&app.world().resource::<ActiveSave>().party.to_bytes());
+    assert_eq!(saved.buff(PartyBuff::GuardianAngel, now).unwrap().mastery, 3);
+    assert!(saved.buff(PartyBuff::GuardianAngel, now + 120).is_none());
+    assert!(saved.buff(PartyBuff::Magic, now).is_some());
+    assert!(
+        saved
+            .characters
+            .iter()
+            .all(|c| c.personal(Personal::Bless, now) == Some(7))
+    );
+    enter(&mut app, 69, "temple");
+    assert_eq!(app.world().resource::<HouseProfile>().donations, [0; 4]);
+}

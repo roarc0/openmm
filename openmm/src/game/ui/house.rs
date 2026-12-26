@@ -80,6 +80,8 @@ pub(crate) enum Page {
 pub struct HouseProfile {
     pub id: u32,
     pub(crate) trained: bool,
+    /// 0x43c445 resets these four bytes on house entry.
+    pub(crate) donations: [u8; 4],
     pub(crate) direct_dialogue: bool,
     pub(crate) traded: bool,
     pub(crate) notice: String,
