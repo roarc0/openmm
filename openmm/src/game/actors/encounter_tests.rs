@@ -218,3 +218,28 @@ fn leaving_melee_reach_before_release_avoids_the_blow() {
     assert!(w.get::<Actor>(goblin).unwrap().winding.is_none());
     assert_eq!(hp(&w), [1000; 4]);
 }
+
+#[test]
+#[ignore = "uses the installed party and turn battle schedule"]
+fn simultaneous_turns_start_at_left_and_pass_in_portrait_order() {
+    let mut w = setup();
+    let mut layer = Screen::new("turnbattle");
+    layer.kind = ScreenKind::Modal;
+    let mut layers = w.resource_mut::<ScreenLayers>();
+    layers.screens.insert("turnbattle".into(), layer);
+    layers.order.push("turnbattle".into());
+    w.resource_mut::<UiState>().mode = UiMode::TurnBattle;
+    w.resource_mut::<Party>().active = 3;
+    w.run_schedule(Update);
+    for c in &mut w.resource_mut::<ActiveSave>().party.characters {
+        c.recovery_delay = 2;
+    }
+    for _ in 0..17 {
+        w.run_schedule(FixedUpdate);
+    }
+    for index in 0..4 {
+        assert_eq!(w.resource::<Party>().active, index);
+        w.write_message(turns::Command::Pass);
+        w.run_schedule(Update);
+    }
+}

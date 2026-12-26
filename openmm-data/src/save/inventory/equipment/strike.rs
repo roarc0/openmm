@@ -29,6 +29,13 @@ fn physical_attack_depends_on_actual_equipment() {
     assert_eq!(c.attack_bonus(items, growth, false), 4);
     assert_eq!(c.attack_bonus(items, growth, true), 1);
     assert_eq!(c.strike(items, growth, false, || 2), Some((12, 90)));
+    c.skills[1] = 0x40 | 7;
+    assert_eq!(c.melee_initiative(items, growth, 0), 83);
+    c.raw[ITEMS + 12] = 41;
+    assert_eq!(c.melee_initiative(items, growth, 0), 63);
+    c.grant_personal(crate::save::buffs::Personal::Haste, 0, 1, 100);
+    assert_eq!(c.melee_initiative(items, growth, 99), 38);
+    assert_eq!(c.melee_initiative(items, growth, 100), 63);
     c.raw[ITEMS + FLAGS] |= 2;
     assert_eq!(c.weapon_sound(items, false), 83);
     assert_eq!(c.strike(items, growth, false, || 0), Some((1, 100)));
@@ -56,6 +63,21 @@ impl SaveCharacter {
             .and_then(|item| SWINGS.get(item.gear_skill()? + 1))
             .copied()
             .unwrap_or(SWINGS[0])
+    }
+    /// The opener and later attacks use the same timed recovery modifiers.
+    pub fn attack_recovery(&self, base: i16, minutes: u64) -> i16 {
+        if self.personal(crate::save::buffs::Personal::Haste, minutes).is_some() {
+            (base - 25).max(1)
+        } else {
+            base
+        }
+    }
+    pub fn melee_initiative(&self, items: &ItemsTable, growth: &Growth, minutes: u64) -> i16 {
+        let fighter = self.empowered(minutes);
+        let (_, delay) = fighter
+            .strike(items, growth, false, || 0)
+            .expect("unarmed melee is always available");
+        self.attack_recovery(delay, minutes)
     }
     /// Returns damage and recovery ticks. A distant target requires a functional bow.
     pub fn strike(
@@ -90,7 +112,7 @@ impl SaveCharacter {
             Some((item, item.gear_skill()?))
         };
         let mut damage = 0i32;
-        let mut weapon_delay = None;
+        let mut weapon = None;
         let slots: &[Slot] = if ranged {
             &[Slot::Bow]
         } else {
@@ -103,9 +125,12 @@ impl SaveCharacter {
                 continue;
             };
             damage = damage.saturating_add(base).saturating_add(item.mod2);
-            weapon_delay = Some(weapon_delay.unwrap_or(0).max(growth.recovery[index + 1]));
+            let ticks = growth.recovery[index + 1];
+            if weapon.is_none_or(|(delay, _, _)| ticks > delay) {
+                weapon = Some((ticks, index, slot));
+            }
         }
-        if ranged && weapon_delay.is_none() {
+        if ranged && weapon.is_none() {
             return None;
         }
         if !ranged {
@@ -113,7 +138,23 @@ impl SaveCharacter {
                 .saturating_add(growth.effect(self, 0))
                 .saturating_add(i32::from(self.raw[0x1572] as i8));
         }
-        let mut delay = i32::from(weapon_delay.unwrap_or(growth.recovery[0])) - growth.effect(self, 4);
+        let mut delay = -growth.effect(self, 4);
+        if let Some((ticks, index, slot)) = weapon {
+            delay += i32::from(ticks);
+            // 0x481df9: Expert Sword, Axe and Bow reduce recovery by skill rank.
+            let skill = self.skills[index];
+            if matches!(index, 1 | 3 | 5) && skill & 0xc0 != 0 {
+                delay -= i32::from(skill & 63);
+            }
+            // 0x481e48 reads the special bonus on the slower weapon.
+            let at = ITEMS + self.link(slot)? * ITEM_SIZE;
+            let special = u32::from_le_bytes(self.raw[at + 12..at + 16].try_into().ok()?);
+            if matches!(special, 41 | 59) || matches!(self.equipped(slot), Some(404 | 405)) {
+                delay -= 20;
+            }
+        } else {
+            delay += i32::from(growth.recovery[0]);
+        }
         for slot in [Slot::Armor, Slot::OffHand] {
             if let Some((item, index)) = worn(slot)
                 && matches!(item.gear_slot(), Some(Slot::Armor | Slot::OffHand))

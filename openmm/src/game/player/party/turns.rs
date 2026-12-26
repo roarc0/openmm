@@ -46,6 +46,15 @@ impl Party {
             .map(|n| (self.active + n) % self.members.len())
             .find(|&i| self.capable(i) && delays[i] <= 0)
     }
+    // MM6.exe 0x404d96 compares party IDs when two actions are due together.
+    // Manual cycling still starts at the next portrait.
+    fn ready_in_order(&self, delays: &[i16; 4], paused: bool) -> Option<usize> {
+        if paused {
+            (0..self.members.len()).find(|&i| self.capable(i) && delays[i] <= 0)
+        } else {
+            self.next_ready(delays)
+        }
+    }
     fn first_delay(&self, delays: &[i16; 4]) -> Option<i16> {
         delays
             .iter()
@@ -111,7 +120,7 @@ pub(crate) fn fixed_step(
     mut round: ResMut<Round>,
     ui: Res<UiState>,
     layers: Res<ScreenLayers>,
-    party: Res<Party>,
+    mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
     time: Res<Time>,
     flights: Query<&Flight>,
@@ -132,6 +141,10 @@ pub(crate) fn fixed_step(
     if let Step::Combat(ticks) = round.step {
         for c in &mut save.party.characters {
             c.recovery_delay = c.recovery_delay.saturating_sub(ticks as i16).max(0);
+        }
+        let delays = save.party.characters.each_ref().map(|c| c.recovery_delay);
+        if let Some(i) = party.ready_in_order(&delays, true) {
+            party.active = i;
         }
     }
 }
@@ -161,6 +174,7 @@ fn movement_and_combat_do_not_spend_each_others_ticks() {
 }
 pub(crate) fn update(
     assets: Res<crate::assets::GameAssets>,
+    clock: Res<crate::game::state::GameTime>,
     mut actors: Query<&mut Actor>,
     flights: Query<&Flight>,
     mut commands: MessageReader<Command>,
@@ -184,7 +198,7 @@ pub(crate) fn update(
             let recoveries = std::array::from_fn(|i| {
                 let c = &save.party.characters[i];
                 (party.capable(i) && c.recovery_delay <= 0)
-                    .then(|| c.strike(db, growth, false, || 0).map_or(PASS_RECOVERY, |v| v.1))
+                    .then(|| c.melee_initiative(db, growth, clock.total_minutes()))
             });
             for (c, d) in save.party.characters.iter_mut().zip(opening_delays(recoveries)) {
                 if d != 0 {
@@ -245,7 +259,7 @@ pub(crate) fn update(
             Command::Pass if paused && !inspecting && party.capable(party.active) && delays[party.active] <= 0 => {
                 delays[party.active] = PASS_RECOVERY;
                 save.party.characters[party.active].recovery_delay = PASS_RECOVERY;
-                party.next_ready(&delays)
+                party.ready_in_order(&delays, paused)
             }
             _ => None,
         };
@@ -255,7 +269,7 @@ pub(crate) fn update(
     }
     if !inspecting {
         if (!party.capable(party.active) || delays[party.active] > 0)
-            && let Some(i) = party.next_ready(&delays)
+            && let Some(i) = party.ready_in_order(&delays, paused)
         {
             party.active = i;
         }

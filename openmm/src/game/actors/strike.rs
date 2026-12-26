@@ -133,16 +133,7 @@ pub(super) fn attack(
         ui.footer.set_status(unavailable, 2., now);
         return;
     };
-    // 0x481e3d subtracts 25 ticks while Hasted.
-    let delay = if attacker
-        .personal(openmm_data::save::buffs::Personal::Haste, minutes)
-        .is_some()
-    {
-        (delay - 25).max(1)
-    } else {
-        delay
-    };
-    save.party.characters[i].recovery_delay = delay;
+    save.party.characters[i].recovery_delay = attacker.attack_recovery(delay, minutes);
     if let Some(output) = swings.as_mut() {
         output.write(PlayUiSoundEvent {
             sound_id: attacker.weapon_sound(db, ranged),

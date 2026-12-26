@@ -128,7 +128,17 @@ pub fn initiative(roll: u64) -> u16 {
 }
 pub fn opening_delays(recoveries: [Option<i16>; 4]) -> [i16; 4] {
     let mut order = [0, 1, 2, 3];
-    order.sort_by_key(|&i| recoveries[i].unwrap_or(i16::MAX));
+    // 0x405B61 exchanges each faster candidate immediately. A stable sort
+    // produces a different order when a faster member displaces a tied one.
+    order.sort_by_key(|&i| recoveries[i].is_none());
+    let count = recoveries.iter().flatten().count();
+    for i in 0..count {
+        for j in i + 1..count {
+            if recoveries[order[j]] < recoveries[order[i]] {
+                order.swap(i, j);
+            }
+        }
+    }
     let mut delays = [0; 4];
     for (rank, i) in order.into_iter().enumerate() {
         if recoveries[i].is_some() {
@@ -140,5 +150,7 @@ pub fn opening_delays(recoveries: [Option<i16>; 4]) -> [i16; 4] {
 #[test]
 fn opening_order_skips_ineligible_members() {
     assert_eq!([0, 32, 33, 65, 66, 98].map(initiative), [1, 1, 3, 3, 5, 5]);
+    assert_eq!(opening_delays([Some(90), Some(90), Some(60), None]), [4, 3, 2, 0]);
+    assert_eq!(opening_delays([Some(90); 4]), [2, 3, 4, 5]);
     assert_eq!(opening_delays([Some(98), None, Some(56), Some(56)]), [4, 0, 2, 3]);
 }
