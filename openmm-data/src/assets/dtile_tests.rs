@@ -107,3 +107,21 @@ fn from_raw_covers_all_tilesets() {
     assert_eq!(Tileset::from_raw(22), Some(Tileset::Road));
     assert_eq!(Tileset::from_raw(-1), None);
 }
+
+#[test]
+fn water_bed_uses_the_mapped_atlas_layer() {
+    let Some(assets) = test_lod() else {
+        return;
+    };
+    let tiles = Dtile::load(&assets).unwrap();
+    for (name, expected) in [
+        ("oute3.odm", "dirttyl"),
+        ("outc1.odm", "snotyl"),
+        ("outb3.odm", "voltyl"),
+    ] {
+        let map = Odm::load(&assets, name).unwrap();
+        let table = tiles.table(map.tile_data).unwrap();
+        let layer = table.water_bed_layer(map.tile_data[0]);
+        assert_eq!(table.names_set[layer as usize].to_ascii_lowercase(), expected);
+    }
+}

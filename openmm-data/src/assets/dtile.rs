@@ -320,6 +320,17 @@ impl TileTable {
         self.coordinates_table[tile_index as usize]
     }
 
+    /// Use the map's primary terrain, with bare dirt under grassy shores.
+    /// The atlas is deduplicated and sorted, so tile IDs aren't layer IDs.
+    pub fn water_bed_layer(&self, primary: u16) -> u32 {
+        let tile = match Tileset::from_raw(primary as i16) {
+            Some(Tileset::Grass | Tileset::Water | Tileset::Road) | None => 1,
+            _ => 90,
+        };
+        let (x, y) = self.coordinate(tile);
+        u32::from(y) * u32::from(self.size.0) + u32::from(x)
+    }
+
     fn generate_coordinates_table(&mut self) {
         let set: Vec<(usize, &String)> = self.names_set.iter().enumerate().collect();
         for i in 0..=255 {

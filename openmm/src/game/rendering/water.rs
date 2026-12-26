@@ -28,6 +28,11 @@ struct ReflectiveWater {
     sky: Handle<Image>,
     #[uniform(4)]
     sky_projection: Vec4,
+    #[texture(5, dimension = "2d_array")]
+    #[sampler(6)]
+    bed: Option<Handle<Image>>,
+    #[uniform(7)]
+    bed_layer: i32,
 }
 
 impl Material for ReflectiveWater {
@@ -58,6 +63,7 @@ type NewTerrain<'w, 's> = Query<
 fn attach_water(
     mut commands: Commands,
     terrain: NewTerrain,
+    prepared: Option<Res<crate::prepare::loading::PreparedWorld>>,
     pools: Query<Entity, Added<MeshMaterial3d<BspWaterMaterial>>>,
     mut terrain_materials: ResMut<Assets<TerrainMaterial>>,
     sky: Query<&MeshMaterial3d<SkyMaterial>>,
@@ -73,6 +79,8 @@ fn attach_water(
     };
     let water = ReflectiveWater {
         mask: None,
+        bed: None,
+        bed_layer: -1,
         sky: sky.sky_texture.clone(),
         sky_projection: SKY_PROJECTION,
     };
@@ -83,6 +91,11 @@ fn attach_water(
         mat.extension.reflective_overlay = 1;
         let surface = materials.add(ReflectiveWater {
             mask: Some(mat.extension.water_mask.clone()),
+            bed: Some(mat.extension.terrain_mips.clone()),
+            bed_layer: prepared
+                .as_ref()
+                .and_then(|p| p.water_bed_layer)
+                .map_or(-1, |i| i as i32),
             ..water.clone()
         });
         // Share geometry with the land. Equal-depth fragments pass Bevy's
@@ -153,6 +166,9 @@ mod tests {
             world.resource::<Assets<ReflectiveWater>>().get(handle.id()).unwrap()
         };
         assert_eq!(water(surface).mask.as_ref(), Some(&mask));
+        assert_eq!(water(surface).bed.as_ref(), Some(&base.extension.terrain_mips));
+        assert!(water(pool).bed.is_none());
+        assert_eq!(water(pool).bed_layer, -1);
         assert!(water(pool).mask.is_none());
         assert!(world.get::<MeshMaterial3d<BspWaterMaterial>>(pool).is_none());
         assert_eq!(world.resource::<Assets<ReflectiveWater>>().len(), 2);

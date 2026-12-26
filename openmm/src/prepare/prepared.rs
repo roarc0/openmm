@@ -158,6 +158,7 @@ pub struct PreparedWorld {
     pub map: openmm_data::odm::Odm,
     pub terrain_mesh: Mesh,
     pub terrain_texture: Image,
+    pub water_bed_layer: Option<u32>,
     pub water_mask: Option<Image>,
     pub water_texture: Option<Image>,
     pub models: Vec<PreparedModel>,

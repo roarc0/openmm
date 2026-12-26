@@ -191,6 +191,13 @@ buffer and blends hits with the moving sky plane and sun. Only visible opaque
 geometry can appear in the scene reflection. Misses and screen edges fade to
 the sky. Indoor maps, collision and water movement rules are unchanged.
 
+The shallow-water experiment refracts the view towards a virtual bottom 96
+world units below outdoor water. It reuses the terrain mip array, selecting
+the ODM primary terrain or bare dirt on grassy maps. The bottom fades with
+distance and at grazing angles. Reflections are composited over this tint.
+This is a visual approximation. The original maps have no underwater mesh.
+Pool and fountain faces keep their existing reflections without a terrain bed.
+
 ### Alternate screen catalogs
 
 Set `OPENMM_SCREEN_DIR` to a complete directory of screen RON files to use it

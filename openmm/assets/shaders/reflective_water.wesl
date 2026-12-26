@@ -15,6 +15,10 @@ import bevy_pbr::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var sky_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var<uniform> projection: vec4<f32>;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var bed: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var bed_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var<uniform> bed_layer: i32;
+
 // Superimpose long swells and short crosswind ripples in world space.
 // Fade the smallest waves first to avoid shimmering at the horizon.
 fn wave_normal(p: vec2<f32>, distance_to_eye: f32) -> vec3<f32> {
@@ -27,8 +31,9 @@ fn wave_normal(p: vec2<f32>, distance_to_eye: f32) -> vec3<f32> {
                       cos(dot(p, vec2(-0.082, 0.15)) - t * 3.2 + crosswind));
     }
     let slope = vec2(0.041, 0.025) * swell + vec2(-0.022, 0.031) * crosswind
-        + detail * 0.025 * (1.0 - smoothstep(450.0, 3200.0, distance_to_eye));
-    return normalize(vec3(slope.x, 1.0, slope.y));
+        + detail * 0.014 * (1.0 - smoothstep(300.0, 1500.0, distance_to_eye));
+    let roughness = 0.78 - 0.67 * smoothstep(450.0, 2800.0, distance_to_eye);
+    return normalize(vec3(slope.x, 1.0, slope.y) * vec3(roughness, 1.0, roughness));
 }
 
 fn reflected_sky(p: vec3<f32>, ray: vec3<f32>, sun: vec4<f32>) -> vec3<f32> {
@@ -101,8 +106,24 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
     let fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(eye, n), 0.0, 1.0), 5.0);
     let daylight = smoothstep(0.0, 0.25, sun.y);
-    let body = mix(vec3(0.003, 0.012, 0.021), vec3(0.009, 0.104, 0.126), daylight);
-    let water = mix(body, reflected, 0.16 + 0.84 * fresnel);
+    var body = mix(vec3(0.003, 0.012, 0.021), vec3(0.006, 0.100, 0.128), daylight);
+    // ODM water is a mask at terrain height. Project the refracted view
+    // onto a shallow virtual floor, using the map's own filtered ground tile.
+    if bed_layer >= 0 && distance_to_eye < 2200.0 {
+        let through = refract(-eye, n, 0.75);
+        let bottom = p.xz + through.xz * (96.0 / max(-through.y, 0.25));
+        let lod = max(0.0, log2(max(distance_to_eye, 1.0) / 1400.0));
+        let ground = textureSampleLevel(bed, bed_sampler, abs(fract(bottom / 768.0) * 2.0 - 1.0), bed_layer, lod).rgb;
+        let clarity = smoothstep(0.09, 0.55, eye.y) * (1.0 - smoothstep(700.0, 2200.0, distance_to_eye));
+        // Red light falls off fastest in water.
+        let tint = vec3(0.40, 1.10, 1.14) * mix(0.07, 1.0, daylight);
+        // Short ripples concentrate light into broken bands on the bed.
+        let drift = bottom * 0.052 + n.xz * 16.0;
+        let bands = sin(drift.x + 0.7 * globals.time) + cos(drift.y - 0.9 * globals.time);
+        let light = 0.91 + 0.54 * exp(-12.0 * bands * bands);
+        body = mix(body, mix(ground, ground.rrr, 0.24) * tint * light, 0.68 * clarity);
+    }
+    let water = mix(body, reflected, 0.13 + 0.87 * fresnel);
     let haze = clamp((distance_to_eye - fog.be.x) / max(fog.be.y - fog.be.x, 1.0), 0.0, 1.0);
     return vec4(mix(water, fog.base_color.rgb, haze), 1.0);
 }

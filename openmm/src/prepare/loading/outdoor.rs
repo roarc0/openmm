@@ -174,9 +174,13 @@ pub(super) fn step_done(
 
         crate::game::events::load_map_events(commands, game_assets, &map_base);
         commands.insert_resource(PreparedWorld {
-            map,
             terrain_mesh: mesh,
             terrain_texture: texture,
+            water_bed_layer: progress
+                .tile_table
+                .as_ref()
+                .map(|t| t.water_bed_layer(map.tile_data[0])),
+            map,
             water_mask: progress.water_mask.take(),
             water_texture,
             models,
