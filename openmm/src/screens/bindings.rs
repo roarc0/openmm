@@ -601,3 +601,56 @@ fn map_marker(location: Vec2, size: Vec2, arrow: Vec2) -> Vec2 {
 }
 #[derive(Component)]
 pub(super) struct OverviewMarker(pub Vec2);
+
+#[test]
+#[ignore = "requires installed MM6 MAPDIR icons"]
+fn map_arrows_follow_player_on_hud_and_in_book() {
+    use super::{elements::spawn_image_element, loader::load_screen_in, runtime::ScreenLayer};
+    use crate::game::map::coords::mm6_to_bevy_yaw;
+
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut ui = UiAssets::default();
+    let mut images = Assets::<Image>::default();
+    let cfg = GameConfig::default();
+    let mut app = App::new();
+    let player = app.world_mut().spawn((Player, Transform::default())).id();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    for (id, source) in [("playing", "arrow"), ("ingame_menu_map", "map.player")] {
+        let screen = load_screen_in(&dir, id).unwrap();
+        let img = screen
+            .elements
+            .iter()
+            .filter_map(|e| e.as_image())
+            .find(|img| img.bindings.get("source").is_some_and(|s| s == source))
+            .unwrap();
+        spawn_image_element(
+            &mut app.world_mut().commands(),
+            &mut ui,
+            &assets,
+            &mut images,
+            &cfg,
+            img,
+            0,
+            id,
+            &ScreenLayer(id.into()),
+        );
+    }
+    app.insert_resource(assets)
+        .insert_resource(ui)
+        .insert_resource(images)
+        .insert_resource(cfg)
+        .add_systems(Update, arrow_update);
+    app.update();
+    for (sector, icon) in [8, 1, 2, 3, 4, 5, 6, 7].into_iter().enumerate() {
+        let yaw = mm6_to_bevy_yaw(sector as i32 * 256);
+        app.world_mut().get_mut::<Transform>(player).unwrap().rotation = Quat::from_rotation_y(yaw);
+        app.update();
+        let world = app.world_mut();
+        let mut arrows = world.query::<(&ScreenLayer, &ImageNode)>();
+        let expected = &world.resource::<ArrowHandles>().0[icon - 1];
+        assert_eq!(arrows.iter(world).count(), 2);
+        for (layer, image) in arrows.iter(world) {
+            assert_eq!(image.image, *expected, "{} should show MAPDIR{icon}", layer.0);
+        }
+    }
+}

@@ -137,7 +137,7 @@ The image sources `party.health` and `party.mana` take a zero-based `member` bin
 
 - 512×512 LOD icon image (e.g. `"oute3"`) scrolled to keep the player dot at center
 - Zoom = 3.0×
-- Direction arrow selected from 8 frames based on player yaw
+- Indoors and outdoors, the HUD (`arrow`) and map book (`map.player`) use the same eight MAPDIR frames. North is up. Facing east selects MAPDIR8, north MAPDIR2, west MAPDIR4 and south MAPDIR6. Only the book marker moves across the page.
 
 ## Lighting and Day/Night Cycle
 

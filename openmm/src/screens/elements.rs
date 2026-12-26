@@ -416,16 +416,13 @@ pub(super) fn spawn_image_element(
             if let Some(anim) = load_animation(img, ui_assets, game_assets, images, cfg) {
                 inner.insert(anim);
             }
+            if binding == Some("arrow") {
+                inner.insert(ArrowBinding);
+            }
         });
 
-        match img.bindings.get("source").map(|s| s.as_str()) {
-            Some("arrow") => {
-                entity.insert(ArrowBinding);
-            }
-            Some("tap") => {
-                entity.insert(TapBinding);
-            }
-            _ => {}
+        if binding == Some("tap") {
+            entity.insert(TapBinding);
         }
     } else {
         let img_node = screen_image(default_handle.clone());
@@ -518,8 +515,11 @@ pub(super) fn spawn_image_element(
                     entity.insert(marker);
                 }
             }
-            Some("map.player") => {
-                entity.insert((ArrowBinding, super::bindings::OverviewMarker(img.size.into())));
+            Some("arrow" | "map.player") => {
+                entity.insert(ArrowBinding);
+                if binding == Some("map.player") {
+                    entity.insert(super::bindings::OverviewMarker(img.size.into()));
+                }
             }
             Some("map.overview") => {
                 entity.insert(super::bindings::MapOverview);
