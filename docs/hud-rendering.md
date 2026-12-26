@@ -191,12 +191,22 @@ buffer and blends hits with the moving sky plane and sun. Only visible opaque
 geometry can appear in the scene reflection. Misses and screen edges fade to
 the sky. Indoor maps, collision and water movement rules are unchanged.
 
-The shallow-water experiment refracts the view towards a virtual bottom 96
-world units below outdoor water. It reuses the terrain mip array, selecting
-the ODM primary terrain or bare dirt on grassy maps. The bottom fades with
-distance and at grazing angles. Reflections are composited over this tint.
-This is a visual approximation. The original maps have no underwater mesh.
-Pool and fountain faces keep their existing reflections without a terrain bed.
+The shallow-water experiment estimates depth from distance to land and
+shore tiles. At load time it builds a 128×128 R8 texture from the collision
+water map without modifying it. Cardinal steps count as 64 and diagonal
+steps as 91, saturating at 255. The shader interpolates those values and
+projects a refracted ray onto a virtual bottom 32–260 units below the
+surface. It uses the ODM primary terrain or dirt under grassy shores.
+Bottom visibility fades with depth, distance and grazing angle. This
+approximates depth because the original maps have no underwater mesh.
+
+The shared atlas mask keeps land at zero. Water stays above the 0.5 cutoff
+and the remaining range encodes a narrow wet edge inside each padded tile.
+The reflection ray uses a smoother normal than the refracted ray. Four
+bisections refine the first depth crossing to keep reflected silhouettes
+intact. Test the tower and trees beside the New Sorpigal pier, the dirt
+bank and open water with a fixed sun and clear weather. Pool and fountain
+faces have no terrain bed or shoreline mask.
 
 ### Alternate screen catalogs
 
