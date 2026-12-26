@@ -116,15 +116,10 @@ pub(super) fn enemy(
         let Some(p) = window.cursor_position().filter(|p| viewport.contains(*p)) else {
             return;
         };
-        // At reduced render scales the camera projects into an off-screen image.
-        let Some(target) = camera.logical_viewport_rect() else {
+        let Some(dir) = crate::game::rendering::viewport::pointer_direction(camera, tf, viewport, p) else {
             return;
         };
-        let pixel = target.min + (p - viewport.min) / viewport.size() * target.size();
-        let Ok(ray) = camera.viewport_to_world(tf, pixel) else {
-            return;
-        };
-        (*ray.direction, p)
+        (dir, p)
     };
     let anchor = point * Vec2::new(REF_W / window.width(), REF_H / window.height());
     let mut limit = walls

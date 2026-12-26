@@ -60,7 +60,7 @@ impl Plugin for DebugHudPlugin {
             .add_systems(
                 Update,
                 (
-                    super::draw_play_area,
+                    super::draw_play_area.run_if(is_outdoor),
                     super::draw_events,
                     super::draw_colliders,
                     super::debug_screenshot,
@@ -87,7 +87,6 @@ fn debug_setup(
     let (gizmo_cfg, _) = gizmo_config_store.config_mut::<DefaultGizmoConfigGroup>();
     gizmo_cfg.render_layers = RenderLayers::layer(super::DEBUG_GIZMO_RENDER_LAYER);
 
-    world_state.debug.show_play_area = cfg.debug;
     world_state.debug.show_events = cfg.debug;
 
     let (vp_left, vp_top) = windows

@@ -232,9 +232,6 @@ pub(super) fn show_screen(
     }
 
     let layer_tag = ScreenLayer(screen_id.to_string());
-    if screen_id == "menu" {
-        super::welcome::shortcut(commands, layer_tag.clone());
-    }
     // A standalone cinematic covers the HUD, including its letterbox area.
     if screen.kind == ScreenKind::Modal
         && let [ScreenElement::Video(video)] = screen.elements.as_slice()

@@ -1,0 +1,25 @@
+// Startup runs before the screen stack. Coordinates are local to TIME_BG.
+[
+    (action: Page(World), rect: (18, 40, 100, 23), label: "World"),
+    (action: Page(Controls), rect: (119, 40, 108, 23), label: "Controls"),
+    (action: Page(Developer), rect: (228, 40, 114, 23), label: "Developer"),
+
+    (tab: World, action: Classic, rect: (18, 67, 324, 37), key: "1", label: "Classic", detail: "Original visuals, free cursor and walking"),
+    (tab: World, action: Modern, rect: (18, 105, 324, 37), key: "2", label: "Modern", detail: "Dynamic lighting, mouse look and running"),
+    (tab: World, action: Custom, rect: (18, 143, 324, 37), key: "3", label: "Custom", detail: "Restore your current world and controls"),
+    (tab: World, action: Water, rect: (18, 187, 324, 31), key: "W", label: "Reflective water"),
+
+    (tab: Controls, action: Look, rect: (18, 67, 324, 25), key: "M", label: "Mouse look"),
+    (tab: Controls, action: Sensitivity, rect: (18, 93, 324, 25), key: "S", label: "Sensitivity"),
+    (tab: Controls, action: Invert, rect: (18, 119, 324, 25), key: "I", label: "Invert mouse Y"),
+    (tab: Controls, action: Crosshair, rect: (18, 145, 324, 25), key: "H", label: "Crosshair"),
+    (tab: Controls, action: Run, rect: (18, 171, 324, 25), key: "R", label: "Always run"),
+    (tab: Controls, action: Arrows, rect: (18, 197, 324, 25), key: "T", label: "Left / right arrows"),
+
+    (tab: Developer, action: Console, rect: (18, 73, 324, 45), key: "C", label: "Developer console", detail: "Open the console with F1 in game"),
+    (tab: Developer, action: Debug, rect: (18, 123, 324, 45), key: "D", label: "Debug HUD", detail: "Show frame rate and player position"),
+    (tab: Developer, action: Bounds, rect: (18, 173, 324, 45), key: "B", label: "Map boundaries", detail: "Draw the edges of outdoor maps"),
+
+    (action: Skip, rect: (20, 252, 144, 31), key: "Escape", label: "Cancel   [Esc]"),
+    (action: Save, rect: (196, 252, 144, 31), key: "Enter", label: "Save   [Enter]"),
+]

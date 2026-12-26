@@ -32,6 +32,7 @@ pub enum Action {
     SelectSave(usize),
     SaveScrollUp,
     SaveScrollDown,
+    Advanced,
     Quit,
     Journal(crate::game::ui::journal::Section),
     TurnPage(isize),
@@ -222,6 +223,7 @@ pub fn parse_action(input: &str) -> Action {
         "SaveGame()" => return Action::SaveGame,
         "CancelLoad()" => return Action::CancelLoad,
         "ConfirmNewGame()" => return Action::ConfirmNewGame,
+        "Advanced()" => return Action::Advanced,
         "ConfirmQuit()" => return Action::ConfirmQuit,
         _ => {}
     }

@@ -6,9 +6,10 @@ Default values from `PlayerSettings`:
 
 | Field | Default | Notes |
 |-------|---------|-------|
-| `speed` | 2048 | Walk speed (halved unless `cfg.always_run`) |
-| `fly_speed` | 4096 | Used in fly mode |
-| `eye_height` | 160 | Camera height above ground |
+| `speed` | 640 | Outdoor walk speed |
+| `run_speed` | 960 | Outdoor run speed |
+| `fly_speed` | 1920 | Used in fly mode |
+| `eye_height` | 140 | Camera height above ground |
 | `gravity` | 9800 | Units/s² |
 | `jump_velocity` | 1300 | Initial upward velocity on jump |
 | `collision_radius` | 24 | Player capsule radius |
@@ -24,11 +25,12 @@ Default values from `PlayerSettings`:
 ## Input
 
 - `PlayerInputSet` system set label — all systems that read player position or react to player input must run `.after(PlayerInputSet)`
-- Walk speed is half of `settings.speed`; `cfg.always_run` skips the halving
+- `always_run` sets the starting pace. Caps Lock toggles it during play. Indoors, movement speeds use a 0.6 multiplier.
 - Jump key default is `X` (not Space)
 - Fly mode: toggle with Home or gamepad Select, climb with Insert and descend with Page Up; stored in `WorldState.player.fly_mode`
-- `MouseLookEnabled` resource: initialized from `cfg.mouse_look`, toggled at runtime with CapsLock (if `cfg.capslock_toggle_mouse_look`)
-- `MouseSensitivity` resource: adjusted with Home (increase) / End (decrease) in 5-unit steps
+- `MouseLookEnabled` starts from `mouse_look` when entering the game. F3 toggles it when `capslock_toggle_mouse_look` is enabled. Both run and look toggles persist through map transitions.
+- With mouse look off, the pointer stays visible after closing overlays. Left and right turn even if `always_strafe` is set. Hover, click and inspection use the camera ray at the pointer. Keyboard and controller interactions aim forward.
+- `mouse_sensitivity_x` and `mouse_sensitivity_y` scale camera motion. Negative Y inverts the vertical axis. Advanced keeps custom axis values until you cycle sensitivity.
 - Gamepad: left stick moves, right stick looks. See [controller bindings](../README.md#controller) for combat and flight controls. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback
 - In-game HUD hotkeys: `Q` opens `quests`, `R` opens `ingame_menu_rest`, `C` opens `spellbook`, `I` opens character inventory (`chdetails` + `chdetails_inventory`)
 - In-game HUD hotkeys: `A`/`S` = attack placeholder (`PlaySoundNamed("Pending")`), `Space` = loot placeholder (`PlaySoundNamed("Pending")`)

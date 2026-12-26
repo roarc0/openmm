@@ -435,3 +435,9 @@ MM6 0x4A55BF and 0x4A576F check service flags before merchant acceptance. Keep r
 MM6 0x419774, 0x4197AA and 0x4197E6 test profession, recruitment and news separately. Compare the same conversation after a portrait switch and after loading. Fixed NPCs keep the full news slot at npcdata.bin + 0x38 per record (0x43BC20). Generated residents use a stable selection by identity and region. See npc_news_roundtrips_full_slot_without_touching_topics and npc_dialogue_rebinds_advice_and_preserves_script_replies.
 
 Check a disabled speaker at a shop and tavern (0x49A856, 0x49EDE2), then switch back to a capable character. Keep temple treatment available. The travel tests advance elapsed time across 1500 ms for a coach and 2500 ms for a ship (0x49D93E, 0x49D958). Repeated input during the passenger line must result in one charge and one map event.
+
+## Advanced preferences
+
+Advanced is an OpenMM addition. The layout test uses the installed calendar art and fonts. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover save and cancel, independent map boundaries and preservation of unrelated settings.
+
+For a live comparison, select Classic, walk with the cursor free, hover a door and click it away from center. Check that the pointer stays visible after leaving. Repeat indoors and outdoors with F3, then compare the attack and inspection targets. Check the boundary lines separately with the debug HUD on.

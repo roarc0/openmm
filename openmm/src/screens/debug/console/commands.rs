@@ -535,7 +535,6 @@ pub(super) fn cmd_volume(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &s
 
 pub(super) fn cmd_debug(state: &mut ConsoleState, world: &mut WorldState, cfg: &mut GameConfig, arg: &str) {
     cfg.debug = parse_toggle(arg, cfg.debug);
-    world.debug.show_play_area = cfg.debug;
     world.debug.show_events = cfg.debug;
     state.push_output(format!("Debug HUD: {}", if cfg.debug { "on" } else { "off" }));
 }

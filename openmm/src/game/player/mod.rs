@@ -60,16 +60,9 @@ pub struct PlayerPhysics {
 #[derive(SystemSet, Debug, Hash, PartialEq, Eq, Clone)]
 pub struct PlayerInputSet;
 
-/// Runtime toggle for mouse look — initialized from config, toggled by CapsLock.
+/// Runtime toggle for mouse look — initialized from config, toggled by F3.
 #[derive(Resource)]
 pub struct MouseLookEnabled(pub bool);
-
-/// Runtime mouse sensitivity multiplier — adjusted with Home/End keys.
-#[derive(Resource)]
-pub struct MouseSensitivity {
-    pub x: f32,
-    pub y: f32,
-}
 
 /// Runtime walk/run/fly speed multiplier — adjusted via the console `speed` command.
 #[derive(Resource)]
@@ -151,7 +144,6 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        let cfg = app.world().resource::<GameConfig>().clone();
         app.init_resource::<PlayerSettings>()
             .init_resource::<PlayerKeyBindings>()
             .init_resource::<SpeedMultiplier>()
@@ -165,11 +157,10 @@ impl Plugin for PlayerPlugin {
                     .run_if(in_state(GameState::Game))
                     .run_if(crate::game::ui::is_world_mode),
             )
-            .insert_resource(MouseLookEnabled(true))
-            .insert_resource(MouseSensitivity {
-                x: cfg.mouse_sensitivity_x,
-                y: cfg.mouse_sensitivity_y,
+            .add_systems(OnEnter(GameState::Menu), |mut commands: Commands| {
+                commands.remove_resource::<MouseLookEnabled>();
             })
+            .add_systems(PostUpdate, restore_free_pointer.run_if(in_state(GameState::Game)))
             .add_systems(OnEnter(GameState::Game), (spawn_player, grab_cursor_on_enter))
             // `PlayerInputSet` bundles every per-frame input/movement system
             // so other systems can order themselves with `.after(PlayerInputSet)`.
@@ -223,11 +214,63 @@ fn log_gamepads(gamepads: Query<(Entity, &Gamepad), Added<Gamepad>>) {
 
 // --- Setup ---
 
-fn grab_cursor_on_enter(mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>) {
-    if let Ok(mut cursor_options) = cursor_query.single_mut() {
-        cursor_options.grab_mode = CursorGrabMode::Confined;
-        cursor_options.visible = false;
+fn grab_cursor_on_enter(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    mut world: ResMut<crate::game::state::WorldState>,
+    current: Option<Res<MouseLookEnabled>>,
+    mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>,
+) {
+    // Read Advanced after leaving the menu. Keep temporary F3 and CapsLock
+    // choices across doors and changes of map.
+    let enabled = if let Some(mode) = current {
+        mode.0
+    } else {
+        commands.insert_resource(MouseLookEnabled(cfg.mouse_look));
+        world.player.is_running = cfg.always_run;
+        cfg.mouse_look
+    };
+    crate::game::ui::grab_cursor(&mut cursor_query, enabled);
+}
+
+// Overlay close handlers can request a grab independently of the player.
+fn restore_free_pointer(mode: Res<MouseLookEnabled>, mut windows: Query<&mut CursorOptions, With<PrimaryWindow>>) {
+    if !mode.0
+        && let Ok(mut cursor) = windows.single_mut()
+        && (cursor.grab_mode != CursorGrabMode::None || !cursor.visible)
+    {
+        cursor.grab_mode = CursorGrabMode::None;
+        cursor.visible = true;
     }
+}
+
+#[test]
+fn classic_pointer_survives_overlay_and_map_changes() {
+    use crate::game::state::WorldState;
+    let mut app = App::new();
+    app.insert_resource(GameConfig {
+        mouse_look: false,
+        always_run: false,
+        ..default()
+    })
+    .init_resource::<WorldState>()
+    .init_resource::<ButtonInput<KeyCode>>()
+    .add_systems(
+        Update,
+        (grab_cursor_on_enter, toggle_mouse_look, restore_free_pointer).chain(),
+    );
+    let window = app.world_mut().spawn((PrimaryWindow, CursorOptions::default())).id();
+    app.update();
+    assert!(app.world().get::<CursorOptions>(window).unwrap().visible);
+    assert!(!app.world().resource::<WorldState>().player.is_running);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::F3);
+    app.update();
+    assert!(!app.world().get::<CursorOptions>(window).unwrap().visible);
+    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+    app.update();
+    assert!(app.world().resource::<MouseLookEnabled>().0);
 }
 
 fn saved_spawn_matches(

@@ -118,7 +118,6 @@ pub struct MapRuntimeState {
 }
 
 pub struct DebugRuntimeState {
-    pub show_play_area: bool,
     pub show_events: bool,
     /// Event/collider/decoration wireframes — expensive gizmo draws, off by default.
     pub show_wireframes: bool,
@@ -127,7 +126,6 @@ pub struct DebugRuntimeState {
 impl Default for DebugRuntimeState {
     fn default() -> Self {
         Self {
-            show_play_area: true,
             show_events: true,
             show_wireframes: false,
         }

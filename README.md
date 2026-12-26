@@ -36,11 +36,15 @@ OpenMM/
 
 ### First launch
 
-Pick **Classic** for the original lighting and water, **Modern** for enhanced lighting and smoother textures, or **Custom** to keep your current choices. Reflective water is optional and costs extra GPU time. Classic always uses the original water.
+**Advanced** has three tabs. Click a tab, press Tab, or use left and right on the D-pad. Save applies all three tabs together.
 
-Click **Save and continue** or press **Enter**. After the intro, choose **New** to create a party. **Esc** skips setup without saving changes. Once you reach the main menu, setup stays out of the way.
+- **World** offers Classic with original lighting, animated water, a free pointer and walking. Modern enables mouse look, the crosshair, running and dynamic lighting. Custom restores your starting controls and water preference for individual tuning.
+- **Controls** lets you mix those choices. Pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
+- **Developer** controls the F1 console, debug HUD and outdoor map boundaries independently. Boundary lines default to off even when the HUD is enabled.
 
-To reopen it, click **Setup** in the bottom-left corner of the main menu or press **S**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
+Click **Save** or press **Enter**. After the intro, choose **New** to create a party. **Esc** skips setup without saving changes. Once you reach the main menu, setup stays out of the way.
+
+To reopen it, choose **Advanced** below **Exit** on the main menu or press **A**. The previous **S** shortcut still works. On a controller, move with the D-pad, select with **A** and cancel with **B**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
 
 While playing, press **F1** to open the developer menu if the console is enabled. Choose **Settings** there, or use **Options → World settings** with the console off. [See all world settings](#world-settings) · [Controls](#controls)
 
@@ -162,6 +166,8 @@ changes only the lighting. The game clock keeps its normal schedule.
 - **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, smoother sprite edges with MSAA, and automatic weather.
 - **Custom** keeps the current values for individual tuning. Existing configs without a profile keep their settings.
 
+Switching a profile inside World settings changes visuals only. The **Debug HUD** and **Map bounds** buttons match the Developer tab. Press **[** to toggle boundaries during play. Use `debug_play_area = false` in your config or `--debug-play-area false` on launch to hide them.
+
 The dropdown shows average frame time and FPS. **FPS cap** and **VSync**
 stay independent when switching profiles. For an uncapped comparison, use
 `fps uncapped` or start with `--fps-cap 0 --vsync off`. Keep the camera and
@@ -205,23 +211,20 @@ Use `--reflective-water false` to override the config for one run.
 
 | Input | Action |
 |-------|--------|
-| **W / Up Arrow** | Move forward |
-| **S / Down Arrow** | Move backward |
-| **Q / E** | Strafe left / right |
-| **A / D** | Rotate left / right (or strafe with `always_strafe = true`) |
-| **Left / Right Arrow** | Rotate left / right |
+| **Up / Down Arrow** | Move forward / backward |
+| **Left / Right Arrow** | Turn, or strafe when mouse look is active and the arrows are set to Strafe |
 | **Mouse** | Look around (when mouse look is active) |
 | **E / Enter / Left Click** | Interact (talk to NPC, open door, enter building) |
 | **Hold right mouse button** | Pause combat and inspect enemies, portraits, equipment, inventory, shop offers, spells, stats and skills. Also shows character creation help |
 | **Left click, then right click** | Pick up an herb, potion or spell scroll. Right click a portrait to use it or another compatible ingredient to mix |
-| **Space** | Jump |
+| **X** | Jump |
 | **Home** | Toggle fly mode |
 | **Insert / PageUp** | Fly up / fly down (in fly mode) |
 | **PageDown / Delete** | Look up / look down |
 | **End** | Reset pitch to level |
-| **CapsLock** | Toggle run / walk (run is 25% faster) |
+| **CapsLock** | Toggle run / walk (run is 50% faster) |
 | **F3** | Toggle mouse look |
-| **ESC** | Release / grab mouse cursor |
+| **ESC** | Release mouse look capture, or open Options when the cursor is free |
 | **Tab** | Cycle through ready party members |
 | **F1** | Toggle developer console |
 
@@ -281,7 +284,7 @@ Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
 | Command | Description |
 |---------|-------------|
 | `fly` | Toggle fly mode (no gravity, free vertical movement) |
-| `speed <value>` | Set movement speed (default 1024 walk / 1280 run) |
+| `speed <value>` | Set movement speed (default 640 walk / 960 run) |
 | `sensitivity <value>` | Set mouse sensitivity |
 
 **Rendering**
