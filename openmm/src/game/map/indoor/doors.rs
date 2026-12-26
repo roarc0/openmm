@@ -128,6 +128,16 @@ pub(crate) fn door_animation_system(
     mut door_colliders: Option<ResMut<DoorColliders>>,
 ) {
     let Some(ref mut doors) = blv_doors else { return };
+    // A freshly restored map needs its initial pose applied even if all doors
+    // are at rest. Subsequent idle frames can reuse mesh and collision data.
+    if !doors.is_added()
+        && !doors
+            .doors
+            .iter()
+            .any(|d| matches!(d.state, DoorState::Opening | DoorState::Closing))
+    {
+        return;
+    }
     let dt_ms = time.delta_secs() * 1000.0;
 
     // First pass: advance door timers

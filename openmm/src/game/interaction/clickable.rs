@@ -13,6 +13,4 @@ pub struct FaceInfo {
 #[derive(Resource)]
 pub struct Faces {
     pub faces: Vec<FaceInfo>,
-    /// True when loaded from a BLV (indoor) map; false for ODM outdoor BSP buildings.
-    pub is_indoor: bool,
 }

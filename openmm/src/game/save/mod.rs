@@ -2,6 +2,8 @@
 
 pub(crate) mod actors;
 mod chests;
+#[cfg(test)]
+mod goblinwatch;
 pub mod load;
 mod new_game;
 pub mod slots;
@@ -36,10 +38,45 @@ const SESSION_ENTRY: &str = "openmm.ron";
 #[serde(default)]
 struct Session {
     actors: actors::History,
+    doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
     fresh_maps: bool,
     active: usize,
     variables: crate::game::state::state::GameVariables,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct DoorPose {
+    id: u32,
+    state: openmm_data::blv::DoorState,
+    elapsed_ms: f32,
+}
+
+impl ActiveSave {
+    pub(crate) fn record_doors(&mut self, map: &MapName, doors: &crate::game::map::indoor::BlvDoors) {
+        self.session.doors.insert(
+            map.filename(),
+            doors
+                .doors
+                .iter()
+                .map(|d| DoorPose {
+                    id: d.door_id,
+                    state: d.state,
+                    elapsed_ms: d.time_since_triggered_ms,
+                })
+                .collect(),
+        );
+    }
+    pub(crate) fn restore_doors(&self, map: &MapName, doors: &mut crate::game::map::indoor::BlvDoors) {
+        if let Some(saved) = self.session.doors.get(&map.filename()) {
+            for (door, pose) in doors.doors.iter_mut().zip(saved) {
+                if door.door_id == pose.id && pose.elapsed_ms.is_finite() && pose.elapsed_ms >= 0. {
+                    door.state = pose.state;
+                    door.time_since_triggered_ms = pose.elapsed_ms;
+                }
+            }
+        }
+    }
 }
 
 /// Live save state loaded from a `.mm6` archive.

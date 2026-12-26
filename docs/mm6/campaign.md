@@ -70,3 +70,13 @@ Dump lines 123442–123460 and 123788–123808 independently check a Hive map co
 - [ ] For every [journal entry](quest-index.md), identify accepting and reporting NPC, actual prerequisites, intermediate map action, negative branch, rewards, cleanup, replay guard and load test. For each unreferenced visible bit find the engine writer or document why it is unused.
 - [ ] Verify optional rescues, artifacts, statues, obelisks, fountains, shrines, circus, arena, bounty boards, guild access, unique bosses, secret levels and developer areas. Test permanent bonuses by character and by party.
 - [ ] Finish ending movies, score calculation, completion certificate or result screen, credits, return to menu and any continued-play state. Compare an early and a late campaign and different death counts before committing a scoring formula.
+
+### Goblinwatch route
+
+[Installed campaign test and executable checks](checks.md#c15). Start in New Sorpigal. NPCData places Janice (291) in house 89. Her first topic runs G3, gives the key (489), sets Q83 and replaces slot zero with G4. Before collecting the code, G4 shows message 5 and leaves the quest active.
+
+OUTE3 101 checks Q300 before looking for the key. A locked party sees local string 18. A successful first entry consumes the key, sets Q300 and enters D01. D01 51 returns to OUTE3. Subsequent visits bypass the key check.
+
+D01 41 opens chest 1. Its contents include item 543. The code is the turn-in condition. Solving the vault is optional. The letter controls use local hints. P resets 13 latches, textures and 14 door panels. N, I, L, B, O, G displace the six door groups in order. A triggers a spell and M teleports within the map. A repeated button does nothing until reset.
+
+Back at Janice, G4 finds the code anywhere in the party and keeps it. Message 6 accompanies award 53 and 2,000 XP per character. Gold increases by 2,000 and the reputation register by 50 once. Q83 clears, NPC 296 moves to 0, NPC 43 moves to 486 and the next offer becomes G5.

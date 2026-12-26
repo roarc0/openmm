@@ -195,6 +195,7 @@ fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::Scr
 }
 
 pub(crate) fn checkpoint(
+    doors: Option<Res<crate::game::map::indoor::BlvDoors>>,
     mut commands: Commands,
     mut save: ResMut<ActiveSave>,
     current: Res<crate::game::map::CurrentMap>,
@@ -208,6 +209,9 @@ pub(crate) fn checkpoint(
     time: Res<Time>,
 ) {
     save.session.actors.record(&current.0, &actors);
+    if let Some(doors) = doors {
+        save.record_doors(&current.0, &doors);
+    }
     let text = match write_checkpoint(
         &slots::local_saves_dir(),
         &save,

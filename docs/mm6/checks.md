@@ -154,3 +154,19 @@ Run all_refill_timers_check_previous_visit_and_resume_once against the installed
 **SummonObject.** At 0x43D050 the dispatcher calls 0x42AA10. The lookup at 0x42AA94 compares the low word of the requested type against DOBJLIST +0x20 with a 52-byte stride. A miss selects index zero, the null descriptor in this installation. At 0x42AAED the pickup branch checks bit 0x10 before scanning the item table. At 0x42AB34–0x42ABB4 each random launch draws yaw modulo 2048 and pitch 256 + floor((rand modulo 512) / 2). The fixed branch uses yaw zero and pitch 512. The angle constants are initialized at 0x445200–0x44521E.
 
 Run campaign_object_bursts_use_evt_speeds_and_drop_cd2_items. The 45 commands include one unavailable descriptor, ZNWC type 36. The other 44 produce 160 entities. The test checks CD2's two pickup IDs and heights, fixed and random direction, render mesh creation and 50 ms of straight flight at the scripted speed. Type 1000 has a particle trail flag and no sprite group. OpenMM draws a glow using the descriptor radius and RGB. A mesh check cannot establish visual parity.
+
+## C15
+
+**Goblinwatch · executable inspection and installed campaign regression.** Run `cargo test -p openmm --lib goblinwatch_round_trip -- --ignored`. It starts a fresh party and dispatches OUTE3 101, Janice's G3/G4, D01 buttons, chest 1 and D01 51. The fixture checks locked entry, failed hand-in, non-active key and code holders, initial unlock, departure, re-entry, the six door groups and five chained checkpoints. It reloads into a fresh ECS world, checks messages against NPCText, verifies the reward and finds G5 on the next visit. It never writes to the original saves directory.
+
+Observation | Executable evidence
+---|---
+Party search | 0x43D083–0x43D0BE loops over four records at stride 0x161C and stops on a match. Inventory comparison starts at 0x4401A9. Removal starts at 0x442693.
+Award and XP | The party loops at 0x43D1BE and 0x43D392 call the Set and Add tables. Award set starts at 0x440B7C. Experience at 0x4416D1 updates the pair at character +0x1420. G4 changes the selector back to active before gold and reputation. At 0x441326 reputation adds the low byte.
+Topic and relocation | 0x43CB9D and 0x43CD61 dispatch the slot and location operands. NPCData supplies Janice's house and initial topics. GLOBAL.EVT supplies the replacements and amounts.
+Single face activation | 0x420880 rejects packed depth at or above 512 units. 0x4208AD tests the clickable bit. 0x4209AD reads the face extra event and calls the dispatcher once. OpenMM uses one nearest-hit pass for indoor and outdoor clicks.
+Door and chest | 0x43DD0A reads door ID and action separately. 0x43FC60 searches 80-byte door records by ID. Action 0 returns toward state 0, action 1 moves toward state 2. State 2 is the displaced, passable position for the puzzle despite the Rust name Closed. At 0x43DD1E a false chest result ends the invocation.
+Map locals | 0x44035D reads an unsigned byte. Set at 0x44107A truncates, Add at 0x441E79 saturates, Subtract at 0x4429B0 wraps. See map_register_arithmetic_matches_native_byte_operations.
+Map persistence | 0x44FB27 copies 0x3E80 bytes of door headers followed by door data. 0x44FB65 saves 200 bytes at 0x5B22FC. 0x46DD5F and 0x48C357 restore the block. OpenMM retains the 100 script registers separately from decoration selectors and stores door state and elapsed time by map and slot in openmm.ron.
+
+The test drives the dispatcher directly. Walking, aiming, native save interchange, refill resets and a matched original-engine run are separate checks.
