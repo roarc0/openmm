@@ -92,10 +92,9 @@ impl Archive for SmkArchive {
 
     fn get_file_raw(&self, name: &str) -> Option<Vec<u8>> {
         let lower = name.to_lowercase();
-        let idx = self.lookup.get(&lower).or_else(|| {
-            log::warn!("SMK file not found in archive: '{}' (requested as '{}')", name, lower);
-            None
-        })?;
+        // The provider searches multiple VID files and reports a miss only
+        // after checking all of them. The intro lives in the second archive.
+        let idx = self.lookup.get(&lower)?;
         let start = self._offsets[*idx];
         let size = self.entries[*idx].size;
 

@@ -342,6 +342,7 @@ fn place_video_element(name: &str, editor: &mut EditorScreen) {
         hidden: false,
         looping: false,
         skippable: false,
+        on_skip: Vec::new(),
         on_end: Vec::new(),
     };
 

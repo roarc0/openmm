@@ -320,3 +320,7 @@ The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale 
 ## Area spell targets
 
 0x430CD3 calls 0x409170 to exclude removed, dying, dead, petrified and paralyzed actors. 0x430D23 adds the actor radius, 0x430D53 rejects the exact boundary and 0x430DC2 checks sight from 50 units above the feet. Run `ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis` for player spells. NPCs behind a wall, outside the radius or paralyzed keep their health and disposition. Test terrain occlusion and other spell delivery paths separately.
+
+## Startup movie interruption
+
+MM6.exe 0x453441 checks -nomovie. At 0x4A6B45–0x4A6B80 the shared interrupt flag bypasses the rest of 3DO, JVC and MM6Intro. A second Wine launch still played the intro. OpenMM preserves independent skip_logo and skip_intro options. In separate live 960×540 runs, A during 3DO or MM6Intro went straight to the full-window menu. Any-key support is an OpenMM convenience. Wine did not confirm the original key set. Audio was unavailable on the test device.

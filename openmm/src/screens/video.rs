@@ -69,6 +69,7 @@ pub(super) fn spawn_video_element(
     let mut playback = playback(images, bytes, decoder);
     playback.looping = vid.looping;
     playback.skippable = vid.skippable;
+    playback.on_skip = vid.on_skip.clone();
     playback.on_end = vid.on_end.clone();
     let image_handle = playback.image_handle.clone();
     let spf = playback.spf;
@@ -128,19 +129,19 @@ pub(super) fn video_tick(
         }
         vid.life_timer += time.delta_secs();
 
-        // Skip check.
-        // Ignore skips in the first 100ms to prevent "leaked" inputs from previous screens.
+        // A startup skip bypasses the rest of the sequence, unlike natural completion.
+        let override_skip = !vid.on_skip.is_empty();
         if vid.skippable
             && vid.life_timer > 0.1
+            && !console.as_ref().is_some_and(|c| c.open)
             && (keys.just_pressed(KeyCode::Escape)
-                || (!console.as_ref().is_some_and(|c| c.open)
-                    && pads.iter().any(|p| p.just_pressed(GamepadButton::East))))
+                || (override_skip && keys.get_just_pressed().next().is_some())
+                || pads.iter().any(|p| p.just_pressed(GamepadButton::East)))
         {
             vid.finished = true;
-            if !vid.on_end.is_empty() {
-                actions.try_write(ScreenActions {
-                    actions: vid.on_end.clone(),
-                });
+            let skip = if override_skip { &vid.on_skip } else { &vid.on_end };
+            if !skip.is_empty() {
+                actions.try_write(ScreenActions { actions: skip.clone() });
             }
             commands.entity(entity).despawn();
             continue;
@@ -234,6 +235,7 @@ pub(super) fn playback(images: &mut Assets<Image>, bytes: Vec<u8>, mut decoder: 
         spf,
         looping: true,
         skippable: false,
+        on_skip: Vec::new(),
         on_end: Vec::new(),
         smk_bytes: bytes,
         finished: false,

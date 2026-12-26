@@ -453,13 +453,14 @@ fn startup_respects_independent_logo_and_intro_preferences() {
         assert_eq!(startup_screen(false, skip_intro), "3dologo");
         for (id, next) in [("3dologo", "jvc"), ("jvc", after_logo), ("mm6Intro", "menu")] {
             let video = all[id].elements[0].as_video().unwrap();
+            assert_eq!(video.position, (0., 0.));
+            assert_eq!(video.size, (640., 480.), "{id} must cover the full reference canvas");
             assert_eq!(execute_actions(&video.on_end, &ctx), [Action::LoadScreen(next.into())]);
-            if !video.skippable {
-                assert_eq!(
-                    execute_actions(&all[id].keys["Escape"], &ctx),
-                    [Action::LoadScreen("menu".into())]
-                );
-            }
+            assert!(video.skippable);
+            assert_eq!(
+                execute_actions(&video.on_skip, &ctx),
+                [Action::LoadScreen("menu".into())]
+            );
         }
     }
 }
