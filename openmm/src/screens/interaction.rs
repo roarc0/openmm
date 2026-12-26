@@ -401,8 +401,7 @@ fn resolve_click_sound_id(click_sound: &str, sound_manager: Option<&crate::game:
     })
 }
 
-/// Reuse the active HUD's actions without simulating keyboard input. In particular,
-/// Return would also interact with the world and A/S would move the party.
+/// Reuse the active HUD's actions without simulating keyboard input.
 fn gamepad_shortcut(pad: &Gamepad, battle: bool, flying: bool) -> Option<&'static str> {
     use GamepadButton::*;
     let pressed = |button| pad.just_pressed(button);
@@ -413,7 +412,7 @@ fn gamepad_shortcut(pad: &Gamepad, battle: bool, flying: bool) -> Option<&'stati
         return Some("S");
     }
     if battle && pressed(South) {
-        return Some("Space");
+        return Some("B");
     }
     [
         (North, "Tab"),
@@ -429,6 +428,8 @@ fn gamepad_shortcut(pad: &Gamepad, battle: bool, flying: bool) -> Option<&'stati
 
 /// Check keyboard shortcuts first, then controller actions on the active gameplay screen.
 pub(super) fn screen_keys(
+    time: Res<Time>,
+    mut repeat: Local<Option<(KeyCode, f64)>>,
     inspecting: Option<Res<super::inspection::Inspecting>>,
     creation: Option<Res<crate::game::ui::party_creation::PartyCreationState>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -439,6 +440,9 @@ pub(super) fn screen_keys(
     mut actions: Option<MessageWriter<ScreenActions>>,
     console_state: Option<Res<super::debug::console::ConsoleState>>,
 ) {
+    // Arm only on a fresh gameplay press. A menu, inspection or console cancels
+    // the hold so typing in another screen cannot attack on return.
+    let held = repeat.take();
     if creation.is_some_and(|cs| cs.editing_name()) {
         return;
     }
@@ -460,6 +464,13 @@ pub(super) fn screen_keys(
             if let Some(code) = crate::game::controls::parse_key_code(key_name)
                 && (keys.just_pressed(code) || (back && code == KeyCode::Escape) || (cycle && code == KeyCode::Tab))
             {
+                if screen.id == "playing"
+                    && ui.mode == UiMode::World
+                    && !layers.has_modal()
+                    && matches!(code, KeyCode::KeyA | KeyCode::KeyS)
+                {
+                    *repeat = Some((code, time.elapsed_secs_f64() + 0.25));
+                }
                 info!("screen key [{}]: {}", screen.id, key_name);
                 actions.try_write(ScreenActions {
                     actions: action_strings.clone(),
@@ -475,7 +486,10 @@ pub(super) fn screen_keys(
         _ => return,
     };
     // A targeted interaction can itself issue an attack. Never add a second, untargeted one.
-    if !battle && gamepads.iter().any(crate::game::interaction::gamepad_interact) {
+    if !battle
+        && (keys.any_just_pressed([KeyCode::Space, KeyCode::KeyE])
+            || gamepads.iter().any(crate::game::interaction::gamepad_interact))
+    {
         return;
     }
     if !battle
@@ -486,6 +500,24 @@ pub(super) fn screen_keys(
             actions: vec![r#"ShowScreen("ingame_menu_options")"#.into()],
         });
         return;
+    }
+    // Bound attempts independently of frame rate. Actual swings and spells
+    // still require an eligible character whose recovery has expired.
+    if !battle
+        && let Some((code, due)) = held
+        && keys.pressed(code)
+        && let Some(bindings) = layers
+            .input_screen(screen)
+            .and_then(|s| s.keys.get(crate::game::controls::get_key_name(code)?))
+    {
+        let now = time.elapsed_secs_f64();
+        *repeat = Some((code, if now >= due { now + 0.1 } else { due }));
+        if now >= due {
+            actions.try_write(ScreenActions {
+                actions: bindings.clone(),
+            });
+            return;
+        }
     }
     let flying = world.is_some_and(|w| w.player.fly_mode);
     if let Some(key) = gamepads.iter().find_map(|pad| gamepad_shortcut(pad, battle, flying))

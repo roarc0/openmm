@@ -51,6 +51,7 @@ impl Plugin for ActorCombatPlugin {
             .add_systems(
                 Update,
                 super::strike::attack
+                    .after(crate::game::events::casting::handle)
                     .after(crate::game::player::party::turns::update)
                     .after(crate::game::player::PlayerInputSet)
                     .run_if(in_state(GameState::Game)),

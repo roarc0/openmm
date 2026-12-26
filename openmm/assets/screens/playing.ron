@@ -13,9 +13,6 @@
         ],
         "A": ["Attack()"],
         "S": ["CastReadySpell()"],
-        "Space": [
-            "PlaySoundNamed(\"Pending\")",
-        ],
         "T": [
             "ShowScreen(\"ingame_menu_calendar\")",
         ],

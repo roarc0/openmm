@@ -78,7 +78,6 @@ pub fn parse_key_code(name: &str) -> Option<KeyCode> {
 }
 
 /// Map a Bevy KeyCode back to a canonical key name string.
-#[cfg(feature = "editor")]
 pub fn get_key_name(code: KeyCode) -> Option<&'static str> {
     Some(match code {
         KeyCode::Escape => "Escape",

@@ -213,11 +213,16 @@ Use `--reflective-water false` to override the config for one run.
 |-------|--------|
 | **Up / Down Arrow** | Move forward / backward |
 | **Left / Right Arrow** | Turn, or strafe when mouse look is active and the arrows are set to Strafe |
+| **A** | Attack or shoot. Hold to repeat in real time |
+| **S** | Cast the active member’s readied spell. Without a spell or enough SP, attack instead. Hold to repeat in real time |
+| **Enter** | Enter or leave turn-based combat |
+| **B** | Pass in turn-based combat |
 | **Mouse** | Look around (when mouse look is active) |
-| **E / Enter / Left Click** | Interact (talk to NPC, open door, enter building) |
+| **Space** | Search the center of the view for nearby loot, bodies and interactions. In turn-based combat, search for loot only |
+| **E / Left Click** | E uses the crosshair. Click uses the pointer when free and the crosshair when locked |
 | **Hold right mouse button** | Pause combat and inspect enemies, portraits, equipment, inventory, shop offers, spells, stats and skills. Also shows character creation help |
 | **Left click, then right click** | Pick up an herb, potion or spell scroll. Right click a portrait to use it or another compatible ingredient to mix |
-| **X** | Jump |
+| **X** | Jump in real time |
 | **Home** | Toggle fly mode |
 | **Insert / PageUp** | Fly up / fly down (in fly mode) |
 | **PageDown / Delete** | Look up / look down |

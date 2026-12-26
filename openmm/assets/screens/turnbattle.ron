@@ -10,7 +10,7 @@
         "A": ["Attack()"],
         "Tab": ["NextMember()"],
         "Return": ["CloseWindow()"],
-        "Space": ["PassTurn()"],
+        "B": ["PassTurn()"],
         "S": ["CastReadySpell()"],
         "C": ["ShowScreen(\"spellbook\")"],
         "I": ["ShowScreen(\"chdetails\")", "ShowScreen(\"chdetails_inventory\")"],

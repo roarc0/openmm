@@ -1,5 +1,6 @@
 //! Native book coordinates, saved school tabs and per-character quick spells.
 use super::{PropertyRegistry, PropertySource, REF_H, REF_W, runtime::ScreenLayers, ui_assets::UiAssets};
+use crate::game::player::party::turns::Command as Turn;
 use crate::{
     assets::GameAssets,
     game::{save::ActiveSave, ui::UiState},
@@ -67,10 +68,22 @@ fn book_rejects_slots_outside_the_open_school() {
         assert_eq!(spell_id(&c, slot), None);
     }
 }
+fn affordable_quick_spell(
+    table: &openmm_data::assets::spells::casting::CastingTable,
+    member: &SaveCharacter,
+    sp: i16,
+) -> Option<usize> {
+    let id = member.ready_spell();
+    (id != 0 && table.prepare(member, id).is_some_and(|cast| cast.cost <= sp)).then_some(id)
+}
+
 pub(super) fn update(
     mut commands: MessageReader<Command>,
     mut reactions: MessageWriter<crate::game::events::reactions::Reaction>,
-    mut casting: MessageWriter<crate::game::events::casting::Command>,
+    (mut casting, mut attacks): (
+        MessageWriter<crate::game::events::casting::Command>,
+        MessageWriter<Turn>,
+    ),
     mut book: Local<Book>,
     party: Res<crate::game::player::party::Party>,
     layers: Res<ScreenLayers>,
@@ -89,10 +102,17 @@ pub(super) fn update(
         for &command in commands.read() {
             match (command, layers.top_modal_id()) {
                 (Command::Quick, None | Some("turnbattle")) => {
-                    casting.write(Cast::Begin {
-                        caster: party.active,
-                        id: save.party.characters[party.active].ready_spell(),
-                    });
+                    let caster = party.active;
+                    let member = &save.party.characters[caster];
+                    if member.recovery_delay > 0 || !party.capable(caster) {
+                        continue;
+                    }
+                    // MM6 0x42B167 branches to the common attack at 0x42B252.
+                    if let Some(id) = affordable_quick_spell(&assets.data().casting, member, party.members[caster].sp) {
+                        casting.write(Cast::Begin { caster, id });
+                    } else {
+                        attacks.write(Turn::Attack(None));
+                    }
                 }
                 (Command::Target(i), Some("spell_target")) => {
                     casting.write(Cast::Target(i));
@@ -226,4 +246,20 @@ pub(super) fn update(
         *vis = Visibility::Inherited;
     }
     registry.register(Box::new(labels));
+}
+
+#[test]
+#[ignore = "uses installed Flame Arrow costs"]
+fn quick_spell_requires_a_readied_spell_and_enough_mana() {
+    let mut app = crate::game::events::casting::learned_spell(12, 301, 2, 20);
+    let mut save = app.world_mut().resource_mut::<ActiveSave>();
+    let member = &mut save.party.characters[0];
+    assert!(member.set_ready_spell(2));
+    let member = &app.world().resource::<ActiveSave>().party.characters[0];
+    let table = &app.world().resource::<GameAssets>().data().casting;
+    let cost = table.prepare(member, 2).unwrap().cost;
+    assert_eq!(affordable_quick_spell(table, member, cost), Some(2));
+    assert_eq!(affordable_quick_spell(table, member, cost - 1), None);
+    let blank = SaveCharacter::parse(&[0; openmm_data::save::character::CHARACTER_SIZE]);
+    assert_eq!(affordable_quick_spell(table, &blank, 100), None);
 }

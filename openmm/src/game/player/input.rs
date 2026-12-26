@@ -230,6 +230,7 @@ pub(super) fn player_movement(
     if looking
         && !world_state.player.fly_mode
         && !has_gamepad_input
+        && !keys.just_pressed(key_bindings.jump)
         && matches!(cursor_options.grab_mode, CursorGrabMode::None)
     {
         return;
@@ -565,7 +566,7 @@ mod tests {
     use crate::game::state::WorldState;
 
     #[test]
-    fn home_enables_flight_from_ground_and_page_up_lands() {
+    fn free_cursor_allows_jump_takeoff_and_landing() {
         use crate::game::player::{PlayerInputSet, physics::PhysicsPlugin};
 
         let mut app = App::new();
@@ -605,6 +606,14 @@ mod tests {
 
         frame(&mut app, None);
         let floor = height(&app);
+        frame(&mut app, Some(KeyCode::Space));
+        assert_eq!(height(&app), floor);
+        frame(&mut app, Some(KeyCode::KeyX));
+        assert!(height(&app) > floor);
+        for _ in 0..120 {
+            frame(&mut app, None);
+        }
+        assert_eq!(height(&app), floor);
         app.world_mut().resource_mut::<GameConfig>().mouse_look = false;
         frame(&mut app, Some(KeyCode::ArrowUp));
         assert!(

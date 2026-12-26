@@ -565,6 +565,7 @@ fn gamepad_uses_gameplay_actions_and_respects_flight_and_modals() {
         .init_resource::<UiState>()
         .init_resource::<ConsoleState>()
         .add_message::<ScreenActions>()
+        .init_resource::<Time>()
         .add_systems(Update, screen_keys);
     let id = app.world_mut().spawn(Gamepad::default()).id();
     let mut press = |mode: UiMode, screen: &str, flying, console, button| {
@@ -653,6 +654,7 @@ fn gamepad_selects_visible_npc_topics_and_b_closes_only_the_top_screen() {
         .init_resource::<ButtonInput<MouseButton>>()
         .init_resource::<AccumulatedMouseMotion>()
         .init_resource::<crate::game::ui::UiState>()
+        .init_resource::<Time>()
         .init_resource::<gamepad::Focus>()
         .init_resource::<ScreenLayers>()
         .add_message::<ScreenActions>()
@@ -713,4 +715,58 @@ fn gamepad_selects_visible_npc_topics_and_b_closes_only_the_top_screen() {
     layers.screens.insert("menu_load".into(), all["menu_load"].clone());
     assert_eq!(press(&mut app, East), ["CancelLoad()"]);
     assert!(app.world().resource::<gamepad::Focus>().target.is_none());
+}
+
+#[test]
+fn held_combat_keys_repeat_only_in_uninterrupted_real_time() {
+    use super::{debug::console::ConsoleState, interaction::screen_keys, runtime::ScreenActions};
+    use crate::game::ui::{UiMode, UiState};
+    use bevy::prelude::*;
+    let all = screens();
+    for id in ["playing", "turnbattle"] {
+        assert!(!all[id].keys.contains_key("Space"));
+    }
+    assert_eq!(all["turnbattle"].keys["B"], ["PassTurn()"]);
+    let mut app = App::new();
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ScreenLayers>()
+        .init_resource::<Time>()
+        .init_resource::<UiState>()
+        .init_resource::<ConsoleState>()
+        .add_message::<ScreenActions>()
+        .add_systems(Update, screen_keys);
+    let frame = |app: &mut App, ms| {
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(ms));
+        app.update();
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
+        app.world_mut()
+            .resource_mut::<Messages<ScreenActions>>()
+            .drain()
+            .flat_map(|m| m.actions)
+            .collect::<Vec<_>>()
+    };
+    for (mode, screen) in [(UiMode::World, "playing"), (UiMode::TurnBattle, "turnbattle")] {
+        app.world_mut().resource_mut::<UiState>().mode = mode;
+        let mut layers = app.world_mut().resource_mut::<ScreenLayers>();
+        layers.order = vec![screen.into()];
+        layers.screens.insert(screen.into(), all[screen].clone());
+        for (code, action) in [(KeyCode::KeyA, "Attack()"), (KeyCode::KeyS, "CastReadySpell()")] {
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(code);
+            assert_eq!(frame(&mut app, 1), [action]);
+            assert!(frame(&mut app, 10).is_empty());
+            let repeated = frame(&mut app, 260);
+            if screen == "playing" {
+                assert_eq!(repeated, [action]);
+            } else {
+                assert!(repeated.is_empty());
+            }
+            app.world_mut().resource_mut::<ConsoleState>().open = true;
+            assert!(frame(&mut app, 200).is_empty());
+            app.world_mut().resource_mut::<ConsoleState>().open = false;
+            assert!(frame(&mut app, 200).is_empty());
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        }
+    }
 }

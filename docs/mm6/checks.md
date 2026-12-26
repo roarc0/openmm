@@ -449,3 +449,20 @@ For a live comparison, select Classic, walk with the cursor free, hover a door a
 After accepting Lady Fleise’s quest, check Price Fixing (NPCtopic 99) at houses 48–56, including on days with no departures. MM6 0x4992AA requires Q116 and a missing agreement bit (house + 99). Command 74 at 0x49D575 shows NPCtext 136 and records the agreement. Only the ninth unlocks Q117. The campaign test stable_reward_changes_on_the_31st_midnight now visits each stable, checkpoints midway and verifies both deadline rewards through GLOBAL.EVT. For the lake boat, see [transport](travel.md).
 
 For fixed NPCs, regional_news_survives_a_checkpoint_without_replacing_quest_topics checks Maria’s saved news and quest topic in the same conversation.
+
+## Combat keys and Space search
+
+The installed MM6.exe initializes twelve keys at 0x44C7DF–0x44C859. The dispatch loop at 0x42AE47 uses the table at 0x42F580. Arrows test GetAsyncKeyState with 0x8001. X, Enter, S, A, Space and B test the low bit for a new press. This path does not establish a native held-repeat rate. OpenMM repeats A and S in real time after 250 ms, then at 100 ms intervals. Character recovery still gates every attempt. Opening a menu or inspecting cancels repeat.
+
+Key | Executable path | OpenMM behavior
+--- | --- | ---
+X | 0x42AFE3 queues movement 12 outside turn combat | Jump from the ground, including with a free cursor
+Enter | 0x42B119 switches turn state | Toggle battle without also activating the world
+S | 0x42B167 checks the active member’s byte at +0x152F and mastery cost at 0x4BDD70 against SP at +0x1418 | Queue a quick cast (0x19) or fall through to attack for no spell or insufficient SP
+A | 0x42B24A queues 0x17 through 0x42B252 | Attack or shoot
+B | 0x42B091 checks recovery and advances the action | Pass in turn mode
+Space | 0x42B26C queues 0x194, dispatched at 0x42F382 to 0x45B8A0 | Search once per press. Turn mode currently restricts this to loot
+
+The original scans every other pixel in a strip extending 50 reference pixels either side of center, sorts packed hits by depth and calls 0x421670 for a dead actor at 0x45BC45. OpenMM approximates this with the center ray and projected candidate points in the strip, using occlusion, sprite masks and a 512-unit reach. Thin or partially hidden objects and depth ties still need paired checks. Mouse and E retain precise aiming.
+
+Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_allows_jump_takeoff_and_landing`. With installed data and ignored tests enabled, run `quick_spell_requires_a_readied_spell_and_enough_mana` and `space_searches_below_crosshair_once_without_enter_or_click_side_effects`.
