@@ -82,7 +82,7 @@ pub(crate) fn update(
     for (key, value) in [
         (HitPoints, format!("{} / {}", m.hp, m.max_hp)),
         (SpellPoints, format!("{} / {}", m.sp, m.max_sp)),
-        (Level, m.level.to_string()),
+        (Level, (i32::from(m.level) + i32::from(c.level_bonus())).to_string()),
         (Experience, m.experience.to_string()),
         (SkillPoints, m.skill_points.to_string()),
         (

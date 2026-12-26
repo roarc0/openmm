@@ -56,6 +56,7 @@ pub(crate) fn on_death(
     mut party: ResMut<Party>,
     clock: Res<GameTime>,
     mut scene: Scene,
+    assets: Option<Res<crate::assets::GameAssets>>,
 ) {
     if world.game_vars.has_qbit(boss.bit()) {
         return;
@@ -87,5 +88,10 @@ pub(crate) fn on_death(
         c.clear_conditions();
         m.conditions = 0;
     }
-    rest::restore(&mut party, &mut save, clock.total_minutes());
+    rest::restore(
+        &mut party,
+        &mut save,
+        clock.total_minutes(),
+        assets.as_ref().and_then(|a| a.data().growth.as_ref()),
+    );
 }

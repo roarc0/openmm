@@ -6,6 +6,7 @@ mod magic;
 mod refill;
 pub mod rewards;
 pub mod starting;
+pub mod use_item;
 use super::{character::SaveCharacter, party::SaveParty};
 
 #[cfg(test)]

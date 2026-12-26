@@ -1,5 +1,12 @@
 //! Held input publishes a snapshot each frame. Missing a frame dismisses the panel.
 mod card;
+mod help;
+mod pause;
+pub(crate) use pause::Inspecting;
+pub(super) fn register(app: &mut App) {
+    pause::register(app);
+    app.add_systems(Update, (help::inspect, animate_portrait));
+}
 use super::{REF_H, REF_W, fonts::GameFonts, runtime::ScreenLayers};
 use crate::{
     assets::GameAssets,
@@ -21,12 +28,47 @@ use openmm_data::save::inventory::equipment::InspectedItem;
 #[derive(Clone, PartialEq)]
 pub(super) enum Subject {
     Item(InspectedItem),
+    Help(String, Vec<String>),
+    Shop(InspectedItem, String),
     Enemy {
         name: String,
         hp: i16,
         max: i16,
         kind: Option<u16>,
+        frames: Vec<Handle<Image>>,
+        exact: bool,
+        status: Vec<&'static str>,
     },
+}
+
+// 0x41d271 scans all four item arrays for the Horn of Ros.
+fn has_horn(party: &openmm_data::save::party::SaveParty) -> bool {
+    party.characters.iter().any(|c| c.item_ids().any(|id| id == 435))
+}
+
+#[test]
+#[ignore = "installed MM6 inventory art"]
+fn inspection_horn_in_fourth_pack_unlocks_numeric_health() {
+    use openmm_data::save::party::{PARTY_BIN_SIZE, SaveParty};
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut party = SaveParty::parse(&[0; PARTY_BIN_SIZE]);
+    assert!(!has_horn(&party));
+    assert!(party.characters[3].receive_item(assets.assets(), 435));
+    assert!(has_horn(&party));
+    assert!(party.characters[3].surrender(435));
+    assert!(!has_horn(&party));
+}
+
+// Animate the front-facing idle pose on real time while combat is paused.
+#[derive(Component)]
+struct Portrait(Vec<Handle<Image>>);
+fn animate_portrait(time: Res<Time<Real>>, mut poses: Query<(&Portrait, &mut ImageNode)>) {
+    for (frames, mut image) in &mut poses {
+        let frame = &frames.0[(time.elapsed_secs_f64() * 8.) as usize % frames.0.len()];
+        if &image.image != frame {
+            image.image = frame.clone();
+        }
+    }
 }
 
 #[derive(Message)]
@@ -36,10 +78,13 @@ pub(super) struct Inspect(pub Subject, pub Vec2);
 pub(super) struct InspectionView<'w, 's> {
     window: Query<'w, 's, (&'static Window, &'static CursorOptions), With<PrimaryWindow>>,
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<PlayerCamera>>,
+    materials: Option<Res<'w, Assets<crate::game::sprites::material::SpriteMaterial>>>,
     cfg: Res<'w, GameConfig>,
     ui_assets: Res<'w, super::ui_assets::UiAssets>,
     layers: Res<'w, ScreenLayers>,
     ui: Res<'w, UiState>,
+    save: Option<Res<'w, crate::game::save::ActiveSave>>,
+    clock: Option<Res<'w, crate::game::state::GameTime>>,
 }
 
 pub(super) fn enemy(
@@ -108,15 +153,40 @@ pub(super) fn enemy(
         ) && distance < limit
         {
             limit = distance;
-            nearest = Some((actor, profile));
+            nearest = Some((actor, profile, sprite));
         }
     }
-    if let Some((actor, profile)) = nearest {
+    if let Some((actor, profile, sprite)) = nearest {
+        let frames = sprite
+            .states
+            .first()
+            .into_iter()
+            .flatten()
+            .filter_map(|frame| view.materials.as_ref()?.get(&frame[0])?.base.base_color_texture.clone())
+            .collect();
+        let ticks = view.clock.as_ref().map_or(0, |t| t.ticks());
+        let e = &actor.effects;
+        let status = [
+            (e.stoned(ticks), "Stoned"),
+            (e.incapacitated(ticks) && !e.stoned(ticks), "Paralyzed"),
+            (e.charmed(ticks), "Charmed"),
+            (e.afraid(ticks), "Afraid"),
+            (e.cursed(ticks), "Cursed"),
+            (e.feebleminded(ticks), "Feebleminded"),
+            (e.slowed(ticks), "Slowed"),
+            (e.shrink(ticks) > 1, "Shrunk"),
+        ]
+        .into_iter()
+        .filter_map(|(on, name)| on.then_some(name))
+        .collect();
         inspect.write(Inspect(
             Subject::Enemy {
+                frames,
                 name: actor.name.clone(),
                 hp: actor.hp,
                 max: actor.max_hp,
+                exact: view.save.as_ref().is_some_and(|s| has_horn(&s.party)),
+                status,
                 kind: profile.map(|p| p.0.monster_id),
             },
             anchor,
@@ -160,6 +230,25 @@ pub(super) fn display(
                 bevy::ui::FocusPolicy::Pass,
             ))
             .id();
+        if let Subject::Enemy { frames, .. } = subject
+            && let Some(first) = frames.first()
+        {
+            let dims = images.get(first).map_or(Vec2::ONE, Image::size_f32);
+            let scaled = dims * (72. / dims.max_element().max(1.));
+            commands.entity(id).with_child((
+                Portrait(frames.clone()),
+                ImageNode::new(first.clone()),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(50. - 50. * scaled.x / size.x),
+                    top: Val::Percent((46. - scaled.y / 2.) * 100. / size.y),
+                    width: Val::Percent(scaled.x * 100. / size.x),
+                    height: Val::Percent(scaled.y * 100. / size.y),
+                    ..default()
+                },
+                bevy::ui::FocusPolicy::Pass,
+            ));
+        }
         *current = Some((subject.clone(), id, size));
     }
     let (_, id, size) = current.as_ref().unwrap();
@@ -197,10 +286,13 @@ mod tests {
             if let Some(hp) = hp {
                 app.world_mut().write_message(Inspect(
                     Subject::Enemy {
+                        frames: vec![],
                         name: "Goblin".into(),
                         hp,
                         max: 10,
                         kind: None,
+                        exact: false,
+                        status: vec![],
                     },
                     Vec2::new(638., 478.),
                 ));

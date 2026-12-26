@@ -332,3 +332,15 @@ MM6.exe 0x41E667 chooses 811/813/812/814. The expiration path at 0x46398B checks
 ## Projectile trail sampling
 
 MM6.exe 0x462D0B dispatches ordinary, fire and line trails by DOBJLIST flags. The particle ring wraps at 100 and starts with 256–319 timer units at 0x43491C–0x434975. OpenMM uses descriptor RGB, a 32 Hz sampling cadence and approximate drift and shape. Tests check equal fireball spacing at 15, 60 and 144 FPS, ring reuse, D03 fireball damage and particle cleanup. Visual parity still needs a matched recording.
+
+## Right-click inspection
+
+The installed MM6 manual describes context help and inventory actions on pages 20, 23–24, 32–35 and 56. Static checks against the local MM6 executable and tables give the following rules.
+
+- The handler at 0x4113C0 pauses the game timer at 0x411468. Release at 0x42FAC0 guards the resume. OpenMM preserves a pre-existing virtual pause.
+- The monster panel at 0x41CE20 draws the actor, name, health bar and effects. At 0x41D271 it searches four inventories of 138 records for 0x1B3, the Horn of Ros. The numeric HP line at 0x41D2A3 depends on that check. OpenMM also shows maximum HP with the Horn and retains extra combat stats.
+- Item inspection at 0x41C556 checks Identify and Repair against the item difficulty. Multiply the low six skill bits by one, two or three according to mastery. The profession lookup at 0x467F30 supplies specialist overrides.
+- Mixing at 0x410A40 uses the held row and clicked column in `USEITEMS.TXT`. The table specifies four accident tiers. OpenMM uses fire resistance for damage and draws breakage candidates from intact ordinary gear. Recipe notes use the product ID minus 110.
+- The use handler at 0x459040 covers drinks and scrolls. Scrolls use spell ID minus the item offset of 199 and Master rank 5 at 0x45973C. Items 228 and 278 are excluded. OpenMM leaves unsupported spells in the pack. Rest calls 0x484520 at 0x484D83 to clear temporary bonuses.
+
+Run `cargo test -p openmm -p openmm-data --lib inspect -- --include-ignored` with installed data. Check targeting and occlusion, the fourth inventory, pause ownership, text tables, saved item flags, recipes, accidents, rest, cross-character potion use and scroll consumption. For manual comparison, hold right mouse on a monster during an attack, move across shop and spellbook entries and compare the selected character's quotes, conditions and remaining effects. Layout, animation timing and individual explosion rolls still need side-by-side comparison.

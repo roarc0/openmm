@@ -245,7 +245,7 @@ impl SaveCharacter {
         })
     }
 
-    fn link(&self, slot: Slot) -> Option<usize> {
+    pub(super) fn link(&self, slot: Slot) -> Option<usize> {
         let at = slot.offset();
         let index = (u32::from_le_bytes(self.raw[at..at + 4].try_into().ok()?) as usize).checked_sub(1)?;
         (index < ITEM_COUNT).then_some(index)
@@ -370,6 +370,11 @@ impl SaveCharacter {
         if self.pack_item(item.cell) != Some(item) {
             return Err(Failure::Invalid);
         }
+        let id = self.learn_from_book(item, db)?;
+        self.consume(item);
+        Ok(id)
+    }
+    pub fn learn_from_book(&mut self, item: PackItem, db: &ItemsTable) -> Result<usize, Failure> {
         let id = db.get(item.id).and_then(ItemInfo::book_spell).ok_or(Failure::Invalid)?;
         if item.broken() {
             return Err(Failure::Broken);
@@ -380,7 +385,6 @@ impl SaveCharacter {
         if self.school_skill((id - 1) / crate::save::character::PER_SCHOOL) == 0 {
             return Err(Failure::Skill);
         }
-        self.consume(item);
         self.learn_spell(id);
         Ok(id)
     }

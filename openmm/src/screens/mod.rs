@@ -10,7 +10,7 @@ pub(crate) mod fonts;
 mod format;
 pub(crate) mod gamepad;
 mod indoor_map;
-mod inspection;
+pub(crate) mod inspection;
 mod interaction;
 mod inventory;
 mod loader;

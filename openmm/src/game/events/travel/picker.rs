@@ -161,9 +161,17 @@ pub(crate) fn select(
     if pressed || key.is_some() {
         ui.footer.clear();
         p.choice = Some((panel, i));
-        cast.write(casting::Command::Begin {
-            caster: p.caster,
-            id: p.spell,
+        cast.write(if let Some(item) = p.scroll {
+            casting::Command::Scroll {
+                owner: p.caster,
+                item,
+                target: p.caster,
+            }
+        } else {
+            casting::Command::Begin {
+                caster: p.caster,
+                id: p.spell,
+            }
         });
     }
 }

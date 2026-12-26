@@ -21,7 +21,8 @@ fn damage(dice: &str, bonus: i32) -> Option<String> {
 
 pub(super) struct Card {
     title: String,
-    health: Option<(i16, i16)>,
+    portrait: bool,
+    health: Option<(i16, i16, bool)>,
     lines: Vec<String>,
 }
 
@@ -61,7 +62,8 @@ impl Card {
         }
         Self {
             title: name.into(),
-            health: Some((hp, max)),
+            portrait: false,
+            health: Some((hp, max, false)),
             lines,
         }
     }
@@ -112,6 +114,7 @@ impl Card {
         }
         Self {
             title,
+            portrait: false,
             health: None,
             lines,
         }
@@ -124,7 +127,7 @@ impl Card {
         let heading = fonts.get("create")?;
         let body = fonts.get("smallnum")?;
         let mut rows = Vec::new();
-        let mut y = PAD;
+        let mut y = if self.portrait { PAD + 76 } else { PAD };
         let mut bar = None;
         let mut add = |font: &openmm_data::assets::Font, text: &str, centered: bool, y: &mut u32| {
             let mut lines = Vec::new();
@@ -146,8 +149,10 @@ impl Card {
             *y += 3;
         };
         add(heading, &self.title, true, &mut y);
-        if let Some((hp, max)) = self.health {
-            add(body, &format!("Hit Points   {hp} / {max}"), true, &mut y);
+        if let Some((hp, max, exact)) = self.health {
+            if exact {
+                add(body, &format!("Hit Points   {hp} / {max}"), true, &mut y);
+            }
             bar = Some((y, INNER * hp.max(0).min(max.max(0)) as u32 / max.max(1) as u32));
             y += 14;
         }
@@ -188,9 +193,34 @@ impl Subject {
                 let info = assets.data().items_table.as_ref()?.get(item.id)?;
                 Card::item(info, item.identified(), item.broken(), Some((*item, assets)))
             }
-            Self::Enemy { name, hp, max, kind } => {
+            Self::Help(title, lines) => Card {
+                title: title.clone(),
+                lines: lines.clone(),
+                portrait: false,
+                health: None,
+            },
+            Self::Shop(item, quote) => {
+                let mut card = Subject::Item(*item).card(assets)?;
+                card.lines.push(quote.clone());
+                card
+            }
+            Self::Enemy {
+                name,
+                hp,
+                max,
+                kind,
+                exact,
+                status,
+                frames,
+            } => {
                 let stats = kind.and_then(|id| assets.data().monsters.entries.values().find(|m| m.id == id));
-                Card::monster(name, *hp, *max, stats)
+                let mut card = Card::monster(name, *hp, *max, stats);
+                card.portrait = !frames.is_empty();
+                card.health = Some((*hp, *max, *exact));
+                if !status.is_empty() {
+                    card.lines.insert(0, status.join(", "));
+                }
+                card
             }
         })
     }
@@ -213,7 +243,7 @@ mod tests {
         let fonts = GameFonts::load(&assets);
         let goblin = assets.data().monsters.get("Goblin", 1).unwrap();
         let card = Card::monster("Goblin", 3, 10, Some(goblin));
-        assert_eq!(card.health, Some((3, 10)));
+        assert_eq!(card.health, Some((3, 10, false)));
         assert!(card.lines.iter().any(|s| s.contains(&goblin.atk1_damage)));
         let db = assets.data().items_table.as_ref().unwrap();
         let sword = db.get(1).unwrap();

@@ -109,9 +109,13 @@ Run `cargo test -p openmm --lib navigation_tests` to validate the shipped screen
 
 ## Inspection
 
-Hold the right mouse button over an enemy, backpack item or equipped gear to see details. R3 inspects enemies at the crosshair. The panel follows the target and disappears on release. The game continues running. The panel uses bitmap fonts and the dark `parchment` texture.
+Right click a portrait for health, spell points, conditions and remaining personal and party effects. Character sheet rows, spellbook icons and names, creation classes, attributes and skills use descriptions from the installed tables. Spell costs appear alongside the three mastery effects. Shop cards show the current merchant quote for the selected character. These lookups respect modal input order.
+
+Hold the right mouse button over an enemy, backpack item or equipped gear to see details. R3 inspects enemies at the crosshair. The panel follows the target and disappears on release. Holding either input pauses virtual time during gameplay. Release, focus loss or leaving gameplay restores a pause owned by inspection. The monster portrait uses real time. The panel uses bitmap fonts and the dark `parchment` texture.
 
 Inventory inspection uses the same pixel map as dragging. An equipment slot or backpack anchor resolves to one 28-byte record. Identification and breakage come from the flags at offset 20. Standard enchantments use the index at offset 4 and strength at 8. Special enchantments use the index at 12. Wands show charges from offset 16. Unidentified items hide the description, stats and price. Weapon damage shows the item's base dice and flat bonus before character skills and situational modifiers.
+
+Right clicking an unknown or broken item attempts identification and then repair with the selected character and hired specialists. Inspection in shops and spell targeting is read-only. Left click an ingredient or spell scroll to pick it up. Right click another ingredient to mix, or a portrait to use it. A left drag to a different character still transfers the item. The original record stays in place until the action commits. See the [MM6 inspection checks](mm6/checks.md#right-click-inspection).
 
 ## Party selection and inventory
 

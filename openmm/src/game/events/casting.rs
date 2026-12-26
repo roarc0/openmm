@@ -43,8 +43,16 @@ fn targeted_healing_clamps_and_clears_unconsciousness_only() {
 
 #[derive(Message, Clone, Copy)]
 pub(crate) enum Command {
-    Begin { caster: usize, id: usize },
+    Begin {
+        caster: usize,
+        id: usize,
+    },
     Target(usize),
+    Scroll {
+        owner: usize,
+        item: openmm_data::save::inventory::PackItem,
+        target: usize,
+    },
 }
 fn heal(member: &mut PartyMember, saved: &mut SaveCharacter, amount: i16) {
     if member.hp >= member.max_hp || !SaveCharacter::can_receive_healing(member.conditions) {
@@ -124,7 +132,23 @@ pub(crate) fn handle(
             .set_status(data.text.get(key).unwrap_or_default(), 2., time.elapsed_secs_f64())
     };
     for &command in commands.read() {
+        let mut scroll = None;
         let (caster, id, target) = match command {
+            Command::Scroll { owner, item, target }
+                if owner == party.active
+                    && target < party.members.len()
+                    && (200..=298).contains(&item.id)
+                    && !matches!(item.id, 228 | 278)
+                    && !item.broken()
+                    && save.party.characters[owner].pack_item(item.cell) == Some(item) =>
+            {
+                scroll = Some(item);
+                (owner, usize::from(item.id) - 199, Some(target))
+            }
+            Command::Scroll { .. } => {
+                status(Label::SpellFailed);
+                continue;
+            }
             Command::Begin { caster, id } => (caster, id, None),
             Command::Target(i) if i < party.members.len() && layers.top_modal_id() == Some("spell_target") => {
                 let Some((caster, id)) = pending.take() else { continue };
@@ -140,7 +164,12 @@ pub(crate) fn handle(
             continue;
         }
         let saved = &save.party.characters[caster];
-        let Some(cast) = data.casting.prepare(saved, id) else {
+        let prepared = if scroll.is_some() {
+            data.casting.prepare_scroll(id)
+        } else {
+            data.casting.prepare(saved, id)
+        };
+        let Some(cast) = prepared else {
             status(Label::SpellFailed);
             continue;
         };
@@ -160,7 +189,11 @@ pub(crate) fn handle(
             status(Label::SpellFailed);
             continue;
         };
+        let target = target.filter(|_| effect.needs_portrait());
         let mut close = Vec::new();
+        if scroll.is_some() && layers.top_modal_id() == Some("chdetails") {
+            close.push(r#"HideScreen("chdetails")"#.into());
+        }
         if layers.top_modal_id() == Some("spellbook") {
             close.push(r#"HideScreen("spellbook")"#.into())
         }
@@ -223,6 +256,7 @@ pub(crate) fn handle(
                         &mut save,
                         &clock,
                         indoor.is_some(),
+                        scroll,
                         &assets,
                         &mut close,
                     )
@@ -341,6 +375,12 @@ pub(crate) fn handle(
                         _ => unreachable!(),
                     }
                 }
+            }
+        }
+        if let Some(item) = scroll {
+            save.party.characters[caster].consume_pack(item);
+            if let Some(w) = world.as_deref_mut() {
+                w.game_vars.remove_item(item.id.into(), 1);
             }
         }
         if id != 88 {
@@ -560,6 +600,40 @@ fn telekinesis_collects_only_the_nearest_visible_drop() {
     assert_eq!(
         w.resource::<ActiveSave>().party.characters[0].pack_item(0).unwrap().id,
         301
+    );
+}
+
+#[test]
+#[ignore = "requires installed MM6"]
+fn inspect_scroll_uses_no_mana_and_consumes_only_on_success() {
+    let mut app = learned_spell(12, 301, 2, 0);
+    let w = app.world_mut();
+    let mut save = w.remove_resource::<ActiveSave>().unwrap();
+    let c = &mut save.party.characters[0];
+    assert!(c.receive_item(w.resource::<GameAssets>().assets(), 266));
+    let item = c.pack_item(0).unwrap();
+    c.recovery_delay = 1;
+    w.insert_resource(save);
+    w.resource_mut::<Party>().members[2].conditions = 2;
+    let cmd = Command::Scroll {
+        owner: 0,
+        item,
+        target: 2,
+    };
+    w.write_message(cmd);
+    app.update();
+    let w = app.world_mut();
+    let c = &mut w.resource_mut::<ActiveSave>().party.characters[0];
+    assert_eq!(c.pack_item(0), Some(item));
+    c.recovery_delay = 0;
+    w.write_message(cmd);
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[2].conditions, 0);
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 0);
+    assert!(
+        app.world().resource::<ActiveSave>().party.characters[0]
+            .pack_item(0)
+            .is_none()
     );
 }
 

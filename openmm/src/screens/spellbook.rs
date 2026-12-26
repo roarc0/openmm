@@ -49,7 +49,7 @@ impl PropertySource for Labels {
         }
     }
 }
-fn spell_id(member: &SaveCharacter, slot: usize) -> Option<usize> {
+pub(super) fn spell_id(member: &SaveCharacter, slot: usize) -> Option<usize> {
     if !(1..=PER_SCHOOL).contains(&slot) {
         return None;
     }
