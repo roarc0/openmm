@@ -256,3 +256,25 @@ fn scripted_conditions_reapply_and_clear_on_the_target_only() {
     reload(&mut app);
     assert_eq!(app.world().resource::<Party>().members[2].get_var(V::COND_MAIN), 17);
 }
+
+#[test]
+#[ignore = "uses the installed T7.EVT and campaign template"]
+fn baa_head_rewards_each_eligible_character_once_across_reloads() {
+    let mut app = campaign();
+    let evt = openmm_data::EvtFile::parse(app.world().resource::<GameAssets>().assets(), "t7").unwrap();
+    let xp = app.world().resource::<Party>().members.each_ref().map(|m| m.experience);
+    // T7 event 75 requires local variable 14. Isolate its per-character reward.
+    for slot in [2, 2, 1] {
+        app.world_mut().resource_mut::<Party>().active = slot;
+        app.world_mut().resource_mut::<WorldState>().game_vars.map_vars[14] = 1;
+        app.world_mut().resource_mut::<EventQueue>().push_all(75, &evt);
+        app.update();
+        reload(&mut app);
+    }
+    let party = app.world().resource::<Party>();
+    for (i, c) in app.world().resource::<ActiveSave>().party.characters.iter().enumerate() {
+        let rewarded = matches!(i, 1 | 2);
+        assert_eq!(c.has_player_bit(41), rewarded);
+        assert_eq!(party.members[i].experience, xp[i] + if rewarded { 50000 } else { 0 });
+    }
+}

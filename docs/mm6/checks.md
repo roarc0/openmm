@@ -170,3 +170,9 @@ Map locals | 0x44035D reads an unsigned byte. Set at 0x44107A truncates, Add at 
 Map persistence | 0x44FB27 copies 0x3E80 bytes of door headers followed by door data. 0x44FB65 saves 200 bytes at 0x5B22FC. 0x46DD5F and 0x48C357 restore the block. OpenMM retains the 100 script registers separately from decoration selectors and stores door state and elapsed time by map and slot in openmm.ron.
 
 The test drives the dispatcher directly. Walking, aiming, native save interchange, refill resets and a matched original-engine run are separate checks.
+
+## C16
+
+**Per-character quest flags and conditions.** MM6.exe tests player bits at 0x44016E and writes at 0x440CDB, 0x4417E7 and 0x442656. These bits start at character +0x1530 and use zero-based, most-significant-bit first numbering. Run `player_bits_use_zero_based_msb_numbering` and `baa_head_rewards_each_eligible_character_once_across_reloads`. The latter supplies T7 local variable 14, runs event 75 twice for the same character and once for another, and checks each earns 50,000 XP once.
+
+At 0x440FC4 and 0x441DC3 the game stamps individual conditions with the current time. Subtract clears one at 0x442965. Set and Add for the main condition clear the block at 0x441025 and 0x441E23. The HUD and event comparisons share the priority order at 0x4C276C. Run `scripted_conditions_reapply_and_clear_on_the_target_only` to check reapplication, a time-limited cure, targeting and checkpoint reload.

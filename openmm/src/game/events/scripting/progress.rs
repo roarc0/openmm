@@ -98,10 +98,11 @@ pub(super) fn compare(
         V::REPUTATION_IS => save.party.effective_reputation(&save.npcs, vars.reputation) == value,
         V::TOTAL_CIRCUS_PRIZE => save.party.circus_prize() >= value,
         V::HAS_NPC_PROFESSION => save.party.has_profession(&save.npcs, value),
-        V::AWARDS | V::INVENTORY | V::CLASS_IS | V::SEX_IS | V::EXPERIENCE => party
+        V::PLAYER_BITS | V::AWARDS | V::INVENTORY | V::CLASS_IS | V::SEX_IS | V::EXPERIENCE => party
             .target_indices(party.active_target)
             .into_iter()
             .any(|i| match var {
+                V::PLAYER_BITS => save.party.characters[i].has_player_bit(value),
                 V::AWARDS => u16::try_from(value).is_ok_and(|id| save.party.characters[i].has_award(id)),
                 V::INVENTORY => save.party.characters[i].item_ids().any(|id| i32::from(id) == value),
                 V::EXPERIENCE => party.members[i].experience >= i64::from(value),
@@ -188,6 +189,12 @@ pub(super) fn change(
                 }
             }
             Some(changed)
+        }
+        V::PLAYER_BITS => {
+            for i in party.target_indices(party.active_target) {
+                save.party.characters[i].set_player_bit(value, !subtract);
+            }
+            Some(false)
         }
         V::INVENTORY => Some(if subtract {
             take(save, vars, party, value)

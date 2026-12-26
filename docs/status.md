@@ -33,7 +33,7 @@ TIME | Partial | [Calendar](mm6/world.md), rest, waiting, training and clock jum
 QUEST | Partial | [Branch catalogs](mm6/events.md), journal labels and variable dispatch | Compare the [automated letter delivery and stable deadline](mm6/checks.md#c07) with an original playthrough.
 NPC | Partial | [Conversations and services](mm6/services.md), roster filtering, recruitment and overrides | Compare fixed and generated names, sex, portraits, voices, professions, topics, hire fees and schedules by source ID and seed.
 ECON | Partial | [Economy](mm6/economy.md), shops, training and bank operations | Compare rounding, insufficient funds, stock refresh, reputation and travel days.
-PARTY | Partial | [Party](mm6/party.md), creation, equipment, inventory links and progression | Compare class limits, training, resistances, conditions, promotions and death penalties.
+PARTY | Partial | [Party](mm6/party.md), creation, equipment, inventory links and [personal quest flags and conditions](mm6/checks.md#c16) | Compare class limits, training, resistances, conditions, promotions and death penalties.
 LOOT | Partial | Inventory moves and [map state](mm6/persistence.md) | Compare chest traps, overflow, ground pickups and corpse loot across reloads.
 WORLD | Partial | [Goblinwatch route and door persistence](mm6/checks.md#c15), [Outdoor and indoor maps](mm6/maps.md), collision, doors, flight and [travel](mm6/travel.md) | Compare slopes, falls, obstruction, portals, boundary spawns and time charged on cancellation.
 AI | Partial | [Monster profiles](mm6/bestiary.md), pursuit and persistent enemies | Recover starting RNG state, then compare spawn, factions, sight, pathing, targeting, fleeing and recovery.

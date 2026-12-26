@@ -569,3 +569,42 @@ impl SaveCharacter {
         true
     }
 }
+
+// MM6.exe 0x44016E, 0x440CDB, 0x4417E7 and 0x442656 index this
+// block directly, MSB first. The next combat fields begin at +0x1570.
+fn player_bit(id: i32) -> Option<(usize, u8)> {
+    let n = usize::try_from(id).ok()?;
+    (n < 0x40 * 8).then(|| (0x1530 + n / 8, 0x80 >> (n % 8)))
+}
+
+impl SaveCharacter {
+    pub fn has_player_bit(&self, id: i32) -> bool {
+        player_bit(id).is_some_and(|(at, mask)| self.raw[at] & mask != 0)
+    }
+    pub fn set_player_bit(&mut self, id: i32, on: bool) {
+        if let Some((at, mask)) = player_bit(id) {
+            if on {
+                self.raw[at] |= mask;
+            } else {
+                self.raw[at] &= !mask;
+            }
+        }
+    }
+}
+
+#[test]
+fn player_bits_use_zero_based_msb_numbering() {
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    for n in [-1, 0, 1, 7, 8, 41, 511, 512] {
+        c.set_player_bit(n, true);
+    }
+    let bytes = c.to_bytes();
+    assert_eq!(&bytes[0x1530..0x1532], &[0xc1, 0x80]);
+    assert_eq!(bytes[0x1535], 0x40);
+    assert_eq!(&bytes[0x156f..0x1571], &[1, 0]);
+    let mut loaded = SaveCharacter::parse(&bytes);
+    loaded.set_player_bit(1, false);
+    assert!(!loaded.has_player_bit(1));
+    assert!(loaded.has_player_bit(0) && loaded.has_player_bit(7));
+    assert!(!loaded.has_player_bit(-1) && !loaded.has_player_bit(512));
+}
