@@ -175,7 +175,7 @@ pub(super) fn update(
 
 #[test]
 fn npc_reply_centers_only_visible_choices() {
-    assert_eq!(choice_positions(&[]), []);
+    assert!(choice_positions(&[]).is_empty());
     assert_eq!(choice_positions(&[16]), [217]);
     assert_eq!(choice_positions(&[16, 32]), [185, 232]);
     assert_eq!(choice_positions(&[32, 32, 32, 32]), [145, 187, 229, 271]);
