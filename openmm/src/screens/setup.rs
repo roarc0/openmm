@@ -25,6 +25,56 @@ pub(super) fn startup_screen(skip_logo: bool, skip_intro: bool) -> &'static str 
     }
 }
 
+/// 457B93 reads "Ran once" into bit 0x4000, checked by 430249.
+/// 4534DF sets it after startup. Reaching the menu unlocks interruption
+/// on subsequent launches, including after an explicit skip.
+fn apply_startup_history(screen: &mut Screen, marker: &std::path::Path) {
+    match screen.id.as_str() {
+        "menu" => {
+            if let Err(e) = std::fs::File::create_new(marker)
+                && e.kind() != std::io::ErrorKind::AlreadyExists
+            {
+                warn!("Could not record completed startup at {}: {e}", marker.display());
+            }
+        }
+        "3dologo" | "jvc" | "mm6Intro" if !marker.is_file() => {
+            for element in &mut screen.elements {
+                if let ScreenElement::Video(video) = element {
+                    video.skippable = false;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn only_reaching_menu_unlocks_startup_skips() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let load = |id| super::loader::load_screen_in(&dir, id).unwrap();
+    let path = std::env::temp_dir().join(format!(
+        "openmm-{}-{}.ran-once",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    for seen in [false, true] {
+        for id in ["3dologo", "jvc", "mm6Intro", "ending_dome"] {
+            let mut screen = load(id);
+            apply_startup_history(&mut screen, &path);
+            assert_eq!(
+                screen.elements[0].as_video().unwrap().skippable,
+                seen || id == "ending_dome"
+            );
+        }
+        assert_eq!(path.exists(), seen);
+        apply_startup_history(&mut load("menu"), &path);
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
 /// Menu state: spawn Camera2d + load "menu" screen.
 pub(super) fn menu_screen_setup(
     destination: Option<Res<ReturnToMenu>>,
@@ -163,13 +213,17 @@ pub(super) fn show_screen(
         return;
     }
 
-    let screen = match load_screen(screen_id) {
+    let mut screen = match load_screen(screen_id) {
         Ok(s) => s,
         Err(e) => {
             error!("ShowScreen: failed to load '{}': {}", screen_id, e);
             return;
         }
     };
+
+    if let Some(marker) = &cfg.startup_marker {
+        apply_startup_history(&mut screen, marker);
+    }
 
     info!("ShowScreen: '{}' ({} elements)", screen.id, screen.elements.len());
 

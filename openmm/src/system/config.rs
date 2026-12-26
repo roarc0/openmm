@@ -312,6 +312,9 @@ pub struct GameConfig {
     /// Path to the config file (not serialized).
     #[serde(skip)]
     pub config_path: PathBuf,
+    /// Separate from user preferences so recording a launch never saves CLI overrides.
+    #[serde(skip)]
+    pub startup_marker: Option<PathBuf>,
     /// Path to the MM6 install root. The engine reads data from `path_mm6/data`.
     pub path_mm6: String,
     pub map: Option<String>,
@@ -426,6 +429,7 @@ impl Default for GameConfig {
             profile: Profile::Custom,
             weather: Weather::Clear,
             config_path: PathBuf::from(CONFIG_PATH),
+            startup_marker: None,
             path_mm6: "./mm6".into(),
             map: None,
             save: None,
@@ -564,6 +568,7 @@ impl GameConfig {
             profile,
             weather: file_cfg.weather.unwrap_or_default(),
             config_path: config_path.clone(),
+            startup_marker: Some(config_path.with_added_extension("ran-once")),
             path_mm6: resolve!(None::<String>, file_cfg.path_mm6, d.path_mm6),
             map: cli.map.or(file_cfg.map).or(d.map),
             save: cli.save,

@@ -11,3 +11,5 @@ openmm.yaml
 openmm.yml
 openmm-editor.toml
 .superpowers
+
+*.ran-once
