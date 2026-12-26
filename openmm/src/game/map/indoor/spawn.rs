@@ -31,7 +31,9 @@ pub(crate) fn spawn_indoor_world(
 ) {
     spawn_static_meshes(&prepared, &mut commands, &mut images, &mut meshes, &mut materials, &cfg);
     spawn_door_faces(&prepared, &mut commands, &mut images, &mut meshes, &mut materials);
-    commands.insert_resource(build_blv_doors(&prepared));
+    let mut doors = build_blv_doors(&prepared.doors);
+    save.restore_doors(&current.0, &mut doors);
+    commands.insert_resource(doors);
     commands.insert_resource(build_door_colliders(&prepared));
     commands.insert_resource(build_clickable_faces(&prepared));
     commands.insert_resource(build_occluder_faces(&prepared));
@@ -126,11 +128,10 @@ fn spawn_door_faces(
 
 /// Build BlvDoors resource from prepared door data.
 /// Preserves indices so DoorFace.door_index matches directly.
-fn build_blv_doors(prepared: &PreparedIndoorWorld) -> BlvDoors {
+pub(crate) fn build_blv_doors(source: &[openmm_data::blv::BlvDoor]) -> BlvDoors {
     use openmm_data::blv::DoorState;
 
-    let door_runtimes: Vec<DoorRuntime> = prepared
-        .doors
+    let door_runtimes: Vec<DoorRuntime> = source
         .iter()
         .map(|door| DoorRuntime {
             door_id: door.door_id,
@@ -201,7 +202,7 @@ fn build_clickable_faces(prepared: &PreparedIndoorWorld) -> crate::game::interac
             vertices: cf.vertices.clone(),
         })
         .collect();
-    crate::game::interaction::clickable::Faces { faces, is_indoor: true }
+    crate::game::interaction::clickable::Faces { faces }
 }
 
 /// Build OccluderFaces resource — all solid indoor geometry for ray occlusion.

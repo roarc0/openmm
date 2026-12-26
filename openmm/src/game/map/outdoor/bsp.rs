@@ -103,7 +103,6 @@ pub fn spawn_bsp_clickable_faces(commands: &mut Commands, prepared: &PreparedWor
     }
     commands.insert_resource(crate::game::interaction::clickable::Faces {
         faces: outdoor_clickable,
-        is_indoor: false,
     });
     if !outdoor_occluders.is_empty() {
         commands.insert_resource(crate::game::map::indoor::OccluderFaces::new(outdoor_occluders));

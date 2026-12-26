@@ -105,11 +105,12 @@ pub(crate) fn world_interact_system(
     }
     let mut nearest: Option<(f32, Hit)> = None;
 
-    // BSP faces (outdoor buildings) — capped to arm's reach like all other interactables.
+    // One pick for BLV and BSP faces. MM6 0x420880 rejects packed depth >= 512.
+    // The target face can also be the occluder, so allow a small plane tolerance.
     if let Some(faces) = params.clickable_faces.as_ref() {
         for face in &faces.faces {
             if let Some(t) = ray_plane_intersect(origin, dir, face.normal, face.plane_dist) {
-                if t > params.cfg.draw_distance {
+                if t >= MAX_INTERACT_RANGE || t > occluder_t + 0.01 {
                     continue;
                 }
                 let hit = origin + dir * t;

@@ -80,6 +80,7 @@ impl History {
 }
 
 pub(crate) fn snapshot_outgoing(
+    doors: Option<Res<crate::game::map::indoor::BlvDoors>>,
     request: Option<Res<LoadRequest>>,
     current: Option<Res<CurrentMap>>,
     mut save: ResMut<ActiveSave>,
@@ -89,6 +90,9 @@ pub(crate) fn snapshot_outgoing(
     // slot load or new game replaces ActiveSave and has no crossing request.
     if let (Some(_), Some(map)) = (request, current) {
         save.session.actors.record(&map.0, &actors);
+        if let Some(doors) = doors {
+            save.record_doors(&map.0, &doors);
+        }
     }
 }
 

@@ -67,7 +67,7 @@ pub(in crate::game) fn set_variable(vars: &mut GameVariables, party: &mut Party,
     if var.is_map_var() {
         let idx = var.map_var_index().unwrap() as usize;
         info!("  {} = {} (was {})", var, value, vars.map_vars[idx]);
-        vars.map_vars[idx] = value;
+        vars.map_vars[idx] = i32::from(value as u8);
         return;
     }
     match var {
@@ -115,7 +115,7 @@ pub(in crate::game) fn add_variable(vars: &mut GameVariables, party: &mut Party,
     if var.is_map_var() {
         let idx = var.map_var_index().unwrap() as usize;
         let old = vars.map_vars[idx];
-        vars.map_vars[idx] = old.wrapping_add(value);
+        vars.map_vars[idx] = i32::from((old as u8).saturating_add(value as u8));
         info!("  {} += {} ({} -> {})", var, value, old, vars.map_vars[idx]);
         return;
     }
@@ -157,7 +157,7 @@ pub(in crate::game) fn subtract_variable(vars: &mut GameVariables, party: &mut P
     if var.is_map_var() {
         let idx = var.map_var_index().unwrap() as usize;
         let old = vars.map_vars[idx];
-        vars.map_vars[idx] = old.wrapping_sub(value);
+        vars.map_vars[idx] = i32::from((old as u8).wrapping_sub(value as u8));
         info!("  {} -= {} ({} -> {})", var, value, old, vars.map_vars[idx]);
         return;
     }
@@ -225,4 +225,21 @@ pub(in crate::game) fn evaluate_compare(
     let result = current >= value;
     debug!("  Compare: {} = {} >= {}? -> {}", var, current, value, result);
     result
+}
+
+#[test]
+fn map_register_arithmetic_matches_native_byte_operations() {
+    let mut vars = GameVariables::default();
+    let mut party = Party::default();
+    let v = EvtVariable::MAP_VAR_BASE;
+    set_variable(&mut vars, &mut party, v, 511);
+    assert_eq!(vars.map_vars[0], 255);
+    add_variable(&mut vars, &mut party, v, 1);
+    assert_eq!(vars.map_vars[0], 255);
+    subtract_variable(&mut vars, &mut party, v, 255);
+    subtract_variable(&mut vars, &mut party, v, 1);
+    assert_eq!(vars.map_vars[0], 255);
+    set_variable(&mut vars, &mut party, v, 0);
+    add_variable(&mut vars, &mut party, v, 257);
+    assert_eq!(vars.map_vars[0], 1);
 }

@@ -23,7 +23,8 @@ pub struct GameVariables {
     pub(crate) last_visit: std::collections::HashMap<String, u64>,
     pub(crate) summons: std::collections::HashMap<String, Vec<openmm_data::assets::provider::monster::Summon>>,
     pub(crate) map_effects: std::collections::HashMap<String, crate::game::map::indoor::effects::Changes>,
-    /// Map-local variables (MapVar0..MapVar99), reset on map change.
+    /// Inactive maps only. The current map keeps the original checkpoint field.
+    pub(crate) visited_locals: std::collections::BTreeMap<String, MapLocals>,
     #[serde(with = "locals")]
     pub map_vars: [i32; 100],
     /// Global quest bits (set/cleared by event scripts).
@@ -144,6 +145,7 @@ impl Default for MapRuntimeState {
 impl Default for GameVariables {
     fn default() -> Self {
         Self {
+            visited_locals: Default::default(),
             map_vars: [0; 100],
             quest_bits: std::collections::HashSet::new(),
             bank_gold: 0,
@@ -176,7 +178,21 @@ impl Default for GameVariables {
     }
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct MapLocals(#[serde(with = "locals")] [i32; 100]);
+
 impl GameVariables {
+    pub(crate) fn cross_map(&mut self, source: &MapName, destination: &MapName) {
+        if source == destination {
+            return;
+        }
+        self.visited_locals.insert(source.filename(), MapLocals(self.map_vars));
+        self.map_vars = self
+            .visited_locals
+            .remove(&destination.filename())
+            .map_or([0; 100], |row| row.0);
+    }
+
     pub fn set_qbit(&mut self, bit: i32) {
         if self.quest_bits.insert(bit) {
             info!("[QBit {:4}] set", bit);

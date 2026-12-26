@@ -157,6 +157,7 @@ impl LoadingStep {
 }
 
 fn loading_setup(
+    current: Option<Res<CurrentMap>>,
     mut started: Local<bool>,
     assets: Res<GameAssets>,
     mut commands: Commands,
@@ -188,12 +189,10 @@ fn loading_setup(
         for (member, saved) in party.members.iter_mut().zip(&active_save.party.characters) {
             member.refresh_maxima(assets.data().growth.as_ref(), saved);
         }
-    } else {
-        world_state.game_vars.map_vars.fill(0);
     }
     // --map only selects the initial scene. Later explicit loads own their map.
     let first_load = !std::mem::replace(&mut *started, true);
-    let (map_name, spawn_position, spawn_yaw) = if let Some(r) = load_request {
+    let (map_name, spawn_position, spawn_yaw) = if let Some(ref r) = load_request {
         (r.map_name.clone(), r.spawn_position, r.spawn_yaw)
     } else {
         let name = cfg
@@ -209,6 +208,16 @@ fn loading_setup(
         (name, None, None)
     };
 
+    // Transition handlers may already have changed WorldState and the save header.
+    // CurrentMap is still the source until the deferred removal above is applied.
+    let source = if load_request.is_some() {
+        current.as_ref().map(|m| &m.0)
+    } else {
+        Some(&active_save.map_name)
+    };
+    if let Some(source) = source {
+        world_state.game_vars.cross_map(source, &map_name);
+    }
     // Keep world_state in sync so spawn_world sees the correct map name
     world_state.map.name = map_name.clone();
     world_state.map.display_name = assets

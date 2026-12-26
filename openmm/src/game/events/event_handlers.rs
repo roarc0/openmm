@@ -206,8 +206,6 @@ pub(super) fn handle_move_to_map(
     });
     transition.game_state.set(GameState::Loading);
 
-    // Reset map vars on map transition
-    world_state.game_vars.map_vars = [0; 100];
     event_queue.clear();
 }
 
