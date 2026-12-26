@@ -104,7 +104,7 @@ fn evt_variable_map_var_index() {
 #[test]
 fn evt_variable_is_skill() {
     assert!(EvtVariable::SKILL_STAFF.is_skill());
-    assert!(EvtVariable::SKILL_MISC.is_skill());
+    assert!(EvtVariable::SKILL_LEARNING.is_skill());
     assert!(!EvtVariable::HP.is_skill());
     assert!(!EvtVariable(0x69).is_skill()); // map var, not skill
 }
@@ -112,14 +112,21 @@ fn evt_variable_is_skill() {
 #[test]
 fn evt_variable_skill_index() {
     assert_eq!(EvtVariable::SKILL_STAFF.skill_index(), Some(0));
-    assert_eq!(EvtVariable::SKILL_MISC.skill_index(), Some(30));
+    use crate::skills::Skill;
+    for (var, skill) in [
+        (EvtVariable::SKILL_THIEVERY, Skill::Thievery),
+        (EvtVariable::SKILL_DISARM_TRAP, Skill::DisarmTrap),
+        (EvtVariable::SKILL_LEARNING, Skill::Learning),
+    ] {
+        assert_eq!(var.skill_index(), Some(skill as u8));
+    }
     assert_eq!(EvtVariable::HP.skill_index(), None);
 }
 
 #[test]
 fn evt_variable_is_character_scoped() {
     assert!(EvtVariable::HP.is_character_scoped()); // 0x03
-    assert!(EvtVariable::SKILL_MISC.is_character_scoped()); // 0x56
+    assert!(EvtVariable::SKILL_LEARNING.is_character_scoped()); // 0x56
     assert!(EvtVariable::COND_MAIN.is_character_scoped()); // 0x68
     assert!(!EvtVariable(0x00).is_character_scoped()); // before range
     assert!(!EvtVariable(0x69).is_character_scoped()); // start of map vars

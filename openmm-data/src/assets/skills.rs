@@ -1,3 +1,5 @@
+//! Zero-based MM6 character skill slots, shared by saves, progression and EVT.
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Skill {
     Staff,

@@ -59,6 +59,7 @@ pub mod proftext;
 pub mod progression;
 pub mod quests;
 pub mod scroll;
+pub mod skills;
 pub mod smk;
 pub mod snd;
 pub mod sound_enums;

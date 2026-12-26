@@ -3,7 +3,7 @@ pub mod class;
 pub mod creation;
 pub mod member;
 pub mod portrait;
-pub mod skills;
+
 pub(crate) mod turns;
 
 use bevy::prelude::*;

@@ -34,6 +34,31 @@ pub fn check_skill(value: u8, mastery: u8, minimum: i32) -> bool {
     allowed && i32::from(value & 63) >= minimum
 }
 
+/// Apply the native EVT operand to one packed skill byte. MM6.exe dispatches
+/// Set to 0x440FA1, Add to 0x441D89 and Subtract to 0x44291F. The two
+/// OR paths intentionally retain different bits depending on the operand.
+pub fn skill_change(event: &GameEvent, current: u8) -> Option<u8> {
+    match *event {
+        GameEvent::Set { value, .. } if value > 63 => Some((current & 0xc0) | value as u8),
+        GameEvent::Add { value, .. } if value > 63 => {
+            Some((current & 0xc0) | (current & 63).saturating_add(value as u8).min(60))
+        }
+        GameEvent::Set { value, .. } | GameEvent::Add { value, .. } => Some((current & 63) | value as u8),
+        GameEvent::Subtract { value, .. } => Some(current.wrapping_sub(value as u8)),
+        _ => None,
+    }
+}
+
+#[test]
+fn packed_skill_writes_preserve_native_masks_and_byte_arithmetic() {
+    let var = EvtVariable::SKILL_LEARNING;
+    assert_eq!(skill_change(&GameEvent::Set { var, value: 3 }, 0x45), Some(7));
+    assert_eq!(skill_change(&GameEvent::Set { var, value: 0x82 }, 0x45), Some(0xc2));
+    assert_eq!(skill_change(&GameEvent::Add { var, value: 3 }, 0x45), Some(7));
+    assert_eq!(skill_change(&GameEvent::Add { var, value: 0x40 }, 0x85), Some(0xbc));
+    assert_eq!(skill_change(&GameEvent::Subtract { var, value: 2 }, 1), Some(255));
+}
+
 /// Parsed events from a .evt file, keyed by event_id.
 pub struct EvtFile {
     /// For each event_id, the list of steps (step number + action).

@@ -1,6 +1,6 @@
 use openmm_data::enums::EvtVariable;
 
-pub const SKILL_COUNT: usize = 31; // EvtVariable::SKILL_STAFF..=EvtVariable::SKILL_MISC
+pub const SKILL_COUNT: usize = Skill::Learning as usize + 1;
 
 pub use super::class::Class;
 /// Index mapping for base/cur attribute arrays: [Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck]
@@ -8,7 +8,7 @@ pub const ATTR_COUNT: usize = 7;
 /// Index mapping for resistance arrays: [Fire, Elec, Cold, Poison, Magic]
 pub const RESIST_COUNT: usize = 5;
 pub use super::attributes::Attribute;
-pub use super::skills::Skill;
+pub use openmm_data::skills::Skill;
 
 /// A single party member. Skills are stored as raw levels (0 = untrained).
 #[derive(Debug, Clone)]

@@ -342,9 +342,9 @@ impl EvtVariable {
     pub const SKILL_MEDITATION: Self = Self(0x51);
     pub const SKILL_PERCEPTION: Self = Self(0x52);
     pub const SKILL_DIPLOMACY: Self = Self(0x53);
-    pub const SKILL_DISARM_TRAP: Self = Self(0x54);
-    pub const SKILL_LEARNING: Self = Self(0x55);
-    pub const SKILL_MISC: Self = Self(0x56);
+    pub const SKILL_THIEVERY: Self = Self(0x54);
+    pub const SKILL_DISARM_TRAP: Self = Self(0x55);
+    pub const SKILL_LEARNING: Self = Self(0x56);
 
     // Conditions (0x57..=0x68)
     pub const COND_CURSED: Self = Self(0x57);
@@ -477,9 +477,9 @@ impl EvtVariable {
             0x51 => "SkillMeditation",
             0x52 => "SkillPerception",
             0x53 => "SkillDiplomacy",
-            0x54 => "SkillDisarmTrap",
-            0x55 => "SkillLearning",
-            0x56 => "SkillMisc",
+            0x54 => "SkillThievery",
+            0x55 => "SkillDisarmTrap",
+            0x56 => "SkillLearning",
             0x57 => "CondCursed",
             0x58 => "CondWeak",
             0x59 => "CondAsleep",
@@ -535,12 +535,12 @@ impl EvtVariable {
         if self.is_map_var() { Some(self.0 - 0x69) } else { None }
     }
 
-    /// Returns true if this variable ID refers to a skill (SkillStaff..SkillMisc).
+    /// Returns true if this variable ID refers to a skill (SkillStaff..SkillLearning).
     pub fn is_skill(self) -> bool {
         (0x38..=0x56).contains(&self.0)
     }
 
-    /// For skill variables, returns the skill index (0 = Staff, 30 = Misc).
+    /// For skill variables, returns the skill index (0 = Staff, 30 = Learning).
     pub fn skill_index(self) -> Option<u8> {
         if self.is_skill() { Some(self.0 - 0x38) } else { None }
     }

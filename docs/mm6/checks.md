@@ -57,6 +57,8 @@ At `2be71d6` the parser dropped 565 records. See the [corrected layouts](events.
 
 **CheckSkill.** At 0x43C94F the threshold is assembled from record bytes 7–10. At 0x43CA65 the game compares the low six skill bits, selects unconditional success or the individual 0x40/0x80 mask using byte 6, then takes the jump from byte 11. See `t7_perception_uses_rank_not_mastery_bits`.
 
+**EVT skill variables.** The installed text rows 299–301 label Thievery, Disarm Trap and Learning. The MM6.exe dispatch tables at 0x440634, 0x4411C0, 0x441FF0 and 0x442AE4 skip Thievery (0x54). Compare uses the packed byte at 0x44032B and a signed threshold at 0x440195. Set at 0x440FA1 and Add at 0x441D89 branch on operands above 63. Subtract at 0x44291F wraps the byte. Run `last_skill_rows`, `packed_skill_writes_preserve_native_masks_and_byte_arithmetic` and `evt_skill_changes_follow_target_and_saved_slot` with installed tests enabled. These exercise the target and in-memory save record. Live feedback and a disk reload still need comparison.
+
 ## C06
 
 **Tested · SAVE · local restore.** `checkpoint_reloads_live_values_without_overwriting_source` in `openmm/src/game/save/write.rs` writes a distinct temporary checkpoint and compares source bytes. Check position [213, 86, 50], direction 1024, HP 7, condition mask 2, gold 654, bank 123, Q62, NPC 1 location 111 and second topic 123, active index 2, map variable 17 = 2 and dead OUTE3 actor 88.

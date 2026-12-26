@@ -1,5 +1,5 @@
 //! Class growth and attribute effects from MM6.exe, used by 0x481ea0 and 0x482090.
-use crate::save::character::SaveCharacter;
+use crate::{save::character::SaveCharacter, skills::Skill};
 
 #[test]
 #[ignore = "requires installed MM6.exe"]
@@ -71,8 +71,6 @@ impl Growth {
 
     /// Base maxima, before equipment, age and temporary effects.
     pub fn maxima(&self, c: &SaveCharacter) -> Option<(i16, i16)> {
-        const BODYBUILDING: usize = 24;
-        const MEDITATION: usize = 25;
         let id = usize::from(c.class);
         let family = id / 3;
         let level = i32::from(c.level) + i32::from(c.level_bonus());
@@ -97,13 +95,13 @@ impl Growth {
         };
         let (health_bonus, mana_bonus) = c.vitals_bonus();
         let hp = i32::from(self.hp[family])
-            + i32::from(self.hp_factor[id]) * (level + effect(3) + skill(BODYBUILDING))
+            + i32::from(self.hp_factor[id]) * (level + effect(3) + skill(Skill::Bodybuilding as usize))
             + i32::from(health_bonus);
         let sp = if family == 0 {
             0
         } else {
             i32::from(self.sp[family])
-                + i32::from(self.sp_factor[id]) * (level + mana + skill(MEDITATION))
+                + i32::from(self.sp_factor[id]) * (level + mana + skill(Skill::Meditation as usize))
                 + i32::from(mana_bonus)
         };
         Some((hp.clamp(1, i16::MAX.into()) as i16, sp.clamp(0, i16::MAX.into()) as i16))

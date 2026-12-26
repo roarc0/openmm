@@ -71,6 +71,13 @@ pub(super) fn compare(
     value: i32,
 ) -> bool {
     match var {
+        // 0x44032B compares the packed byte. The skipped Thievery slot
+        // reaches 0x440195 with the dispatcher's initial value of -1.
+        V::SKILL_THIEVERY => -1 >= value,
+        v if v.is_skill() => party
+            .target_indices(party.active_target)
+            .into_iter()
+            .any(|i| party.members[i].get_var(v) >= value),
         V::NPCS => save.npcs.iter().any(|n| n.id == value && n.hired),
         V::REPUTATION_IS => save.party.effective_reputation(&save.npcs, vars.reputation) == value,
         V::TOTAL_CIRCUS_PRIZE => save.party.circus_prize() >= value,
@@ -128,6 +135,24 @@ pub(super) fn change(
     let subtract = matches!(event, GameEvent::Subtract { .. });
     let set = matches!(event, GameEvent::Set { .. });
     match var {
+        // All three write dispatch tables skip variable 0x54.
+        V::SKILL_THIEVERY => Some(false),
+        v if v.is_skill() => {
+            let slot = v.skill_index()? as usize;
+            let mut changed = false;
+            for i in party.target_indices(party.active_target) {
+                let member = &mut party.members[i];
+                let saved = &mut save.party.characters[i];
+                let next = openmm_data::evt::skill_change(event, member.skills[slot])?;
+                changed |= next != member.skills[slot];
+                member.skills[slot] = next;
+                saved.skills[slot] = next;
+                if matches!(v, V::SKILL_BODY_BUILDING | V::SKILL_MEDITATION) {
+                    member.refresh_maxima(assets.data().growth.as_ref(), saved);
+                }
+            }
+            Some(changed)
+        }
         V::INVENTORY => Some(if subtract {
             take(save, vars, party, value)
         } else {
@@ -194,4 +219,44 @@ pub(super) fn change(
         }
         _ => None,
     }
+}
+
+#[test]
+#[ignore = "uses the installed MM6 party template"]
+fn evt_skill_changes_follow_target_and_saved_slot() {
+    use openmm_data::enums::EvtTargetCharacter;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::from_file(crate::game::save::slots::new_game_template()).unwrap();
+    let mut party = Party::default();
+    let mut vars = GameVariables::default();
+    party.active_target = EvtTargetCharacter::Player2;
+    let before = save.party.characters[0].skills;
+    for (var, slot) in [(V::SKILL_DISARM_TRAP, 29), (V::SKILL_LEARNING, 30)] {
+        party.members[1].skills[slot] = 1;
+        let event = GameEvent::Set { var, value: 0x45 };
+        assert_eq!(
+            change(&mut vars, &mut party, &mut save, &assets, &event, var, 0x45),
+            Some(true)
+        );
+        assert_eq!(save.party.characters[1].skills[slot], 0x45);
+        assert!(compare(&vars, &party, &save, None, var, 0x44));
+        assert!(!compare(&vars, &party, &save, None, var, 0x46));
+    }
+    assert_eq!(save.party.characters[0].skills, before);
+    let var = V::SKILL_THIEVERY;
+    let before = save.party.characters[1].skills;
+    assert_eq!(
+        change(
+            &mut vars,
+            &mut party,
+            &mut save,
+            &assets,
+            &GameEvent::Add { var, value: 1 },
+            var,
+            1
+        ),
+        Some(false)
+    );
+    assert_eq!(save.party.characters[1].skills, before);
+    assert!(!compare(&vars, &party, &save, None, var, 0));
 }

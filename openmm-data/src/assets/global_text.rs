@@ -249,3 +249,19 @@ impl GlobalText {
         .map_or("", String::as_str)
     }
 }
+
+#[test]
+#[ignore = "requires installed MM6 data"]
+fn last_skill_rows() {
+    let assets = crate::assets::test_lod().unwrap();
+    let text = &assets.data().text;
+    assert_eq!(
+        [
+            crate::skills::Skill::Thievery,
+            crate::skills::Skill::DisarmTrap,
+            crate::skills::Skill::Learning
+        ]
+        .map(|i| text.skill_name(i as usize)),
+        [Some("Thievery"), Some("Disarm Trap"), Some("Learning")]
+    );
+}

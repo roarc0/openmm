@@ -680,9 +680,6 @@ mod tests {
             ("Alex", 9, 21)
         );
         assert_eq!(member.skills.iter().filter(|s| **s != 0).count(), 4);
-        assert_eq!(
-            member.skills[crate::game::player::party::skills::Skill::SpiritMagic as usize],
-            1
-        );
+        assert_eq!(member.skills[openmm_data::skills::Skill::SpiritMagic as usize], 1);
     }
 }

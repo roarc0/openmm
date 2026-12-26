@@ -5,7 +5,7 @@ use crate::{
     game::{
         events::reactions::{Kind, Reaction},
         map::indoor::OccluderFaces,
-        player::party::{Party, creation::SplitMix64, skills::Skill},
+        player::party::{Party, creation::SplitMix64, member::Skill},
         save::ActiveSave,
         state::GameTime,
     },
