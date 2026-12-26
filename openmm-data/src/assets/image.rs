@@ -259,6 +259,9 @@ where
     Ok(image_buffer)
 }
 
+/// Native width and height of an MM6 outdoor terrain tile.
+pub const ATLAS_TILE_SIZE: u32 = 128;
+
 /// Padding (in pixels) added around each tile in the atlas.
 ///
 /// Each tile gets a 1-pixel border of replicated edge pixels on all four sides.
@@ -316,7 +319,7 @@ pub fn get_atlas(assets: &Assets, names: &[&str], row_size: usize) -> Result<Dyn
         // shader can detect them and render animated water at runtime.
         // Transition tiles ("wtrdr*") already contain cyan marker pixels.
         if *name == "wtrtyl" {
-            let mut cyan = ImageBuffer::new(128, 128);
+            let mut cyan = ImageBuffer::new(ATLAS_TILE_SIZE, ATLAS_TILE_SIZE);
             for pixel in cyan.pixels_mut() {
                 *pixel = Rgba([0, 255, 255, 255]);
             }
@@ -325,12 +328,17 @@ pub fn get_atlas(assets: &Assets, names: &[&str], row_size: usize) -> Result<Dyn
         }
 
         let mut image = assets.lod().bitmap(name).ok_or("image not found")?;
-        if image.dimensions() != (128, 128) {
-            image = DynamicImage::ImageRgba8(imageops::resize(&image, 128, 128, imageops::FilterType::Triangle));
+        if image.dimensions() != (ATLAS_TILE_SIZE, ATLAS_TILE_SIZE) {
+            image = DynamicImage::ImageRgba8(imageops::resize(
+                &image,
+                ATLAS_TILE_SIZE,
+                ATLAS_TILE_SIZE,
+                imageops::FilterType::Triangle,
+            ));
         }
         images.push(image);
     }
-    Ok(join_images_in_grid(&images, row_size, 128, 128))
+    Ok(join_images_in_grid(&images, row_size, ATLAS_TILE_SIZE, ATLAS_TILE_SIZE))
 }
 
 /// Extract a water mask from a terrain atlas and clean the cyan markers.

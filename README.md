@@ -181,7 +181,7 @@ daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
 changes only the lighting. The game clock keeps its normal schedule.
 
 - **Classic** uses flat outdoor lighting, clear skies and no sun disc, sun shadows or bloom.
-- **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant water and automatic weather.
+- **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, and automatic weather.
 - **Custom** keeps the current values for individual tuning. Existing configs without a profile keep their settings.
 
 The dropdown shows average frame time and FPS. **FPS cap** and **VSync**

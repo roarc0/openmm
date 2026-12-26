@@ -126,6 +126,7 @@ mod tests {
         let mat = world.resource_mut::<Assets<TerrainMaterial>>().add(TerrainMaterial {
             base: default(),
             extension: WaterExtension {
+                terrain_mips: default(),
                 water_mask: mask.clone(),
                 reflective_overlay: 0,
                 water_texture: default(),

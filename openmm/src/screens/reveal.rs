@@ -96,6 +96,7 @@ fn poll_renderer(
                             .is_some_and(|tex| images.get(tex.id()).is_some())
                             && images.get(mat.extension.water_texture.id()).is_some()
                             && images.get(mat.extension.water_mask.id()).is_some()
+                            && images.get(mat.extension.terrain_mips.id()).is_some()
                     })
         }) && world.get_resource::<SpawnProgress>().is_none_or(|p| p.done >= p.total);
     }
