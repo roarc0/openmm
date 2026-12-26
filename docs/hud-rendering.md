@@ -174,10 +174,10 @@ use the same input node. Omit it to use the normal sprite bounds.
 
 The title screen uses N for New Game, L for Load Game and C for Credits.
 The credits movie comes from the installed VID archives. Escape returns
-to the title. Preloading a movie's soundtrack skips video decoding.
+to the title. Finished movies leave the layer before their end actions run. Preloading a movie's soundtrack skips video decoding.
 On party selection C opens character creation and Q starts a quick game.
 Run `cargo run -p openmm --example ui_smoke` with the intro logos skipped
-to exercise the title menu. Append `-- --map oute3` for the HUD.
+to exercise the title menu and enter character creation. Append `-- --map oute3` for the HUD.
 
 The loading screen uses progress tracks on images. Each track has inclusive
 `first` and `last` ticks. The highest last tick determines the duration

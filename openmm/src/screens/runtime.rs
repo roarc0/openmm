@@ -68,7 +68,11 @@ impl Plugin for ScreenRuntimePlugin {
             .add_systems(Update, hover_animate_tick.run_if(screen_states.clone()))
             .add_systems(Update, screen_click.after(screen_hover).run_if(screen_states.clone()))
             .add_systems(Update, screen_keys.run_if(screen_states.clone()))
-            .add_systems(Update, video_tick.run_if(screen_states.clone()))
+            // Flush a finished movie before its on_end action tears down the layer.
+            .add_systems(
+                Update,
+                video_tick.before(process_pending_actions).run_if(screen_states.clone()),
+            )
             .add_systems(
                 Update,
                 crate::game::ui::party_creation::update_party_creation_registry.run_if(screen_states.clone()),

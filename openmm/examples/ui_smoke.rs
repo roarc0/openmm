@@ -72,6 +72,7 @@ fn menu(
         1 => Some((540., 90.)),
         3 => Some((540., 150.)),
         5 => Some((540., 30.)),
+        6 => Some((170., 452.)),
         _ => None,
     };
     if let Some((x, y)) = point {
@@ -83,13 +84,13 @@ fn menu(
             7 => mouse.release(MouseButton::Left),
             _ => {}
         }
-    } else if matches!(step, 2 | 4 | 6) {
+    } else if matches!(step, 2 | 4 | 7) {
         match phase {
             0 => keys.press(KeyCode::Escape),
             1 => keys.release(KeyCode::Escape),
             _ => {}
         }
-    } else if step >= 7 {
+    } else if step >= 8 {
         exit.write(AppExit::Success);
     }
 }
