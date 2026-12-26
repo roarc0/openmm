@@ -1,4 +1,4 @@
-//! Resolve offensive casts against the same visible hostiles as party attacks.
+//! Separate aimed, visible and area hits from automatic hostile selection.
 use super::*;
 use crate::game::actors::projectile::{self, Arrival, Payload};
 use crate::game::{
@@ -8,7 +8,7 @@ use crate::game::{
 use bevy::ecs::system::SystemParam;
 use openmm_data::assets::spells::{SpellInfo, attack::Attack};
 
-type Victims<'w, 's> = Query<
+type SpellActors<'w, 's> = Query<
     'w,
     's,
     (
@@ -20,10 +20,16 @@ type Victims<'w, 's> = Query<
 >;
 
 #[derive(SystemParam)]
+pub(super) struct Victims<'w, 's> {
+    walls: Option<ResMut<'w, crate::game::map::indoor::OccluderFaces>>,
+    pub(super) actors: SpellActors<'w, 's>,
+}
+
+#[derive(SystemParam)]
 pub(crate) struct Impact<'w, 's> {
     pub(super) targets: ParamSet<'w, 's, (CombatTargets<'w, 's>, Victims<'w, 's>)>,
     sounds: Option<MessageWriter<'w, crate::game::sound::effects::PlayOnceSoundEvent>>,
-    commands: Commands<'w, 's>,
+    pub(super) commands: Commands<'w, 's>,
     pub(super) player: Query<'w, 's, &'static Transform, With<Player>>,
     pub(super) kills: MessageWriter<'w, KillActorEvent>,
 }
@@ -44,12 +50,12 @@ impl Impact<'_, '_> {
         party: &mut Party,
         save: &mut ActiveSave,
         data: &openmm_data::GameData,
-        now: u64,
+        clock: &GameTime,
         rng: &mut SplitMix64,
         reactions: &mut MessageWriter<Reaction>,
     ) -> Option<String> {
         let caster = party.active;
-        let c = save.party.characters[caster].empowered(now);
+        let c = save.party.characters[caster].empowered(clock.total_minutes());
         let bonus = c.attack_bonus(data.items_table.as_ref()?, data.growth.as_ref()?, true);
         let player = self.player.single().ok()?;
         let origin = player.translation;
@@ -76,7 +82,7 @@ impl Impact<'_, '_> {
             };
             let point = if let Some(target) = target {
                 let victims = self.targets.p1();
-                let (_, _, at, enemy) = victims.get(target).ok()?;
+                let (_, _, at, enemy) = victims.actors.get(target).ok()?;
                 if attack.undead_only() && !enemy.is_some_and(|e| e.0.undead) {
                     return None;
                 }
@@ -96,7 +102,7 @@ impl Impact<'_, '_> {
             (target, point)
         };
         self.resolve(
-            shot, spell, target, center, &visible, party, save, data, now, rng, reactions,
+            shot, spell, target, center, &visible, party, save, data, clock, rng, reactions,
         )
     }
     fn resolve(
@@ -109,7 +115,7 @@ impl Impact<'_, '_> {
         party: &mut Party,
         save: &mut ActiveSave,
         data: &openmm_data::GameData,
-        now: u64,
+        clock: &GameTime,
         rng: &mut SplitMix64,
         reactions: &mut MessageWriter<Reaction>,
     ) -> Option<String> {
@@ -120,25 +126,33 @@ impl Impact<'_, '_> {
             conditions,
             ..
         } = shot;
-        let mut victims = self.targets.p1();
+        let now = clock.total_minutes();
+        let Victims { mut actors, mut walls } = self.targets.p1();
         let mut report = spell.name.clone();
         let radius = attack.radius().map(f32::from).unwrap_or_default();
-        for (entity, mut actor, tf, enemy) in &mut victims {
-            if actor.hp <= 0 || (!actor.hostile && Some(entity) != target) {
+        for (entity, mut actor, tf, enemy) in &mut actors {
+            if actor.hp <= 0 {
                 continue;
             }
-            if actor.effects.stoned(now * openmm_data::utils::time::TICKS_PER_MINUTE)
-                || (attack.undead_only() && !enemy.is_some_and(|e| e.0.undead))
-            {
+            if actor.effects.stoned(clock.ticks()) || (attack.undead_only() && !enemy.is_some_and(|e| e.0.undead)) {
                 continue;
             }
             if attack.all_visible() {
                 if !visible.contains(&entity) {
                     continue;
                 }
-            } else if Some(entity) != target
-                && (radius == 0. || center.distance(tf.translation()) > radius + actor.collision_radius)
-            {
+            } else if radius > 0. {
+                // 430CD3 checks actor eligibility before range, then 430DC2
+                // tests sight 50 units above the feet, including bystanders.
+                let at = tf.translation();
+                let sight = at.with_y(at.y - actor.sprite_half_height + 50.);
+                if actor.effects.incapacitated(clock.ticks())
+                    || center.distance_squared(at) >= (radius + actor.collision_radius).powi(2)
+                    || walls.as_deref_mut().is_some_and(|w| w.blocked(sight, center))
+                {
+                    continue;
+                }
+            } else if Some(entity) != target {
                 continue;
             }
             let damage = attack.damage(
@@ -171,7 +185,11 @@ impl Impact<'_, '_> {
                     .replacen("%lu", &damage.to_string(), 1);
             }
         }
-        if !attack.centered_on_party() && radius > 0. && center.distance(origin) <= radius {
+        if !attack.centered_on_party()
+            && radius > 0.
+            && center.distance(origin) < radius
+            && !walls.as_deref_mut().is_some_and(|w| w.blocked(origin, center))
+        {
             for i in 0..party.members.len() {
                 if SaveCharacter::can_receive_healing(party.members[i].conditions) {
                     let amount = attack.splash(|| rng.next_u64());
@@ -231,7 +249,7 @@ pub(crate) fn landed(
             &mut party,
             &mut save,
             data,
-            clock.total_minutes(),
+            &clock,
             random.get_or_insert_with(SplitMix64::seeded),
             &mut reactions,
         ) {

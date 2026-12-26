@@ -472,6 +472,9 @@ pub struct VideoElement {
     pub looping: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub skippable: bool,
+    /// Any key skips to these actions. Without an override, Escape runs on_end.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_skip: Vec<String>,
     /// Actions when video ends (ignored if looping).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_end: Vec<String>,
@@ -778,6 +781,7 @@ mod tests {
             hidden: false,
             looping: true,
             skippable: true,
+            on_skip: Vec::new(),
             on_end: vec!["LoadScreen(\"menu\")".to_string()],
         };
 

@@ -14,3 +14,12 @@ pub struct FaceInfo {
 pub struct Faces {
     pub faces: Vec<FaceInfo>,
 }
+
+impl FaceInfo {
+    /// MM6 positions the trap relative to the bounds of the clicked face.
+    pub(crate) fn center(&self) -> Vec3 {
+        let min = self.vertices.iter().copied().reduce(Vec3::min).unwrap_or_default();
+        let max = self.vertices.iter().copied().reduce(Vec3::max).unwrap_or_default();
+        (min + max) * 0.5
+    }
+}

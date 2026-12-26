@@ -260,6 +260,11 @@ fn outdoor_missiles_stop_at_walls_with_or_without_grid() {
 impl BuildingColliders {
     /// Earliest two-sided wall crossing for a projectile segment.
     pub(crate) fn wall_hit(&self, start: Vec3, dir: Vec3, limit: f32) -> f32 {
+        self.wall_contact(start, dir, limit).0
+    }
+
+    pub(crate) fn wall_contact(&self, start: Vec3, dir: Vec3, limit: f32) -> (f32, Option<Vec3>) {
+        let mut normal = None;
         let end = start + dir * limit;
         let mut length = limit;
         let mut test = |wall: &CollisionWall| {
@@ -274,6 +279,7 @@ impl BuildingColliders {
             let p = start + dir * t;
             if (wall.min_y..=wall.max_y).contains(&p.y) && wall.contains_xz(p.x, p.z, 1.) {
                 length = t;
+                normal = Some(wall.normal);
             }
         };
         if self.grid.size == 0 {
@@ -290,7 +296,7 @@ impl BuildingColliders {
                 }
             }
         }
-        length
+        (length, normal)
     }
 
     /// Resolve movement: push the player out of any wall they would penetrate.

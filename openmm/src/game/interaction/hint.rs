@@ -117,7 +117,7 @@ pub(crate) fn hover_hint_system(
             if origin.distance_squared(center) > max_range_sq {
                 continue;
             }
-            let Some(&(sw, sh)) = sheet.state_dimensions.get(sheet.current_state) else {
+            let Some((center, sw, sh)) = sheet.display_bounds(center) else {
                 continue;
             };
             if let Some(t) = billboard_hit_test(
@@ -142,7 +142,7 @@ pub(crate) fn hover_hint_system(
             if origin.distance_squared(center) > max_range_sq {
                 continue;
             }
-            let Some(&(sw, sh)) = sheet.state_dimensions.get(sheet.current_state) else {
+            let Some((center, sw, sh)) = sheet.display_bounds(center) else {
                 continue;
             };
             if let Some(t) = billboard_hit_test(

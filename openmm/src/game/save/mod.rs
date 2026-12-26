@@ -1,6 +1,7 @@
 //! Bevy-side save integration: ActiveSave resource, state sync, slot helpers.
 
 pub(crate) mod actors;
+mod armageddon;
 mod chests;
 #[cfg(test)]
 mod goblinwatch;
@@ -9,6 +10,7 @@ mod new_game;
 pub mod slots;
 pub(crate) mod write;
 
+use crate::game::events::chest::blast::Blast;
 use bevy::prelude::*;
 use openmm_data::save::file::SaveFile;
 use openmm_data::save::header::SaveHeader;
@@ -38,8 +40,10 @@ const SESSION_ENTRY: &str = "openmm.ron";
 #[serde(default)]
 struct Session {
     actors: actors::History,
+    armageddon: Option<armageddon::Armageddon>,
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
+    blasts: Vec<Blast>,
     fresh_maps: bool,
     spawn_seed: Option<u32>,
     pub(crate) ambushes: std::collections::BTreeMap<String, Vec<openmm_data::assets::provider::monster::Ambush>>,
@@ -57,6 +61,13 @@ struct DoorPose {
 }
 
 impl ActiveSave {
+    pub(crate) fn blasts(&self) -> &[Blast] {
+        &self.session.blasts
+    }
+    pub(crate) fn blasts_mut(&mut self) -> &mut Vec<Blast> {
+        &mut self.session.blasts
+    }
+
     pub(crate) fn record_doors(&mut self, map: &MapName, doors: &crate::game::map::indoor::BlvDoors) {
         self.session.doors.insert(
             map.filename(),
@@ -166,6 +177,10 @@ impl ActiveSave {
 
     /// Update the map name in both header and local state.
     pub fn update_map(&mut self, map_name: &MapName) {
+        if &self.map_name != map_name {
+            self.session.armageddon = None;
+            self.session.blasts.clear();
+        }
         self.map_name = map_name.clone();
         self.header.map_name = map_name.filename();
     }

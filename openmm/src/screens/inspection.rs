@@ -139,7 +139,7 @@ pub(super) fn enemy(
         if actor.hp <= 0 || (center - origin).dot(dir) <= 0. {
             continue;
         }
-        let Some(&(w, h)) = sprite.state_dimensions.get(sprite.current_state) else {
+        let Some((center, w, h)) = sprite.display_bounds(center) else {
             continue;
         };
         if let Some(distance) = billboard_hit_test(

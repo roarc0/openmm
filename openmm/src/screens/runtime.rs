@@ -369,6 +369,7 @@ pub(super) struct InlineVideo {
     pub(super) spf: f32,
     pub(super) looping: bool,
     pub(super) skippable: bool,
+    pub(super) on_skip: Vec<String>,
     pub(super) on_end: Vec<String>,
     pub(super) smk_bytes: Vec<u8>,
     pub(super) finished: bool,

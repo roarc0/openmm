@@ -32,7 +32,7 @@ fn attack_only_reaches_world_and_top_turn_layer() {
     assert!(!available(UiMode::Building, None));
 }
 
-pub(super) fn available(mode: UiMode, modal: Option<&str>) -> bool {
+pub(crate) fn available(mode: UiMode, modal: Option<&str>) -> bool {
     matches!(
         (mode, modal),
         (UiMode::World, None) | (UiMode::TurnBattle, Some("turnbattle"))

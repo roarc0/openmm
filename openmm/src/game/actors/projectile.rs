@@ -1,5 +1,6 @@
 //! Shared free-flight simulation for arrows, monster missiles and player spells.
 //! A shot retains a launch direction, never a homing reference to a victim.
+mod trail;
 use super::{Actor, damage, strike};
 use crate::{
     GameState,
@@ -22,6 +23,7 @@ use crate::{
     screens::runtime::ScreenLayers,
 };
 use bevy::prelude::*;
+use openmm_data::assets::dobjlist::ObjectDescFlags as Flags;
 use openmm_data::{GameData, assets::monsters::combat::Missile};
 use std::collections::HashMap;
 
@@ -37,17 +39,21 @@ fn sweep_handles_fast_crossing_and_dodging() {
 pub(super) struct ProjectilePlugin;
 impl Plugin for ProjectilePlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<Arrival>().add_systems(
-            Update,
-            (
-                advance,
-                (damage::landed, impact::landed, strike::landed, super::trap::landed),
-                render.run_if(resource_exists::<Assets<SpriteMaterial>>),
-            )
-                .chain()
-                .run_if(in_state(GameState::Game))
-                .run_if(active),
-        );
+        app.init_resource::<trail::Trails>()
+            .add_message::<Arrival>()
+            .add_systems(
+                Update,
+                (
+                    advance,
+                    crate::game::events::chest::blast::advance,
+                    (damage::landed, impact::landed, strike::landed, super::trap::landed),
+                    trail::render.run_if(resource_exists::<Assets<SpriteMaterial>>),
+                    render.run_if(resource_exists::<Assets<SpriteMaterial>>),
+                )
+                    .chain()
+                    .run_if(in_state(GameState::Game))
+                    .run_if(active),
+            );
     }
 }
 fn active(ui: Res<UiState>, layers: Res<ScreenLayers>) -> bool {
@@ -57,7 +63,7 @@ fn active(ui: Res<UiState>, layers: Res<ScreenLayers>) -> bool {
 #[derive(Clone, Copy)]
 pub(crate) enum Payload {
     Monster(Missile, i16),
-    Object(Vec3),
+    Object,
     Trap(openmm_data::assets::spells::trap::Bolt),
     Spell(impact::Shot),
     Arrow(strike::Blow),
@@ -72,13 +78,13 @@ pub(crate) struct Arrival {
 
 #[derive(Component)]
 pub(crate) struct Flight {
-    heading: Vec3,
+    velocity: Vec3,
     remaining: f32,
     payload: Payload,
 }
 impl Flight {
     pub(crate) fn combat(&self) -> bool {
-        !matches!(self.payload, Payload::Object(_))
+        !matches!(self.payload, Payload::Object)
     }
 }
 #[derive(Component)]
@@ -88,15 +94,43 @@ struct Visual {
     age: f32,
 }
 
+pub(crate) fn flash(commands: &mut Commands, id: i16, position: Vec3, age: f32) {
+    commands.spawn((
+        InGame,
+        Transform::from_translation(position),
+        Visual {
+            id,
+            incoming: false,
+            age,
+        },
+    ));
+}
+
 pub(crate) fn launch(commands: &mut Commands, data: &GameData, id: i16, from: Vec3, to: Vec3, payload: Payload) {
     let Some(obj) = data.projectiles.get(id) else { return };
     let delta = to - from;
+    let distance = if obj.flags.contains(Flags::BOUNCE) {
+        f32::INFINITY
+    } else {
+        delta.length().min(f32::from(obj.speed) * obj.seconds())
+    };
+    spawn_flight(
+        commands,
+        id,
+        from,
+        delta.normalize_or_zero() * f32::from(obj.speed),
+        distance,
+        payload,
+    );
+}
+
+fn spawn_flight(commands: &mut Commands, id: i16, from: Vec3, velocity: Vec3, remaining: f32, payload: Payload) {
     commands.spawn((
         InGame,
         Transform::from_translation(from),
         Flight {
-            heading: delta.normalize_or_zero(),
-            remaining: delta.length().min(f32::from(obj.speed) * obj.seconds()),
+            velocity,
+            remaining,
             payload,
         },
         Visual {
@@ -139,7 +173,6 @@ pub(crate) fn summon(
     data: &GameData,
     mut roll: impl FnMut(usize) -> usize,
 ) {
-    use openmm_data::assets::dobjlist::ObjectDescFlags as Flags;
     let openmm_data::evt::GameEvent::SummonObject {
         object_type,
         x,
@@ -177,9 +210,9 @@ pub(crate) fn summon(
                 age: 0.,
             },
             Flight {
-                heading,
+                velocity: heading * speed as f32,
                 remaining: f32::INFINITY,
-                payload: Payload::Object(heading * speed as f32),
+                payload: Payload::Object,
             },
         ));
         if let Some(item) = item {
@@ -224,11 +257,24 @@ struct FlightScene<'w, 's> {
     buildings: Option<Res<'w, BuildingColliders>>,
 }
 
+// 46293D / 462FE7 halve vertical speed on floors. 462C90 and
+// 463009 apply the same fixed-point attenuation after contact.
+fn rebound(mut velocity: Vec3, normal: Vec3) -> Vec3 {
+    if normal.y > 0.999 {
+        let vertical = (-velocity.y * 0.5).floor();
+        velocity.y = if vertical >= 10. { vertical } else { 0. };
+    } else {
+        velocity = velocity.reflect(normal);
+    }
+    velocity * (0xe484 as f32 / 65536.)
+}
+
 fn advance(
     mut commands: Commands,
     time: Res<Time>,
     assets: Res<GameAssets>,
     mut shots: MovingShots,
+    mut trails: Option<ResMut<trail::Trails>>,
     scene: FlightScene,
     mut arrived: MessageWriter<Arrival>,
     mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
@@ -247,6 +293,7 @@ fn advance(
             commands.entity(entity).despawn();
             continue;
         };
+        let previous_age = visual.age;
         visual.age += time.delta_secs();
         let Some(mut f) = flight else {
             if !drop_item && visual.age >= obj.seconds() {
@@ -256,41 +303,59 @@ fn advance(
         };
         let start = tf.translation;
         let dt = time.delta_secs();
-        let scripted = matches!(f.payload, Payload::Object(_));
-        let step = if let Payload::Object(ref mut velocity) = f.payload {
-            use openmm_data::assets::dobjlist::ObjectDescFlags as Flags;
-            let acceleration = if obj.flags.contains(Flags::NO_GRAVITY) {
-                Vec3::ZERO
-            } else {
-                Vec3::NEG_Y * settings.gravity
-            };
-            let delta = (*velocity + acceleration * (dt * 0.5)) * dt;
-            *velocity += acceleration * dt;
-            f.heading = delta.normalize_or_zero();
-            if obj.flags.contains(Flags::TEMPORARY) && visual.age >= obj.seconds() {
-                f.remaining = 0.;
-            }
-            delta.length()
+        let scripted = matches!(f.payload, Payload::Object);
+        let bouncing = obj.flags.contains(Flags::BOUNCE);
+        let ballistic = bouncing || visual.id == 3092;
+        if ballistic && visual.age >= obj.seconds() {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        // 4625B2 and 462EA4 subtract five velocity units per 128 Hz tick.
+        let gravity = if ballistic {
+            5. * 128.
+        } else if scripted && !obj.flags.contains(Flags::NO_GRAVITY) {
+            settings.gravity
         } else {
-            f.remaining.min(f32::from(obj.speed) * dt)
+            0.
         };
-        let mut length = step;
-        if let Some(walls) = &mut walls
+        let acceleration = Vec3::NEG_Y * gravity;
+        let delta = (f.velocity + acceleration * (0.5 * dt)) * dt;
+        f.velocity += acceleration * dt;
+        let heading = delta.normalize_or_zero();
+        let step = delta.length().min(f.remaining);
+        if scripted && obj.flags.contains(Flags::TEMPORARY) && visual.age >= obj.seconds() {
+            f.remaining = 0.;
+        }
+        let (mut length, mut normal) = if let Some(walls) = &mut walls
             && step > 0.
         {
-            length = walls.min_hit_t_max(start, f.heading, step).clamp(0., step);
-        }
+            walls.surface_hit(start, heading, step)
+        } else {
+            (step, None)
+        };
         if let Some(terrain) = &terrain {
             if let Some(buildings) = &buildings {
-                length = buildings.wall_hit(start, f.heading, length);
+                let (t, wall) = buildings.wall_contact(start, heading, length);
+                length = t;
+                normal = wall.or(normal);
             }
             let samples = (length / 64.).ceil() as usize;
             for k in 1..=samples {
                 let t = length * k as f32 / samples as f32;
-                let p = start + f.heading * t;
+                let p = start + heading * t;
                 if p.y < sample_terrain_height(&terrain.heights, p.x, p.z) {
+                    let mut lo = length * (k - 1) as f32 / samples as f32;
                     length = t;
-                    f.remaining = t;
+                    for _ in 0..10 {
+                        let mid = (lo + length) * 0.5;
+                        let p = start + heading * mid;
+                        if p.y < sample_terrain_height(&terrain.heights, p.x, p.z) {
+                            length = mid;
+                        } else {
+                            lo = mid;
+                        }
+                    }
+                    normal = Some(Vec3::Y);
                     break;
                 }
             }
@@ -301,7 +366,7 @@ fn advance(
         // Raw EVT objects have no caster or target.
         if visual.incoming {
             if let Ok(p) = player.single()
-                && let Some(t) = contact(start, f.heading, p.translation, settings.collision_radius + radius)
+                && let Some(t) = contact(start, heading, p.translation, settings.collision_radius + radius)
                 && t <= length
             {
                 party_hit = true;
@@ -312,7 +377,7 @@ fn advance(
                 if actor.hp <= 0 || (!actor.hostile && !matches!(f.payload, Payload::Arrow(_) | Payload::Spell(_))) {
                     continue;
                 }
-                if let Some(t) = contact(start, f.heading, at.translation(), actor.collision_radius + radius)
+                if let Some(t) = contact(start, heading, at.translation(), actor.collision_radius + radius)
                     && t <= length
                 {
                     length = t;
@@ -320,14 +385,44 @@ fn advance(
                 }
             }
         }
-        tf.translation += length * f.heading;
+        tf.translation += length * heading;
+        if let Some(trails) = trails.as_mut() {
+            trails.emit(&mut commands, obj, start, tf.translation, previous_age, visual.age);
+        }
         f.remaining -= length;
-        if !party_hit && target.is_none() && length >= step && f.remaining > 0. {
-            continue;
+        if !party_hit && target.is_none() && f.remaining > 0. {
+            if let Some(normal) = normal {
+                if bouncing {
+                    let normal = if normal.dot(heading) > 0. { -normal } else { normal };
+                    f.velocity = rebound(f.velocity, normal);
+                    tf.translation += normal * 0.1;
+                    continue;
+                }
+            } else {
+                continue;
+            }
         }
         if drop_item {
             tf.translation.y += f32::from(obj.height) * 0.5;
             commands.entity(entity).remove::<Flight>();
+            continue;
+        }
+        if let Some(shard) = table.shard(visual.id) {
+            // 45CAF6–45CB1E starts half a turn behind the launch yaw,
+            // then advances one eighth turn before each of seven launches.
+            let forward = heading.with_y(0.).try_normalize().unwrap_or(Vec3::NEG_Z);
+            let origin = tf.translation - heading * 0.1;
+            for step in -3..=3 {
+                let yaw = step as f32 * std::f32::consts::FRAC_PI_4;
+                let velocity = Quat::from_rotation_y(yaw) * forward * 1000.;
+                spawn_flight(&mut commands, shard.id, origin, velocity, f32::INFINITY, f.payload);
+            }
+            if let Some(sound_id) = assets.data().casting.ice_blast_sound()
+                && let Some(output) = sounds.as_mut()
+            {
+                output.write(PlayUiSoundEvent { sound_id });
+            }
+            commands.entity(entity).despawn();
             continue;
         }
         if (party_hit || target.is_some())
@@ -341,7 +436,12 @@ fn advance(
             arrived.write(Arrival {
                 payload: f.payload,
                 target,
-                point: tf.translation,
+                // Keep the explosion on the incoming side for visibility rays.
+                point: if normal.is_some() && target.is_none() && !party_hit {
+                    tf.translation - heading * 0.1
+                } else {
+                    tf.translation
+                },
             });
         }
         if let Some(id) = table.impact(visual.id) {
@@ -352,6 +452,13 @@ fn advance(
             commands.entity(entity).despawn();
         }
     }
+}
+
+fn glow([r, g, b]: [u8; 3]) -> image::RgbaImage {
+    image::RgbaImage::from_fn(32, 32, |x, y| {
+        let d = Vec2::new(x as f32 - 15.5, y as f32 - 15.5).length() / 16.;
+        image::Rgba([r, g, b, (255. * (1. - d).max(0.)) as u8])
+    })
 }
 
 struct Frame {
@@ -381,11 +488,7 @@ fn render(
                     .flags
                     .contains(openmm_data::assets::dobjlist::ObjectDescFlags::TRAIL_PARTICLES)
             {
-                let pixels = image::RgbaImage::from_fn(32, 32, |x, y| {
-                    let d = Vec2::new(x as f32 - 15.5, y as f32 - 15.5).length() / 16.;
-                    let opacity = (1. - d).max(0.);
-                    image::Rgba([obj.particle_r, obj.particle_g, obj.particle_b, (255. * opacity) as u8])
-                });
+                let pixels = glow([obj.particle_r, obj.particle_g, obj.particle_b]);
                 let mut mat = unlit_billboard_material(images.add(rgba8_to_bevy_image(pixels)), true);
                 mat.base.alpha_mode = AlphaMode::Add;
                 let size = 2. * f32::from(obj.radius);
@@ -517,7 +620,11 @@ fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
         .init_resource::<PlayerSettings>()
         .add_message::<Arrival>()
         .add_message::<Reaction>()
-        .add_systems(Update, (advance, super::trap::landed).chain());
+        .init_resource::<trail::Trails>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<SpriteMaterial>>()
+        .add_systems(Update, (advance, super::trap::landed, trail::render).chain());
     let world = app.world_mut();
     world.spawn((Player, Transform::from_translation(eye)));
     // D03.EVT uses an all-zero destination.
@@ -556,6 +663,12 @@ fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
     assert!(characters.iter().all(|c| (32..=47).contains(&c.hp)));
     assert_eq!(characters.each_ref().map(|c| (c.sp, c.recovery_delay)), before);
     assert_eq!(app.world().resource::<Messages<Reaction>>().len(), 4);
+    let mut sparks = app.world_mut().query_filtered::<&Mesh3d, With<Billboard>>();
+    assert_eq!(sparks.iter(app.world()).count(), 9);
+    for _ in 0..26 {
+        app.update();
+    }
+    assert_eq!(sparks.iter(app.world()).count(), 0);
 }
 
 #[test]
@@ -592,7 +705,7 @@ fn campaign_object_bursts_use_evt_speeds_and_drop_cd2_items() {
         assert_eq!(item.item, 1);
         assert_eq!(tf.translation.y, 320.);
         assert_eq!(tf.translation.z, -14144.);
-        assert!(matches!(f.payload,Payload::Object(v) if v==Vec3::Y*10.));
+        assert!(matches!(f.payload, Payload::Object) && f.velocity == Vec3::Y * 10.);
     }
     use bevy::ecs::system::RunSystemOnce;
     world.insert_resource(assets);
@@ -616,7 +729,7 @@ fn campaign_object_bursts_use_evt_speeds_and_drop_cd2_items() {
     let straight = world
         .query::<(Entity, &Visual, &Transform, &Flight)>()
         .iter(&world)
-        .find(|(_, v, _, f)| v.id == 1050 && matches!(f.payload,Payload::Object(v) if v==Vec3::Y*1000.))
+        .find(|(_, v, _, f)| v.id == 1050 && matches!(f.payload, Payload::Object) && f.velocity == Vec3::Y * 1000.)
         .map(|(id, _, tf, _)| (id, tf.translation))
         .unwrap();
     world.run_system_once(advance).unwrap();
@@ -697,4 +810,127 @@ fn untargeted_arrow_can_provoke_a_passing_civilian() {
     }
     assert!(w.get::<Transform>(id).unwrap().translation.distance(Vec3::ZERO) < 350.);
     assert!(w.get::<Actor>(id).unwrap().winding.is_some());
+}
+
+#[test]
+#[ignore = "installed MM6 Sparks descriptor and spell tables"]
+fn sparks_rebound_without_impact_then_expire() {
+    use crate::game::map::indoor::OccluderFaceInfo;
+    use openmm_data::assets::spells::trap::EventSpell;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let data = assets.data();
+    let Some((_, EventSpell::Bolt(bolt))) = data.casting.event_spell(15, 0, 3) else {
+        panic!()
+    };
+    let id = data.projectiles.spell(bolt.id).unwrap();
+    assert_eq!(id, 2030);
+    let obj = data.projectiles.get(id).unwrap();
+    assert!(obj.flags.contains(Flags::BOUNCE));
+    assert_eq!((obj.speed, obj.seconds()), (1000, 6.));
+    assert_eq!(rebound(-Vec3::Y * 19., Vec3::Y), Vec3::ZERO);
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(50));
+    let mut app = App::new();
+    app.insert_resource(time)
+        .init_resource::<PlayerSettings>()
+        .add_message::<Arrival>()
+        .add_systems(Update, advance);
+    let floor = OccluderFaceInfo {
+        normal: Vec3::Y,
+        plane_dist: 0.,
+        vertices: [(-200., -200.), (200., -200.), (200., 200.), (-200., 200.)]
+            .map(|(x, z)| Vec3::new(x, 0., z))
+            .to_vec(),
+    };
+    app.insert_resource(OccluderFaces::new(vec![floor]));
+    let w = app.world_mut();
+    launch(
+        &mut w.commands(),
+        data,
+        id,
+        Vec3::Y * 25.,
+        Vec3::ZERO,
+        Payload::Trap(bolt),
+    );
+    w.flush();
+    app.insert_resource(assets);
+    app.update();
+    let w = app.world_mut();
+    let (tf, flight) = w.query::<(&Transform, &Flight)>().single(w).unwrap();
+    assert!(tf.translation.y > 0. && tf.translation.y < 1.);
+    assert!(flight.velocity.y > 440. && flight.velocity.y < 470.);
+    assert!(w.resource::<Messages<Arrival>>().is_empty());
+    app.world_mut().remove_resource::<OccluderFaces>();
+    app.insert_resource(TerrainHeightMap {
+        heights: vec![0; 128 * 128],
+    });
+    let mut descended = false;
+    let mut bounced = false;
+    for _ in 0..110 {
+        app.update();
+        let w = app.world_mut();
+        let (tf, flight) = w.query::<(&Transform, &Flight)>().single(w).unwrap();
+        assert!(tf.translation.y >= 0.);
+        descended |= flight.velocity.y < 0.;
+        bounced |= descended && flight.velocity.y > 0.;
+        assert!(w.resource::<Messages<Arrival>>().is_empty());
+    }
+    assert!(bounced);
+    for _ in 0..11 {
+        app.update();
+    }
+    let w = app.world_mut();
+    assert_eq!(w.query::<&Flight>().iter(w).count(), 0);
+    assert!(w.resource::<Messages<Arrival>>().is_empty());
+}
+
+#[test]
+#[ignore = "installed MM6 Ice Blast and shard descriptors"]
+fn ice_blast_splits_on_contact_and_only_shards_deal_damage() {
+    use openmm_data::assets::spells::trap::EventSpell;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let data = assets.data();
+    let Some((_, EventSpell::Bolt(bolt))) = data.casting.event_spell(32, 0, 3) else {
+        panic!()
+    };
+    let id = data.projectiles.spell(bolt.id).unwrap();
+    assert_eq!(id, 3090);
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(50));
+    let mut app = App::new();
+    app.insert_resource(time)
+        .init_resource::<PlayerSettings>()
+        .add_message::<Arrival>()
+        .add_message::<PlayUiSoundEvent>()
+        .add_systems(Update, advance);
+    let w = app.world_mut();
+    w.spawn((Player, Transform::default()));
+    launch(
+        &mut w.commands(),
+        data,
+        id,
+        -Vec3::X * 350.,
+        Vec3::ZERO,
+        Payload::Trap(bolt),
+    );
+    w.flush();
+    app.insert_resource(assets);
+    app.update();
+    let w = app.world_mut();
+    assert_eq!(w.query::<&Flight>().iter(w).count(), 1);
+    app.update();
+    let w = app.world_mut();
+    assert!(w.resource::<Messages<Arrival>>().is_empty());
+    assert_eq!(w.resource::<Messages<PlayUiSoundEvent>>().len(), 1);
+    let mut velocities = Vec::new();
+    for (flight, visual) in w.query::<(&Flight, &Visual)>().iter(w) {
+        assert_eq!(visual.id, 3092);
+        assert!((flight.velocity.length() - 1000.).abs() < 0.01);
+        assert_eq!(flight.velocity.y, 0.);
+        velocities.push(flight.velocity);
+    }
+    assert_eq!(velocities.len(), 7);
+    assert_eq!(velocities.iter().filter(|v| v.x < -1.).count(), 2);
+    app.update();
+    assert!(!app.world().resource::<Messages<Arrival>>().is_empty());
 }

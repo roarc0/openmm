@@ -56,3 +56,30 @@ impl SaveParty {
             }
     }
 }
+
+/// 41E667 indexes these objects in this order. 430A4B rolls once before
+/// the four independent resistance checks.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Trap {
+    Fire,
+    Electricity,
+    Cold,
+    Poison,
+}
+
+impl Trap {
+    pub const ALL: [Self; 4] = [Self::Fire, Self::Electricity, Self::Cold, Self::Poison];
+
+    pub fn descriptor(self) -> (i16, &'static str) {
+        match self {
+            Self::Fire => (811, "fire"),
+            Self::Electricity => (813, "elec"),
+            Self::Cold => (812, "cold"),
+            Self::Poison => (814, "pois"),
+        }
+    }
+
+    pub fn damage(dice: u8, mut index: impl FnMut(usize) -> usize) -> i16 {
+        (0..dice).fold(5, |total, _| total + 1 + index(20) as i16)
+    }
+}

@@ -11,6 +11,15 @@ fn installed_spell_missile_and_impact_graphics() {
     let a = crate::assets::test_lod().unwrap();
     let data = a.data();
     let table = &data.projectiles;
+    assert_eq!(table.spell(32), Some(3090));
+    assert_eq!(table.shard(3090).unwrap().id, 3092);
+    assert_eq!(table.impact(3092), Some(3091));
+    assert!(
+        a.dsounds()
+            .unwrap()
+            .get_by_id(data.casting.ice_blast_sound().unwrap())
+            .is_some()
+    );
     assert_eq!(table.spell(6), Some(1050));
     assert_eq!(table.spell(11), Some(1100));
     assert_eq!(table.spell(100), Some(500));
@@ -28,7 +37,7 @@ fn installed_spell_missile_and_impact_graphics() {
     assert_eq!(fb.impact_sound(), None);
     assert!(a.dsounds().unwrap().get_by_id(28).is_some());
     for id in [
-        500, 510, 520, 530, 540, 550, 560, 570, 580, 590, 1010, 1030, 1050, 1051, 3010, 4050,
+        500, 510, 520, 530, 540, 550, 560, 570, 580, 590, 811, 812, 813, 814, 1010, 1030, 1050, 1051, 3010, 4050,
     ] {
         let obj = table.get(id).unwrap();
         assert!(!obj.frames(&data.dsft).is_empty());
@@ -75,9 +84,22 @@ impl Projectiles {
     pub fn get(&self, id: i16) -> Option<&ObjectDesc> {
         self.list.get_by_id(id)
     }
+    /// 45CAA6 advances Ice Blast by two descriptor IDs. The shard
+    /// impact at 45CB71 steps back one ID to the explosion.
+    pub fn shard(&self, id: i16) -> Option<&ObjectDesc> {
+        if id != self.spell(32)? {
+            return None;
+        }
+        self.get(id.checked_add(2)?)
+            .filter(|obj| obj.name.eq_ignore_ascii_case("shard"))
+    }
     pub fn impact(&self, id: i16) -> Option<i16> {
         // Incinerate has its own explosion ID in the next decade.
-        let obj = self.get(if id == 1100 { 1110 } else { id.checked_add(1)? })?;
+        let obj = self.get(match id {
+            1100 => 1110,
+            3092 => 3091,
+            _ => id.checked_add(1)?,
+        })?;
         obj.name.eq_ignore_ascii_case("explosion").then_some(obj.id)
     }
 }

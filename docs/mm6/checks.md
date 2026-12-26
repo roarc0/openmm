@@ -301,6 +301,38 @@ Run `imported_checkpoint_writes_only_the_native_placed_slot` with the installed 
 
 Run `telekinesis_collects_only_the_nearest_visible_drop` to learn the spell from its book, miss, attempt a cast through an outdoor wall and collect the nearer of two drops. The successful cast charges 30 SP and updates the pack and item count. Check trap strength and original targeting distances separately.
 
+## Sparks and bouncing objects
+
+The installed DOBJLIST marks Sparks and Flare for bouncing. MM6.exe 0x4625B2 and 0x462EA4 apply gravity, 0x46293D and 0x462FE7 halve vertical speed and discard rebounds below 10. Run `sparks_rebound_without_impact_then_expire` for an indoor floor, outdoor terrain and six-second expiry. Slope response and partial-frame contact timing are approximate.
+
+## Ice Blast
+
+MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at speed 1000, advancing 45 degrees per shard. 0x45CB71 converts a shard to effect 3091 and dispatches damage. Run `ice_blast_splits_on_contact_and_only_shards_deal_damage` and `installed_spell_missile_and_impact_graphics`. Compare crowd hits and wall contact points in live play.
+
+## Armageddon countdown
+
+0x4299E1–0x429A73 checks location, a mastery limit of one to three daily casts per caster and one shared countdown of 256 ticks. 0x401857–0x4019B9 resolves Magic damage on expiry, skipping petrified and paralyzed actors. Run `armageddon_is_shared_persistent_and_map_local` and `armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds`. The session stores pending damage. Camera shake, visual flash and live turn timing remain unverified.
+
+## Shrinking Ray visuals
+
+The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale by the active shrink power. Run `shrinking_keeps_feet_and_pick_bounds_aligned_then_restores_the_quad` to check vertex positions and mouse bounds at all three powers and expiry. Physical collision stays unchanged.
+
+## Area spell targets
+
+0x430CD3 calls 0x409170 to exclude removed, dying, dead, petrified and paralyzed actors. 0x430D23 adds the actor radius, 0x430D53 rejects the exact boundary and 0x430DC2 checks sight from 50 units above the feet. Run `ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis` for player spells. NPCs behind a wall, outside the radius or paralyzed keep their health and disposition. Test terrain occlusion and other spell delivery paths separately.
+
+## Startup movie interruption
+
+MM6.exe 0x453441 checks -nomovie. At 0x4A6B45–0x4A6B80 the shared interrupt flag bypasses the rest of 3DO, JVC and MM6Intro. A second Wine launch still played the intro. OpenMM preserves independent skip_logo and skip_intro options. In separate live 960×540 runs, A during 3DO or MM6Intro went straight to the full-window menu. Any-key support is an OpenMM convenience. Wine did not confirm the original key set. Audio was unavailable on the test device.
+
+## Delayed chest traps
+
+MM6.exe 0x41E667 chooses 811/813/812/814. The expiration path at 0x46398B checks eye distance ≤1024 and applies 5 plus map d20 rolls once before individual resistance (0x430A34–0x430A7E). OpenMM stores that roll at trigger time to preserve it across saves. Checks cover all four installed sprite sets, D01 reopening, a serialized mid-flight blast, one-time damage and the remote boundary. Unplaced EVT calls fall back to the eye. Exact random sequence, delayed voice and side-by-side gameplay remain unverified.
+
+## Projectile trail sampling
+
+MM6.exe 0x462D0B dispatches ordinary, fire and line trails by DOBJLIST flags. The particle ring wraps at 100 and starts with 256–319 timer units at 0x43491C–0x434975. OpenMM uses descriptor RGB, a 32 Hz sampling cadence and approximate drift and shape. Tests check equal fireball spacing at 15, 60 and 144 FPS, ring reuse, D03 fireball damage and particle cleanup. Visual parity still needs a matched recording.
+
 ## Right-click inspection
 
 The installed MM6 manual describes context help and inventory actions on pages 20, 23–24, 32–35 and 56. Static checks against the local MM6 executable and tables give the following rules.
