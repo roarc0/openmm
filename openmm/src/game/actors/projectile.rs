@@ -656,4 +656,12 @@ fn untargeted_arrow_can_provoke_a_passing_civilian() {
     w.entity_mut(id).insert(profile);
     w.run_schedule(FixedUpdate);
     assert_eq!(w.get::<MonsterAiMode>(id), Some(&MonsterAiMode::Aggro));
+    for _ in 0..96 {
+        w.run_schedule(FixedUpdate);
+        if w.get::<Actor>(id).unwrap().winding.is_some() {
+            break;
+        }
+    }
+    assert!(w.get::<Transform>(id).unwrap().translation.distance(Vec3::ZERO) < 350.);
+    assert!(w.get::<Actor>(id).unwrap().winding.is_some());
 }
