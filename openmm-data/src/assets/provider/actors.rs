@@ -254,7 +254,7 @@ impl Actors {
                 name: m.name.clone(),
                 portrait_name: None,
                 profession_id: None,
-                radius: m.radius,
+                radius: m.body_radius,
                 height: m.height,
                 move_speed: m.move_speed,
                 hp: m.hp,

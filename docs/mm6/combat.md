@@ -4,7 +4,7 @@
 
 ## Implementation scope
 
-At `2111f1e` OpenMM has pursuit, physical and ranged attacks, spell damage, recovery, death, XP and persistent actor state. Compare actual rolls, timing, turn order and reload behavior with the original. See [FIGHT, AI and MAGIC](../status.md#vi-tracker) and the [spell inventory](spells.md).
+OpenMM has pursuit, physical and ranged attacks, spell damage, recovery, death, XP and persistent actor state. Compare actual rolls, timing, turn order and reload behavior with the original. See [FIGHT, AI and MAGIC](../status.md#vi-tracker) and the [spell inventory](spells.md).
 
 ## One action, from input to recovery
 
@@ -33,12 +33,12 @@ MM6 damage kinds are physical 0, magic 1, fire 2, electricity 3, cold 4, poison 
 
 ### Attacks, speed and time modes
 
-MMExtension identifies 0x908E30 as the turn-mode flag, 0x4C7DF4 as the phase and 0x4C6CA8 as four actor delays. The reference phases are 1 for monster movement, 2 for combat and 3 for party movement. Dump lines 68287 and 85832 explicitly compare the phase to 2. Verify transitions and action budgets by tracing these phases.
+OpenMM cycles monster movement and combat, pauses for a ready player and waits for combat missiles. The [dispatcher and opening initiative checks](checks.md#monster-decisions-and-initiative) establish two handled phases. A separate party movement phase is unconfirmed in MM6. Real-time attacks recheck reach at release. Turn attacks currently resolve on the action tick before the animation finishes.
 
 - [ ] Resolve wielded hand, other hand, weapon dice and flat damage, unarmed fallback, shield, bow, blaster, wands, enchantments, broken gear, buffs and condition modifiers. Compare character-sheet ranges at 0x47EB80 and 0x47EEB0 with actual rolls at 0x47E410 and 0x47EAD0.
 - [ ] Read the signed 16-bit recovery table at file offset 0xC2750. The 13 raw values are 100, 100, 90, 60, 100, 80, 100, 80, 30, 10, 10, 20, 30. Trace the indexing in 0x481A80 before mapping every entry. Inspect Speed, weapon/armor mastery, two hands, Haste, enchantments and a candidate melee minimum of 30 at file offset 0x2A239. Verify converted recovery units through 0x482C80.
 - [ ] **Real time** advances all eligible actors, recovery, missiles, buffs and effect deadlines from simulation time. Verify automatic selection, hold-to-attack, quick spell, pass, movement while attacking and simultaneous hits.
-- [ ] **Turn mode** needs explicit initiative order, ties, enemy actions, ready-player input, pass, queued missiles and bounded movement. Verify the original sequence of phases, allowed rotation, strafing and retreat, when the world clock runs and when mode changes are legal. Switching modes must never reset recovery, duplicate an impact or grant free actions.
+- [ ] **Turn mode** needs paired traces of initiative ties, enemy actions, pass, queued missiles and movement limits. Verify the original sequence of phases, allowed rotation, strafing and retreat, when the world clock runs and when mode changes are legal. Switching modes must never reset recovery, duplicate an impact or grant free actions.
 - [ ] Decouple attacks from per-frame sound caps, draw distance and render FPS. Test 30/60/144 FPS, hidden actors behind portals and skipped AI ticks. A gameplay hit must be independent of whether the attack sound was allowed.
 
 ## Enemy behavior and populations
@@ -51,7 +51,7 @@ The source profiles in [the bestiary](bestiary.md) give the test matrix. Monster
 - [ ] **Move.** Respect speed, tether, obstacles, stairs, portals, changing doors, terrain, other actors, airborne targets, collision separation and stuck recovery. Track facing and action timing while stationary. Test enemies on different floors at the same XY.
 - [ ] **Attack.** Choose a legal spell or secondary or primary attack using actual probabilities. Recover the priority and roll order. ArcherC is a useful fixture with an arrow, secondary fire attack and Fireball. Test lost line of sight during wind-up and spell suppression.
 - [ ] **Apply specials.** Cover status ailments, paralyze, stone, instant death, eradication, fear, item/armor/weapon breakage, theft, aging and SP drain. Trace resistance, saves, immunity, protection and application timing individually.
-- [ ] **Resolve death.** Stop AI and motion, finish dying animation, create persistent corpse, award XP once, change kill/quest/reputation state, generate eligible treasure and allow one loot transaction. Verify no-loot bodies, reanimation, removal, summons and map reset.
+- [ ] **Resolve death.** Stop AI and motion, finish dying animation, create persistent corpse, award XP once, change kill/quest/reputation state, generate eligible treasure and apply the [corpse search and repeat rules](checks.md#corpse-searches). Verify no-loot bodies, reanimation, removal, summons and map reset.
 - [ ] **Persist state.** Trace numeric states 0–19 against `actor_enums.rs`. Include standing/active, melee, ranged variants, dying/dead, pursuit, flee, stun, fidget, interact, removed, cast, stone, paralysis, resurrection and summoned. Check disputed labels for 1, 13, 18 and 19 against actual transitions rather than assuming other editions use identical meanings.
 
 ## Magic system

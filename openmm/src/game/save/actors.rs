@@ -128,6 +128,8 @@ pub(crate) struct Snapshot {
     fidget: f32,
     attack: f32,
     animation: f32,
+    #[serde(default)]
+    winding: Option<openmm_data::assets::monsters::combat::Choice>,
     vertical_velocity: f32,
     steer: Option<f32>,
     #[serde(default, skip_serializing_if = "ActorEffects::is_empty")]
@@ -154,6 +156,7 @@ impl Snapshot {
             fidget: actor.fidget_timer,
             attack: actor.attack_timer,
             animation: actor.attack_anim_remaining,
+            winding: actor.winding,
             vertical_velocity: actor.vertical_velocity,
             steer: actor.cached_steer_offset,
             effects: actor.effects.clone(),
@@ -179,6 +182,7 @@ impl Snapshot {
             fidget,
             attack,
             animation,
+            winding,
             vertical_velocity,
             steer,
             effects,
@@ -211,6 +215,7 @@ impl Snapshot {
         actor.fidget_timer = *fidget;
         actor.attack_timer = *attack;
         actor.attack_anim_remaining = *animation;
+        actor.winding = *winding;
         actor.vertical_velocity = *vertical_velocity;
         actor.cached_steer_offset = *steer;
         actor.effects.clone_from(effects);

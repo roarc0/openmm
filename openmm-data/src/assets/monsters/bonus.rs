@@ -61,7 +61,6 @@ impl Bonus {
             "errad" => Eradicated,
             "age" => Age,
             "drainsp" => DrainSp,
-            // Item breakage and theft require separate inventory handling.
             _ => return None,
         };
         Some(Self {

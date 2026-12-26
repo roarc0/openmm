@@ -1,0 +1,220 @@
+//! Exercise the actual fixed schedule with profiles from the installed game.
+use super::*;
+use crate::{
+    GameState,
+    assets::GameAssets,
+    game::{
+        events::reactions::Reaction,
+        map::indoor::{OccluderFaceInfo, OccluderFaces},
+        player::{
+            Player, PlayerSettings,
+            party::{
+                Party,
+                turns::{self, Round, Step},
+            },
+        },
+        save::{ActiveSave, slots::new_game_template},
+        sound::effects::PlayUiSoundEvent,
+        sprites::{AnimationState, WorldEntity},
+        state::{
+            GameTime,
+            tick::{GameTickConfig, GameTickSet},
+        },
+        ui::{UiMode, UiState},
+    },
+    screens::{
+        Screen, ScreenKind,
+        runtime::{ScreenActions, ScreenLayers},
+    },
+    system::config::GameConfig,
+};
+
+use openmm_data::assets::monsters::behavior::MELEE;
+
+fn setup() -> World {
+    let mut app = App::new();
+    let mut party = Party::default();
+    for m in &mut party.members {
+        m.hp = 1000;
+        m.conditions = 0;
+    }
+    let mut save = ActiveSave::from_file(new_game_template()).unwrap();
+    for c in &mut save.party.characters {
+        c.recovery_delay = 0;
+    }
+    app.add_plugins((ai::MonsterAiPlugin, combat::ActorCombatPlugin))
+        .insert_resource(State::new(GameState::Game))
+        .init_resource::<Time>()
+        .init_resource::<PlayerSettings>()
+        .init_resource::<GameTickConfig>()
+        .init_resource::<GameConfig>()
+        .init_resource::<UiState>()
+        .init_resource::<GameTime>()
+        .init_resource::<Round>()
+        .init_resource::<ScreenLayers>()
+        .add_message::<ScreenActions>()
+        .add_message::<turns::Command>()
+        .add_message::<Reaction>()
+        .add_message::<PlayUiSoundEvent>()
+        .insert_resource(save)
+        .insert_resource(party)
+        .insert_resource(GameAssets::new(openmm_data::get_data_path().into()).unwrap())
+        .add_systems(Update, turns::update)
+        .add_systems(FixedUpdate, turns::fixed_step.before(GameTickSet));
+    let mut w = std::mem::take(app.world_mut());
+    #[cfg(feature = "perf_log")]
+    w.init_resource::<crate::screens::debug::perf_log::PerfCounters>();
+    w.resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs_f32(1. / 32.));
+    w.spawn((Player, Transform::default()));
+    w
+}
+fn add(w: &mut World, name: &str, x: f32) -> Entity {
+    let stats = w.resource::<GameAssets>().data().monsters.get(name, 1).unwrap();
+    let profile = stats.combat();
+    let pos = Vec3::X * x;
+    let mut actor = Actor::new(ActorParams {
+        name: name.into(),
+        hp: stats.hp,
+        move_speed: stats.speed.into(),
+        position: pos,
+        hostile: true,
+        sound_ids: [0; 4],
+        tether_distance: profile.patrol,
+        attack_range: MELEE + 32.,
+        ddm_id: -1,
+        group_id: 0,
+        aggro_range: stats.aggro_range(),
+        recovery_secs: stats.recovery_secs(),
+        sprite_half_height: w.resource::<PlayerSettings>().eye_height,
+        collision_radius: 32.,
+        can_fly: false,
+        ai_type: MonsterAiType::from_str(&stats.ai_type),
+    });
+    actor.missile_user = profile.primary_missile();
+    w.spawn((
+        actor,
+        damage::Enemy(profile),
+        WorldEntity,
+        MonsterAiMode::Wander,
+        AnimationState::Idle,
+        Transform::from_translation(pos),
+    ))
+    .id()
+}
+#[test]
+#[ignore = "uses the installed MM6 melee and ranged attack profiles"]
+fn live_encounter_sight_melee_and_ranged_recovery() {
+    let mut w = setup();
+    let group: Vec<_> = (0..5).map(|i| add(&mut w, "Goblin", 200. + i as f32)).collect();
+    let archer = add(&mut w, "Archer", 800.);
+    let far = add(&mut w, "Goblin", 1200.);
+    w.insert_resource(OccluderFaces::new(vec![OccluderFaceInfo {
+        normal: Vec3::X,
+        plane_dist: 100.,
+        vertices: [(-500., -500.), (500., -500.), (500., 500.), (-500., 500.)]
+            .map(|(y, z)| Vec3::new(100., y, z))
+            .to_vec(),
+    }]));
+    w.run_schedule(FixedUpdate);
+    for &id in &group {
+        assert_eq!(w.get::<Actor>(id).unwrap().attack_timer, 0.);
+        assert_eq!(*w.get::<MonsterAiMode>(id).unwrap(), MonsterAiMode::Wander);
+    }
+    w.remove_resource::<OccluderFaces>();
+    for tick in 1..=8 {
+        w.resource_mut::<GameTickConfig>().tick = tick;
+        w.run_schedule(FixedUpdate);
+    }
+    for id in group {
+        assert!(w.get::<Actor>(id).unwrap().attack_timer > 0.);
+    }
+    assert_eq!(w.get::<Actor>(far).unwrap().attack_timer, 0.);
+    assert!(w.get::<Transform>(far).unwrap().translation.x < 1200.);
+    assert_eq!(w.get::<Transform>(archer).unwrap().translation.x, 800.);
+    let actor = w.get::<Actor>(archer).unwrap();
+    let profile = w.get::<damage::Enemy>(archer).unwrap().0;
+    assert!(
+        profile.animation_ticks[0] > 0 && profile.animation_ticks[2] > 0,
+        "{:?}",
+        profile.animation_ticks
+    );
+    let remaining = actor.attack_anim_remaining;
+    if remaining > 0. {
+        assert_eq!(w.query::<&projectile::Flight>().iter(&w).count(), 0);
+        for _ in 0..(remaining * 32.).ceil() as usize {
+            w.run_schedule(FixedUpdate);
+        }
+    }
+    assert_eq!(w.query::<&projectile::Flight>().iter(&w).count(), 1);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 party equipment and monster recovery"]
+fn turn_encounter_stops_for_input_and_resumes_after_pass() {
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 200.);
+    let mut layer = Screen::new("turnbattle");
+    layer.kind = ScreenKind::Modal;
+    let mut layers = w.resource_mut::<ScreenLayers>();
+    layers.screens.insert("turnbattle".into(), layer);
+    layers.order.push("turnbattle".into());
+    w.resource_mut::<UiState>().mode = UiMode::TurnBattle;
+    w.run_schedule(Update);
+    let delays = |w: &World| {
+        w.resource::<ActiveSave>()
+            .party
+            .characters
+            .each_ref()
+            .map(|c| c.recovery_delay)
+    };
+    let opening = delays(&w);
+    assert_eq!(*opening.iter().min().unwrap(), 2);
+    for _ in 0..16 {
+        w.run_schedule(FixedUpdate);
+    }
+    assert_eq!(delays(&w), opening);
+    assert_eq!(w.resource::<Round>().step, Step::Move(4));
+    w.run_schedule(FixedUpdate);
+    w.run_schedule(Update);
+    let first = w.resource::<Party>().active;
+    let ready = delays(&w);
+    assert_eq!(ready[first], 0);
+    for _ in 0..12 {
+        w.run_schedule(FixedUpdate);
+    }
+    assert_eq!(delays(&w), ready);
+    assert_eq!(w.resource::<Round>().step, Step::Waiting);
+    for _ in 0..4 {
+        w.write_message(turns::Command::Pass);
+        w.run_schedule(Update);
+        w.run_schedule(FixedUpdate);
+        w.run_schedule(Update);
+    }
+    assert!(delays(&w)[first] > 0);
+    assert!(w.get::<Actor>(id).unwrap().attack_timer > 0.3);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 attack groups and party"]
+fn leaving_melee_reach_before_release_avoids_the_blow() {
+    let mut w = setup();
+    let goblin = add(&mut w, "Goblin", 150.);
+    w.run_schedule(FixedUpdate);
+    let hp = |w: &World| w.resource::<Party>().members.each_ref().map(|m| m.hp);
+    assert_eq!(hp(&w), [1000; 4]);
+    let actor = w.get::<Actor>(goblin).unwrap();
+    assert!(actor.winding.is_some());
+    let duration = actor.attack_anim_remaining;
+    w.query_filtered::<&mut Transform, With<Player>>()
+        .single_mut(&mut w)
+        .unwrap()
+        .translation
+        .x = -1800.;
+    for tick in 1..=(duration * 32.).ceil() as u32 + 4 {
+        w.resource_mut::<GameTickConfig>().tick = tick;
+        w.run_schedule(FixedUpdate);
+    }
+    assert!(w.get::<Actor>(goblin).unwrap().winding.is_none());
+    assert_eq!(hp(&w), [1000; 4]);
+}

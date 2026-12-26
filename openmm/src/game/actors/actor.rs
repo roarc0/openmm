@@ -16,33 +16,16 @@ pub fn collision_radius_from_sprite_width(sprite_width: f32) -> f32 {
     (sprite_width * 0.5 * ACTOR_COLLISION_RADIUS_SCALE).max(MIN_ACTOR_COLLISION_RADIUS)
 }
 
-/// Unified NPC/monster actor component.
-#[derive(Component)]
-/// AI behaviour type from monsters.txt: "Normal", "Aggress", "Wimp", "Suicidal".
-/// Controls aggro probability and flee behaviour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum MonsterAiType {
-    #[default]
-    Normal,
-    Aggress,
-    Wimp,
-    Suicidal,
-}
-
-impl MonsterAiType {
-    pub fn from_str(s: &str) -> Self {
-        match s {
-            "Aggress" => Self::Aggress,
-            "Wimp" => Self::Wimp,
-            "Suicidal" => Self::Suicidal,
-            _ => Self::Normal,
-        }
-    }
-}
+pub use openmm_data::assets::monsters::behavior::Temperament as MonsterAiType;
 
 /// Unified NPC/monster actor component.
 #[derive(Component)]
 pub struct Actor {
+    pub(crate) attributes: u32,
+    pub(crate) missile_user: bool,
+    pub(crate) sight_blocked: bool,
+    pub(crate) decision_delay: f32,
+    pub(crate) winding: Option<openmm_data::assets::monsters::combat::Choice>,
     pub(crate) pending_loot: Option<(u16, bool)>,
     pub(crate) credited: bool,
     pub name: String,
@@ -136,13 +119,23 @@ impl Actor {
         feet_delta(pos, self.sprite_half_height, player, eye_height)
     }
 
+    pub(crate) fn party_distance(&self, pos: Vec3, player: Vec3, eye: f32) -> f32 {
+        let radius = (self.attack_range - openmm_data::assets::monsters::behavior::MELEE).max(0.);
+        (self.party_delta(pos, player, eye).length().floor() - radius).max(0.)
+    }
+
     /// Construct an [`Actor`] from [`ActorParams`].
-    /// Timer fields (wander_timer, fidget_timer, attack_timer) are deterministically
+    /// Timer fields (wander_timer, fidget_timer) are deterministically
     /// seeded from the spawn position so nearby actors don't synchronise their behaviour.
     pub fn new(p: ActorParams) -> Self {
         let pos = p.position;
         Self {
             name: p.name,
+            attributes: 0,
+            missile_user: false,
+            sight_blocked: false,
+            decision_delay: 0.,
+            winding: None,
             pending_loot: None,
             credited: false,
             hp: p.hp,
@@ -159,7 +152,7 @@ impl Actor {
             sound_ids: p.sound_ids,
             fidget_timer: (pos.x * 0.013 + pos.z * 0.019).abs().fract() * 15.0 + 5.0,
             attack_range: p.attack_range,
-            attack_timer: (pos.x * 0.007 + pos.z * 0.023).abs().fract() * 3.0 + 1.0,
+            attack_timer: 0.,
             attack_anim_remaining: 0.0,
             ddm_id: p.ddm_id,
             group_id: p.group_id,

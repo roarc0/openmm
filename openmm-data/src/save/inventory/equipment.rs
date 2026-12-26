@@ -1,5 +1,6 @@
 //! EquippedItems is a second set of one-based links into the same item table as the grid.
 pub mod disarm;
+pub mod gear_attack;
 mod strike;
 mod wounds;
 use super::*;

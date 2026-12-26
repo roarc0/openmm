@@ -16,7 +16,7 @@ pub struct MonsterDesc {
     /// Movement speed in MM6 units/tick. Offset 0x04.
     pub move_speed: u16,
     /// Bytes 6-7. Always 0 in MM6 (this is the MM7+ `Radius2` field). Do not use for attack range.
-    /// Use `radius * 2` for melee reach instead. Offset 0x06.
+    /// Melee reach uses the body radius plus the contact threshold. Offset 0x06.
     pub to_hit_radius: u16,
     /// Sound IDs: [0]=attack, [1]=die, [2]=got_hit, [3]=fidget. Offset 0x08.
     pub sound_ids: [u16; 4],

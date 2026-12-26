@@ -9,6 +9,7 @@ use crate::game::actors::{
     damage::{Enemy, Incoming, reward},
 };
 use crate::game::optional::OptionalWrite;
+use crate::game::player::party::turns::{Round, Step};
 use crate::game::player::{Player, PlayerSettings};
 use crate::game::sound::effects::PlayOnceSoundEvent;
 use crate::game::sprites::AnimationState;
@@ -19,12 +20,6 @@ use openmm_data::ActorSoundSlot;
 
 /// Per-attack animation duration in seconds (approx 5 frames at 0.15s).
 pub(crate) const ATTACK_ANIM_SECS: f32 = 0.75;
-/// Min/max seconds between attack attempts per actor (position-staggered).
-const ATTACK_COOLDOWN_MIN: f32 = 0.8;
-const ATTACK_COOLDOWN_MAX: f32 = 1.5;
-/// Max attacks fired globally per budget window.
-const MAX_ATTACKS_PER_WINDOW: u32 = 4;
-const ATTACK_BUDGET_WINDOW: f32 = 1.0;
 /// Seconds the dying animation plays before transitioning to Dead state.
 const DYING_ANIM_SECS: f32 = 1.5;
 
@@ -45,18 +40,11 @@ pub struct ActorDead;
 #[derive(Component)]
 pub(crate) struct Credited;
 
-#[derive(Resource, Default)]
-struct AttackBudget {
-    count: u32,
-    timer: f32,
-}
-
 pub struct ActorCombatPlugin;
 
 impl Plugin for ActorCombatPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<KillActorEvent>()
-            .init_resource::<AttackBudget>()
             .add_systems(
                 Update,
                 super::strike::attack
@@ -69,6 +57,7 @@ impl Plugin for ActorCombatPlugin {
                 FixedUpdate,
                 (monster_attack_system, dying_to_dead_system)
                     .after(GameTickSet)
+                    .after(super::ai::monster_ai_system)
                     .run_if(in_state(GameState::Game))
                     .run_if(crate::game::player::party::turns::simulation),
             );
@@ -79,7 +68,7 @@ fn monster_attack_system(
     time: Res<Time>,
     tick_cfg: Res<GameTickConfig>,
     cfg: Res<GameConfig>,
-    mut budget: ResMut<AttackBudget>,
+    round: Option<Res<Round>>,
     mut incoming: Incoming,
     mut commands: Commands,
     clock: Res<crate::game::state::GameTime>,
@@ -95,13 +84,12 @@ fn monster_attack_system(
         return;
     };
     let player_pos = player_tf.translation;
-    let dt = time.delta_secs();
-
-    budget.timer -= dt;
-    if budget.timer <= 0.0 {
-        budget.count = 0;
-        budget.timer = ATTACK_BUDGET_WINDOW;
-    }
+    let turns = match round.as_deref().map(|r| r.step) {
+        Some(Step::Move(_)) => return,
+        Some(Step::Combat(ticks)) => Some(f32::from(ticks) / openmm_data::save::character::RECOVERY_PER_SECOND),
+        _ => None,
+    };
+    let dt = turns.unwrap_or(time.delta_secs());
 
     let tick = tick_cfg.tick;
     let close_sq = tick_cfg.close_range_sq;
@@ -115,13 +103,22 @@ fn monster_attack_system(
             || actor.effects.afraid(clock.ticks())
             || actor.effects.charmed(clock.ticks())
         {
+            if actor.winding.is_some() {
+                actor.winding = None;
+                actor.attack_anim_remaining = 0.;
+                *anim_state = AnimationState::Idle;
+            }
             continue;
         }
 
         // Distance-tiered ticking.
         let dist_sq = transform.translation.distance_squared(player_pos);
         let phase = position_phase(actor.initial_position.x, actor.initial_position.z);
-        let Some(steps) = actor_steps(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) else {
+        let Some(steps) = (if turns.is_some() {
+            (dist_sq <= draw_dist_sq).then_some(1)
+        } else {
+            actor_steps(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq)
+        }) else {
             continue;
         };
         let dt = dt * steps as f32;
@@ -134,48 +131,79 @@ fn monster_attack_system(
             }
         }
 
-        // Tick cooldown between attacks.
-        actor.attack_timer -= dt;
-        if actor.attack_timer > 0.0 {
+        if actor.attack_timer > 0. {
+            actor.attack_timer = (actor.attack_timer - dt).max(0.);
+        }
+        if actor.decision_delay > 0. {
+            actor.decision_delay = (actor.decision_delay - dt).max(0.);
+        }
+        if actor.attack_anim_remaining <= 0.
+            && let Some(choice) = actor.winding
+        {
+            actor.winding = None;
+            let melee = actor.party_distance(transform.translation, player_pos, settings.eye_height)
+                < openmm_data::assets::monsters::behavior::MELEE;
+            if *mode == MonsterAiMode::Aggro {
+                incoming.release(
+                    enemy,
+                    &actor,
+                    transform.translation,
+                    player_pos,
+                    melee,
+                    &mut commands,
+                    choice,
+                );
+            }
             continue;
         }
-
-        // Re-arm: use per-monster recovery_secs with a small positional stagger
-        // so a group doesn't all fire in unison. Fall back to hardcoded range
-        // for actors without a valid recovery value.
-        let stagger = (transform.translation.x * 0.017 + transform.translation.z * 0.011)
-            .abs()
-            .fract();
-        let base = if actor.recovery_secs > 0.1 {
+        if *mode != MonsterAiMode::Aggro
+            || actor.attack_timer > 0.
+            || actor.attack_anim_remaining > 0.
+            || actor.decision_delay > 0.
+        {
+            continue;
+        }
+        let distance = actor.party_distance(transform.translation, player_pos, settings.eye_height);
+        if distance >= openmm_data::assets::monsters::behavior::PURSUIT {
+            continue;
+        }
+        if actor.ai_type.flees(actor.hp, actor.max_hp, distance, actor.attributes) {
+            continue;
+        }
+        let melee = distance < openmm_data::assets::monsters::behavior::MELEE;
+        if !melee && !enemy.0.can_attack_at_range() {
+            continue;
+        }
+        let Some(choice) = incoming.begin(enemy, &mut actor, transform.translation, player_pos, melee) else {
+            actor.decision_delay = 0.25;
+            continue;
+        };
+        let slow = actor.effects.slowed(clock.ticks());
+        actor.attack_timer = if turns.is_none() && !slow {
             actor.recovery_secs
         } else {
-            ATTACK_COOLDOWN_MIN + stagger * (ATTACK_COOLDOWN_MAX - ATTACK_COOLDOWN_MIN)
+            openmm_data::assets::monsters::behavior::recovery(enemy.0.recovery, turns.is_some(), slow)
         };
-        actor.attack_timer = base + stagger * 0.2;
-        if actor.effects.slowed(clock.ticks()) {
-            actor.attack_timer *= 2.;
-        }
-
-        let melee = actor.attack_range > 0.
-            && actor
-                .party_delta(transform.translation, player_pos, settings.eye_height)
-                .length_squared()
-                <= actor.attack_range * actor.attack_range;
-        if !melee && dist_sq > actor.aggro_range.powi(2) {
-            continue;
-        }
-
-        if *mode != MonsterAiMode::Aggro || budget.count >= MAX_ATTACKS_PER_WINDOW {
-            continue;
-        }
-
-        // Only hostile actors in active pursuit can damage the party.
-        if !incoming.attempt(enemy, &actor, transform.translation, player_pos, melee, &mut commands) {
-            continue;
-        }
-        budget.count += 1;
         *anim_state = AnimationState::Attacking;
-        actor.attack_anim_remaining = ATTACK_ANIM_SECS;
+        let windup = enemy.0.windup(choice);
+        if turns.is_some() {
+            incoming.release(
+                enemy,
+                &actor,
+                transform.translation,
+                player_pos,
+                melee,
+                &mut commands,
+                choice,
+            );
+            actor.attack_anim_remaining = windup.min(actor.attack_timer);
+        } else {
+            actor.winding = Some(choice);
+            actor.attack_anim_remaining = if windup > 0. { windup } else { ATTACK_ANIM_SECS };
+            if choice == openmm_data::assets::monsters::combat::Choice::Primary && enemy.0.primary_missile() {
+                actor.attack_timer += actor.attack_anim_remaining;
+            }
+        }
 
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];
         if attack_sound > 0 {
@@ -234,6 +262,7 @@ pub(super) fn monster_die_system(
         {
             reward(enemy, &mut party, &mut save);
         }
+        actor.winding = None;
         actor.hp = 0;
         actor.credited = true;
         info!("Actor '{}' (ddm_id={}) killed (hp→0)", actor.name, actor.ddm_id);
@@ -253,7 +282,13 @@ pub(super) fn monster_die_system(
                 position: transform.translation,
             });
         }
-        commands.entity(*entity).insert((DyingTimer(DYING_ANIM_SECS), Credited));
+        let duration = enemy
+            .map(|e| e.0.animation_ticks[2])
+            .filter(|t| *t > 0)
+            .map_or(DYING_ANIM_SECS, |t| {
+                f32::from(t) / openmm_data::save::character::RECOVERY_PER_SECOND
+            });
+        commands.entity(*entity).insert((DyingTimer(duration), Credited));
     }
 }
 

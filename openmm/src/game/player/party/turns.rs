@@ -1,6 +1,7 @@
 //! Selection is distinct from the current EVT target. Both real-time and paused
 //! turns use the character recovery counters from party.bin.
 use super::Party;
+use crate::game::actors::{Actor, projectile::Flight};
 use crate::{
     game::{
         save::ActiveSave,
@@ -9,6 +10,7 @@ use crate::{
     screens::runtime::{ScreenActions, ScreenLayers},
 };
 use bevy::prelude::*;
+use openmm_data::assets::monsters::behavior::{ACTION_TICKS, MOVE_TICKS, initiative, opening_delays};
 use openmm_data::save::character::{PASS_RECOVERY, RECOVERY_PER_SECOND, can_act};
 
 #[test]
@@ -56,15 +58,111 @@ impl Party {
 #[derive(Resource, Default)]
 pub(crate) struct Round {
     remainder: f32,
-    advancing: bool,
+    in_battle: bool,
+    movement: u16,
+    budget: u16,
+    pub(crate) step: Step,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Step {
+    #[default]
+    Waiting,
+    Move(u16),
+    Combat(u16),
+}
+
+impl Round {
+    fn begin(&mut self) {
+        self.in_battle = true;
+        self.movement = MOVE_TICKS;
+        self.budget = ACTION_TICKS;
+        self.step = Step::Waiting;
+        self.remainder = 0.;
+    }
+    fn advance(&mut self, delta: f32, delay: u16) {
+        self.step = Step::Waiting;
+        if self.movement == 0 && delay == 0 {
+            return;
+        }
+        self.remainder += delta * RECOVERY_PER_SECOND;
+        let ticks = self.remainder as u16;
+        self.remainder -= f32::from(ticks);
+        if ticks == 0 {
+            return;
+        }
+        if self.movement > 0 {
+            let n = self.movement.min(ticks);
+            self.movement -= n;
+            self.step = Step::Move(n);
+        } else {
+            let n = self.budget.min(ticks).min(delay);
+            self.budget -= n;
+            self.step = Step::Combat(n);
+            if self.budget == 0 {
+                self.movement = MOVE_TICKS;
+                self.budget = ACTION_TICKS;
+            }
+        }
+    }
+}
+
+pub(crate) fn fixed_step(
+    mut round: ResMut<Round>,
+    ui: Res<UiState>,
+    layers: Res<ScreenLayers>,
+    party: Res<Party>,
+    mut save: ResMut<ActiveSave>,
+    time: Res<Time>,
+    flights: Query<&Flight>,
+) {
+    round.step = Step::Waiting;
+    if ui.mode != UiMode::TurnBattle
+        || !round.in_battle
+        || layers.top_modal_id() != Some("turnbattle")
+        || flights.iter().any(Flight::combat)
+    {
+        return;
+    }
+    let delays = save.party.characters.each_ref().map(|c| c.recovery_delay);
+    let Some(delay) = party.first_delay(&delays) else {
+        return;
+    };
+    round.advance(time.delta_secs(), delay.max(0) as u16);
+    if let Step::Combat(ticks) = round.step {
+        for c in &mut save.party.characters {
+            c.recovery_delay = c.recovery_delay.saturating_sub(ticks as i16).max(0);
+        }
+    }
+}
+
 pub(crate) fn simulation(ui: Res<UiState>, layers: Option<Res<ScreenLayers>>, round: Option<Res<Round>>) -> bool {
     if ui.mode == UiMode::TurnBattle {
-        return round.is_some_and(|r| r.advancing) && layers.is_some_and(|l| l.top_modal_id() == Some("turnbattle"));
+        return round.is_some_and(|r| r.step != Step::Waiting)
+            && layers.is_some_and(|l| l.top_modal_id() == Some("turnbattle"));
     }
     crate::game::ui::is_world_mode(ui, layers)
 }
+
+#[test]
+fn movement_and_combat_do_not_spend_each_others_ticks() {
+    let mut round = Round::default();
+    round.begin();
+    round.advance(0.5, 2);
+    assert_eq!(round.step, Step::Move(64));
+    round.advance(0.1, 2);
+    assert_eq!(round.step, Step::Combat(2));
+    round.advance(1., 0);
+    assert_eq!(round.step, Step::Waiting);
+    round.advance(1., 130);
+    assert_eq!(round.step, Step::Combat(98));
+    round.advance(1., 32);
+    assert_eq!(round.step, Step::Move(64));
+}
 pub(crate) fn update(
+    assets: Res<crate::assets::GameAssets>,
+    mut actors: Query<&mut Actor>,
+    flights: Query<&Flight>,
     mut commands: MessageReader<Command>,
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
@@ -76,6 +174,35 @@ pub(crate) fn update(
 ) {
     let paused = ui.mode == UiMode::TurnBattle;
     let inspecting = matches!(layers.top_modal_id(), Some("spellbook" | "chdetails" | "chest"));
+    if !paused && !inspecting && round.in_battle {
+        *round = Round::default();
+    }
+    if paused && !inspecting && !round.in_battle && layers.top_modal_id() == Some("turnbattle") {
+        round.begin();
+        let data = assets.data();
+        if let (Some(db), Some(growth)) = (&data.items_table, &data.growth) {
+            let recoveries = std::array::from_fn(|i| {
+                let c = &save.party.characters[i];
+                (party.capable(i) && c.recovery_delay <= 0)
+                    .then(|| c.strike(db, growth, false, || 0).map_or(PASS_RECOVERY, |v| v.1))
+            });
+            for (c, d) in save.party.characters.iter_mut().zip(opening_delays(recoveries)) {
+                if d != 0 {
+                    c.recovery_delay = d;
+                }
+            }
+        }
+        let mut rng = super::creation::SplitMix64::seeded();
+        for mut actor in &mut actors {
+            if actor.hostile && actor.hp > 0 && actor.attack_timer <= 0. {
+                actor.attack_timer = f32::from(initiative(rng.next_u64())) / RECOVERY_PER_SECOND;
+            }
+        }
+    }
+    if paused && !inspecting && (round.movement != 0 || flights.iter().any(Flight::combat)) {
+        commands.clear();
+        return;
+    }
     if !inspecting
         && (if paused {
             layers.top_modal_id() != Some("turnbattle")
@@ -87,7 +214,7 @@ pub(crate) fn update(
         return;
     }
     let mut delays = save.party.characters.each_ref().map(|c| c.recovery_delay);
-    if !inspecting && (!paused || round.advancing) && delays.iter().any(|&v| v > 0) {
+    if !inspecting && !paused && delays.iter().any(|&v| v > 0) {
         round.remainder += time.delta_secs() * RECOVERY_PER_SECOND;
         let ticks = round.remainder as i16;
         round.remainder -= f32::from(ticks);
@@ -132,6 +259,5 @@ pub(crate) fn update(
         {
             party.active = i;
         }
-        round.advancing = paused && party.first_delay(&delays).is_some_and(|d| d > 0);
     }
 }

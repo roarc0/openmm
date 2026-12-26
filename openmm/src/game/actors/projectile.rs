@@ -71,10 +71,15 @@ pub(crate) struct Arrival {
 }
 
 #[derive(Component)]
-struct Flight {
+pub(crate) struct Flight {
     heading: Vec3,
     remaining: f32,
     payload: Payload,
+}
+impl Flight {
+    pub(crate) fn combat(&self) -> bool {
+        !matches!(self.payload, Payload::Object(_))
+    }
 }
 #[derive(Component)]
 struct Visual {

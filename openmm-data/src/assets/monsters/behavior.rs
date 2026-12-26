@@ -1,0 +1,144 @@
+//! Decisions common to MM6's real-time and turn-mode monster loops.
+use super::combat::Combat;
+pub const MELEE: f32 = 307.2;
+pub const PURSUIT: f32 = 5120.;
+pub const FLEE_RANGE: f32 = 10240.;
+pub const MISSILE_HOLD: f32 = 1024.;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Temperament {
+    #[default]
+    Normal,
+    Aggress,
+    Wimp,
+    Suicidal,
+}
+impl Temperament {
+    pub fn from_str(name: &str) -> Self {
+        match name.as_bytes().first().map(u8::to_ascii_lowercase) {
+            Some(b'w') => Self::Wimp,
+            Some(b's') => Self::Suicidal,
+            Some(b'n') | None => Self::Normal,
+            _ => Self::Aggress,
+        }
+    }
+    /// 0x4020B7 and 0x40755E use strictly less than the threshold.
+    pub fn flees(self, hp: i16, max: i16, distance: f32, attributes: u32) -> bool {
+        let percent = match self {
+            Self::Wimp => 40,
+            Self::Normal => 20,
+            Self::Aggress => 10,
+            Self::Suicidal => 0,
+        };
+        attributes & 0x20000 == 0 && distance < FLEE_RANGE && hp > 0 && i32::from(hp) * 100 < i32::from(max) * percent
+    }
+}
+
+pub fn patrol(kind: &str) -> f32 {
+    match kind.as_bytes().first().map(u8::to_ascii_lowercase) {
+        Some(b's') => 1024.,
+        Some(b'm') => 2560.,
+        Some(b'l') => 5120.,
+        Some(b'g') => 0.,
+        _ => 10240.,
+    }
+}
+
+pub fn recovery(ticks: u16, turns: bool, slow: bool) -> f32 {
+    let base = f64::from(ticks) * if slow { 2. } else { 1. };
+    let scaled = if turns { base } else { (base * (128. / 60.)).trunc() };
+    scaled as f32 / crate::save::character::RECOVERY_PER_SECOND
+}
+
+// The numeric values in Pref are counts, not class mask bits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Preference(pub u8);
+impl Preference {
+    pub fn parse(raw: &str) -> Self {
+        let mut mask = 0;
+        for c in raw.bytes() {
+            if let Some(bit) = b"KPADCSMF".iter().position(|&b| b == c.to_ascii_uppercase()) {
+                mask |= 1 << bit;
+            }
+        }
+        Self(mask)
+    }
+    /// 0x4219b0 scans bits in ascending order, choosing from the first
+    /// non-empty set. Fall back to the full eligible party.
+    pub fn target(self, members: [(u8, u8, u32); 4], roll: u64) -> Option<usize> {
+        let available = members.map(|(_, _, flags)| flags & (0x1f << 12) == 0);
+        let mut candidates = available;
+        for (bit, value) in [0, 9, 12, 15, 3, 6, 0, 1].into_iter().enumerate() {
+            if self.0 & (1 << bit) == 0 {
+                continue;
+            }
+            let matches =
+                std::array::from_fn(|i| available[i] && (if bit < 6 { members[i].0 } else { members[i].1 }) == value);
+            if matches.contains(&true) {
+                candidates = matches;
+                break;
+            }
+        }
+        let count = candidates.iter().filter(|v| **v).count();
+        (count != 0).then(|| (0..4).filter(|&i| candidates[i]).nth(roll as usize % count).unwrap())
+    }
+}
+impl Combat {
+    pub fn can_attack_at_range(self) -> bool {
+        self.spell.is_some()
+            || self.primary_missile()
+            || matches!(self.secondary, Some(super::combat::Attack::Projectile(_)))
+    }
+    pub fn primary_missile(self) -> bool {
+        matches!(self.primary, Some(super::combat::Attack::Projectile(_)))
+    }
+}
+
+#[test]
+fn native_thresholds_and_preference_order() {
+    for (ai, boundary) in [
+        (Temperament::Wimp, 40),
+        (Temperament::Normal, 20),
+        (Temperament::Aggress, 10),
+    ] {
+        assert!(ai.flees(boundary - 1, 100, 10239., 0));
+        assert!(!ai.flees(boundary, 100, 0., 0));
+        assert!(!ai.flees(1, 100, 10240., 0));
+        assert!(!ai.flees(1, 100, 0., 0x20000));
+    }
+    assert!(!Temperament::Suicidal.flees(1, 100, 10., 0));
+    let mut party = [(3, 1, 0), (9, 0, 0), (15, 0, 0), (0, 1, 0)];
+    let pref = Preference::parse("P,C");
+    assert_eq!(pref.target(party, 0), Some(1));
+    party[1].2 = 1 << 12;
+    assert_eq!(pref.target(party, 0), Some(0));
+    assert_eq!(Preference::parse("M").target(party, 0), Some(2));
+    assert_eq!(Preference::parse("F").target(party, 1), Some(3));
+    assert_eq!(Preference::parse("2"), Preference(0));
+    assert_eq!(pref.target([(0, 0, 1 << 13); 4], 0), None);
+    assert_eq!(recovery(90, false, false), 1.5);
+    assert_eq!(recovery(90, true, true), 180. / 128.);
+}
+
+// Turn engine 0x405859, 0x405acb, 0x405b48, 0x4061de and 0x40672e.
+pub const MOVE_TICKS: u16 = 64;
+pub const ACTION_TICKS: u16 = 100;
+pub fn initiative(roll: u64) -> u16 {
+    1 + 2 * ((roll % 99) / 33) as u16
+}
+pub fn opening_delays(recoveries: [Option<i16>; 4]) -> [i16; 4] {
+    let mut order = [0, 1, 2, 3];
+    order.sort_by_key(|&i| recoveries[i].unwrap_or(i16::MAX));
+    let mut delays = [0; 4];
+    for (rank, i) in order.into_iter().enumerate() {
+        if recoveries[i].is_some() {
+            delays[i] = 2 + rank as i16;
+        }
+    }
+    delays
+}
+#[test]
+fn opening_order_skips_ineligible_members() {
+    assert_eq!([0, 32, 33, 65, 66, 98].map(initiative), [1, 1, 3, 3, 5, 5]);
+    assert_eq!(opening_delays([Some(98), None, Some(56), Some(56)]), [4, 0, 2, 3]);
+}

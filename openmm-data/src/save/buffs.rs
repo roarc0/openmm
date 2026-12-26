@@ -300,3 +300,33 @@ impl SaveParty {
         amount
     }
 }
+
+impl SaveParty {
+    /// 0x40536F clears 13 party buffs. Personal buffs have a separate
+    /// resistance check per character and a 12-record span at +0x1268.
+    pub fn monster_dispel(
+        &mut self,
+        now: u64,
+        growth: Option<&crate::assets::progression::Growth>,
+        mut next: impl FnMut() -> u64,
+    ) {
+        let start = PartyBuff::Fire.offset();
+        self.raw[start..start + 13 * 16].fill(0);
+        for c in &mut self.characters {
+            let effective = c.empowered(now);
+            if effective.fails_magic_save(growth, next()) {
+                let start = Personal::Bless.offset();
+                c.raw[start..start + 12 * 16].fill(0);
+            }
+        }
+    }
+}
+
+impl super::character::SaveCharacter {
+    pub fn fails_magic_save(&self, growth: Option<&crate::assets::progression::Growth>, roll: u64) -> bool {
+        let resist = i32::from(self.resistances[4])
+            + i32::from(self.resistance_bonuses[4])
+            + growth.map_or(0, |g| g.effect(self, 6));
+        roll % (30 + resist.max(0) as u64) < 30
+    }
+}

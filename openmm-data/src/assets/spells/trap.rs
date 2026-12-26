@@ -40,6 +40,7 @@ pub enum EventSpell {
 #[derive(Clone, Copy)]
 pub struct Bolt {
     pub id: u16,
+    pub monster: Option<crate::assets::monsters::behavior::Preference>,
     attack: Option<Attack>,
 }
 
@@ -61,6 +62,7 @@ impl CastingTable {
             4 | 6 | 9 | 11 | 13 | 15 | 18 | 20 | 22 | 24 | 26 | 28 | 30 | 32 | 34 | 37 | 39 | 41 | 44 | 58 | 65
             | 70 | 76 | 82 | 87 | 90 | 92 | 97 => EventSpell::Bolt(Bolt {
                 id: id as u16,
+                monster: None,
                 attack: Attack::new(id, level, rank),
             }),
             _ => return None,
@@ -69,6 +71,20 @@ impl CastingTable {
     }
 }
 impl Bolt {
+    pub fn from_monster(
+        spell: crate::assets::monsters::casting::MonsterSpell,
+        preference: crate::assets::monsters::behavior::Preference,
+    ) -> Self {
+        Self {
+            id: spell.id,
+            attack: Attack::new(spell.id.into(), spell.level, spell.rank),
+            monster: Some(preference),
+        }
+    }
+    pub fn paralyzes(self) -> bool {
+        self.monster.is_some() && self.id == 86
+    }
+
     pub fn shots(self) -> usize {
         match self.id {
             9 | 15 | 22 | 26 | 92 => self.attack.map_or(1, Attack::shots),

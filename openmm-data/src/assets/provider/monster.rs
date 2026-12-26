@@ -44,7 +44,7 @@ pub struct Monster {
     /// Sound IDs from dmonlist.bin: [attack, die, got_hit, fidget].
     pub sound_ids: [u16; 4],
     /// Bytes 6-7 of dmonlist.bin record. Always 0 in MM6 (this is the MM7 Radius2 field).
-    /// Kept for completeness; use `body_radius * 2` for attack range instead.
+    /// Kept for completeness; subtract the body radius before testing reach.
     pub to_hit_radius: u16,
     /// Max HP from monsters.txt (initialized at spawn, variant-specific).
     pub hp: i16,
@@ -219,7 +219,7 @@ impl Monsters {
                     palette_id: palette_id as u16,
                     variant,
                     height: desc.height,
-                    move_speed: desc.move_speed,
+                    move_speed: stats.map_or(desc.move_speed, |s| s.speed),
                     combat: stats.map(|s| s.combat()).unwrap_or_default(),
                     hostile: stats.is_some_and(|s| s.hostile_type != 0),
                     radius: sp.radius.max(300),
@@ -372,9 +372,7 @@ pub fn resolve_entry(monlist_id: u8, game_data: &GameData, assets: &Assets) -> O
         .map(|(n, _)| n)
         .unwrap_or_else(|| dy_group.to_lowercase());
     // Look up per-variant stats from monsters.txt for behavior parameters.
-    let prefix = desc.internal_name.trim_end_matches(|c: char| c.is_ascii_uppercase());
-    let v = variant_from_internal_name(&desc.internal_name);
-    let stats = game_data.monsters.get(prefix, v);
+    let stats = game_data.monsters.entries.get(&desc.internal_name);
     let aggro_range = stats
         .map(|s: &crate::assets::monsters::MonsterStats| s.aggro_range())
         .unwrap_or(2560.0);

@@ -189,7 +189,7 @@ At 0x440FC4 and 0x441DC3 the game stamps individual conditions with the current 
 
 **Follower locations.** Recruitment hides a fixed NPC from their house while retaining their return location in the save. At 0x44217E–0x4421DC profession removal clears matching NPC flags and paid slots. Run `recruited_npc_remembers_move_and_returns_after_reload` and `profession_removal_preserves_unrelated_paid_slot`.
 
-**Combat.** At 0x431C65–0x431DAC the engine uses selected melee dice and damage type. At 0x431DC1 it rolls for a secondary effect. Projectile AC and Shield checks appear at 0x431EEE–0x431F54. Run `melee_damage_uses_selected_dice_and_target_resistance`, `cobra_bonus_checks_level_multiplier_then_poison_resistance` and `melee_status_respects_worn_protection_and_survives_reload`. Theft, item breakage and complete modifier coverage remain open.
+**Combat.** At 0x431C65–0x431DAC the engine uses selected melee dice and damage type. At 0x431DC1 it rolls for a secondary effect. Projectile AC and Shield checks appear at 0x431EEE–0x431F54. Run `melee_damage_uses_selected_dice_and_target_resistance`, `cobra_bonus_checks_level_multiplier_then_poison_resistance` and `melee_status_respects_worn_protection_and_survives_reload`. See the gear tests below for theft and breakage. Complete modifier coverage remains open.
 
 **Autonotes.** The five groups of 48 IDs at 0x4BC1F8 feed the reader at 0x40D78E. The artwork order is 1, 2, 3, 5, 4 at 0x40E446–0x40E648. Run `original_autonote_tab_order`, `journal_resolves_live_asset_labels` and `note_tab_switches_reset_the_page_without_reopening_the_book`. The quest and note loops at 0x40E330 and 0x40E878 advance 24 pixels after measuring an entry and draw DIVBAR at x=100, twelve pixels below the measured end. Run `entries_advance_past_dividers_and_move_to_the_next_page_intact`. The port keeps fitting entries together and continues oversized translations. Exact page breaks still need paired captures.
 
@@ -202,6 +202,18 @@ At 0x440FC4 and 0x441DC3 the game stamps individual conditions with the current 
 **Promotions.** Class comparison at 0x440077 and assignment at 0x440AEA use character offset 0x12. All twelve hand-ins run with mixed, eligible-only and honorary-only parties. Checkpoints verify class, award, XP and maximum HP/SP using the same growth tables as a live load. The tests supply some objectives, including proof items and temple progress. They do not establish complete dungeon routes or altar timing.
 
 **Dragon towers.** MM6.exe dispatches variable 0xDE through 0x440634 and 0x440510 to 0x43FFDA. It checks the flight flag at 0x908CE8 and Fly duration at 0x908EA4. The zero operand is not a numeric threshold. `dragon_tower_requires_live_flight_and_an_intact_tower_after_reload` dispatches OUTE3 230 and counts actual projectile spawns for a grounded party, flight after reload, Q156 and expiration. `flight_flag_is_distinct_from_the_fly_spell` checks the native flag. Flight upkeep restarts at the loaded game minute.
+
+## Monster decisions and initiative
+
+These are static MM6.exe checks and OpenMM regressions. A paired run with matching random state is still pending.
+
+- **Movement.** 0x44748F loads temperament. At 0x4020B7 and 0x40755E Wimp, Normal and Aggress flee strictly below 40%, 20% and 10% HP respectively within 10240 units. Suicidal and flag 0x20000 suppress flight. 0x402135 subtracts body radius from integer distance. Melee reach is 307.2 (0x4B9310), pursuit 5120. At 0x407603 primary missile users hold within 1024. Short, Med, Long and Free patrol distances are 1024, 2560, 5120 and 10240.
+- **Targets and attacks.** 0x44754C parses KPADCSMF separately from numeric counts. 0x4219B0 scans class and sex bits in order, filtering conditions 12–16. Numeric multi-target behavior remains open. 0x421C50 rolls spells before a separate secondary attack roll. 0x447F6B maps unknown secondary missiles to melee. 0x448026 parses spell names by leading word. Check the dispatch at 0x4051CC, buff clearing at 0x40536F, mass curse at 0x405444 and outdoor meteor burst at 0x40546A.
+- **Equipment.** 0x480B46–0x480E17 and 0x481822–0x4818E1 filter eligible gear and backpack anchors. Breakage sets bit 2 at item offset +20. Check material and modifier defense at 0x480CA9. Run `broken_and_stolen_items_preserve_other_links`.
+- **Timing.** 0x404468, 0x403E5F and 0x4030BF take melee, missile and dying lengths from sprite groups 2, 3 and 5. Multiply DSFT +0x36 by eight for 128 Hz ticks. 0x401E56 completes the action before release. At 0x4040EC, 0x40450B and 0x403EFC Slow doubles recovery. Turn mode takes raw recovery, real time scales by 128/60 and primary missiles add action time.
+- **Turns.** 0x4019D4 checks 0x908E30. The dispatcher at 0x405F3B handles phases 1 and 2. See 0x405859, 0x4061DE and 0x40672E for 64 movement and 100 combat ticks. 0x405ACB maps roll modulo 99 at thresholds 33 and 66 to delays 1, 3 and 5. 0x405B12 orders party members by melee recovery and assigns delays 2 through 5.
+
+Run `cargo test -p openmm --lib encounter_tests -- --ignored` for occlusion, simultaneous attackers, dodging, ranged recovery and waiting for input. Data tests include `installed_enemy_choices_cover_all_profiles`, `native_monster_casts`, `native_thresholds_and_preference_order` and `opening_order_skips_ineligible_members`.
 
 ## Corpse searches
 

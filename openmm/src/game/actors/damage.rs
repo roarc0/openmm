@@ -77,6 +77,8 @@ pub(super) struct Incoming<'w, 's> {
     clock: Res<'w, GameTime>,
     reactions: MessageWriter<'w, Reaction>,
     sounds: MessageWriter<'w, crate::game::sound::effects::PlayUiSoundEvent>,
+    map: Option<Res<'w, crate::game::map::CurrentMap>>,
+    world: Option<ResMut<'w, crate::game::state::WorldState>>,
     walls: Option<ResMut<'w, OccluderFaces>>,
     random: Local<'s, Option<SplitMix64>>,
 }
@@ -89,7 +91,38 @@ pub(super) fn landed(mut arrivals: MessageReader<Arrival>, mut incoming: Incomin
     }
 }
 impl Incoming<'_, '_> {
-    pub fn attempt(
+    pub fn begin(
+        &mut self,
+        enemy: &Enemy,
+        actor: &mut super::Actor,
+        from: Vec3,
+        to: Vec3,
+        melee: bool,
+    ) -> Option<openmm_data::assets::monsters::combat::Choice> {
+        let rng = self.random.get_or_insert_with(SplitMix64::seeded);
+        let choice = enemy
+            .0
+            .choose(!actor.effects.feebleminded(self.clock.ticks()), || rng.next_u64());
+        if !melee && matches!(enemy.0.weapon(choice), Some(Attack::Melee(_))) {
+            return None;
+        }
+        if !self.visible(from, to) {
+            actor.sight_blocked = true;
+            return None;
+        }
+        actor.sight_blocked = false;
+        Some(choice)
+    }
+    fn visible(&mut self, from: Vec3, to: Vec3) -> bool {
+        let delta = to - from;
+        let distance = delta.length();
+        distance == 0.
+            || self
+                .walls
+                .as_mut()
+                .is_none_or(|walls| walls.min_hit_t_max(from, delta / distance, distance) >= distance)
+    }
+    pub fn release(
         &mut self,
         enemy: &Enemy,
         actor: &super::Actor,
@@ -97,18 +130,62 @@ impl Incoming<'_, '_> {
         to: Vec3,
         melee: bool,
         commands: &mut Commands,
+        choice: openmm_data::assets::monsters::combat::Choice,
     ) -> bool {
-        let delta = to - from;
-        let distance = delta.length();
-        if let Some(walls) = &mut self.walls
-            && distance > 0.
-            && walls.min_hit_t_max(from, delta / distance, distance) < distance
-        {
+        if !self.visible(from, to) {
             return false;
         }
         let rng = self.random.get_or_insert_with(SplitMix64::seeded);
+        if choice == openmm_data::assets::monsters::combat::Choice::Spell {
+            let Some(spell) = enemy.0.spell else {
+                return false;
+            };
+            if actor.effects.feebleminded(self.clock.ticks()) {
+                return false;
+            }
+            use openmm_data::assets::{monsters::casting::Delivery, spells::trap::Bolt};
+            let data = self.assets.data();
+            let now = self.clock.total_minutes();
+            match spell.delivery() {
+                Delivery::Dispel => self
+                    .save
+                    .party
+                    .monster_dispel(now, data.growth.as_ref(), || rng.next_u64()),
+                Delivery::Curse => {
+                    for (i, m) in self.party.members.iter_mut().enumerate() {
+                        if openmm_data::save::character::can_act(m.conditions) {
+                            m.conditions |= 1;
+                            self.save.party.characters[i].sync_conditions(m.conditions, now);
+                        }
+                    }
+                }
+                delivery => {
+                    let Some(object) = data.projectiles.spell(spell.id) else {
+                        return false;
+                    };
+                    let bolt = Bolt::from_monster(spell, enemy.0.preference);
+                    if matches!(delivery, Delivery::Meteor) {
+                        if self.map.as_ref().is_some_and(|m| m.0.is_indoor()) {
+                            return false;
+                        }
+                        for i in 0..bolt.shots() {
+                            let offset = if i == 0 {
+                                Vec3::ZERO
+                            } else {
+                                Vec3::new(rng.index(1000) as f32 - 500., 0., rng.index(1000) as f32 - 500.)
+                            };
+                            let start = to + offset + Vec3::Y * 2500.;
+                            projectile::launch(commands, data, object, start, to + offset, Payload::Trap(bolt));
+                        }
+                    } else {
+                        projectile::launch(commands, data, object, from, to, Payload::Trap(bolt));
+                    }
+                }
+            }
+            return true;
+        }
         let divisor = actor.effects.shrink(self.clock.ticks());
-        let Some(attack) = enemy.0.attack(rng.next_u64()) else {
+        let Some(attack) = enemy.0.weapon(choice) else {
             return false;
         };
         if !melee && matches!(attack, Attack::Melee(_)) {
@@ -137,11 +214,15 @@ impl Incoming<'_, '_> {
             return;
         };
         let rng = self.random.get_or_insert_with(SplitMix64::seeded);
-        let mut targets = self.party.members.iter().enumerate().filter(|(_, m)| {
-            m.hp > 0 && openmm_data::save::character::SaveCharacter::can_receive_healing(m.conditions)
+        let preference = match source {
+            Attack::Projectile(m) => m.preference,
+            Attack::Melee(_) => melee.map(|m| m.preference).unwrap_or_default(),
+        };
+        let members = std::array::from_fn(|i| {
+            let c = &self.save.party.characters[i];
+            (c.class, c.sex, self.party.members[i].conditions)
         });
-        let n = targets.clone().count();
-        let Some((i, _)) = targets.nth(rng.index(n)) else {
+        let Some(i) = preference.target(members, rng.next_u64()) else {
             return;
         };
         let now = self.clock.total_minutes();
@@ -150,6 +231,23 @@ impl Incoming<'_, '_> {
         if let Some(amount) = source.damage(&c, armor, growth, now, divisor, || rng.next_u64()) {
             let reaction = wound(&mut self.party, &mut self.save, i, amount, self.clock.total_minutes());
             self.reactions.write(reaction);
+            if let Some(attack) = melee.and_then(|m| m.gear_attack)
+                && let Some(result) =
+                    attack.apply(&mut self.save.party.characters[i], &c, db, growth, || rng.next_u64())
+            {
+                if let openmm_data::save::inventory::equipment::gear_attack::GearResult::Stolen(id) = result
+                    && let Some(world) = self.world.as_mut()
+                {
+                    world.game_vars.remove_item(id.into(), 1);
+                }
+                let (animation, sound_id) = result.feedback();
+                self.reactions.write(Reaction {
+                    member: i,
+                    kind: Kind::Animation(animation),
+                });
+                self.sounds
+                    .write(crate::game::sound::effects::PlayUiSoundEvent { sound_id });
+            }
             if let Some(effect) = melee.and_then(|m| {
                 m.melee_bonus(
                     &c,

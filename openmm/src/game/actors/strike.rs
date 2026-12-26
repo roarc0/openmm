@@ -63,6 +63,7 @@ pub(crate) struct Blow {
 
 pub(super) fn attack(
     mut spawn: Commands,
+    flights: Query<&projectile::Flight>,
     mut swings: Option<MessageWriter<PlayUiSoundEvent>>,
     mut commands: MessageReader<Command>,
     mut targets: ParamSet<(HostileTarget, Query<(&mut Actor, &GlobalTransform, Option<&Enemy>)>)>,
@@ -91,6 +92,9 @@ pub(super) fn attack(
     else {
         return;
     };
+    if ui.mode == UiMode::TurnBattle && flights.iter().any(projectile::Flight::combat) {
+        return;
+    }
     let i = party.active;
     if !available(ui.mode, layers.top_modal_id()) || !party.capable(i) || save.party.characters[i].recovery_delay > 0 {
         return;

@@ -119,8 +119,14 @@ pub fn spawn_actor(
         ai_type: MonsterAiType::from_str(params.ai_type),
     });
     if let Some(native) = params.native {
+        actor.attributes = native.attributes;
         actor.max_hp = native.max_hp;
         actor.effects = openmm_data::assets::ddm::effects::ActorEffects::from_slots(&native.spell_buffs);
+    }
+    if let ActorKind::Monster(profile) = &params.kind {
+        actor.missile_user = profile.primary_missile();
+        actor.attack_range += openmm_data::assets::monsters::behavior::MELEE;
+        actor.tether_distance = profile.patrol;
     }
     let mut mode = MonsterAiMode::Wander;
     if let Some(snapshot) = saved {

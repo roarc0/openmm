@@ -93,6 +93,12 @@ impl Plugin for ScreenRuntimePlugin {
             )
             .add_message::<CreationAction>()
             .init_resource::<crate::game::player::party::turns::Round>()
+            .add_systems(
+                FixedUpdate,
+                crate::game::player::party::turns::fixed_step
+                    .before(crate::game::state::tick::GameTickSet)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_message::<crate::game::player::party::turns::Command>()
             .add_systems(
                 Update,

@@ -21,18 +21,20 @@
 use bevy::{ecs::message::MessageWriter, prelude::*};
 
 use crate::GameState;
+use crate::game::actors::Actor;
 use crate::game::actors::combat::{ActorDead, DyingTimer};
 use crate::game::actors::physics::{is_passable, snap_actor_y};
-use crate::game::actors::{Actor, MonsterAiType};
 use crate::game::map::collision::{BuildingColliders, TerrainHeightMap, WaterMap};
 use crate::game::map::indoor::DoorColliders;
 use crate::game::optional::OptionalWrite;
+use crate::game::player::party::turns::{Round, Step};
 use crate::game::player::{Player, PlayerSettings};
 use crate::game::sound::effects::PlayOnceSoundEvent;
 use crate::game::sprites::{AnimationState, WorldEntity};
 use crate::game::state::tick::{GameTickConfig, GameTickSet, actor_steps, position_phase};
 use crate::system::config::GameConfig;
 use openmm_data::ActorSoundSlot;
+use openmm_data::assets::monsters::behavior::{MELEE, MISSILE_HOLD, PURSUIT};
 
 /// Heading offsets (degrees) probed when the direct path is blocked and the
 /// cached detour (if any) also failed. Narrow angles first so a tight detour
@@ -153,7 +155,9 @@ fn steer_toward(
     (best_dest, best_yaw)
 }
 
-fn monster_ai_system(
+pub(super) fn monster_ai_system(
+    round: Option<Res<Round>>,
+    mut walls: Option<ResMut<crate::game::map::indoor::OccluderFaces>>,
     clock: Res<crate::game::state::GameTime>,
     time: Res<Time>,
     tick_cfg: Res<GameTickConfig>,
@@ -183,7 +187,11 @@ fn monster_ai_system(
         return;
     };
     let player_pos = player_tf.translation;
-    let dt = time.delta_secs();
+    let dt = match round.as_deref().map(|r| r.step) {
+        Some(Step::Combat(_)) => return,
+        Some(Step::Move(ticks)) => f32::from(ticks) / openmm_data::save::character::RECOVERY_PER_SECOND,
+        _ => time.delta_secs(),
+    };
     let c = colliders.as_deref();
     let dc = door_colliders.as_deref();
     let hm = terrain.as_deref();
@@ -208,12 +216,6 @@ fn monster_ai_system(
             *anim_state = AnimationState::Idle;
             continue;
         }
-        let afraid = actor.effects.afraid(clock.ticks());
-        let charmed = actor.effects.charmed(clock.ticks()) || afraid;
-        if charmed {
-            *ai_mode = MonsterAiMode::Wander;
-        }
-
         // Distance-tiered ticking: close actors every tick, medium every 2nd, far every 4th.
         let my_pos = transform.translation;
         let dist_sq = my_pos.distance_squared(player_pos);
@@ -223,12 +225,17 @@ fn monster_ai_system(
         };
         let dt = dt * steps as f32 * if actor.effects.slowed(clock.ticks()) { 0.5 } else { 1. };
 
-        if actor.move_speed < 1.0 {
-            continue;
+        let distance = actor.party_distance(my_pos, player_pos, settings.eye_height);
+        let afraid = actor.effects.afraid(clock.ticks())
+            || (actor.hostile && actor.ai_type.flees(actor.hp, actor.max_hp, distance, actor.attributes));
+        let charmed = actor.effects.charmed(clock.ticks()) || afraid;
+        if charmed || !actor.hostile {
+            *ai_mode = MonsterAiMode::Wander;
         }
-
         // Let attack animation play out without interference.
-        if matches!(*anim_state, AnimationState::Attacking) {
+        if matches!(*anim_state, AnimationState::Attacking)
+            && !round.as_deref().is_some_and(|r| matches!(r.step, Step::Move(_)))
+        {
             continue;
         }
 
@@ -255,29 +262,30 @@ fn monster_ai_system(
 
         // ── Aggro state transitions ──────────────────────────────────────────
         if actor.hostile && !charmed && actor.aggro_range > 0.0 {
-            let effective_aggro = match actor.ai_type {
-                MonsterAiType::Aggress => actor.aggro_range,
-                MonsterAiType::Wimp => actor.aggro_range * 0.25,
-                MonsterAiType::Suicidal => actor.aggro_range * 1.0,
-                _ => actor.aggro_range,
-            };
-            let aggro_sq = effective_aggro * effective_aggro;
-            let leash_sq = (effective_aggro * 2.0) * (effective_aggro * 2.0);
-
+            // Sample sight on acquisition. Every strike also checks the live walls.
             match *ai_mode {
-                MonsterAiMode::Wander if dist_sq < aggro_sq => {
-                    *ai_mode = MonsterAiMode::Aggro;
-                    *anim_state = AnimationState::Walking;
-                    debug!("Monster '{}' aggros player", actor.name);
-                    let alert_sound = actor.sound_ids[ActorSoundSlot::GotHit as usize];
-                    if alert_sound > 0 {
-                        sounds.try_write(PlayOnceSoundEvent {
-                            sound_id: alert_sound as u32,
-                            position: my_pos,
+                MonsterAiMode::Wander if distance < actor.aggro_range => {
+                    if !actor.sight_blocked || tick.wrapping_add(phase) % 8 < steps {
+                        actor.sight_blocked = walls.as_mut().is_some_and(|walls| {
+                            let d = player_pos - my_pos;
+                            d.length_squared() > 0.
+                                && walls.min_hit_t_max(my_pos, d.normalize(), d.length()) < d.length()
                         });
                     }
+                    if !actor.sight_blocked {
+                        *ai_mode = MonsterAiMode::Aggro;
+                        *anim_state = AnimationState::Walking;
+                        debug!("Monster '{}' aggros player", actor.name);
+                        let alert_sound = actor.sound_ids[ActorSoundSlot::GotHit as usize];
+                        if alert_sound > 0 {
+                            sounds.try_write(PlayOnceSoundEvent {
+                                sound_id: alert_sound as u32,
+                                position: my_pos,
+                            });
+                        }
+                    }
                 }
-                MonsterAiMode::Aggro if dist_sq > leash_sq => {
+                MonsterAiMode::Aggro if distance >= PURSUIT => {
                     *ai_mode = MonsterAiMode::Wander;
                     actor.wander_target = actor.guarding_position;
                     actor.wander_timer = 60.0;
@@ -288,21 +296,21 @@ fn monster_ai_system(
             }
         }
 
+        if actor.move_speed < 1. {
+            continue;
+        }
         if afraid {
             let away = (my_pos - player_pos).with_y(0.).try_normalize().unwrap_or(Vec3::X);
-            actor.wander_target = my_pos + away * 1024.;
+            actor.wander_target = my_pos + away * MISSILE_HOLD;
             actor.wander_timer = 1.;
             *anim_state = AnimationState::Walking;
         }
         // ── Aggro: chase the player with obstacle steering ───────────────────
         if *ai_mode == MonsterAiMode::Aggro {
-            let stop_sq = actor.attack_range * actor.attack_range;
-
-            if actor
-                .party_delta(my_pos, player_pos, settings.eye_height)
-                .length_squared()
-                <= stop_sq
-            {
+            let hold = if actor.missile_user { MISSILE_HOLD } else { MELEE };
+            if distance < hold && !actor.sight_blocked {
+                let facing = player_pos - my_pos;
+                actor.facing_yaw = facing.x.atan2(facing.z);
                 if *anim_state == AnimationState::Walking {
                     *anim_state = AnimationState::Idle;
                 }
@@ -310,18 +318,7 @@ fn monster_ai_system(
                 *anim_state = AnimationState::Walking;
                 let speed = actor.move_speed * dt;
 
-                let jitter_seed = actor.initial_position.x * 3.7 + actor.initial_position.z * 6.1;
-                let jitter_phase = jitter_seed + time.elapsed_secs() * 0.3;
-                let jitter_angle = jitter_phase.sin() * 0.4;
-                let flat_to_player =
-                    Vec3::new(player_pos.x - my_pos.x, 0.0, player_pos.z - my_pos.z).normalize_or_zero();
-                let perp = Vec3::new(-flat_to_player.z, 0.0, flat_to_player.x);
-                // Taper sideways steering near the party so an aggro radius of
-                // several tiles cannot keep a short-reach monster circling.
-                let approach = (my_pos - player_pos).xz().length().min(actor.aggro_range);
-                let jitter_offset = perp * (jitter_angle.sin() * approach * 0.15);
-                let chase_target = player_pos + jitter_offset;
-
+                let chase_target = player_pos;
                 let mut cache = actor.cached_steer_offset;
                 #[cfg(feature = "perf_log")]
                 {
@@ -351,7 +348,7 @@ fn monster_ai_system(
                 let target_hash = actor.wander_target.x * 3.1 + actor.wander_target.z * 5.7;
                 let seed = pos_seed * 1.618 + target_hash;
                 let angle = seed.sin() * std::f32::consts::TAU;
-                let dist = actor.tether_distance.max(300.0) * 0.4;
+                let dist = actor.tether_distance * seed.cos().abs();
                 actor.wander_target = actor.guarding_position + Vec3::new(angle.cos() * dist, 0.0, angle.sin() * dist);
                 actor.wander_timer = 3.0 + (seed.cos().abs()) * 3.0;
                 *anim_state = AnimationState::Walking;
@@ -365,7 +362,7 @@ fn monster_ai_system(
             let dir = actor.wander_target - my_pos;
             let flat_dir = Vec3::new(dir.x, 0.0, dir.z);
             if flat_dir.length() > 20.0 {
-                let speed = actor.move_speed.min(60.0) * dt;
+                let speed = actor.move_speed * dt;
                 let mut cache = actor.cached_steer_offset;
                 #[cfg(feature = "perf_log")]
                 {

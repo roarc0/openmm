@@ -10,7 +10,9 @@
 //!   21:Atk2Type  22:Atk2Dmg  23:Atk2Miss  24:Atk2%
 //!   25:Spell  26:Fire  27:Elec  28:Cold  29:Pois  30:Phys  31:Mag  32:Special
 
+pub mod behavior;
 pub mod bonus;
+pub mod casting;
 pub mod combat;
 pub mod loot;
 pub mod resist;
@@ -26,6 +28,9 @@ use crate::LodSerialise;
 /// All per-variant stats for one monster from monsters.txt.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonsterStats {
+    /// DSFT action lengths joined at game-data load, in engine ticks.
+    #[serde(skip)]
+    pub(crate) animation_ticks: [u16; 3],
     pub id: u16,
     /// Display name shown in game (e.g. "Archer", "Hobgoblin"). Column 2.
     pub display_name: String,
@@ -53,8 +58,8 @@ pub struct MonsterStats {
     pub speed: u16,
     /// Attack recovery in MM6 ticks. Column 14.
     pub recovery: u16,
-    /// Preferred target class (0 = any). Column 15.
-    pub preferred_target: u8,
+    /// Raw target preference list or attack count. Column 15.
+    pub preferred_target: String,
     /// Bonus attack effect code (disease, paralyse, etc.). Column 16.
     pub bonus_type: String,
     /// Attack 1 damage type ("Phys", "Fire", "Cold", …). Column 17.
@@ -131,6 +136,7 @@ impl MonsterStatsTable {
             }
 
             let stats = MonsterStats {
+                animation_ticks: [0; 3],
                 id: col_u16(&rec, 0),
                 display_name: display.to_string(),
                 level: col_u8(&rec, 3),
@@ -145,7 +151,7 @@ impl MonsterStatsTable {
                 hostile_type: col_u8(&rec, 12),
                 speed: col_u16(&rec, 13),
                 recovery: col_u16(&rec, 14),
-                preferred_target: col_u8(&rec, 15),
+                preferred_target: col_str(&rec, 15),
                 bonus_type: col_str(&rec, 16),
                 atk1_type: col_str(&rec, 17),
                 atk1_damage: col_str(&rec, 18),
@@ -190,20 +196,18 @@ impl MonsterStatsTable {
 
     /// Aggro detection radius in MM6 world units from hostile_type.
     /// hostile_type 0 = passive; higher = longer sight range.
-    /// Tile size is 512 units; values are ~5/8/10/13 tiles.
     pub fn aggro_range_for_hostile_type(hostile_type: u8) -> f32 {
         match hostile_type {
-            0 => 0.0,
-            1 => 2560.0,
-            2 => 4096.0,
-            3 => 5120.0,
-            _ => 6656.0,
+            0 => 0.,
+            1 => behavior::MELEE,
+            2 => 1024.,
+            3 => 2560.,
+            _ => behavior::PURSUIT,
         }
     }
 
-    /// Attack recovery in seconds.
     pub fn recovery_secs_for(recovery_ticks: u16) -> f32 {
-        (recovery_ticks as f32 / 26.0).max(0.5)
+        behavior::recovery(recovery_ticks, false, false)
     }
 
     pub fn key(&self, prefix: &str, variant: u8) -> String {

@@ -40,6 +40,8 @@ pub const DAMAGED: u8 = 24;
 /// Resolved once per actor. No localized names or sprite roots are used as keys.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Combat {
+    pub gear_attack: Option<crate::save::inventory::equipment::gear_attack::GearAttack>,
+    pub spell: Option<super::casting::MonsterSpell>,
     pub treasure: super::loot::Treasure,
     pub(super) armor: i16,
     pub(super) resistances: [u8; 6],
@@ -48,8 +50,12 @@ pub struct Combat {
     level: u8,
     pub undead: bool,
     bonus: Option<super::bonus::Bonus>,
-    primary: Option<Attack>,
-    secondary: Option<Attack>,
+    pub(super) primary: Option<Attack>,
+    pub recovery: u16,
+    pub animation_ticks: [u16; 3],
+    pub patrol: f32,
+    pub preference: super::behavior::Preference,
+    pub(super) secondary: Option<Attack>,
     chance: u8,
 }
 
@@ -83,6 +89,15 @@ impl MonsterStats {
         let hostile = self.hostile_type != 0;
         Combat {
             treasure: super::loot::Treasure::parse(self),
+            gear_attack: crate::save::inventory::equipment::gear_attack::GearAttack::parse(
+                &self.bonus_type,
+                self.level,
+            ),
+            spell: super::casting::MonsterSpell::parse(&self.spell, self.atk2_chance),
+            recovery: self.recovery,
+            animation_ticks: self.animation_ticks,
+            patrol: super::behavior::patrol(&self.move_type),
+            preference: super::behavior::Preference::parse(&self.preferred_target),
             armor: self.armor_class,
             resistances: self.resistances(),
             experience: self.experience.max(0),
@@ -228,6 +243,7 @@ pub struct Hit {
 pub struct Missile {
     pub id: i16,
     hit: Hit,
+    pub preference: super::behavior::Preference,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -253,7 +269,8 @@ impl Attack {
                 _ => return None,
             },
         };
-        if name == "0" {
+        // 0x447f6b–0x447f89 maps unknown secondary missile tokens (Dagger) to zero.
+        if name == "0" || name.eq_ignore_ascii_case("dagger") {
             return Some(Self::Melee(hit));
         }
         let id = match name.to_ascii_lowercase().as_str() {
@@ -269,7 +286,11 @@ impl Attack {
             "rock" => 580,
             _ => return None,
         };
-        Some(Self::Projectile(Missile { id, hit }))
+        Some(Self::Projectile(Missile {
+            id,
+            hit,
+            preference: super::behavior::Preference::parse(&stats.preferred_target),
+        }))
     }
 
     /// Melee and the two physical-check projectile objects pass through
@@ -381,4 +402,78 @@ impl Combat {
         let defense = self.resistances[super::resist::Damage::Magic as usize];
         defense < 200 && roll % (30 + u64::from(self.level) + u64::from(defense)) < 30
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Choice {
+    Primary,
+    Secondary,
+    Spell,
+}
+impl Combat {
+    pub fn choose(self, can_cast: bool, mut next: impl FnMut() -> u64) -> Choice {
+        if can_cast && self.spell.is_some_and(|s| s.selected(next())) {
+            Choice::Spell
+        } else if self.chance > 0 && next() % 100 < self.chance.into() && self.secondary.is_some() {
+            Choice::Secondary
+        } else {
+            Choice::Primary
+        }
+    }
+    pub fn weapon(self, choice: Choice) -> Option<Attack> {
+        match choice {
+            Choice::Primary => self.primary,
+            Choice::Secondary => self.secondary,
+            Choice::Spell => None,
+        }
+    }
+    pub fn windup(self, choice: Choice) -> f32 {
+        let missile = !matches!(self.weapon(choice), Some(Attack::Melee(_)));
+        let ticks = match self.animation_ticks[usize::from(missile)] {
+            0 => self.animation_ticks[0],
+            n => n,
+        };
+        f32::from(ticks) / crate::save::character::RECOVERY_PER_SECOND
+    }
+}
+
+#[test]
+#[ignore = "uses the installed MM6 monster records"]
+fn installed_enemy_choices_cover_all_profiles() {
+    let assets = crate::assets::test_lod().unwrap();
+    let data = assets.data();
+    let mut totals = [0; 4];
+    for stats in data.monsters.entries.values() {
+        let combat = stats.combat();
+        if combat.hostile {
+            assert!(combat.primary.is_some(), "{}", stats.display_name);
+            totals[0] += 1;
+        }
+        if stats.atk2_damage != "0" {
+            assert!(
+                combat.secondary.is_some(),
+                "{} {}",
+                stats.display_name,
+                stats.atk2_damage
+            );
+            totals[1] += 1;
+        }
+        if stats.bonus_type != "0" {
+            assert!(
+                combat.bonus.is_some() ^ combat.gear_attack.is_some(),
+                "{}",
+                stats.bonus_type
+            );
+            totals[2] += 1;
+        }
+        if combat.spell.is_some() {
+            totals[3] += 1;
+        }
+    }
+    assert_eq!(totals, [164, 39, 93, 55]);
+    let archer = data.monsters.get("Archer", 3).unwrap().combat();
+    assert_eq!(archer.choose(true, || 39), Choice::Spell);
+    let mut rolls = [40, 29].into_iter();
+    assert_eq!(archer.choose(true, || rolls.next().unwrap()), Choice::Secondary);
+    assert_eq!(archer.choose(false, || 30), Choice::Primary);
 }

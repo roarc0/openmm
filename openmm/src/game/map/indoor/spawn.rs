@@ -367,7 +367,7 @@ pub(crate) fn monster_params(
         move_speed: mon.move_speed as f32,
         sound_ids: mon.sound_ids,
         tether_distance: mon.tether_distance as f32,
-        attack_range: mon.to_hit_radius as f32,
+        attack_range: mon.radius as f32,
         aggro_range: mon.aggro_range,
         recovery_secs: mon.recovery_secs,
         can_fly: mon.can_fly,

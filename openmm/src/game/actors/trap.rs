@@ -124,6 +124,14 @@ pub(super) fn landed(
                 continue;
             }
             affected.fill(true);
+        } else if let Some(preference) = bolt.monster {
+            let party_data = std::array::from_fn(|i| {
+                let c = &save.party.characters[i];
+                (c.class, c.sex, party.members[i].conditions)
+            });
+            if let Some(i) = preference.target(party_data, rng.next_u64()) {
+                affected[i] = true;
+            }
         } else {
             // Non-area trap arrivals are emitted only on party contact.
             let mut candidates = party
@@ -139,6 +147,15 @@ pub(super) fn landed(
         }
         for (i, hit) in affected.into_iter().enumerate() {
             if !hit || !SaveCharacter::can_receive_healing(party.members[i].conditions) {
+                continue;
+            }
+            if bolt.paralyzes() {
+                let member = &mut party.members[i];
+                let c = save.party.protected(i, now);
+                if c.fails_magic_save(data.growth.as_ref(), rng.next_u64()) {
+                    member.conditions |= 1 << 12;
+                    save.party.characters[i].sync_conditions(member.conditions, now);
+                }
                 continue;
             }
             let raw = bolt.damage(party.members[i].hp, || rng.next_u64());

@@ -89,7 +89,29 @@ impl StaticGameData {
     pub fn load(assets: &Assets) -> Result<Self, Box<dyn Error>> {
         let dsft = crate::assets::dsft::DSFT::load(assets)?;
         let monlist = crate::assets::dmonlist::MonsterList::load(assets)?;
-        let monsters_txt = crate::assets::monsters::MonsterStatsTable::load(assets)?;
+        let mut monsters_txt = crate::assets::monsters::MonsterStatsTable::load(assets)?;
+        // 0x404468, 0x403E5F and 0x4030BF read the first frame's group time.
+        let lengths: HashMap<_, _> = dsft
+            .frames
+            .iter()
+            .filter(|f| f.time_total > 0)
+            .filter_map(|f| {
+                Some((
+                    f.group_name()?.to_ascii_lowercase(),
+                    (f.time_total as u16).saturating_mul(8),
+                ))
+            })
+            .collect();
+        for desc in &monlist.monsters {
+            if let Some(stats) = monsters_txt.entries.get_mut(&desc.internal_name) {
+                stats.animation_ticks = [2, 3, 5].map(|index| {
+                    lengths
+                        .get(&desc.sprite_names[index].to_ascii_lowercase())
+                        .copied()
+                        .unwrap_or(0)
+                });
+            }
+        }
         let mapstats = crate::assets::mapstats::MapStats::load(assets)?;
         let ddeclist = crate::assets::ddeclist::DDecList::load(assets)?;
 
