@@ -1,3 +1,4 @@
+pub(super) mod actor_light;
 pub(crate) mod engine;
 pub(crate) mod flame;
 pub(crate) mod lighting;

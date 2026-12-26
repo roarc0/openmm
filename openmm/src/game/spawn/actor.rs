@@ -142,6 +142,7 @@ pub fn spawn_actor(
     let ent = commands
         .spawn((
             Name::new(entity_name),
+            bevy::mesh::MeshTag::new(0),
             Mesh3d(ctx.meshes.add(Rectangle::new(sw, sh))),
             MeshMaterial3d(states[0][0][0].clone()),
             Transform::from_translation(pos),

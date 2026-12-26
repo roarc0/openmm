@@ -23,7 +23,7 @@ impl Flame {
 }
 
 // One game minute lasts a second. Sample at 16 Hz and pause with the clock.
-fn sample(clock: &GameTime) -> u64 {
+pub(super) fn sample(clock: &GameTime) -> u64 {
     clock.ticks() / (TICKS_PER_MINUTE / 16)
 }
 

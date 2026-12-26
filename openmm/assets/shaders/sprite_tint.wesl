@@ -1,5 +1,6 @@
 import bevy_pbr::render::{
     pbr_bindings::{base_color_texture, base_color_sampler, material},
+    mesh_functions::get_tag,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, alpha_discard},
     forward_io::VertexOutput,
@@ -20,9 +21,6 @@ import bevy_pbr::render::pbr_functions::main_pass_post_lighting_processing;
 // Selection is per-material: `SpriteExtension::selflit` is surfaced as
 // `AsBindGroup::Data = u32` and turned into the `SPRITE_SELFLIT` shader def
 // in `MaterialExtension::specialize`, producing two pipeline variants.
-//
-// TODO: add point-light contribution from nearby torches/campfires in dungeons
-//       so sprites respond to indoor lighting rather than only the global ambient tint.
 struct SpriteGlobals {
     regular: vec4<f32>,
     selflit: vec4<f32>,
@@ -39,7 +37,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
 @if(SPRITE_SELFLIT)
     let tint = sprite_globals.selflit;
 @else
-    let tint = sprite_globals.regular;
+    var tint = sprite_globals.regular;
+
+@if(!SPRITE_SELFLIT) {
+    // Only actors carry a nonzero tag. Add light in linear color before
+    // multiplying by the sprite's albedo, without changing its cutout or opacity.
+    let warmth = f32(get_tag(in.instance_index)) / 255.0;
+    tint += vec4<f32>(0.32, 0.175, 0.065, 0.0) * warmth;
+}
 
     var smooth_edges = false;
     var distant = 0.0;

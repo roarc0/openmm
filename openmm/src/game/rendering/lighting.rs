@@ -70,6 +70,12 @@ pub struct LightingPlugin;
 impl Plugin for LightingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LightingState>()
+            .add_systems(
+                PostUpdate,
+                super::actor_light::illuminate
+                    .after(bevy::camera::visibility::VisibilitySystems::CheckVisibility)
+                    .run_if(in_state(GameState::Game)),
+            )
             .init_resource::<crate::game::map::model_textures::ModelTextures>()
             .add_systems(
                 PostUpdate,

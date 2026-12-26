@@ -87,6 +87,13 @@ without MSAA. Flames and additive effects keep their existing materials.
 Changing lighting updates the shared sprite uniform without rebuilding
 the materials.
 
+Enhanced lighting gives visible NPCs and monsters a warm tint from the
+party torch, animated flames and active indoor lights. Each actor considers
+the two strongest nearby sources within 1,500 units. Walls and moving door
+panels block their contributions. The game samples light intensity at the
+same 16 Hz cadence as flames and sends a single value through Bevy's
+mesh tag, so actors can share animation materials. Classic clears the tint.
+
 Sun shadows use two cascades with a split at 1,600 world units and the
 existing 10,000-unit maximum distance.
 Profiles leave the HUD, controls, reflective water, SSAO and other independent
