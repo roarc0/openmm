@@ -10,7 +10,7 @@ Record layout is size byte, little-endian u16 event ID, byte step, byte opcode, 
 
 **Labels repeat.** The scan found 2,133 distinct (file, event, step) keys with more than one record. CD1 event 1 step 0 carries Hint, MazeInfo and SetDoorState. A dictionary mapping step to just one action loses information. Separate passive metadata and registration from executable instructions. Retain source order and test branch entry into a repeated label.
 
-Current implementation lives in `openmm-data/src/assets/{evt/mod.rs,event_enums.rs}` and `openmm/src/game/{events/scripting,state/variables.rs}`. The dispatcher has a program counter and a 500-iteration safety bound. Several handlers only log or manipulate UI state. An enum variant by itself gives no evidence that the game effect runs.
+Current implementation lives in `openmm-data/src/assets/{evt/mod.rs,event_enums.rs}` and `openmm/src/game/{events/scripting,state/variables.rs}`. The dispatcher has a program counter and a 500-iteration safety bound. Check the [runtime audit](#runtime-audit) for remaining limitations. An enum variant by itself gives no evidence that the game effect runs.
 
 ## Decoder checks
 
@@ -30,7 +30,7 @@ The decoder now retains all **565 previously lost instructions**. The following 
 - [ ] **2B** has seven bytes. T7 event 1 uses skill 26 (Perception), raw mastery 0, threshold 8 and jump 4. Decode the full signed threshold after the mastery byte. Compare 7 and 8, normal and higher mastery. Zero accepts any mastery. One and two test individual mastery bits.
 - [ ] **0A** has independent effect and switch bytes. OUTC1 211 is 00 01 and OUTD3 203 is 01 00. **0D** carries a visibility byte before the sprite name. Verify invisible replacements.
 - [ ] **06** retains pitch, vertical velocity and the two transition bytes before the filename. Test a literal 0 destination, a same-map teleport, fall momentum, cancelled entrance and a different map.
-- [ ] **22** carries motion, multiplicity and random-angle controls beyond position. Resolve the correct MM6 object namespace. **03** includes coordinates in addition to the sound ID.
+- [ ] **22** carries motion, multiplicity and random-angle controls beyond position. See [C14](checks.md#c14) for object resolution and remaining physics checks. **03** includes coordinates in addition to the sound ID.
 - [ ] **19** now samples weighted destinations. Verify padding, repeated targets, branch weights and the all-zero case.
 - [x] STR decoding preserves empty slots and Windows-1252 characters. Use the archive decoder instead of locating an arbitrary zlib signature inside a useful payload.
 - [ ] Check whether ZNWC 71 and D09 21 and 39 are reached in play. [C05](checks.md#c05) establishes that the dispatcher advances past Cmd14, Cmd1B and Cmd1C.
@@ -85,8 +85,18 @@ PlaySound (0x03, executable 0x43df77) supplies two signed map coordinates. At 0x
 
 ### Decoration scripts
 
-Clicks and Telekinesis carry the source billboard index through the global script and prompt continuation. All 41 ChangeEvent commands occur in GLOBAL.EVT. A zero replacement hides the source. Nonzero replacements change its next script. OpenMM saves selectors and SetSprite overrides per map and source slot, so outdoor lazy spawning and checkpoint reloads can restore them. A named replacement uses its first resolved frame, scale and alpha mask. The 22 visibility-only commands preserve the previous image. See [C11](checks.md#c11) for executable addresses and limits.
+Clicks and Telekinesis carry the source billboard index through the global script and prompt continuation. All 41 ChangeEvent commands occur in GLOBAL.EVT. A zero replacement hides the source. Nonzero replacements change its next script. OpenMM saves selectors and SetSprite overrides per map and source slot, so outdoor lazy spawning and checkpoint reloads can restore them. A named replacement uses the map decoration spawner for animation, lighting and collision. The 22 visibility-only commands preserve the previous image. See [C11](checks.md#c11) for executable addresses and limits.
 
 ### Weather
 
 OUTC1 211 enables viewport snow. OUTD3's selector 1 leaves the state unchanged. A single transparent mesh animates 700 flakes in the vertex shader. Map exit clears snow. Motion, size and opacity are approximations. See [C13](checks.md#c13).
+
+### Summoned objects
+
+[SummonObject](checks.md#c14) feeds the EVT position, speed, count and angular mode into the projectile simulation. It uses DOBJLIST gravity flags, descriptor duration and level collision. CD2 events 35 and 36 create collectible swords. Picking one up uses the party inventory and leaves the object in place if full. ZNWC type 36 is logged and skipped. Uncollected drops do not yet survive map unload or a checkpoint. Verify gravity, bouncing, particle trails, impact damage and the original null-descriptor result in play.
+
+### Runtime audit
+
+The [43 installed opcodes](opcodes.md) all have a dispatch path or a documented reason to advance without an effect. Hint and MazeInfo supply metadata. Timer and load markers register continuations. The nine records across 0x14, 0x1B and 0x1C follow the original advance-only branch [C05](checks.md#c05). Remaining explicit stub warnings such as StopAnimation, NPCSetItem and date timers refer to variants outside this MM6 dispatch table.
+
+Execution coverage remains partial. Prioritize a matched quest and dungeon run, then compare variable selectors, spell impacts, animated and fluid face changes, outdoor collision and native map deltas. Keep the 14,477-record decoder regression separate from gameplay verification.

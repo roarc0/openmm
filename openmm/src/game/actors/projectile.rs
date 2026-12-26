@@ -57,6 +57,7 @@ fn active(ui: Res<UiState>, layers: Res<ScreenLayers>) -> bool {
 #[derive(Clone, Copy)]
 pub(crate) enum Payload {
     Monster(Missile, i16),
+    Object(Vec3),
     Trap(openmm_data::assets::spells::trap::Bolt),
     Spell(impact::Shot),
     Arrow(strike::Blow),
@@ -101,6 +102,82 @@ pub(crate) fn launch(commands: &mut Commands, data: &GameData, id: i16, from: Ve
     ));
 }
 
+#[derive(Component)]
+pub(crate) struct DropItem {
+    pub item: u16,
+    pub radius: f32,
+}
+
+// 0x42AB34 draws azimuth and elevation independently. The nonrandom
+// branch always passes one quarter turn for elevation.
+fn direction(random: bool, roll: &mut impl FnMut(usize) -> usize) -> Vec3 {
+    if !random {
+        return Vec3::Y;
+    }
+    let unit = std::f32::consts::TAU / 2048.;
+    let (sy, cy) = (roll(2048) as f32 * unit).sin_cos();
+    let (sp, cp) = ((256 + roll(512) / 2) as f32 * unit).sin_cos();
+    Vec3::new(cy * cp, sp, -sy * cp)
+}
+
+pub(crate) fn summon(
+    commands: &mut Commands,
+    event: &openmm_data::evt::GameEvent,
+    data: &GameData,
+    mut roll: impl FnMut(usize) -> usize,
+) {
+    use openmm_data::assets::dobjlist::ObjectDescFlags as Flags;
+    let openmm_data::evt::GameEvent::SummonObject {
+        object_type,
+        x,
+        y,
+        z,
+        speed,
+        count,
+        random_angle,
+    } = *event
+    else {
+        return;
+    };
+    let id = object_type as i16;
+    let Some(obj) = data.projectiles.get(id) else {
+        warn!("SummonObject: missing DOBJLIST entry {id}");
+        return;
+    };
+    let start = crate::game::map::coords::mm6_position_to_bevy(x, y, z).into();
+    let item = if obj.flags.contains(Flags::NO_PICKUP) {
+        None
+    } else {
+        data.items_table
+            .as_ref()
+            .and_then(|items| items.items.iter().find(|i| i.sprite_index == id as u16 && i.id != 0))
+            .map(|i| i.id)
+    };
+    for _ in 0..count {
+        let heading = direction(random_angle != 0, &mut roll);
+        let mut entity = commands.spawn((
+            InGame,
+            Transform::from_translation(start),
+            Visual {
+                id,
+                incoming: false,
+                age: 0.,
+            },
+            Flight {
+                heading,
+                remaining: f32::INFINITY,
+                payload: Payload::Object(heading * speed as f32),
+            },
+        ));
+        if let Some(item) = item {
+            entity.insert(DropItem {
+                item,
+                radius: f32::from(obj.radius),
+            });
+        }
+    }
+}
+
 fn contact(start: Vec3, dir: Vec3, center: Vec3, radius: f32) -> Option<f32> {
     let delta = center - start;
     let along = dir.dot(delta);
@@ -117,7 +194,7 @@ fn advance(
     time: Res<Time>,
     assets: Res<GameAssets>,
     settings: Res<PlayerSettings>,
-    mut shots: Query<(Entity, &mut Transform, &mut Visual, Option<&mut Flight>)>,
+    mut shots: Query<(Entity, &mut Transform, &mut Visual, Option<&mut Flight>, Has<DropItem>)>,
     actors: Query<(Entity, &Actor, &GlobalTransform)>,
     player: Query<&Transform, (With<Player>, Without<Visual>)>,
     mut walls: Option<ResMut<OccluderFaces>>,
@@ -127,20 +204,38 @@ fn advance(
     mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
 ) {
     let table = &assets.data().projectiles;
-    for (entity, mut tf, mut visual, flight) in &mut shots {
+    for (entity, mut tf, mut visual, flight, drop_item) in &mut shots {
         let Some(obj) = table.get(visual.id) else {
             commands.entity(entity).despawn();
             continue;
         };
         visual.age += time.delta_secs();
         let Some(mut f) = flight else {
-            if visual.age >= obj.seconds() {
+            if !drop_item && visual.age >= obj.seconds() {
                 commands.entity(entity).despawn();
             }
             continue;
         };
         let start = tf.translation;
-        let step = f.remaining.min(f32::from(obj.speed) * time.delta_secs());
+        let dt = time.delta_secs();
+        let scripted = matches!(f.payload, Payload::Object(_));
+        let step = if let Payload::Object(ref mut velocity) = f.payload {
+            use openmm_data::assets::dobjlist::ObjectDescFlags as Flags;
+            let acceleration = if obj.flags.contains(Flags::NO_GRAVITY) {
+                Vec3::ZERO
+            } else {
+                Vec3::NEG_Y * settings.gravity
+            };
+            let delta = (*velocity + acceleration * (dt * 0.5)) * dt;
+            *velocity += acceleration * dt;
+            f.heading = delta.normalize_or_zero();
+            if obj.flags.contains(Flags::TEMPORARY) && visual.age >= obj.seconds() {
+                f.remaining = 0.;
+            }
+            delta.length()
+        } else {
+            f.remaining.min(f32::from(obj.speed) * dt)
+        };
         let mut length = step;
         if let Some(walls) = &mut walls
             && step > 0.
@@ -165,6 +260,7 @@ fn advance(
         let mut target = None;
         let mut party_hit = false;
         let radius = f32::from(obj.radius);
+        // Raw EVT objects have no caster or target.
         if visual.incoming {
             if let Ok(p) = player.single()
                 && let Some(t) = contact(start, f.heading, p.translation, settings.collision_radius + radius)
@@ -173,7 +269,7 @@ fn advance(
                 party_hit = true;
                 length = t;
             }
-        } else {
+        } else if !scripted {
             for (id, actor, at) in &actors {
                 if !actor.hostile || actor.hp <= 0 {
                     continue;
@@ -191,13 +287,19 @@ fn advance(
         if !party_hit && target.is_none() && length >= step && f.remaining > 0. {
             continue;
         }
+        if drop_item {
+            tf.translation.y += f32::from(obj.height) * 0.5;
+            commands.entity(entity).remove::<Flight>();
+            continue;
+        }
         if (party_hit || target.is_some())
             && let Some(sound_id) = obj.impact_sound()
             && let Some(output) = sounds.as_mut()
         {
             output.write(PlayUiSoundEvent { sound_id });
         }
-        if party_hit || !visual.incoming || matches!(f.payload,Payload::Trap(b) if b.radius().is_some()) {
+        if !scripted && (party_hit || !visual.incoming || matches!(f.payload,Payload::Trap(b) if b.radius().is_some()))
+        {
             arrived.write(Arrival {
                 payload: f.payload,
                 target,
@@ -235,6 +337,26 @@ fn render(
             continue;
         };
         let frames = cache.entry((v.id, v.incoming)).or_insert_with(|| {
+            // Flare has no DSFT art. Its particle color and radius are in DOBJLIST.
+            if obj.sft_index == 0
+                && obj
+                    .flags
+                    .contains(openmm_data::assets::dobjlist::ObjectDescFlags::TRAIL_PARTICLES)
+            {
+                let pixels = image::RgbaImage::from_fn(32, 32, |x, y| {
+                    let d = Vec2::new(x as f32 - 15.5, y as f32 - 15.5).length() / 16.;
+                    let opacity = (1. - d).max(0.);
+                    image::Rgba([obj.particle_r, obj.particle_g, obj.particle_b, (255. * opacity) as u8])
+                });
+                let mut mat = unlit_billboard_material(images.add(rgba8_to_bevy_image(pixels)), true);
+                mat.base.alpha_mode = AlphaMode::Add;
+                let size = 2. * f32::from(obj.radius);
+                return vec![Frame {
+                    mesh: meshes.add(Rectangle::new(size, size)),
+                    material: materials.add(mat),
+                    ticks: 1,
+                }];
+            }
             obj.frames(&data.dsft)
                 .iter()
                 .filter_map(|f| {
@@ -396,4 +518,75 @@ fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
     assert!(characters.iter().all(|c| (32..=47).contains(&c.hp)));
     assert_eq!(characters.each_ref().map(|c| (c.sp, c.recovery_delay)), before);
     assert_eq!(app.world().resource::<Messages<Reaction>>().len(), 4);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 maps, object and item tables"]
+fn campaign_object_bursts_use_evt_speeds_and_drop_cd2_items() {
+    use openmm_data::evt::GameEvent;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut world = World::new();
+    let mut total = 0;
+    let mut missing = Vec::new();
+    for file in assets.assets().files_in("games").unwrap() {
+        let name = file.to_lowercase();
+        let Some((stem, "odm" | "blv")) = name.rsplit_once('.') else {
+            continue;
+        };
+        let evt = openmm_data::EvtFile::parse(assets.assets(), stem).unwrap();
+        for step in evt.events.values().flatten() {
+            if let GameEvent::SummonObject { object_type, .. } = step.event {
+                total += 1;
+                if assets.data().projectiles.get(object_type as i16).is_none() {
+                    missing.push((stem.to_owned(), object_type));
+                }
+                summon(&mut world.commands(), &step.event, assets.data(), |_| 0);
+            }
+        }
+    }
+    world.flush();
+    assert_eq!(total, 45);
+    assert_eq!(missing, [("znwc".to_string(), 36)]);
+    assert_eq!(world.query::<&Flight>().iter(&world).count(), 160);
+    let mut drops = world.query::<(&DropItem, &Transform, &Flight)>();
+    assert_eq!(drops.iter(&world).count(), 2);
+    for (item, tf, f) in drops.iter(&world) {
+        assert_eq!(item.item, 1);
+        assert_eq!(tf.translation.y, 320.);
+        assert_eq!(tf.translation.z, -14144.);
+        assert!(matches!(f.payload,Payload::Object(v) if v==Vec3::Y*10.));
+    }
+    use bevy::ecs::system::RunSystemOnce;
+    world.insert_resource(assets);
+    world.init_resource::<Assets<Image>>();
+    world.init_resource::<Assets<Mesh>>();
+    world.init_resource::<Assets<SpriteMaterial>>();
+    world.run_system_once(render).unwrap();
+    let mut missing = world
+        .query_filtered::<&Visual, Without<Mesh3d>>()
+        .iter(&world)
+        .map(|v| v.id)
+        .collect::<Vec<_>>();
+    missing.sort_unstable();
+    missing.dedup();
+    assert!(missing.is_empty(), "{missing:?}");
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(50));
+    world.insert_resource(time);
+    world.init_resource::<PlayerSettings>();
+    world.init_resource::<Messages<Arrival>>();
+    let straight = world
+        .query::<(Entity, &Visual, &Transform, &Flight)>()
+        .iter(&world)
+        .find(|(_, v, _, f)| v.id == 1050 && matches!(f.payload,Payload::Object(v) if v==Vec3::Y*1000.))
+        .map(|(id, _, tf, _)| (id, tf.translation))
+        .unwrap();
+    world.run_system_once(advance).unwrap();
+    assert_eq!(
+        world.get::<Transform>(straight.0).unwrap().translation,
+        straight.1 + Vec3::Y * 50.
+    );
+    assert!(world.resource::<Messages<Arrival>>().is_empty());
+    let dir = direction(true, &mut |_| 0);
+    assert!((dir - Vec3::new(1., 1., 0.).normalize()).length() < 0.0001);
 }

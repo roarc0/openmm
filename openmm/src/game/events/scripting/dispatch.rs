@@ -739,10 +739,8 @@ pub(crate) fn process_events(
                 event_handlers::play_ui_sound_named("Quest", audio.sound_manager.as_deref(), &mut audio.ui_sound);
                 info!("GiveItem: id={} str={} type={}", item_id, strength, item_type);
             }
-            GameEvent::SummonObject {
-                object_type, x, y, z, ..
-            } => {
-                stub_event!("SummonObject", "type={object_type} at ({x},{y},{z})");
+            GameEvent::SummonObject { .. } => {
+                crate::game::actors::projectile::summon(&mut commands, event, game_assets.data(), |n| random.index(n))
             }
             GameEvent::RemoveItems { item_id, count } => {
                 info!("RemoveItems: id={} cnt={}", item_id, count);

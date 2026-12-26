@@ -2,7 +2,7 @@
 
 [Project goals](README.md) · [Decision log](decisions.md) · [MM6 mechanics](mm6/README.md) · [Checks and reproduction](mm6/checks.md) · [Engineering tasks](todo.md)
 
-**Gameplay review at `2111f1e` with the `76cef38` data fixes integrated.** VI has a playable subset. No whole gameplay system has a recorded matched playthrough here. The strongest evidence is for [four narrow rules](mm6/checks.md#c01). VII and VIII are planned separately. The next useful milestone is a repeatable trip from New Sorpigal through Goblinwatch and back, including quitting the process.
+**Gameplay review at `2111f1e` with an [event audit](mm6/events.md#runtime-audit) on the `4736d79` baseline.** VI has a playable subset. No whole gameplay system has a recorded matched playthrough here. The strongest evidence is for [four narrow rules](mm6/checks.md#c01). VII and VIII are planned separately. The next useful milestone is a repeatable trip from New Sorpigal through Goblinwatch and back, including quitting the process.
 
 ## Reading and updating this page
 
@@ -27,7 +27,7 @@ START | Verified | [C01](mm6/checks.md#c01) initial resources and time, [C02](mm
 SKILL | Verified | [C04](mm6/checks.md#c04) learned skill cost, mastery preservation and rank cap | Track acquisition and promotion separately under PARTY.
 DATA | Partial | [LOD inventory and edition](mm6/evidence.md), maps, tables and sprites read from disk | Test duplicate names, truncated payloads and edition differences without losing unknown bytes.
 EVT | Tested | [C05](mm6/checks.md#c05) reproduces all 14,477 command payloads from typed fields across 43 opcodes | Repeat the corpus check on each parser change.
-SCRIPT | Partial | [Dispatch](mm6/events.md) and [map timer tests](mm6/checks.md#c08) | Compare effects separately, including [refill catch-up](mm6/checks.md#c12) and spell damage. Verify [map effects](mm6/checks.md#c09), [summons](mm6/checks.md#c10) and [decoration replacements](mm6/checks.md#c11) in play.
+SCRIPT | Partial | [Dispatch](mm6/events.md) and [map timer tests](mm6/checks.md#c08) | Compare effects separately, including [refill catch-up](mm6/checks.md#c12) and spell damage. Verify [map effects](mm6/checks.md#c09), [summons](mm6/checks.md#c10), [decoration replacements](mm6/checks.md#c11), [snow](mm6/checks.md#c13) and [object bursts](mm6/checks.md#c14) in play.
 SAVE | Tested | [C06](mm6/checks.md#c06) local checkpoint and source preservation | Verify native DDM/DLV deltas, doors, overlays, beacons and original-engine readback on copies. See [persistence](mm6/persistence.md).
 TIME | Partial | [Calendar](mm6/world.md), rest, waiting, training and clock jumps | Measure seconds per game minute, pause, midnight, travel, interrupted rest and respawn.
 QUEST | Partial | [Branch catalogs](mm6/events.md), journal labels and variable dispatch | Run the letter case above, including a failed condition and duplicate reward check.

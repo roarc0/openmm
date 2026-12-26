@@ -142,3 +142,9 @@ Run all_refill_timers_check_previous_visit_and_resume_once against the installed
 ## C13
 
 **Weather.** At 0x43D835–0x43D84A MM6.exe ignores nonzero effect selectors and stores the second byte as a boolean at 0x61A96C. Outdoor loading clears it at 0x469D8E. The draw gate at 0x4A7A10 checks that flag at offset 0xFA4 of 0x6199C8. The loop at 0x4A75D0 starts at 700. Test only_weather_selector_zero_changes_snow exercises both installed commands and the mesh size. Visual comparison remains open.
+
+## C14
+
+**SummonObject.** At 0x43D050 the dispatcher calls 0x42AA10. The lookup at 0x42AA94 compares the low word of the requested type against DOBJLIST +0x20 with a 52-byte stride. A miss selects index zero, the null descriptor in this installation. At 0x42AAED the pickup branch checks bit 0x10 before scanning the item table. At 0x42AB34–0x42ABB4 each random launch draws yaw modulo 2048 and pitch 256 + floor((rand modulo 512) / 2). The fixed branch uses yaw zero and pitch 512. The angle constants are initialized at 0x445200–0x44521E.
+
+Run campaign_object_bursts_use_evt_speeds_and_drop_cd2_items. The 45 commands include one unavailable descriptor, ZNWC type 36. The other 44 produce 160 entities. The test checks CD2's two pickup IDs and heights, fixed and random direction, render mesh creation and 50 ms of straight flight at the scripted speed. Type 1000 has a particle trail flag and no sprite group. OpenMM draws a glow using the descriptor radius and RGB. A mesh check cannot establish visual parity.

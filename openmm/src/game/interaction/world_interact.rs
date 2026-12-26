@@ -64,6 +64,12 @@ pub(crate) fn world_interact_system(
     gamepads: Query<&Gamepad>,
     cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
     mut params: WorldInteractParams,
+    drops: Query<(Entity, &crate::game::actors::projectile::DropItem, &GlobalTransform)>,
+    mut commands: Commands,
+    mut save: ResMut<crate::game::save::ActiveSave>,
+    mut world: ResMut<crate::game::state::WorldState>,
+    party: Res<crate::game::player::party::Party>,
+    assets: Res<crate::assets::GameAssets>,
 ) {
     let Ok((cam_global, _)) = params.camera_query.single() else {
         return;
@@ -90,6 +96,7 @@ pub(crate) fn world_interact_system(
 
     // Find the single nearest hit across all interactable types.
     enum Hit {
+        Item(Entity, u16),
         Face(u16, Option<String>),
         /// Carries (event_id, billboard_index, display_name)
         Decoration(u16, Option<u16>, usize, Option<String>),
@@ -212,8 +219,31 @@ pub(crate) fn world_interact_system(
         }
     }
 
+    for (entity, item, tf) in &drops {
+        let offset = tf.translation() - origin;
+        let t = dir.dot(offset);
+        if t > 0.
+            && t < MAX_INTERACT_RANGE
+            && t < occluder_t
+            && (offset - dir * t).length_squared() <= item.radius.powi(2)
+            && nearest.as_ref().is_none_or(|n| t < n.0)
+        {
+            nearest = Some((t, Hit::Item(entity, item.item)));
+        }
+    }
     let now = params.time.elapsed_secs_f64();
     match nearest {
+        Some((_, Hit::Item(entity, id))) => {
+            if crate::game::events::scripting::progress::give(
+                &mut save,
+                &mut world.game_vars,
+                &party,
+                &assets,
+                id.into(),
+            ) {
+                commands.entity(entity).despawn();
+            }
+        }
         Some((dist, Hit::Face(event_id, name))) => {
             if let Some(name) = name {
                 params.ui.footer.set_status(&name, 2.0, now);

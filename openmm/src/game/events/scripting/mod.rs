@@ -3,7 +3,7 @@
 mod control_flow;
 pub(crate) mod decorations;
 pub(crate) mod dispatch;
-mod progress;
+pub(crate) mod progress;
 mod prompt;
 mod queue;
 mod summons;

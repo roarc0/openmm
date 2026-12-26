@@ -15,7 +15,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 07 | OpenChest | 361 | 1 | CD1 30 | index8 | Bind the exact chest instance and trap
 08 | FaceExpression | 47 | 2 | D05 25 | player8, frame8 | Two-byte records retained, verify selected member
 09 | DamagePlayer | 123 | 6 | D04 27 | player8, type8, amount32 | Decode six-byte records. Check target and resistance against D04
-0A | SetSnow | 2 | 2 | OUTC1 211 | effect8, on8 | Use second byte for the switch
+0A | SetSnow | 2 | 2 | OUTC1 211 | effect8, on8 | Selector zero uses second byte [C13](checks.md#c13)
 0B | SetTexture | 215 | 10, 11, 12, 13, 14 | CD2 45 | face32, name | Update all matching faces and persist
 0C | SetTextureOutdoors | 12 | 15 | OUTB2 211 | model32, face32, name | Use MM6 outdoor texture handler
 0D | SetSprite | 97 | 7, 11, 12, 13, 14 | CD1 59 | id32, visibility8, name | Apply visibility and replacement name
@@ -24,7 +24,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 10 | Add | 1076 | 5 | CD1 18 | var8, value32 | Apply correct numeric or membership operation
 11 | Subtract | 326 | 5 | CD1 8 | var8, value32 | Consume exact item or clear bit where applicable
 12 | Set | 940 | 5 | CD1 59 | var8, value32 | Set value or insert membership
-13 | SummonMonsters | 272 | 15 | CD1 18 | pool8, tier8, count8, xyz | Covered by native operand tests
+13 | SummonMonsters | 272 | 15 | CD1 18 | pool8, tier8, count8, xyz | Map pools and tier [C10](checks.md#c10)
 14 | Cmd14 | 7 | 5 | ZNWC 71 | unknown32, unknown8 | [Dispatcher advances without reading operands](checks.md#c05)
 15 | CastSpell | 129 | 27 | CD1 70 | spell8, mastery8, skill8, from xyz, to xyz | Decode 27-byte records. Compare flight and area damage against CD1
 16 | SpeakNPC | 15 | 4 | D02 14 | npc32 | Resolve fixed or runtime actor and dialogue context
@@ -39,7 +39,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 1F | OnTimer | 42 | 10 | CD1 70 | 10-byte timer | Map clock dispatches continuations. Verify T4 hours, save phase and catch-up
 20 | SetLight | 312 | 5 | ORACLE 2 | light32, on8 | Switch native BLV slots and persist per-map overrides
 21 | SimpleMessage | 77 | 1 | CD1 64 | pad | Resume after the wait. Verify mouse dismissal and pagination
-22 | SummonObject | 45 | 22 | CD2 35 | type32, xyz, speed32, count8, random angle8 | Resolve MM6 object type and movement
+22 | SummonObject | 45 | 22 | CD2 35 | type32, xyz, speed32, count8, random angle8 | 44 resolved, ZNWC type 36 absent [C14](checks.md#c14)
 23 | ForPlayer | 359 | 1 | CD2 57 | target8 | Scope selection to invocation
 24 | GoTo | 362 | 1 | CD1 69 | step8 | Resolve by label within event
 25 | OnLoadMap | 59 | 1 | CD1 60 | pad | Run load handler at correct phase
@@ -47,7 +47,7 @@ Hex | Instruction | Records | Bytes | Example | Parameters | Acceptance or gap
 27 | SetNPCTopic | 132 | 9 | G1 | npc32, slot8, event32 | Persist topic replacement or removal
 28 | MoveNPC | 29 | 8 | G4 | npc32, house32 | Update residence, remove old link, handle zero
 29 | GiveItem | 80 | 6 | CD2 61 | strength8, type8, item32 | Generate or grant item with legal placement
-2A | ChangeEvent | 41 | 4 | G411 | new event32 | Apply to the triggering decoration
+2A | ChangeEvent | 41 | 4 | G411 | new event32 | Source slot and global redirect [C11](checks.md#c11)
 2B | CheckSkill | 1 | 7 | T7 1 | skill8, mastery8, level32, jump8 | Read full threshold and final jump byte
 
 ## Variable operands

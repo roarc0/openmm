@@ -90,7 +90,7 @@ pub(super) fn compare(
         _ => variables::evaluate_compare(vars, party, time, var, value),
     }
 }
-pub(super) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, value: i32) -> bool {
+pub(crate) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, value: i32) -> bool {
     let Ok(id) = u16::try_from(value) else { return false };
     let first = match party.active_target {
         openmm_data::enums::EvtTargetCharacter::Party => party.active,
