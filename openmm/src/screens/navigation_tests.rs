@@ -501,3 +501,16 @@ fn ending_movies_and_results_decode_from_the_installed_archives() {
         assert_eq!(result.size, (640., 480.));
     }
 }
+
+#[test]
+fn npc_reply_is_one_unpaged_message() {
+    let all = screens();
+    let elements = &all["npc_speak"].elements;
+    assert!(!elements.iter().any(|e| e.id() == "page"));
+    assert!(
+        elements
+            .iter()
+            .filter_map(|e| e.as_text())
+            .any(|t| t.source == "npc.greeting" && t.on_click.is_empty())
+    );
+}

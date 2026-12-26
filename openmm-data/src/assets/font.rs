@@ -55,6 +55,18 @@ pub struct Font {
     pixels: Vec<u8>,
 }
 
+// MM6 fonts index Windows-1252 bytes. The game tables have already been decoded to UTF-8.
+fn glyph_codes(text: &str) -> impl Iterator<Item = u8> + '_ {
+    text.chars().map(|ch| match ch {
+        '\0'..='\u{7f}' | '\u{a0}'..='\u{ff}' => ch as u8,
+        _ => {
+            let mut buf = [0; 4];
+            let (encoded, _, errors) = encoding_rs::WINDOWS_1252.encode(ch.encode_utf8(&mut buf));
+            if errors { b'?' } else { encoded[0] }
+        }
+    })
+}
+
 impl Font {
     /// Parse a font from decompressed .fnt data.
     pub fn parse(data: &[u8]) -> Result<Self, Box<dyn Error>> {
@@ -128,7 +140,7 @@ impl Font {
 
     /// Measure the width of a text string in pixels.
     pub fn measure(&self, text: &str) -> i32 {
-        text.bytes()
+        glyph_codes(text)
             .map(|ch| {
                 if self.has_glyph(ch) {
                     self.metrics[ch as usize].advance()
@@ -149,7 +161,7 @@ impl Font {
         let mut buf = vec![0u8; (total_w * total_h * 4) as usize];
 
         let mut cursor_x: i32 = 0;
-        for ch in text.bytes() {
+        for ch in glyph_codes(text) {
             let ch = if self.has_glyph(ch) { ch } else { b' ' };
             let m = &self.metrics[ch as usize];
 
@@ -254,6 +266,11 @@ mod tests {
     }
 
     #[test]
+    fn bitmap_text_indexes_characters_by_windows_1252() {
+        assert_eq!(glyph_codes("A–é…’").collect::<Vec<_>>(), [65, 150, 233, 133, 146]);
+    }
+
+    #[test]
     fn measure_text() {
         let data = make_test_font();
         let font = Font::parse(&data).unwrap();
@@ -297,4 +314,17 @@ mod tests {
         data[1] = 50;
         assert!(Font::parse(&data).is_err());
     }
+}
+
+#[test]
+#[ignore = "requires installed MM6 NPCText and Arrus"]
+fn npc_reply_374_uses_one_windows_dash_glyph() {
+    let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+    let table = crate::npctext::NpcTextTable::load(&assets).unwrap();
+    let text = &table.get(374).unwrap().text;
+    assert!(text.contains("you– your experiences"));
+    let font = assets.lod().font("arrus.fnt").unwrap();
+    assert_eq!(font.height, 19);
+    assert_eq!(font.measure("–"), font.metrics[0x96].advance());
+    assert_eq!(font.render_text("–", [255; 4]).0, 9);
 }

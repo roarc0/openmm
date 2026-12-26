@@ -234,3 +234,9 @@ At 0x4031B3–0x4034D6, Queen death sets Q202 and plays sound 997. Reactor death
 Run `cargo test --locked -p openmm --lib hive -- --include-ignored`. The two campaign tests spawn the installed bosses and inject duplicate lethal events. They check the doors, relocation, one set of reinforcements, early exit without the Queen, missing ritual at either decision, and HIVE 60 with the ritual in pack four. The success path checks item removal, award 36 and quest flags across checkpoints. Player attacks, actual escape and a continuous original playthrough remain separate checks.
 
 **Endings.** 0x43C357–0x43C3A4 dispatches special houses 600–602. At 0x4A6D54 the shared Comped movie leads to End_dome and End_seq1 on success or Planetxp on loss. Case 602 skips the acknowledgement. Run the installed `ending_` tests for decoding, routing, story text and score. Compare playback, sound, score layout and post-result destinations against a live original run. OpenMM currently returns to the world after victory and the menu after loss. It does not write a commemorative PCX.
+
+## NPC dialogue layout
+
+MM6.exe 0x497A2C–0x497B11 measures the reply in Arrus with a 458-pixel frame and 13-pixel inset. It adds seven pixels to the measured height and switches to Create when the top would pass y=8. Leather ends at y=352. The line advance is the font height minus three at 0x442EB8. The name uses Create at 0x49744E. The right-hand choices use Arrus in a 148-pixel column starting at x=483. The two paths at 0x4977DF and 0x43B9B2 divide the spare space in 174 pixels between visible choices and cap spacing at 32.
+
+Run `cargo test --workspace --lib npc_reply -- --include-ignored` with MM6 installed. NPCText 374 exercises the Windows-1252 en dash and 12-line reply. Entry 93 exercises the smaller font. The screen test uses two sample topics and checks their positions and the empty reply state. A matched live comparison of individual conversations is still pending.

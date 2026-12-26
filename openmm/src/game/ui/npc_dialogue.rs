@@ -31,7 +31,7 @@ impl Plugin for NpcDialoguePlugin {
             );
         app.add_systems(
             Update,
-            (swap_npc_portrait, wrap_dialogue)
+            swap_npc_portrait
                 .run_if(in_state(crate::GameState::Game))
                 .run_if(|ui: Res<UiState>| ui.mode == UiMode::NpcDialogue),
         );
@@ -53,29 +53,4 @@ fn swap_npc_portrait(portrait_res: Option<Res<NpcPortrait>>, mut query: Query<(&
             info!("NPC dialogue: swapped portrait texture");
         }
     }
-}
-
-fn wrap_dialogue(
-    profile: Option<ResMut<crate::game::actors::npc_dialogue::NpcProfile>>,
-    fonts: Res<crate::screens::fonts::GameFonts>,
-    mut last: Local<Option<(i32, String)>>,
-) {
-    let Some(mut profile) = profile else {
-        *last = None;
-        return;
-    };
-    if !profile.is_changed() && !fonts.is_changed() {
-        return;
-    }
-    let text = profile.greeting_text.as_deref().unwrap_or_default();
-    if !profile.is_added() && !fonts.is_changed() && last.as_ref().is_some_and(|(id, s)| *id == profile.id && s == text)
-    {
-        return;
-    }
-    let mut lines = Vec::new();
-    const WIDTH: i32 = 434;
-    super::journal::wrap(text, |s| fonts.measure(s, "smallnum") <= WIDTH, &mut lines);
-    *last = Some((profile.id, text.into()));
-    profile.lines = lines;
-    profile.page = 0;
 }

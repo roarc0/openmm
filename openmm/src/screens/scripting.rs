@@ -44,7 +44,6 @@ pub enum Action {
     Spell(super::spellbook::Command),
     DayTopic,
     Hire(crate::game::ui::npc_dialogue::hire::Command),
-    MoreDialogue,
     /// Close the active UI overlay and return to World mode.
     CloseWindow,
     /// Play a UI sound by dsounds name (e.g. "click", "spell_01").
@@ -185,7 +184,6 @@ pub fn parse_action(input: &str) -> Action {
     }
     match s {
         "DayTopic()" => return Action::DayTopic,
-        "MoreDialogue()" => return Action::MoreDialogue,
         "QuestLog()" => return Action::Journal(Section::Quests),
         "Autonotes()" => return Action::Journal(Section::Notes),
         "NextPage()" => return Action::TurnPage(1),

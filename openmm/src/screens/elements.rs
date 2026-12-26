@@ -706,6 +706,9 @@ pub(super) fn spawn_text_element(
         },
     ));
 
+    if screen_id == "npc_speak" {
+        entity.insert(super::dialogue::DialogueText);
+    }
     if !txt.on_click.is_empty() || !txt.on_hover.is_empty() || txt.hover_color.is_some() {
         entity.insert((ScreenButton, Interaction::None, BackgroundColor(Color::NONE)));
     }
@@ -722,13 +725,16 @@ pub(super) fn text_update(
     game_fonts: Res<GameFonts>,
     mut images: ResMut<Assets<Image>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    mut query: Query<(
-        &mut RuntimeText,
-        &mut ImageNode,
-        &mut Visibility,
-        &mut Node,
-        Option<&Interaction>,
-    )>,
+    mut query: Query<
+        (
+            &mut RuntimeText,
+            &mut ImageNode,
+            &mut Visibility,
+            &mut Node,
+            Option<&Interaction>,
+        ),
+        Without<super::dialogue::DialogueText>,
+    >,
 ) {
     let Ok(window) = windows.single() else { return };
     let win_w = window.width();

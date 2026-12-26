@@ -762,7 +762,7 @@ pub(super) fn process_pending_actions(
                         &mut actions,
                     );
                 }
-                Action::NpcTopic(_) | Action::DayTopic | Action::MoreDialogue => {
+                Action::NpcTopic(_) | Action::DayTopic => {
                     if !ui_action_set.p0().is_some_and(|ui| ui.mode == UiMode::NpcDialogue) {
                         continue;
                     }
@@ -776,7 +776,7 @@ pub(super) fn process_pending_actions(
                             .write(crate::game::ui::npc_dialogue::hire::Command::UseAbility);
                         continue;
                     }
-                    if npc.recruiting && !matches!(action, Action::MoreDialogue) {
+                    if npc.recruiting {
                         if matches!(action, Action::NpcTopic(0)) {
                             params
                                 .hire_commands
@@ -816,14 +816,7 @@ pub(super) fn process_pending_actions(
                             }
                         }
                         Action::DayTopic => npc.greeting_text = npc.day_text.clone(),
-                        _ => {
-                            npc.page = (npc.page + 1)
-                                % npc
-                                    .lines
-                                    .len()
-                                    .div_ceil(crate::game::actors::npc_dialogue::NpcProfile::ROWS)
-                                    .max(1)
-                        }
+                        _ => unreachable!(),
                     }
                 }
                 Action::Hire(command) => {

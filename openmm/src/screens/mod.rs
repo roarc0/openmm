@@ -4,6 +4,7 @@
 pub(crate) mod bindings;
 mod chest;
 pub mod debug;
+mod dialogue;
 mod elements;
 pub(crate) mod fonts;
 mod format;

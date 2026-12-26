@@ -23,8 +23,6 @@ pub struct NpcProfile {
     pub(crate) candidates: Vec<String>,
     pub(crate) invitation: Option<String>,
     pub topics: Vec<(u16, String)>,
-    pub lines: Vec<String>,
-    pub page: usize,
     pub name: String,
     pub profession: Option<String>,
     /// Greeting line resolved from npcbtb based on the NPC's current greeting_id.
@@ -201,12 +199,6 @@ impl PropertySource for NpcProfile {
                 .topics
                 .get(key.strip_prefix("topic_")?.parse::<usize>().ok()?)
                 .map(|(_, label)| label.clone()),
-            key if key.starts_with("line_") => self
-                .lines
-                .get(self.page * Self::ROWS + key.strip_prefix("line_")?.parse::<usize>().ok()?)
-                .cloned(),
-            "more" => (self.lines.len() > Self::ROWS)
-                .then(|| format!("{} / {}", self.page + 1, self.lines.len().div_ceil(Self::ROWS))),
             "name" => Some(self.name.clone()),
             "full_name" => {
                 if let Some(ref prof) = self.profession {
@@ -230,7 +222,6 @@ impl PropertySource for NpcProfile {
 }
 
 impl NpcProfile {
-    pub const ROWS: usize = 6;
     pub fn refresh_topics(
         &mut self,
         events: &MapEvents,

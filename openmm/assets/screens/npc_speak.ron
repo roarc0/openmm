@@ -22,32 +22,32 @@
             states: {"default": (texture: "icons/NPC001")},
         )),
         Text((
-            id: "name", position: (484.0, 102.0), size: (146.0, 16.0), z: 41,
-            source: "npc.name", fit_width: true, font: "smallnum", color: "white", align: "center",
+            id: "name", position: (483.0, 108.0), size: (148.0, 18.0), z: 41,
+            source: "npc.full_name", font: "create", color: "#1599e9", align: "center",
         )),
         Text((
-            id: "invitation", position: (485.0, 126.0), size: (144.0, 17.0), z: 41,
-            source: "npc.invitation", hover_color: Some("yellow"), on_click: ["HireNpc()"], fit_width: true, font: "smallnum", color: "gold", align: "center",
+            id: "invitation", position: (483.0, 126.0), size: (148.0, 19.0), z: 41,
+            source: "npc.invitation", hover_color: Some("#e1cd23"), on_click: ["HireNpc()"], font: "arrus", color: "white", align: "center",
         )),
         Text((
-            id: "topic_0", position: (485.0, 153.0), size: (144.0, 18.0), z: 41,
-            source: "npc.topic_0", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
-            hover_color: Some("yellow"), on_click: ["NpcTopic(\"0\")"],
+            id: "topic_0", position: (483.0, 153.0), size: (148.0, 19.0), z: 41,
+            source: "npc.topic_0", font: "arrus", color: "white", align: "center",
+            hover_color: Some("#e1cd23"), on_click: ["NpcTopic(\"0\")"],
         )),
         Text((
-            id: "topic_1", position: (485.0, 184.0), size: (144.0, 18.0), z: 41,
-            source: "npc.topic_1", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
-            hover_color: Some("yellow"), on_click: ["NpcTopic(\"1\")"],
+            id: "topic_1", position: (483.0, 184.0), size: (148.0, 19.0), z: 41,
+            source: "npc.topic_1", font: "arrus", color: "white", align: "center",
+            hover_color: Some("#e1cd23"), on_click: ["NpcTopic(\"1\")"],
         )),
         Text((
-            id: "topic_2", position: (485.0, 215.0), size: (144.0, 18.0), z: 41,
-            source: "npc.topic_2", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
-            hover_color: Some("yellow"), on_click: ["NpcTopic(\"2\")"],
+            id: "topic_2", position: (483.0, 215.0), size: (148.0, 19.0), z: 41,
+            source: "npc.topic_2", font: "arrus", color: "white", align: "center",
+            hover_color: Some("#e1cd23"), on_click: ["NpcTopic(\"2\")"],
         )),
         Text((
-            id: "day_topic", position: (485.0, 246.0), size: (144.0, 18.0), z: 41,
-            source: "npc.day_topic", fit_width: true, font: "smallnum", font_size: 14.0, color: "white", align: "center",
-            hover_color: Some("yellow"), on_click: ["DayTopic()"],
+            id: "day_topic", position: (483.0, 246.0), size: (148.0, 19.0), z: 41,
+            source: "npc.day_topic", font: "arrus", color: "white", align: "center",
+            hover_color: Some("#e1cd23"), on_click: ["DayTopic()"],
         )),
         Image((
             id: "exit", position: (527.0, 308.0), size: (61.0, 28.0), z: 41,
@@ -56,46 +56,15 @@
         )),
         Image((
             id: "dialogue_background", position: (8.0, 240.0), size: (460.0, 112.0), z: 40,
-            states: {"default": (texture: "icons/leather")}, crop: true,
+            states: {"default": (texture: "icons/leather")},
         )),
         Image((
             id: "dialogue_border", position: (8.0, 235.0), size: (460.0, 5.0), z: 40,
             states: {"default": (texture: "icons/endcap")},
         )),
         Text((
-            id: "line_0", position: (18.0, 243.0), size: (440.0, 15.0), z: 41,
-            source: "npc.line_0", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
-            on_click: ["MoreDialogue()"],
-        )),
-        Text((
-            id: "line_1", position: (18.0, 258.0), size: (440.0, 15.0), z: 41,
-            source: "npc.line_1", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
-            on_click: ["MoreDialogue()"],
-        )),
-        Text((
-            id: "line_2", position: (18.0, 273.0), size: (440.0, 15.0), z: 41,
-            source: "npc.line_2", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
-            on_click: ["MoreDialogue()"],
-        )),
-        Text((
-            id: "line_3", position: (18.0, 288.0), size: (440.0, 15.0), z: 41,
-            source: "npc.line_3", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
-            on_click: ["MoreDialogue()"],
-        )),
-        Text((
-            id: "line_4", position: (18.0, 303.0), size: (440.0, 15.0), z: 41,
-            source: "npc.line_4", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
-            on_click: ["MoreDialogue()"],
-        )),
-        Text((
-            id: "line_5", position: (18.0, 318.0), size: (440.0, 15.0), z: 41,
-            source: "npc.line_5", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "left",
-            on_click: ["MoreDialogue()"],
-        )),
-        Text((
-            id: "page", position: (18.0, 333.0), size: (440.0, 15.0), z: 41,
-            source: "npc.more", fit_width: true, font: "smallnum", color: "gold", align: "right",
-            hover_color: Some("yellow"), on_click: ["MoreDialogue()"],
+            id: "reply", position: (13.0, 0.0), size: (445.0, 19.0), z: 41,
+            source: "npc.greeting", font: "arrus", color: "white", align: "left",
         )),
     ],
 )

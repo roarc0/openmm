@@ -204,6 +204,12 @@ impl Plugin for ScreenRuntimePlugin {
                 Update,
                 crate::game::ui::party_creation::sync_creation_arrows.run_if(screen_states.clone()),
             )
+            .add_systems(
+                Update,
+                super::dialogue::update
+                    .after(text_hover)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_systems(Update, text_update.run_if(screen_states.clone()))
             .add_systems(Update, dynamic_texture_update.run_if(screen_states.clone()))
             .add_systems(
