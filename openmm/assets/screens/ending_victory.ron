@@ -15,5 +15,10 @@
             states: {"default": (texture: "icons/winbg.pcx")},
             on_click: ["CloseWindow()"],
         )),
+        Text((id: "title", source: "ending.title", position: (75.0, 95.0), size: (495.0, 20.0), z: 101, font: "endgame", font_size: 20.0, color: "black", align: "center", fit_width: true)),
+        Text((id: "member_{index}", source: "ending.member_{index}", position: (75.0, 126.0), size: (495.0, 18.0), rows: Some((4, 4)), z: 101, font: "endgame", font_size: 20.0, color: "black", align: "center", fit_width: true)),
+        Text((id: "story_{index}", source: "ending.story_{index}", position: (75.0, 212.0), size: (495.0, 17.0), rows: Some((8, 8)), z: 101, font: "endgame", font_size: 20.0, color: "black", align: "center", fit_width: true)),
+        Text((id: "elapsed", source: "ending.elapsed", position: (75.0, 353.0), size: (495.0, 20.0), z: 101, font: "endgame", font_size: 20.0, color: "black", align: "center", fit_width: true)),
+        Text((id: "score", source: "ending.score", position: (75.0, 373.0), size: (495.0, 20.0), z: 101, font: "endgame", font_size: 20.0, color: "black", align: "center", fit_width: true)),
     ],
 )

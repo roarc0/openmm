@@ -15,5 +15,7 @@
             states: {"default": (texture: "icons/losebg.pcx")},
             on_click: ["CloseWindow()"],
         )),
+        Text((id: "title", source: "ending.title", position: (75.0, 95.0), size: (495.0, 20.0), z: 101, font: "endgame", font_size: 20.0, color: "black", align: "center", fit_width: true)),
+        Text((id: "story_{index}", source: "ending.story_{index}", position: (75.0, 187.0), size: (495.0, 17.0), rows: Some((12, 12)), z: 101, font: "endgame", font_size: 20.0, color: "black", align: "center", fit_width: true)),
     ],
 )

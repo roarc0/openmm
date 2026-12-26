@@ -119,6 +119,9 @@ fn sync_overlay(
         commands.remove_resource::<super::BuildingScreen>();
     }
     if !returning && overlay.0.as_ref().is_none_or(|(old, _)| old != &desired) {
+        if matches!(ui.mode, UiMode::Ending(super::Ending::Victory | super::Ending::Loss)) {
+            commands.run_system_cached(super::ending::register_result);
+        }
         batch.push(format!(r#"ShowScreen("{desired}")"#));
     }
     actions.try_write(ScreenActions { actions: batch });

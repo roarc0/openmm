@@ -48,7 +48,7 @@ fn resolve_close_window_target(top_modal_id: Option<&str>, ui_mode: Option<UiMod
                 if let Some(next) = stage.next() {
                     return CloseWindowTarget::NextEnding(next);
                 }
-                if stage == crate::game::ui::Ending::Loss {
+                if stage != crate::game::ui::Ending::Victory {
                     return CloseWindowTarget::Menu;
                 }
             }
@@ -1164,15 +1164,23 @@ mod tests {
     #[test]
     fn ending_close_advances_one_movie_and_routes_the_result() {
         use crate::game::ui::Ending;
-        for (victory, path, destination) in [
+        for (mut stage, path, destination) in [
             (
-                true,
+                Ending::start(true),
                 &[Ending::Dome, Ending::FinalSequence, Ending::Victory][..],
                 CloseWindowTarget::UiModeWorld,
             ),
-            (false, &[Ending::Explosion, Ending::Loss][..], CloseWindowTarget::Menu),
+            (
+                Ending::immediate_loss(),
+                &[Ending::ImmediateExplosion][..],
+                CloseWindowTarget::Menu,
+            ),
+            (
+                Ending::start(false),
+                &[Ending::Explosion, Ending::Loss][..],
+                CloseWindowTarget::Menu,
+            ),
         ] {
-            let mut stage = Ending::start(victory);
             let close = |stage: Ending| resolve_close_window_target(Some(stage.screen()), Some(UiMode::Ending(stage)));
             for &next in path {
                 assert_eq!(close(stage), CloseWindowTarget::NextEnding(next));

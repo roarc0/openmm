@@ -66,7 +66,7 @@ pub struct EvtFile {
 }
 
 /// Parse a .str string table: null-separated strings indexed from 0.
-fn parse_str_table(assets: &Assets, map_base: &str) -> Vec<String> {
+pub fn parse_str_table(assets: &Assets, map_base: &str) -> Vec<String> {
     let data = assets
         .get_decompressed(format!("icons/{}.str", map_base))
         .or_else(|_| assets.get_decompressed(format!("games/{}.str", map_base)))
