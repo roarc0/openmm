@@ -25,6 +25,30 @@ impl Navigation<'_> {
             .as_deref()
             .filter(|c| !actor.can_fly && self.terrain.is_none() && !c.floors.is_empty())
     }
+    // Integrate exponential drag exactly so a turn step and several small
+    // real-time steps cover the same distance. Drag is an engine estimate.
+    pub(super) fn apply_impulse(&self, actor: &mut Actor, pos: &mut Vec3, dt: f32) {
+        const DRAG: f32 = 5.;
+        let retained = (-DRAG * dt).exp();
+        let direction = actor.knockback.normalize_or_zero();
+        let mut distance = actor.knockback.length() * (1. - retained) / DRAG;
+        actor.knockback *= retained;
+        if actor.knockback.length_squared() < 1. {
+            actor.knockback = Vec3::ZERO;
+        }
+        while distance > 0. {
+            let step = distance.min(actor.collision_radius.max(1.));
+            let next = self.probe(actor, *pos, *pos + direction * step);
+            let progress = (next - *pos).dot(direction);
+            *pos = next;
+            if progress < step * 0.99 {
+                actor.knockback = Vec3::ZERO;
+                break;
+            }
+            distance -= step;
+        }
+    }
+
     pub(super) fn advance(&self, actor: &mut Actor, pos: &mut Vec3, target: Vec3, dt: f32) -> bool {
         let mut budget = actor.move_speed * dt;
         let start = *pos;

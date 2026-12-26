@@ -282,3 +282,7 @@ MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x4
 ## Interrupted camps
 
 MM6.exe 0x42C71F–0x42C83B and 0x454BD0 guide the encounter rolls, placement and wake-up. The New Sorpigal regression checks one awake member and group replay. Interrupted rest advances 60–65 minutes without healing or spending food. Placement uses engine collision and terrain checks. Exact sector matching and live parity remain unverified.
+
+## Stun impulse
+
+MM6.exe 0x4319BE–0x431A65 writes recovery and a scaled velocity. OpenMM applies horizontal recoil through the collision probes, stores residual velocity in the checkpoint and estimates drag using elapsed time. Run `a_stun_impulse_cannot_skip_a_thin_door` and `snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns`.

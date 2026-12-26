@@ -46,6 +46,7 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     actor.alert();
     actor.attributes |= STAND_GROUND;
     actor.attack_timer = 2.5;
+    actor.knockback = Vec3::X * 500.;
     actor.effects.paralyze_until(99);
     actor.group_id = 6;
     let position = Vec3::new(22.5, -100.25, 8.);
@@ -93,6 +94,7 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     assert!(restored.at_full_hostility());
     assert_ne!(restored.attributes & STAND_GROUND, 0);
     assert_eq!(restored.attack_timer, 2.5);
+    assert_eq!(restored.knockback, Vec3::X * 500.);
     assert!(restored.effects.incapacitated(98));
     assert_eq!(pos, position);
     assert!(mode == MonsterAiMode::Aggro);

@@ -24,7 +24,7 @@ pub(crate) struct Impact<'w, 's> {
     pub(super) targets: ParamSet<'w, 's, (CombatTargets<'w, 's>, Victims<'w, 's>)>,
     sounds: Option<MessageWriter<'w, crate::game::sound::effects::PlayOnceSoundEvent>>,
     commands: Commands<'w, 's>,
-    player: Query<'w, 's, &'static Transform, With<Player>>,
+    pub(super) player: Query<'w, 's, &'static Transform, With<Player>>,
     pub(super) kills: MessageWriter<'w, KillActorEvent>,
 }
 

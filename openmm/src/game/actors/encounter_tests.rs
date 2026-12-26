@@ -495,3 +495,36 @@ fn pursuit_changes_floors_via_a_ramp_in_both_directions() {
         );
     }
 }
+
+#[test]
+#[ignore = "uses the installed monster profile and fixed AI schedule"]
+fn a_stun_impulse_cannot_skip_a_thin_door() {
+    use crate::game::map::{collision::CollisionWall, indoor::DoorColliders};
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 480.);
+    {
+        let mut actor = w.get_mut::<Actor>(id).unwrap();
+        actor.hit_remaining = 5.;
+        actor.knockback = -Vec3::X * 500.;
+    }
+    *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
+    let wall = CollisionWall::new(
+        Vec3::X,
+        400.,
+        &[
+            Vec3::new(400., -500., -2000.),
+            Vec3::new(400., 500., 2000.),
+            Vec3::new(400., 500., -2000.),
+        ],
+    );
+    w.insert_resource(DoorColliders {
+        walls: vec![wall],
+        ..default()
+    });
+    for _ in 0..12 {
+        w.run_schedule(FixedUpdate);
+    }
+    let at = w.get::<Transform>(id).unwrap().translation;
+    assert!(at.x >= 432. && at.x < 480., "{at:?}");
+    assert_eq!(w.get::<Actor>(id).unwrap().knockback, Vec3::ZERO);
+}

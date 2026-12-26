@@ -51,6 +51,7 @@ pub struct Actor {
     /// Seconds until this actor's next attack attempt.
     pub attack_timer: f32,
     pub(crate) hit_remaining: f32,
+    pub(crate) knockback: Vec3,
     /// Seconds remaining in the current attack animation. 0 = not attacking.
     pub attack_anim_remaining: f32,
     /// Index in the DDM actors array (0-based). -1 for non-DDM actors (ODM spawn groups).
@@ -168,6 +169,7 @@ impl Actor {
             attack_range: p.attack_range,
             attack_timer: 0.,
             hit_remaining: 0.,
+            knockback: Vec3::ZERO,
             attack_anim_remaining: 0.0,
             ddm_id: p.ddm_id,
             group_id: p.group_id,

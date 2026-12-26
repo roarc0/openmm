@@ -97,6 +97,12 @@ pub(super) fn monster_ai_system(
             continue;
         }
 
+        let Some(elapsed) = timing.elapsed(&actor, transform.translation.distance_squared(player_pos)) else {
+            continue;
+        };
+        if actor.knockback != Vec3::ZERO {
+            navigation.apply_impulse(&mut actor, &mut transform.translation, elapsed.seconds);
+        }
         if actor.hit_remaining > 0. {
             continue;
         }
@@ -105,9 +111,6 @@ pub(super) fn monster_ai_system(
             continue;
         }
         let my_pos = transform.translation;
-        let Some(elapsed) = timing.elapsed(&actor, my_pos.distance_squared(player_pos)) else {
-            continue;
-        };
         let dt = elapsed.seconds * if actor.effects.slowed(timing.ticks()) { 0.5 } else { 1. };
 
         let distance = actor.party_distance(my_pos, player_pos, settings.eye_height);
