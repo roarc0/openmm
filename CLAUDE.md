@@ -267,7 +267,7 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 
 - `MapName` enum: `Outdoor(OdmName)` or `Indoor(String)`. `TryFrom<&str>` parses `"oute3"` (5 chars, starts with `"out"`) as outdoor; anything else as indoor.
 - `OdmName` supports directional navigation: `go_north/go_south/go_east/go_west` return `Option<OdmName>` (None at boundary). Valid columns `'a'–'e'`, rows `'1'–'3'`.
-- `ActiveSave` resource: current .mm6 LOD archive. Default spawn: `[-10178, 340, 11206]` yaw -38.7°. New game copies `new.lod` → `data/saves/autosave1.mm6`.
+- `ActiveSave` resource: current .mm6 LOD archive. Default spawn: `[-10178, 340, 11206]` yaw -38.7°. New game reads `new.lod`. F5 creates a fresh local `data/Saves/quiksave-*.mm6` slot.
 - `GameAssets` resource: wraps `Assets` + quest bit names. `lod()` for decoded sprites, bitmaps, icons, fonts.
 
 ### Developer console

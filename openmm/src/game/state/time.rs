@@ -40,11 +40,19 @@ impl GameTime {
 
     /// Adjust by signed in-game hours (console `time add <hours>`), stopping at the epoch.
     pub fn advance_hours(&mut self, hours: f32) {
-        // 1 hour = 60 game minutes = 60 real seconds (since 1 sec = 1 game minute)
         if hours.is_finite() {
             let next = self.elapsed_secs + hours as f64 * 60.0 * SECS_PER_GAME_MINUTE;
             self.elapsed_secs = next.max(-(self.start_minute as f64) * SECS_PER_GAME_MINUTE);
         }
+    }
+
+    pub(crate) fn restore_fraction(&mut self, ticks: i64) {
+        self.elapsed_secs = time::minute_fraction(ticks) * SECS_PER_GAME_MINUTE;
+    }
+
+    pub(crate) fn playing_time(&self) -> Option<i64> {
+        let minutes = self.fractional_minutes();
+        time::campaign_ticks(minutes as u64, minutes.fract())
     }
 
     /// Total in-game minutes since the epoch.

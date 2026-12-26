@@ -304,3 +304,23 @@ fn native_bit_numbering_and_boundaries() {
     assert_eq!(bytes[0x107], 0x20);
     assert_eq!(bytes[0x13d], 1);
 }
+
+const TIME_OFFSET: usize = 0x98;
+impl SaveParty {
+    pub fn playing_time(&self) -> i64 {
+        i64::from_le_bytes(self.raw[TIME_OFFSET..TIME_OFFSET + 8].try_into().unwrap())
+    }
+    pub(super) fn set_playing_time(&mut self, ticks: i64) {
+        use crate::utils::time;
+        self.raw[TIME_OFFSET..TIME_OFFSET + 8].copy_from_slice(&ticks.to_le_bytes());
+        let m = time::save_minutes(ticks);
+        let (year, month, day) = time::date(m);
+        self.year = year as i32;
+        self.month = month as i32 - 1;
+        self.day = day as i32 - 1;
+        self.week = self.day / 7;
+        self.hour = time::hour(m) as i32;
+        self.minute = time::minute(m) as i32;
+        self.second = (time::minute_fraction(ticks) * 60.) as i32;
+    }
+}

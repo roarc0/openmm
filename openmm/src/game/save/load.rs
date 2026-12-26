@@ -18,7 +18,7 @@ pub fn populate_state_from_save(
     game_time: &mut GameTime,
 ) {
     let sp = &save.party;
-    party.active = 0;
+    party.active = save.runtime.as_ref().map_or(0, |r| r.active);
     party.active_target = openmm_data::enums::EvtTargetCharacter::Active;
 
     // ── Position ────────────────────────────────────────────────────────
@@ -28,17 +28,12 @@ pub fn populate_state_from_save(
     // ── Map ─────────────────────────────────────────────────────────────
     world_state.map.name = save.map_name.clone();
     if let openmm_data::utils::MapName::Outdoor(ref odm) = save.map_name {
-        let s = odm.to_string();
-        // ODM names are like "oute3" — last two chars are column + row.
-        let chars: Vec<char> = s.chars().collect();
-        if chars.len() >= 2 {
-            world_state.map.map_x = chars[chars.len() - 2];
-            world_state.map.map_y = chars[chars.len() - 1];
-        }
+        world_state.map.map_x = odm.x;
+        world_state.map.map_y = odm.y;
     }
 
     // ── Gold, food, reputation ──────────────────────────────────────────
-    world_state.game_vars = Default::default();
+    world_state.game_vars = save.runtime.as_ref().map(|r| r.vars.clone()).unwrap_or_default();
     for npc in &save.npcs {
         world_state
             .game_vars
@@ -48,8 +43,10 @@ pub fn populate_state_from_save(
             world_state.game_vars.npc_topics.insert((npc.id, index as u8), *topic);
         }
     }
-    for item in sp.characters.iter().flat_map(|c| c.item_ids()) {
-        *world_state.game_vars.items.entry(i32::from(item)).or_default() += 1;
+    if !save.is_snapshot() {
+        for item in sp.characters.iter().flat_map(|c| c.item_ids()) {
+            *world_state.game_vars.items.entry(i32::from(item)).or_default() += 1;
+        }
     }
     world_state.game_vars.gold = sp.gold;
     world_state.game_vars.bank_gold = sp.bank_gold;
@@ -76,6 +73,8 @@ pub fn populate_state_from_save(
         sp.hour as u32,
         sp.minute as u32,
     );
+
+    game_time.restore_fraction(sp.playing_time());
 
     // ── Characters -> Party members ─────────────────────────────────────
     for (i, sc) in sp.characters.iter().enumerate() {

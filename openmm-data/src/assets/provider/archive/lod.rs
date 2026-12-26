@@ -318,7 +318,14 @@ impl LodWriter {
         P: AsRef<Path>,
         Q: AsRef<Path>,
     {
-        let mut original = LodArchive::open(src)?;
+        let bytes = Self::patched_bytes(LodArchive::open(src)?, overrides)?;
+        Ok(std::fs::write(out, bytes)?)
+    }
+
+    pub(crate) fn patched_bytes(
+        mut original: LodArchive,
+        overrides: &[(&str, Vec<u8>)],
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
         // Resolve names exactly as the reader does. A later duplicate (notably
         // header.bin) may contain unrelated state and must remain untouched.
         let mut members = vec![None; original.entries.len()];
@@ -342,7 +349,7 @@ impl LodWriter {
                     original.data[start..start + bytes.len()].copy_from_slice(bytes);
                 }
             }
-            return Ok(std::fs::write(out, original.data)?);
+            return Ok(original.data);
         }
 
         // Retain original descriptors and recompute only the layout fields.
@@ -369,7 +376,7 @@ impl LodWriter {
         }
         let size = i32::try_from(result.len() - DIRECTORY)?;
         result[276..280].copy_from_slice(&size.to_le_bytes());
-        Ok(std::fs::write(out, result)?)
+        Ok(result)
     }
 }
 

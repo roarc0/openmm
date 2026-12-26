@@ -242,7 +242,7 @@ fn spawn_player(
         // Indoor: prefer save position if non-zero (loading a save),
         // otherwise use start_points (MoveToMap / console load).
         let pos = active_save.spawn_position;
-        let has_save_pos = pos.x != 0.0 || pos.y != 0.0 || pos.z != 0.0;
+        let has_save_pos = active_save.is_snapshot() || pos.x != 0.0 || pos.y != 0.0 || pos.z != 0.0;
         if has_save_pos {
             info!(
                 "Indoor spawn from save: pos={:?} yaw={:.1}",
@@ -269,10 +269,14 @@ fn spawn_player(
         // Outdoor: prefer save_data position (set by MoveToMap / dungeon exit) if non-zero,
         // otherwise use the map's default "party start" spawn point
         let pos = active_save.spawn_position;
-        let has_save_pos = pos.x != 0.0 || pos.y != 0.0 || pos.z != 0.0;
+        let has_save_pos = active_save.is_snapshot() || pos.x != 0.0 || pos.y != 0.0 || pos.z != 0.0;
         if has_save_pos {
-            let y =
-                probe_ground_height(&prepared.map.height_map, colliders.as_deref(), pos.x, pos.z) + settings.eye_height;
+            let ground = probe_ground_height(&prepared.map.height_map, colliders.as_deref(), pos.x, pos.z);
+            let y = if active_save.is_snapshot() {
+                pos.y.max(ground)
+            } else {
+                ground
+            } + settings.eye_height;
             (pos.x, y, pos.z, active_save.spawn_yaw)
         } else {
             let party_start = prepared.start_points.iter().find(|sp| {
@@ -325,7 +329,7 @@ fn spawn_player(
             Camera3d::default(),
             SpatialListener::new(4.0),
             crate::game::rendering::engine::camera_msaa(&cfg),
-            Transform::from_rotation(Quat::from_rotation_x(10.0_f32.to_radians())),
+            Transform::from_rotation(Quat::from_rotation_x(active_save.pitch())),
             Projection::Perspective(PerspectiveProjection {
                 // MM6 FOV: 75 degrees outdoor, 60 degrees indoor (from OpenEnroth)
                 fov: if is_indoor {

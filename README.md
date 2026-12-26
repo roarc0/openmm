@@ -191,6 +191,7 @@ Use `--reflective-water false` to override the config for one run.
 | **End** | Reset pitch to level |
 | **CapsLock** | Toggle run / walk (run is 25% faster) |
 | **F3** | Toggle mouse look |
+| **F5** | Save to a new local slot while exploring. Reopen it from Load Game. |
 | **ESC** | Release / grab mouse cursor |
 | **Tab** | Open developer console |
 

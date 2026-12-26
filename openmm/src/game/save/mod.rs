@@ -2,6 +2,8 @@
 
 pub mod load;
 pub mod slots;
+mod write;
+pub(super) use write::{SaveDirectory, quicksave};
 
 use bevy::prelude::*;
 use openmm_data::save::file::SaveFile;
@@ -22,7 +24,7 @@ fn mm6_to_bevy_position(mm6: &[i32; 3]) -> Vec3 {
 
 /// Convert Bevy Vec3 back to MM6 position [x, y, z].
 fn bevy_to_mm6_position(pos: Vec3) -> [i32; 3] {
-    [pos.x as i32, -(pos.z as i32), pos.y as i32]
+    [pos.x.round() as i32, (-pos.z).round() as i32, pos.y.round() as i32]
 }
 
 /// Convert MM6 direction (0=east, 512=north, counterclockwise) to Bevy yaw.
@@ -33,7 +35,7 @@ fn mm6_to_bevy_yaw(mm6_dir: i32) -> f32 {
 
 /// Convert Bevy yaw back to MM6 direction (0-2047).
 fn bevy_to_mm6_direction(yaw: f32) -> i32 {
-    let raw = ((yaw + std::f32::consts::FRAC_PI_2) * MM6_DIRECTION_RANGE / std::f32::consts::TAU) as i32;
+    let raw = ((yaw + std::f32::consts::FRAC_PI_2) * MM6_DIRECTION_RANGE / std::f32::consts::TAU).round() as i32;
     raw.rem_euclid(MM6_DIRECTION_RANGE as i32)
 }
 
@@ -51,6 +53,7 @@ pub struct ActiveSave {
     pub spawn_yaw: f32,
     /// Current map parsed from the header.
     pub map_name: MapName,
+    runtime: Option<write::Runtime>,
 }
 
 impl ActiveSave {
@@ -75,32 +78,32 @@ impl ActiveSave {
             header,
             party,
             npcs: save_file.npcs().unwrap_or_default(),
+            runtime: save_file
+                .runtime_state()
+                .map(|bytes| write::decode_runtime(&bytes))
+                .transpose()?,
             spawn_position,
             spawn_yaw,
             map_name,
         })
     }
 
-    /// Sync spawn position from a Bevy transform back to MM6 coordinates.
-    pub fn update_from_transform(&mut self, transform: &Transform) {
-        let pos = transform.translation;
-        self.party.position = bevy_to_mm6_position(pos);
+    pub fn is_snapshot(&self) -> bool {
+        self.runtime.is_some()
+    }
 
-        let (_, yaw, _) = transform.rotation.to_euler(EulerRot::YXZ);
-        self.party.direction = bevy_to_mm6_direction(yaw);
-
-        self.spawn_position = pos;
-        self.spawn_yaw = yaw;
+    pub fn pitch(&self) -> f32 {
+        self.party.look_angle as f32 * std::f32::consts::TAU / MM6_DIRECTION_RANGE
     }
 
     /// Update the map name in both header and local state.
     pub fn update_map(&mut self, map_name: &MapName) {
+        // The live world already owns the restored variables. A transition
+        // now uses the new map's spawn rules, including a zero entry point.
+        self.runtime = None;
+        self.party.look_angle = 0;
         self.map_name = map_name.clone();
-        let map_str = match map_name {
-            MapName::Outdoor(odm) => format!("{}.odm", odm),
-            MapName::Indoor(name) => format!("{}.blv", name),
-        };
-        self.header.map_name = map_str;
+        self.header.map_name = map_name.filename();
     }
 }
 
@@ -118,4 +121,89 @@ pub fn try_load_save(commands: &mut Commands, path: PathBuf) -> bool {
             false
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn native_orientation_roundtrip() {
+        for direction in 0..2048 {
+            let rotation = Quat::from_rotation_y(mm6_to_bevy_yaw(direction));
+            let (yaw, _, _) = rotation.to_euler(EulerRot::YXZ);
+            assert_eq!(bevy_to_mm6_direction(yaw), direction);
+        }
+    }
+
+    #[test]
+    fn native_outdoor_map_roundtrip() {
+        let mut active = ActiveSave::from_file(slots::new_game_template()).unwrap();
+        let map = MapName::try_from("outc2.odm").unwrap();
+        active.update_map(&map);
+        assert_eq!(active.header.map_name, "outc2.odm");
+        let mut world = crate::game::state::WorldState::default();
+        load::populate_state_from_save(&active, &mut world, &mut Default::default(), &mut Default::default());
+        assert_eq!((world.map.map_x, world.map.map_y), ('c', '2'));
+    }
+}
+
+#[test]
+fn live_quicksave_and_reload() {
+    use crate::game::player::party::Party;
+    use crate::game::state::{GameTime, WorldState};
+    let active = ActiveSave::from_file(slots::new_game_template()).unwrap();
+    let mut world = WorldState::default();
+    let mut clock = GameTime::default();
+    let mut party = Party::default();
+    load::populate_state_from_save(&active, &mut world, &mut party, &mut clock);
+    let ticks = active.header.playing_time;
+    clock.advance_hours(24.0);
+    world.map.name = MapName::try_from("d16.blv").unwrap();
+    world.game_vars.gold = 457;
+    world.game_vars.map_vars[99] = 75;
+    world.game_vars.quest_bits.insert(81);
+    world.game_vars.autonotes.insert(128);
+    world.game_vars.npc_topics.insert((1, 0), 0);
+    world
+        .game_vars
+        .dead_actor_ids
+        .entry("d16.blv".into())
+        .or_default()
+        .insert(3);
+    party.members[0].hp = 13;
+    party.members[1].experience = 89999;
+    let dir = std::env::temp_dir().join(format!("openmm-live-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("quiksave-test.mm6");
+    active
+        .save_as(
+            &path,
+            "Test",
+            &world,
+            &party,
+            &clock,
+            &Transform::from_xyz(24., 101., -59.),
+            80.,
+            0.0,
+        )
+        .unwrap();
+    let mut saved = ActiveSave::from_file(path.clone()).unwrap();
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+    assert_eq!(saved.party.position, [24, 59, 21]);
+    assert_eq!(saved.header.map_name, "d16.blv");
+    assert_eq!(saved.header.playing_time, ticks + 368640);
+    let mut restored = WorldState::default();
+    let mut members = Party::default();
+    load::populate_state_from_save(&saved, &mut restored, &mut members, &mut GameTime::default());
+    assert_eq!(restored.game_vars.map_vars[99], 75);
+    assert_eq!(restored.game_vars.gold, 457);
+    assert_eq!(restored.game_vars.npc_topics[&(1, 0)], 0);
+    assert!(restored.game_vars.quest_bits.contains(&81));
+    assert!(restored.game_vars.autonotes.contains(&128));
+    assert!(restored.game_vars.dead_actor_ids["d16.blv"].contains(&3));
+    assert_eq!(members.members[0].hp, 13);
+    assert_eq!(members.members[1].experience, 89999);
+    saved.update_map(&MapName::try_from("oute3").unwrap());
+    assert!(!saved.is_snapshot());
 }

@@ -138,3 +138,14 @@ fn mm6_calendar_boundaries() {
     assert_eq!(date(28 * MINS_PER_DAY), (1000, 2, 1));
     assert_eq!(date(336 * MINS_PER_DAY), (1001, 1, 1));
 }
+
+/// Elapsed ticks since the native campaign epoch. Preserve the sub-minute
+/// remainder so repeated saves do not reset timed effects or the clock.
+pub fn campaign_ticks(minutes: u64, fraction: f64) -> Option<i64> {
+    let whole = minutes.checked_sub(save_minutes(0))?.checked_mul(TICKS_PER_MINUTE)?;
+    let remainder = (fraction * TICKS_PER_MINUTE as f64).floor() as u64;
+    i64::try_from(whole.checked_add(remainder)?).ok()
+}
+pub fn minute_fraction(ticks: i64) -> f64 {
+    (ticks.max(0) as u64 % TICKS_PER_MINUTE) as f64 / TICKS_PER_MINUTE as f64
+}

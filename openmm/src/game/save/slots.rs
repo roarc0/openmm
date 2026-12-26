@@ -1,7 +1,7 @@
 //! Save slot helpers: directory paths, new-game template, slot naming.
 
 use bevy::prelude::*;
-use openmm_data::save::file::{SaveFile, list_saves};
+use openmm_data::save::file::{SaveFile, list_saves, save_slot_order};
 
 use std::path::PathBuf;
 
@@ -80,14 +80,8 @@ impl SaveManager {
         }
         self.saves = all_saves;
         // Re-sort the combined list to ensure consistent ordering across directories
-        self.saves.sort_by_key(|s| {
-            let slot = &s.slot;
-            match slot.as_str() {
-                s if s.starts_with("autosave") => (0, s.to_string()),
-                s if s.starts_with("quiksave") => (1, s.to_string()),
-                s => (2, s.to_string()),
-            }
-        });
+        self.saves
+            .sort_by(|a, b| save_slot_order(&a.slot).cmp(&save_slot_order(&b.slot)));
         self.headers = self.saves.iter().map(|s| s.header()).collect();
     }
 

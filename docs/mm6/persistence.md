@@ -13,6 +13,17 @@ Runtime | Own current mutable state once. Keep original member bytes for unknown
 
 The current entry points are `openmm-data/src/assets/provider/archive/lod.rs`, `openmm-data/src/save/`, `openmm/src/game/save/` and `game/state/`. Archive read/write primitives, template copying, slot discovery, hydration and partial serializers exist. Validate the entire round trip before claiming interchangeability.
 
+## OpenMM quicksaves
+
+F5 saves the current session to a fresh `data/Saves/quiksave-YYYYMMDD-HHMMSS-mmm.mm6`. The directory lookup used for loading never chooses the write target. The save layer builds the archive in memory, creates a temporary file beside the destination, syncs it, reopens it and verifies each changed member. A hard link publishes the new slot without replacing any existing path. Filesystems without hard-link support will report a save failure. The temporary name is removed after success or failure.
+
+- `header.bin` and `party.bin` share one tick count. The latter also stores zero-based calendar fields and sub-minute time. The saved position represents the party's feet. The runtime captures party statistics, skills, currencies, quest flags and notes, retaining character inventory, spell and shop records from the active party buffer. Ongoing condition timestamps survive.
+- `npcdata.bin` retains pointers and unrelated flags. Mutable locations and all three topic slots include explicit zeros. A hired NPC's hidden location does not erase their stored residence.
+- `openmm.bin` is an OpenMM-specific RON tuple containing version 1, active member, 100 current map locals and runtime variables including script item counts and dead actor IDs. Native slots without this member reconstruct item counts from backpacks. Native fields remain authoritative on reload.
+- Untouched previews and map deltas still come from the source archive. The screenshot may show the previous scene. There is no full serializer for live enemy positions, partially damaged enemies, moving doors or loose objects. Script counts can still differ from the physical inventory. Loading this extension in the original executable is unverified.
+
+Run `cargo test -p openmm --lib game::save` for the headless F5 and reload checks. For additional native fixtures, set `OPENMM_TEST_SAVE_DIR` to a directory of backed-up saves and run `cargo test -p openmm --lib native_slot_corpus -- --ignored`. It loads each slot through the game, saves to a temporary directory, reloads it and compares the native members. It never writes to the input directory.
+
 ## Container rules
 
 The observed MM6 directory starts at 0x100 with a 32-byte root descriptor. For these archives the entry area starts at 0x120. Each 32-byte entry has a 16-byte name field, relative offset at +16, size at +20 and two more fields at +24/+28. Use the root descriptor and archive version when resolving actual offsets. Preserve directory order, name casing, unknown fields and bytes after NUL. The first matching header supplies the map. A unique matching directory tail is a fallback for an unusable map name.

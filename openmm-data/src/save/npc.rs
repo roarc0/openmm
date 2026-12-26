@@ -59,3 +59,25 @@ fn parse(data: &[u8]) -> Option<Vec<SavedNpc>> {
             .collect(),
     )
 }
+
+/// Patch the mutable fields of existing rows, preserving pointers, other
+/// flag bits and the distinction between an empty topic and a missing row.
+pub(super) fn patch(raw: &mut [u8], npcs: &[SavedNpc]) -> Result<(), &'static str> {
+    if raw.len() != RECORD_SIZE * COUNT {
+        return Err("invalid npcdata.bin length");
+    }
+    for npc in npcs {
+        let id = usize::try_from(npc.id).map_err(|_| "invalid NPC id")?;
+        if !(1..COUNT).contains(&id) {
+            return Err("invalid NPC id");
+        }
+        let row = &mut raw[id * RECORD_SIZE..][..RECORD_SIZE];
+        row[HOUSE..HOUSE + 4].copy_from_slice(&npc.location.to_le_bytes());
+        for (i, topic) in npc.topics.iter().enumerate() {
+            let at = EVENTS + i * 4;
+            row[at..at + 4].copy_from_slice(&topic.to_le_bytes());
+        }
+        row[FLAGS] = (row[FLAGS] & !(HIRED as u8)) | if npc.hired { HIRED as u8 } else { 0 };
+    }
+    Ok(())
+}

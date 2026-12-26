@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::assets::provider::archive::Archive;
-use crate::assets::provider::archive::lod::{LodArchive, LodWriter};
+use crate::assets::provider::archive::lod::LodArchive;
 use image::DynamicImage;
 
 use crate::Assets;
@@ -21,7 +21,7 @@ use super::party::SaveParty;
 
 /// An opened MM6 save file (.mm6 LOD archive).
 pub struct SaveFile {
-    lod: LodArchive,
+    pub(super) lod: LodArchive,
     /// Filename stem (slot name), e.g. `"save000"`, `"autosave"`, `"quiksave"`.
     pub slot: String,
     pub path: PathBuf,
@@ -175,13 +175,13 @@ impl SaveFile {
 
     /// Write a patched copy of `src` save to `dest`, replacing named entries.
     ///
-    /// Entries not in `overrides` are copied verbatim from `src`.
+    /// Refuses to overwrite any existing path. Entries not in `overrides` are copied verbatim from `src`.
     pub fn write_patched<P: AsRef<Path>>(
         src: &Path,
         dest: P,
         overrides: &[(&str, Vec<u8>)],
     ) -> Result<(), Box<dyn Error>> {
-        LodWriter::patch(src, dest, overrides)
+        Self::open(src)?.publish(dest.as_ref(), overrides)
     }
 }
 
@@ -214,17 +214,18 @@ pub fn list_saves<P: AsRef<Path>>(dir: P) -> Vec<SaveFile> {
         })
         .collect();
 
-    saves.sort_by_key(|a| save_slot_order(&a.0));
+    saves.sort_by(|a, b| save_slot_order(&a.0).cmp(&save_slot_order(&b.0)));
 
     saves.into_iter().filter_map(|(_, p)| SaveFile::open(&p).ok()).collect()
 }
 
-/// Ordering key: autosave(0), quiksave(1), everything else(2). Alphabetical within tier.
-fn save_slot_order(slot: &str) -> (u8, String) {
+/// Keep the latest timestamped quicksave visible above older slots.
+pub fn save_slot_order(slot: &str) -> (u8, std::cmp::Reverse<&str>, &str) {
+    use std::cmp::Reverse;
     match slot {
-        s if s.starts_with("autosave") => (0, s.to_string()),
-        s if s.starts_with("quiksave") => (1, s.to_string()),
-        s => (2, s.to_string()),
+        s if s.starts_with("autosave") => (0, Reverse(""), s),
+        s if s.starts_with("quiksave") => (1, Reverse(s), ""),
+        s => (2, Reverse(""), s),
     }
 }
 
@@ -378,7 +379,7 @@ mod native_tests {
     #[test]
     fn reject_missing_and_short_required_members() {
         let path = std::env::temp_dir().join(format!("openmm-short-{}.mm6", std::process::id()));
-        let mut writer = LodWriter::new(crate::assets::provider::archive::lod::Version::MM6);
+        let mut writer = crate::assets::LodWriter::new(crate::assets::provider::archive::lod::Version::MM6);
         writer.add_file("header.bin", vec![0; 100]);
         writer.save(&path).unwrap();
         let missing = SaveFile::open(&path);
@@ -404,4 +405,37 @@ mod native_tests {
         header.save_name = "Léa".into();
         assert_eq!(&header.to_bytes()[..4], b"L\xe9a\0");
     }
+}
+
+#[test]
+fn native_patch_cannot_clobber_existing_slot() {
+    let src = Path::new("../data/mm6/data/new.lod");
+    let dest = std::env::temp_dir().join(format!("openmm-preserve-{}.mm6", std::process::id()));
+    std::fs::File::create_new(&dest).unwrap();
+    std::fs::write(&dest, b"previous save").unwrap();
+    let result = SaveFile::write_patched(src, &dest, &[]);
+    let bytes = std::fs::read(&dest).unwrap();
+    std::fs::remove_file(dest).unwrap();
+    assert!(result.is_err());
+    assert!(bytes == b"previous save");
+}
+
+#[test]
+fn newest_quicksave_is_first_after_autosave() {
+    let mut slots = ["quiksave-20261224", "save000", "quiksave-20261226", "autosave"];
+    slots.sort_by_key(|s| save_slot_order(s));
+    assert_eq!(slots, ["autosave", "quiksave-20261226", "quiksave-20261224", "save000"]);
+}
+
+#[test]
+fn invalid_patch_leaves_no_visible_or_partial_slot() {
+    let dir = std::env::temp_dir().join(format!("openmm-reject-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let result = SaveFile::write_patched(
+        Path::new("../data/mm6/data/new.lod"),
+        dir.join("slot.mm6"),
+        &[("header.bin", vec![0; 99])],
+    );
+    assert!(result.is_err());
+    std::fs::remove_dir(dir).unwrap();
 }

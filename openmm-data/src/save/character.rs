@@ -448,3 +448,20 @@ pub fn can_act(conditions: u32) -> bool {
 }
 pub const RECOVERY_PER_SECOND: f32 = 128.;
 pub const PASS_RECOVERY: i16 = 100;
+impl SaveCharacter {
+    /// Keep original start times for ongoing conditions. Zero means inactive.
+    pub fn set_conditions(&mut self, mask: u32, now: i64) {
+        for i in 0..CONDITION_COUNT {
+            let at = CONDITIONS_OFFSET + i * 8;
+            let old = self.condition_timer(i);
+            let value = if mask & (1 << i) == 0 {
+                0
+            } else if old != 0 {
+                old
+            } else {
+                now.max(1)
+            };
+            self.raw[at..at + 8].copy_from_slice(&value.to_le_bytes());
+        }
+    }
+}

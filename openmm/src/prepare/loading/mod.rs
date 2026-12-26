@@ -191,6 +191,7 @@ fn loading_setup(
         let name = cfg
             .map
             .as_ref()
+            .filter(|_| !active_save.is_snapshot())
             .and_then(|m| {
                 MapName::try_from(m.as_str())
                     .inspect_err(|e| eprintln!("warning: invalid map in config: {e}"))

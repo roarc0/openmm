@@ -4,11 +4,7 @@
 
 `WorldState` resource is the single source of truth for all runtime player and map state.
 
-`GameSave` is the persistent serialization form (JSON). Transfer with:
-- `WorldState::write_to_save(&self) -> GameSave`
-- `WorldState::read_from_save(&mut self, save: &GameSave)`
-
-`GameSave` is written to `data/saves/{slot}.json`.
+F5 captures the live world into a new local `.mm6` archive. The save system keeps the source slot intact. See [save compatibility](mm6/persistence.md) for the native fields and the OpenMM extension.
 
 ### Time of Day
 
@@ -22,7 +18,7 @@
 | 0.5 | Noon |
 | 0.75 | Sunset |
 
-The CPU clock advances one game minute per real second in world mode. A full day takes 24 real minutes. Menus and `time stop` pause it. The HUD property registry updates once per game minute, including after clock jumps. Lighting uses fractional minutes.
+The CPU clock advances one game minute per two real seconds in world mode. A full day takes 48 real minutes. Menus and `time stop` pause it. The HUD property registry updates once per game minute, including after clock jumps. Lighting uses fractional minutes.
 
 ## GameVariables
 
@@ -92,7 +88,9 @@ Opening a chest enters `UiMode::Chest`. Returning to the world through the norma
 - DDM/DLV loaded from save file first, falling back to games.lod for unvisited maps
 - Old JSON GameSave has been removed
 - Unchanged header names retain the original bytes following their null terminators. Renaming a save or changing maps clears the rest of the edited field.
-- New game: copies `new.lod` template → `data/saves/autosave1.mm6`
+- New Game reads the installed `new.lod`. F5 never writes to the template or a discovered slot.
+- Press F5 in world mode outside modal screens and the console. Load Game shows local `data/Saves/quiksave-*.mm6` files newest first after autosaves. Each press creates another slot. There is no automatic deletion.
+- The player transform is at eye height. Native position is at the feet. Save conversion subtracts eye height and rounds yaw and pitch to MM6 angle units. A saved outdoor name already has its extension.
 
 ## Map Names and Save
 

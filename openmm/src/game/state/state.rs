@@ -17,19 +17,28 @@ pub struct WorldState {
 }
 
 /// Game variables storage — quest flags, map locals, gold, food, etc.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct GameVariables {
     /// Map-local variables (MapVar0..MapVar99), reset on map change.
+    #[serde(skip)]
     pub map_vars: [i32; 100],
     /// Global quest bits (set/cleared by event scripts).
+    #[serde(skip)]
     pub quest_bits: std::collections::HashSet<i32>,
     /// Party gold.
+    #[serde(skip)]
     pub gold: i32,
+    #[serde(skip)]
     pub bank_gold: i32,
     /// Party food rations.
+    #[serde(skip)]
     pub food: i32,
     /// Party reputation (signed — negative is good, positive is bad in MM6).
+    #[serde(skip)]
     pub reputation: i32,
     /// Auto-notes (journal entries).
+    #[serde(skip)]
     pub autonotes: std::collections::HashSet<i32>,
     /// Day counters 1-6 (EvtVariable 0xD8..0xDD), general-purpose timers.
     pub days_counters: [i32; 6],

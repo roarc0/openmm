@@ -32,6 +32,13 @@ impl Plugin for InGamePlugin {
     fn build(&self, app: &mut App) {
         // UiMode initialized at top level so run conditions never fail.
         app.init_resource::<ui::UiState>()
+            .init_resource::<save::SaveDirectory>()
+            .add_systems(
+                PostUpdate,
+                save::quicksave
+                    .run_if(in_state(crate::GameState::Game))
+                    .run_if(ui::game_input_active),
+            )
             .add_systems(Update, ui::tick_footer_text.run_if(in_state(crate::GameState::Game)))
             .add_plugins((
                 RenderingPlugin,
