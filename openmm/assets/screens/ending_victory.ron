@@ -1,0 +1,19 @@
+(
+    id: "ending_victory",
+    kind: Modal,
+    keys: {
+        "Escape": ["CloseWindow()"],
+        "Return": ["CloseWindow()"],
+        "Space": ["CloseWindow()"],
+    },
+    elements: [
+        Image((
+            id: "result",
+            position: (0.0, 0.0),
+            size: (640.0, 480.0),
+            z: 100,
+            states: {"default": (texture: "icons/winbg.pcx")},
+            on_click: ["CloseWindow()"],
+        )),
+    ],
+)

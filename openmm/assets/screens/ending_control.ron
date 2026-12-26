@@ -1,0 +1,15 @@
+(
+    id: "ending_control",
+    kind: Modal,
+    elements: [
+        Video((
+            id: "movie",
+            position: (0.0, 40.0),
+            size: (640.0, 400.0),
+            z: 100,
+            video: "Comped",
+            skippable: true,
+            on_end: ["CloseWindow()"],
+        )),
+    ],
+)

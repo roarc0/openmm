@@ -463,3 +463,41 @@ fn startup_respects_independent_logo_and_intro_preferences() {
         }
     }
 }
+
+#[test]
+#[ignore = "uses the installed MM6 Anims2.vid and icons.lod"]
+fn ending_movies_and_results_decode_from_the_installed_archives() {
+    use crate::{assets::GameAssets, game::ui::Ending};
+    use openmm_data::assets::SmkDecoder;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let all = screens();
+    for (stage, name, frames) in [
+        (Ending::start(true), "Comped", 176),
+        (Ending::Dome, "End_dome", 109),
+        (Ending::FinalSequence, "End_seq1", 866),
+        (Ending::Explosion, "Planetxp", 339),
+    ] {
+        let screen = &all[stage.screen()];
+        assert_eq!(screen.kind, ScreenKind::Modal);
+        let vid = screen.elements[0].as_video().unwrap();
+        assert_eq!(vid.video, name);
+        assert!(vid.skippable && !vid.looping);
+        assert_eq!(vid.on_end, ["CloseWindow()"]);
+        let mut movie = SmkDecoder::new(assets.smk_bytes(name).unwrap()).unwrap();
+        assert_eq!((movie.width, movie.height, movie.frame_count), (320, 200, frames));
+        assert_eq!(vid.position, (0., 40.));
+        assert_eq!(vid.size, (640., 400.));
+        assert_eq!(movie.next_frame().unwrap().len(), 320 * 200 * 4);
+    }
+    for (stage, name) in [(Ending::Victory, "winbg.pcx"), (Ending::Loss, "losebg.pcx")] {
+        let screen = &all[stage.screen()];
+        let result = screen.elements[0].as_image().unwrap();
+        assert_eq!(screen.kind, ScreenKind::Modal);
+        assert_eq!(result.on_click, ["CloseWindow()"]);
+        assert_eq!(screen.keys["Escape"], result.on_click);
+        assert_eq!(result.texture_for_state("default").unwrap(), format!("icons/{name}"));
+        let image = assets.lod().icon(name).unwrap();
+        assert_eq!((image.width(), image.height()), (640, 480));
+        assert_eq!(result.size, (640., 480.));
+    }
+}

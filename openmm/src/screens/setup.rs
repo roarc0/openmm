@@ -178,6 +178,22 @@ pub(super) fn show_screen(
     }
 
     let layer_tag = ScreenLayer(screen_id.to_string());
+    // A standalone cinematic covers the HUD, including its letterbox area.
+    if screen.kind == ScreenKind::Modal
+        && let [ScreenElement::Video(video)] = screen.elements.as_slice()
+    {
+        commands.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.),
+                height: Val::Percent(100.),
+                ..default()
+            },
+            BackgroundColor(Color::BLACK),
+            ZIndex(video.z.saturating_sub(1)),
+            layer_tag.clone(),
+        ));
+    }
     for (i, elem) in screen.elements.iter().enumerate() {
         spawn_runtime_element(
             commands,

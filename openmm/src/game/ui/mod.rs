@@ -5,6 +5,8 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use crate::screens::debug::console::ConsoleState;
 use crate::screens::runtime::ScreenLayers;
 
+mod ending;
+pub use ending::Ending;
 pub(crate) mod journal;
 pub mod npc_dialogue;
 pub mod overlay;
@@ -74,6 +76,7 @@ pub enum UiMode {
     /// Turn-based combat mode. Freezes movement, shows combat UI.
     TurnBattle,
     Defeat,
+    Ending(Ending),
 }
 
 /// Unified UI state resource.

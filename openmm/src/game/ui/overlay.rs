@@ -32,6 +32,7 @@ pub(crate) fn screen_for_mode(mode: UiMode) -> &'static str {
         UiMode::EventPrompt => "event_prompt",
         UiMode::Chest => "chest",
         UiMode::TurnBattle => "turnbattle",
+        UiMode::Ending(stage) => stage.screen(),
         UiMode::Defeat => "party_defeat",
     }
 }
