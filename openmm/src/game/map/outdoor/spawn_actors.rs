@@ -46,7 +46,7 @@ pub(super) fn spawn_npc_actors(
             let ground_pos = Vec3::new(actor.position[0] as f32, ground_y, -(actor.position[1] as f32));
 
             let params = ActorSpawnParams {
-                kind: ActorKind::Monster,
+                kind: ActorKind::Monster(actor.combat),
                 name: &actor.name,
                 standing_sprite: &actor.standing_sprite,
                 walking_sprite: &actor.walking_sprite,
@@ -66,7 +66,7 @@ pub(super) fn spawn_npc_actors(
                 ai_type: &actor.ai_type,
                 ddm_id: actor.source_index as i32,
                 group_id: actor.group,
-                hostile: true,
+                hostile: actor.combat.hostile,
             };
             if spawn_actor(commands, ctx, &params, Some(terrain_entity)).is_some() {
                 *spawned += 1;
@@ -163,7 +163,7 @@ pub(super) fn spawn_odm_monsters(
         let ground_pos = Vec3::new(wx, ground_y, wz);
 
         let params = ActorSpawnParams {
-            kind: ActorKind::Monster,
+            kind: ActorKind::Monster(mon.combat),
             name: &mon.name,
             standing_sprite: &mon.standing_sprite,
             walking_sprite: &mon.walking_sprite,
@@ -183,7 +183,7 @@ pub(super) fn spawn_odm_monsters(
             ai_type: &mon.ai_type,
             ddm_id: -1,
             group_id: 0,
-            hostile: true,
+            hostile: mon.hostile,
         };
         if spawn_actor(commands, ctx, &params, Some(terrain_entity)).is_some() {
             *spawned += 1;

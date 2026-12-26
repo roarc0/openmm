@@ -195,6 +195,8 @@ pub(super) fn player_movement(
     key_bindings: Res<PlayerKeyBindings>,
     world_state: Res<crate::game::state::WorldState>,
     speed_mul: Res<SpeedMultiplier>,
+    controls: Option<Res<crate::game::controls::ControlSettings>>,
+    mut turn_progress: Local<f32>,
     map: MapColliders<'_>,
     obstacles: Query<(&Transform, &WorldObstacle, Option<&Actor>), Without<Player>>,
     cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
@@ -239,23 +241,24 @@ pub(super) fn player_movement(
     let turn_speed = cfg.turn_speed.to_radians();
 
     for (mut transform, mut physics) in query.iter_mut() {
-        // Keyboard locomotion is arrow-only:
-        // - Up/Down: move forward/back
-        // - Left/Right: rotate (or strafe when always_strafe is enabled)
-        // Other keyboard movement keys are intentionally ignored.
-        // Rotation / strafe based on always_strafe config
-        if cfg.always_strafe {
-            // Arrow left/right strafe instead of rotate
-            // (rotation only via mouse look)
-        } else {
-            for key in keys.get_pressed() {
-                let key = *key;
-                if key == KeyCode::ArrowLeft {
-                    transform.rotate_y(turn_speed * time.delta_secs());
-                } else if key == KeyCode::ArrowRight {
-                    transform.rotate_y(-turn_speed * time.delta_secs());
+        let left = key_bindings.rotate_left;
+        let right = key_bindings.rotate_right;
+        if !cfg.always_strafe && keys.pressed(left) != keys.pressed(right) {
+            let sign = if keys.pressed(left) { 1. } else { -1. };
+            let delta = turn_speed * time.delta_secs();
+            let turn = if let Some(steps) = controls.as_ref().and_then(|c| c.turn_steps) {
+                let step = std::f32::consts::TAU / f32::from(steps);
+                if keys.any_just_pressed([left, right]) {
+                    *turn_progress = step;
                 }
-            }
+                *turn_progress += delta;
+                let angle = (*turn_progress / step).floor() * step;
+                *turn_progress -= angle;
+                angle
+            } else {
+                delta
+            };
+            transform.rotate_y(sign * turn);
         }
 
         // Horizontal movement
@@ -265,18 +268,18 @@ pub(super) fn player_movement(
         let right_flat = Vec3::new(right.x, 0.0, right.z).normalize_or_zero();
 
         let mut movement = Vec3::ZERO;
-        if keys.pressed(KeyCode::ArrowUp) {
+        if keys.pressed(key_bindings.move_forward) {
             movement += forward_flat;
         }
-        if keys.pressed(KeyCode::ArrowDown) {
+        if keys.pressed(key_bindings.move_backward) {
             movement -= forward_flat;
         }
         // always_strafe: arrow keys also strafe
         if cfg.always_strafe {
-            if keys.pressed(KeyCode::ArrowLeft) {
+            if keys.pressed(key_bindings.strafe_left) {
                 movement -= right_flat;
             }
-            if keys.pressed(KeyCode::ArrowRight) {
+            if keys.pressed(key_bindings.strafe_right) {
                 movement += right_flat;
             }
         }

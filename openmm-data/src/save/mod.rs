@@ -3,6 +3,7 @@
 //! Each sub-module owns one binary chunk from a `.mm6` LOD save archive
 //! and provides parse + round-trip serialization.
 
+pub mod buffs;
 pub mod character;
 pub mod clock;
 pub mod file;
@@ -10,6 +11,7 @@ pub mod header;
 pub mod inventory;
 pub mod npc;
 pub mod party;
+pub mod rest;
 
 // Convenience re-exports for common types.
 pub use file::{SaveFile, list_saves};

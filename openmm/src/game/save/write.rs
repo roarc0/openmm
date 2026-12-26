@@ -1,0 +1,218 @@
+//! Publish an independent party checkpoint. Never overwrite the source archive.
+use super::{ActiveSave, slots};
+use crate::game::{
+    player::{Player, PlayerSettings, party::Party},
+    state::{GameTime, WorldState},
+    ui::UiState,
+};
+use bevy::prelude::*;
+use openmm_data::save::file::SaveFile;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+type SaveResult<T> = Result<T, Box<dyn std::error::Error>>;
+
+#[test]
+fn checkpoint_reloads_live_values_without_overwriting_source() {
+    let source = slots::new_game_template();
+    let before = fs::read(&source).unwrap();
+    let mut save = ActiveSave::from_file(source.clone()).unwrap();
+    let mut world = WorldState::default();
+    let mut party = Party::default();
+    let mut time = GameTime::default();
+    super::load::populate_state_from_save(&save, &mut world, &mut party, &mut time);
+    world.map.name = openmm_data::utils::MapName::try_from("d01.blv").unwrap();
+    world
+        .game_vars
+        .dead_actor_ids
+        .entry("oute3".to_string())
+        .or_default()
+        .insert(88);
+    world.game_vars.map_vars[17] = 2;
+    party.active = 2;
+    world.game_vars.gold = 654;
+    world.game_vars.bank_gold = 123;
+    world.game_vars.quest_bits.insert(62);
+    world.game_vars.npc_topics.insert((1, 1), 123);
+    world.game_vars.npc_locations.insert(1, 111);
+    party.members[2].hp = 7;
+    party.members[2].conditions = 2;
+    save.party.characters[0].recovery_delay = 53;
+    let transform =
+        Transform::from_xyz(213., 200., -86.).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+    let dir = std::env::temp_dir().join(format!(
+        "openmm-checkpoint-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_micros()
+    ));
+    let file = write_checkpoint(&dir, &save, &world, &party, &time, &transform, 150.).unwrap();
+    let other = write_checkpoint(&dir, &save, &world, &party, &time, &transform, 150.).unwrap();
+    assert_ne!(other, file);
+    let restored = ActiveSave::from_file(file.clone()).unwrap();
+    assert_eq!(restored.party.position, [213, 86, 50]);
+    assert_eq!(restored.party.direction, 1024);
+    assert_eq!(restored.party.ticks(), save.party.ticks());
+    assert_eq!(restored.party.characters[0].recovery_delay, 53);
+    assert_eq!(restored.party.characters[2].condition_mask(), 2);
+    assert_eq!(restored.party.characters[2].hp, 7);
+    assert_eq!(restored.party.gold, 654);
+    assert_eq!(restored.party.bank_gold, 123);
+    assert!(restored.party.quest_bits.contains(&62));
+    assert_eq!(restored.map_name, world.map.name);
+    let npc = restored.npcs.iter().find(|npc| npc.id == 1).unwrap();
+    assert_eq!((npc.location, npc.topics[1]), (111, 123));
+    super::load::populate_state_from_save(&restored, &mut world, &mut party, &mut time);
+    assert_eq!(party.active, 2);
+    assert_eq!(world.game_vars.map_vars[17], 2);
+    assert!(world.game_vars.dead_actor_ids["oute3"].contains(&88));
+    assert_eq!(world.game_vars.bank_gold, 123);
+    assert_eq!(before, fs::read(source).unwrap());
+    fs::remove_file(file).unwrap();
+    fs::remove_file(other).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
+fn write_checkpoint(
+    dir: &Path,
+    active: &ActiveSave,
+    world: &WorldState,
+    party: &Party,
+    time: &GameTime,
+    transform: &Transform,
+    eye_height: f32,
+) -> SaveResult<PathBuf> {
+    let mut snapshot = active.clone();
+    let mut feet = *transform;
+    feet.translation.y -= eye_height;
+    snapshot.update_from_transform(&feet);
+    snapshot.update_map(&world.map.name);
+    let stamp = chrono::Local::now();
+    snapshot.header.save_name = stamp.format("OMM %m/%d %H:%M:%S").to_string();
+    let vars = &world.game_vars;
+    let data = &mut snapshot.party;
+    data.set_ticks(time.ticks());
+    data.gold = vars.gold;
+    data.food = vars.food;
+    data.reputation = vars.reputation;
+    data.bank_gold = vars.bank_gold;
+    data.quest_bits = vars.quest_bits.iter().copied().collect();
+    data.autonote_bits = vars.autonotes.iter().copied().collect();
+    for (saved, member) in data.characters.iter_mut().zip(&party.members) {
+        saved.name.clone_from(&member.name);
+        saved.class = member.class.id();
+        saved.level = i16::from(member.level);
+        saved.hp = i32::from(member.hp);
+        saved.sp = i32::from(member.sp);
+        saved.experience = member.experience;
+        saved.skill_points = member.skill_points;
+        saved.base_stats = member.base_attrs;
+        saved.stat_bonuses = member.attr_bonuses;
+        saved.skills = member.skills;
+        saved.resistances = member.resistances;
+        saved.resistance_bonuses = member.resistance_bonuses;
+        saved.sync_conditions(member.conditions, time.total_minutes());
+    }
+    let mut chunks = vec![
+        ("party.bin", data.to_bytes()),
+        ("header.bin", snapshot.header.to_bytes().to_vec()),
+    ];
+    let session = super::Session {
+        active: party.active,
+        variables: vars.clone(),
+        fresh_maps: active.session.fresh_maps,
+    };
+    chunks.push((super::SESSION_ENTRY, ron::to_string(&session)?.into_bytes()));
+    if !snapshot.npcs.is_empty() {
+        for npc in &mut snapshot.npcs {
+            if let Some(&loc) = vars.npc_locations.get(&npc.id) {
+                npc.location = loc;
+            }
+            for (i, topic) in npc.topics.iter_mut().enumerate() {
+                if let Some(&value) = vars.npc_topics.get(&(npc.id, i as u8)) {
+                    *topic = value;
+                }
+            }
+        }
+        let bytes = SaveFile::open(&active.path)?
+            .updated_npcs(&snapshot.npcs)
+            .ok_or("invalid NPC data")?;
+        chunks.push(("npcdata.bin", bytes));
+    }
+    fs::create_dir_all(dir)?;
+    let name = stamp.format("openmm-%Y%m%d-%H%M%S-%f");
+    let file = dir.join(format!("{name}.mm6"));
+    let pending = dir.join(format!(".{name}.tmp"));
+    fs::File::create_new(&pending)?;
+    let result = (|| -> SaveResult<()> {
+        SaveFile::write_patched(&active.path, &pending, &chunks)?;
+        let check = SaveFile::open(&pending)?;
+        if chunks
+            .iter()
+            .any(|(key, bytes)| check.get_file_ci(key).as_ref() != Some(bytes))
+            || ActiveSave::from_file(pending.clone())?.map_name != snapshot.map_name
+        {
+            return Err("checkpoint validation failed".into());
+        }
+        fs::File::open(&pending)?.sync_all()?;
+        fs::hard_link(&pending, &file)?;
+        Ok(())
+    })();
+    let _ = fs::remove_file(pending);
+    result?;
+    Ok(file)
+}
+
+/// Capture only the world rectangle, excluding the party HUD and controls.
+/// Publishing the archive independently keeps the save usable without GPU readback.
+fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::ScreenshotCaptured>) {
+    move |captured| {
+        let Ok(frame) = captured.image.clone().try_into_dynamic() else {
+            return;
+        };
+        let (w, h) = (frame.width(), frame.height());
+        let view = frame.crop_imm(w * 8 / 640, h * 8 / 480, w * 460 / 640, h * 344 / 480);
+        let preview = view.resize_exact(150, 112, image::imageops::FilterType::Triangle);
+        if let Ok(mut file) = fs::File::create_new(path.with_extension("png"))
+            && let Err(err) = preview.to_rgb8().write_to(&mut file, image::ImageFormat::Png)
+        {
+            warn!("Could not encode save preview: {err}");
+        }
+    }
+}
+
+pub(crate) fn checkpoint(
+    mut commands: Commands,
+    save: Res<ActiveSave>,
+    world: Res<WorldState>,
+    party: Res<Party>,
+    clock: Res<GameTime>,
+    player: Single<&Transform, With<Player>>,
+    settings: Res<PlayerSettings>,
+    mut ui: ResMut<UiState>,
+    time: Res<Time>,
+) {
+    let text = match write_checkpoint(
+        &slots::local_saves_dir(),
+        &save,
+        &world,
+        &party,
+        &clock,
+        &player,
+        settings.eye_height,
+    ) {
+        Ok(path) => {
+            info!("Saved {}", path.display());
+            commands
+                .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
+                .observe(thumbnail(path));
+            "Game saved"
+        }
+        Err(err) => {
+            error!("Failed to save: {err}");
+            "Could not save game"
+        }
+    };
+    ui.footer.set_status(text, 3., time.elapsed_secs_f64());
+}

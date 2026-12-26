@@ -18,13 +18,13 @@ const SECS_PER_GAME_MINUTE: f64 = 1.0;
 /// (inventory, dialogue, chests, etc.) or when explicitly stopped via the
 /// console commands `time stop` / `time start`.
 ///
-/// **Epoch:** midnight, 1 January, Year 1000 (Monday).
-/// **Default start:** 9:00am, 1 January, Year 1000.
+/// **Epoch:** midnight, 1 January, Year 1165 (Monday).
+/// **Default start:** 9:00am, 1 January, Year 1165.
 #[derive(Resource, Clone)]
 pub struct GameTime {
     /// Real seconds accumulated while the game clock is running.
     elapsed_secs: f64,
-    /// Starting offset in game minutes from the epoch (midnight, Jan 1, Year 1000).
+    /// Starting offset in game minutes from the epoch (midnight, Jan 1, Year 1165).
     start_minute: u64,
     /// Explicit pause flag — set by console `time stop` / `time start`.
     paused: bool,
@@ -41,6 +41,10 @@ impl GameTime {
         self.paused
     }
 
+    pub(crate) fn advance_minutes(&mut self, minutes: u32) {
+        self.elapsed_secs += f64::from(minutes) * SECS_PER_GAME_MINUTE;
+    }
+
     /// Adjust by signed in-game hours (console `time add <hours>`), stopping at the epoch.
     pub fn advance_hours(&mut self, hours: f32) {
         // 1 hour = 60 game minutes = 60 real seconds (since 1 sec = 1 game minute)
@@ -53,6 +57,19 @@ impl GameTime {
     /// Total in-game minutes since the epoch.
     pub fn total_minutes(&self) -> u64 {
         self.fractional_minutes() as u64
+    }
+
+    pub(crate) fn ticks(&self) -> u64 {
+        (self.fractional_minutes() * time::TICKS_PER_MINUTE as f64) as u64
+    }
+
+    pub(crate) fn from_ticks(ticks: u64) -> Self {
+        Self {
+            start_minute: ticks / time::TICKS_PER_MINUTE,
+            elapsed_secs: (ticks % time::TICKS_PER_MINUTE) as f64 * SECS_PER_GAME_MINUTE
+                / time::TICKS_PER_MINUTE as f64,
+            paused: false,
+        }
     }
 
     fn fractional_minutes(&self) -> f64 {
@@ -96,32 +113,21 @@ impl GameTime {
         ((total_mins_f % mins_per_day) / mins_per_day) as f32
     }
 
-    /// Format the current date and time, e.g. `"Monday Jan 1 1000 9:00am"`.
+    /// Format the current date and time, e.g. `"Monday Jan 1 1165 9:00am"`.
     pub fn format_datetime(&self) -> String {
         time::format(self.total_minutes())
     }
 
-    /// Format the current date and time in full, e.g. `"9:00 am Monday 1 January 1000"`.
+    /// Format the current date and time in full, e.g. `"9:00 am Monday 1 January 1165"`.
     pub fn format_full(&self) -> String {
         time::format_full(self.total_minutes())
     }
 
     /// Create GameTime from MM6 calendar fields.
     /// `month_0` is 0-indexed (0=Jan), `day_0` is 0-indexed (from party.bin).
-    /// Epoch: midnight Jan 1, Year 1000.
+    /// Epoch: midnight Jan 1, Year 1165.
     pub fn from_calendar(year: u32, month_0: u32, day_0: u32, hour: u32, minute: u32) -> Self {
-        let mut total_days: u64 = 0;
-        for y in 1000..year {
-            total_days += if time::is_leap_year(y) { 366 } else { 365 };
-        }
-        for m in 0..month_0 {
-            total_days += time::DAYS_IN_MONTH[m as usize] as u64;
-            if m == 1 && time::is_leap_year(year) {
-                total_days += 1;
-            }
-        }
-        total_days += day_0 as u64;
-        let total_minutes = total_days * 1440 + (hour as u64) * 60 + minute as u64;
+        let total_minutes = time::from_calendar(year, month_0, day_0, hour, minute);
         Self {
             start_minute: total_minutes,
             elapsed_secs: 0.0,
@@ -165,6 +171,7 @@ impl PropertySource for GameTime {
             "day" => Some(day.to_string()),
             "hour" => Some(hour24.to_string()),
             "minute" => Some(minute.to_string()),
+            "rest_sky" => Some(format!("{:03}", openmm_data::save::rest::sky_frame(hour24, minute))),
             "hour_ampm" => Some(format!("{}:{:02}{}", hour12, minute, ampm)),
             _ => None,
         }
@@ -246,9 +253,9 @@ mod tests {
 
     #[test]
     fn rewinding_keeps_the_calendar_and_sun_in_sync() {
-        let mut clock = GameTime::from_calendar(1000, 0, 1, 1, 0);
+        let mut clock = GameTime::from_calendar(1165, 0, 1, 1, 0);
         clock.advance_hours(-2.0);
-        assert_eq!(clock.to_calendar(), (1000, 0, 0, 23, 0));
+        assert_eq!(clock.to_calendar(), (1165, 0, 0, 23, 0));
         assert_eq!(clock.time_of_day(), 23.0 / 24.0);
         clock.advance_hours(-24.0);
         assert_eq!(clock.total_minutes(), 0);
@@ -282,9 +289,9 @@ mod tests {
 
     #[test]
     fn from_calendar_default_matches() {
-        // existing Default starts at 9:00am Jan 1 Year 1000
+        // existing Default starts at 9:00am Jan 1 Year 1165
         let default = GameTime::default();
-        let from_cal = GameTime::from_calendar(1000, 0, 0, 9, 0);
+        let from_cal = GameTime::from_calendar(1165, 0, 0, 9, 0);
         assert_eq!(default.total_minutes(), from_cal.total_minutes());
     }
 
@@ -301,7 +308,7 @@ mod tests {
 
     #[test]
     fn from_calendar_epoch() {
-        let gt = GameTime::from_calendar(1000, 0, 0, 0, 0);
+        let gt = GameTime::from_calendar(1165, 0, 0, 0, 0);
         assert_eq!(gt.total_minutes(), 0);
         assert_eq!(gt.hour(), 0);
         assert_eq!(gt.minute(), 0);
@@ -309,19 +316,19 @@ mod tests {
 
     #[test]
     fn to_calendar_epoch() {
-        let gt = GameTime::from_calendar(1000, 0, 0, 0, 0);
+        let gt = GameTime::from_calendar(1165, 0, 0, 0, 0);
         let (year, month_0, day_0, hour, minute) = gt.to_calendar();
-        assert_eq!((year, month_0, day_0, hour, minute), (1000, 0, 0, 0, 0));
+        assert_eq!((year, month_0, day_0, hour, minute), (1165, 0, 0, 0, 0));
     }
 
     #[test]
     fn roundtrip_many_values() {
         // test several dates round-trip through from_calendar -> to_calendar
         for &(y, m, d, h, min) in &[
-            (1000, 0, 0, 0, 0),
-            (1000, 0, 0, 9, 0),
-            (1000, 11, 27, 23, 59),
+            (1165, 0, 0, 0, 0),
             (1165, 0, 0, 9, 0),
+            (1165, 11, 27, 23, 59),
+            (1166, 0, 0, 9, 0),
             (1200, 6, 15, 12, 30),
         ] {
             let gt = GameTime::from_calendar(y, m, d, h, min);
@@ -336,9 +343,9 @@ mod tests {
 
     #[test]
     fn property_source_exposes_exact_calendar_fields() {
-        // 0-indexed month/day input -> Jan 1, 1000 9:05am
-        let gt = GameTime::from_calendar(1000, 0, 0, 9, 5);
-        assert_eq!(gt.resolve("year").as_deref(), Some("1000"));
+        // 0-indexed month/day input -> Jan 1, 1165 9:05am
+        let gt = GameTime::from_calendar(1165, 0, 0, 9, 5);
+        assert_eq!(gt.resolve("year").as_deref(), Some("1165"));
         assert_eq!(gt.resolve("month").as_deref(), Some("1"));
         assert_eq!(gt.resolve("day").as_deref(), Some("1"));
         assert_eq!(gt.resolve("hour").as_deref(), Some("9"));

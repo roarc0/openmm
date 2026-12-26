@@ -54,6 +54,24 @@ impl Plugin for ScreenRuntimePlugin {
                     .after(crate::game::player::party::turns::update)
                     .run_if(in_state(GameState::Game)),
             )
+            .add_message::<crate::game::events::rest::Command>()
+            .add_systems(
+                Update,
+                crate::game::events::rest::handle
+                    .after(process_pending_actions)
+                    .before(crate::game::events::reactions::update)
+                    .before(text_update)
+                    .run_if(in_state(GameState::Game)),
+            )
+            .add_message::<crate::game::events::skills::Command>()
+            .add_systems(
+                Update,
+                crate::game::events::skills::handle
+                    .after(process_pending_actions)
+                    .before(crate::game::player::party::turns::update)
+                    .before(crate::game::events::reactions::update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_message::<CreationAction>()
             .init_resource::<crate::game::player::party::turns::Round>()
             .add_message::<crate::game::player::party::turns::Command>()
@@ -62,6 +80,13 @@ impl Plugin for ScreenRuntimePlugin {
                 crate::game::player::party::turns::update
                     .after(process_pending_actions)
                     .before(super::spellbook::update)
+                    .run_if(in_state(GameState::Game)),
+            )
+            .add_message::<crate::game::events::casting::Command>()
+            .add_systems(
+                Update,
+                crate::game::events::casting::handle
+                    .after(super::spellbook::update)
                     .run_if(in_state(GameState::Game)),
             )
             .add_message::<super::spellbook::Command>()
@@ -73,6 +98,8 @@ impl Plugin for ScreenRuntimePlugin {
                     .run_if(in_state(GameState::Game)),
             )
             .init_resource::<ScreenLayers>()
+            .init_resource::<crate::game::controls::ControlSettings>()
+            .add_systems(Update, super::options::update.run_if(in_state(GameState::Game)))
             .init_resource::<crate::game::ui::journal::Journal>()
             .add_systems(
                 Update,
@@ -85,7 +112,10 @@ impl Plugin for ScreenRuntimePlugin {
             .init_resource::<crate::game::save::slots::SaveManager>()
             .init_resource::<crate::screens::PropertyRegistry>()
             // Menu state: load "menu" screen.
-            .add_systems(OnEnter(GameState::Menu), menu_screen_setup)
+            .add_systems(
+                OnEnter(GameState::Menu),
+                (crate::despawn_all::<crate::game::InGame>, menu_screen_setup).chain(),
+            )
             .add_systems(OnExit(GameState::Menu), screen_teardown)
             // Loading state: load "loading" screen.
             .add_systems(OnEnter(GameState::Loading), loading_screen_setup)

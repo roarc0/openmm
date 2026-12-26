@@ -358,6 +358,10 @@ impl SaveCharacter {
     pub fn has_guild_award(&self, id: u8) -> bool {
         GUILD_AWARDS.contains(&id) && self.raw[AWARDS_OFFSET + usize::from(id / 8)] & (0x80 >> (id % 8)) != 0
     }
+    pub(super) fn grant_death_award(&mut self) {
+        const ID: usize = 82;
+        self.raw[AWARDS_OFFSET + ID / 8] |= 0x80 >> (ID % 8);
+    }
     pub fn grant_guild_award(&mut self, id: u8) {
         if GUILD_AWARDS.contains(&id) {
             self.raw[AWARDS_OFFSET + usize::from(id / 8)] |= 0x80 >> (id % 8);
@@ -453,3 +457,67 @@ pub fn can_act(conditions: u32) -> bool {
 }
 pub const RECOVERY_PER_SECOND: f32 = 128.;
 pub const PASS_RECOVERY: i16 = 100;
+
+#[test]
+fn cure_only_removes_recent_matching_conditions() {
+    let mut raw = [0; CHARACTER_SIZE];
+    for (i, minute) in [5_i64, 14, 12].into_iter().enumerate() {
+        let start = CONDITIONS_OFFSET + 8 * i;
+        raw[start..start + 8].copy_from_slice(&(minute * 256).to_le_bytes());
+    }
+    let mut c = SaveCharacter::parse(&raw);
+    let mut conditions = c.condition_mask();
+    c.cure(&mut conditions, 3, 15, 3);
+    assert_eq!(conditions, 5);
+    assert_eq!(SaveCharacter::parse(&c.to_bytes()).condition_mask(), 5);
+}
+
+impl SaveCharacter {
+    pub fn cure(&mut self, conditions: &mut u32, mask: u32, now_minutes: u64, limit_minutes: u64) {
+        use crate::utils::time::TICKS_PER_MINUTE;
+        for i in 0..CONDITION_COUNT {
+            let bit = 1 << i;
+            if *conditions & mask & bit == 0 {
+                continue;
+            }
+            let start = self.condition_timer(i).max(0) as u64;
+            // EVT-only transient conditions need not have party.bin timestamps.
+            if start != 0
+                && now_minutes.saturating_mul(TICKS_PER_MINUTE).saturating_sub(start)
+                    >= limit_minutes.saturating_mul(TICKS_PER_MINUTE)
+            {
+                continue;
+            }
+            *conditions &= !bit;
+            let offset = CONDITIONS_OFFSET + i * 8;
+            self.raw[offset..offset + 8].fill(0);
+        }
+    }
+    pub fn can_receive_healing(mask: u32) -> bool {
+        mask & ((1 << DEAD) | (1 << STONE) | (1 << ERADICATED)) == 0
+    }
+    pub fn wake_from_unconsciousness(&mut self, conditions: &mut u32) {
+        *conditions &= !(1 << 13);
+        let at = CONDITIONS_OFFSET + 8 * 13;
+        self.raw[at..at + 8].fill(0);
+    }
+}
+
+impl SaveCharacter {
+    /// Preserve existing onset times. EVT may have changed a condition bit
+    /// without writing its corresponding party.bin timer.
+    pub fn sync_conditions(&mut self, mask: u32, now_minutes: u64) {
+        for i in 0..CONDITION_COUNT {
+            let present = mask & (1 << i) != 0;
+            if present != (self.condition_timer(i) != 0) {
+                let at = CONDITIONS_OFFSET + 8 * i;
+                let start = if present {
+                    (now_minutes as i64).saturating_mul(256).max(1)
+                } else {
+                    0
+                };
+                self.raw[at..at + 8].copy_from_slice(&start.to_le_bytes());
+            }
+        }
+    }
+}

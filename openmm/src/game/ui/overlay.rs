@@ -33,6 +33,7 @@ pub(crate) fn screen_for_mode(mode: UiMode) -> &'static str {
         UiMode::Rest => "ingame_menu_rest",
         UiMode::Map => "ingame_menu_map",
         UiMode::TurnBattle => "turnbattle",
+        UiMode::Defeat => "party_defeat",
     }
 }
 

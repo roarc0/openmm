@@ -63,8 +63,8 @@ pub(crate) enum HouseAction {
     Confirm,
     Inspect(usize),
     Buy(usize),
-    Membership(u16),
-    Join(usize),
+    Offer(u16),
+    Accept(usize),
     ServiceItem(usize),
     InspectItem(usize),
 }
@@ -144,7 +144,11 @@ pub(crate) fn handle(
         && let Some(mut npc) = npc
     {
         for action in commands.read() {
-            super::guild::dialogue(*action, &mut npc, &mut save, &mut state.game_vars, &assets);
+            if let Some(reaction) =
+                super::guild::dialogue(*action, &mut npc, &mut save, &mut state.game_vars, &assets, &mut party)
+            {
+                reactions.write(reaction);
+            }
         }
         return;
     }
@@ -814,18 +818,7 @@ fn native_services_use_the_live_world_and_existing_transition_queue() {
 }
 
 fn rest_at_inn(party: &mut Party, save: &mut ActiveSave, clock: &mut GameTime) {
-    // Inn rest ends after the next dawn, unlike the independent camp action.
-    let wake = if clock.hour() < 5 { 5 } else { 29 };
-    clock.advance_hours((wake - clock.hour() + 4) as f32 - clock.minute() as f32 / 60.);
-    const INCAPACITATED: u32 = (1 << 14) | (1 << 15) | (1 << 16);
-    for (member, c) in party.members.iter_mut().zip(&mut save.party.characters) {
-        if member.conditions & INCAPACITATED != 0 {
-            continue;
-        }
-        member.hp = member.max_hp.max(member.hp);
-        member.sp = member.max_sp.max(member.sp);
-        c.hp = member.hp.into();
-        c.sp = member.sp.into();
-        c.recovery_delay = 0;
-    }
+    let until_dawn = openmm_data::save::rest::until_dawn(clock.hour(), clock.minute());
+    clock.advance_minutes(until_dawn + 4 * 60);
+    super::rest::restore(party, save, clock.total_minutes());
 }

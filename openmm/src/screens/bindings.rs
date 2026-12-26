@@ -63,6 +63,7 @@ pub struct BindingsPlugin;
 impl Plugin for BindingsPlugin {
     fn build(&self, app: &mut App) {
         use crate::GameState;
+        app.add_systems(Update, super::wizard_eye::update.run_if(in_state(GameState::Game)));
         app.add_systems(
             Update,
             (
@@ -293,7 +294,7 @@ fn compass_scroll(
 
 // ── Minimap ────────────────────────────────────────────────────────────────
 
-fn map_location(position: Vec3) -> Vec2 {
+pub(super) fn map_location(position: Vec3) -> Vec2 {
     let span = 128. * openmm_data::odm::ODM_TILE_SCALE;
     Vec2::new(position.x, position.z) / span + Vec2::splat(0.5)
 }

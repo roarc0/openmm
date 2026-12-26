@@ -7,6 +7,7 @@ use openmm_data::evt::{EvtFile, EvtStep, GameEvent};
 pub(crate) struct EventSequence {
     pub event_id: Option<u16>,
     pub steps: Vec<EvtStep>,
+    pub entry: usize,
 }
 
 /// Queue of event sequences waiting to be processed.
@@ -20,14 +21,7 @@ pub struct EventQueue {
 impl EventQueue {
     /// Enqueue all steps for a given event_id from the EvtFile as a single sequence.
     pub fn push_all(&mut self, event_id: u16, evt: &EvtFile) {
-        if let Some(steps) = evt.events.get(&event_id)
-            && !steps.is_empty()
-        {
-            self.sequences.push_back(EventSequence {
-                event_id: Some(event_id),
-                steps: steps.clone(),
-            });
-        }
+        self.push_from(event_id, evt, 0);
     }
 
     /// Pop the next sequence from the front.
@@ -38,27 +32,29 @@ impl EventQueue {
     /// Enqueue a single synthesized event (not from an EvtFile).
     pub fn push_single(&mut self, event: GameEvent) {
         self.sequences.push_back(EventSequence {
+            entry: 0,
             event_id: None,
             steps: vec![EvtStep { step: 0, event }],
         });
     }
 
-    /// Enqueue steps from index `start` onward (used to skip lifecycle marker steps).
-    pub fn push_from(&mut self, event_id: u16, evt: &EvtFile, start: usize) {
-        if let Some(steps) = evt.events.get(&event_id) {
-            let tail: Vec<_> = steps[start.min(steps.len())..].to_vec();
-            if !tail.is_empty() {
-                self.sequences.push_back(EventSequence {
-                    event_id: Some(event_id),
-                    steps: tail,
-                });
-            }
+    /// Keep the full script. A lifecycle entry can jump to an earlier label.
+    pub fn push_from(&mut self, event_id: u16, evt: &EvtFile, entry: usize) {
+        if let Some(steps) = evt.events.get(&event_id)
+            && entry < steps.len()
+        {
+            self.sequences.push_back(EventSequence {
+                event_id: Some(event_id),
+                steps: steps.clone(),
+                entry,
+            });
         }
     }
 
     // A modal click may run one explicit dialogue sequence while map triggers stay paused.
     pub fn speak_to(&mut self, npc_id: i32) {
         self.dialogue = Some(EventSequence {
+            entry: 0,
             event_id: None,
             steps: vec![EvtStep {
                 step: 0,
@@ -69,6 +65,7 @@ impl EventQueue {
 
     pub fn select_topic(&mut self, id: u16, global: &EvtFile) {
         self.dialogue = global.events.get(&id).map(|steps| EventSequence {
+            entry: 0,
             event_id: Some(id),
             steps: steps.clone(),
         });
@@ -113,6 +110,7 @@ mod tests {
     fn overlay_feedback_does_not_consume_map_script_steps() {
         let mut queue = EventQueue::default();
         queue.sequences.push_back(EventSequence {
+            entry: 0,
             event_id: Some(7),
             steps: vec![EvtStep {
                 step: 4,
@@ -161,4 +159,39 @@ fn explicit_dialogue_choices_cannot_resume_or_leak_into_the_world() {
     q.speak_to(2);
     q.clear();
     assert!(q.take_dialogue().is_none());
+}
+
+#[test]
+#[ignore = "uses installed OUTE3.EVT"]
+fn sword_in_stone_reload_can_jump_back_to_the_empty_pedestal() {
+    let assets = crate::assets::GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut world = bevy::prelude::World::new();
+    super::super::load_map_events(&mut world.commands(), &assets, "oute3");
+    world.flush();
+    let events = world.resource::<super::super::MapEvents>();
+    let evt = events.evt.as_ref().unwrap();
+    assert!(!evt.events.contains_key(&37));
+    let steps = &evt.events[&226];
+    let start = steps
+        .iter()
+        .position(|s| matches!(s.event, GameEvent::OnMapReload))
+        .unwrap()
+        + 1;
+    let mut queue = EventQueue::default();
+    queue.push_from(226, evt, start);
+    let seq = queue.pop().unwrap();
+    let mut pc = seq.entry;
+    assert_eq!(seq.steps[pc].step, 10);
+    pc += 1;
+    assert!(super::control_flow::execute_conditional_jump(
+        &seq.steps,
+        &mut pc,
+        7,
+        "quest bit 302"
+    ));
+    assert!(matches!(
+        &seq.steps[pc].event,
+        GameEvent::SetSprite { decoration_id: 339, sprite_name } if sprite_name == "swrdstx"
+    ));
+    assert!(matches!(seq.steps[pc + 1].event, GameEvent::Exit));
 }

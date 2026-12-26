@@ -4,7 +4,19 @@ pub const MINS_PER_HOUR: u64 = 60;
 pub const HOURS_PER_DAY: u64 = 24;
 pub const MINS_PER_DAY: u64 = MINS_PER_HOUR * HOURS_PER_DAY;
 
-pub const DAYS_IN_MONTH: [u32; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// MM6 0x450305 and 0x45031a. Every month has exactly four weeks.
+pub const EPOCH: u32 = 1165;
+pub const DAYS_PER_MONTH: u64 = 28;
+pub const MONTHS_PER_YEAR: u64 = 12;
+pub const TICKS_PER_MINUTE: u64 = 256;
+
+#[test]
+fn mm6_calendar_and_party_clock_agree() {
+    assert_eq!(date(28 * MINS_PER_DAY), (1165, 2, 1));
+    assert_eq!(date(336 * MINS_PER_DAY), (1166, 1, 1));
+    assert_eq!(from_calendar(1173, 7, 9, 9, 59), 4166519);
+}
+
 pub const MONTH_NAMES: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
@@ -22,7 +34,7 @@ pub const MONTH_NAMES_FULL: [&str; 12] = [
     "November",
     "December",
 ];
-// Jan 1, Year 1000 is defined as Monday.
+// Jan 1, Year 1165 is defined as Monday.
 pub const DAY_NAMES: [&str; 7] = [
     "Monday",
     "Tuesday",
@@ -33,10 +45,6 @@ pub const DAY_NAMES: [&str; 7] = [
     "Sunday",
 ];
 
-pub fn is_leap_year(year: u32) -> bool {
-    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
-}
-
 pub fn to_12_hour(hour: u32) -> (u32, &'static str) {
     match hour {
         0 => (12, "am"),
@@ -46,7 +54,7 @@ pub fn to_12_hour(hour: u32) -> (u32, &'static str) {
     }
 }
 
-/// Helper for calendar math given total minutes since epoch (midnight, Jan 1, 1000).
+/// Helper for calendar math given total minutes since epoch (midnight, Jan 1, 1165).
 pub fn minute(total_minutes: u64) -> u32 {
     (total_minutes % MINS_PER_HOUR) as u32
 }
@@ -60,34 +68,20 @@ pub fn day_of_week(total_minutes: u64) -> u32 {
     (total_days % 7) as u32
 }
 
+/// Calendar fields in party.bin use zero-based months and days.
+pub fn from_calendar(year: u32, month: u32, day: u32, hour: u32, minute: u32) -> u64 {
+    let months = u64::from(year.saturating_sub(EPOCH)) * MONTHS_PER_YEAR + u64::from(month);
+    (months * DAYS_PER_MONTH + u64::from(day)) * MINS_PER_DAY + u64::from(hour) * MINS_PER_HOUR + u64::from(minute)
+}
+
 pub fn date(total_minutes: u64) -> (u32, u32, u32) {
-    let mut remaining = total_minutes / MINS_PER_DAY;
-
-    let mut year = 1000u32;
-    loop {
-        let days_in_year = if is_leap_year(year) { 366 } else { 365 };
-        if remaining < days_in_year {
-            break;
-        }
-        remaining -= days_in_year;
-        year += 1;
-    }
-
-    let mut month = 1u32;
-    for (i, &days_in_month) in DAYS_IN_MONTH.iter().enumerate() {
-        let mut days = days_in_month as u64;
-        if i == 1 && is_leap_year(year) {
-            days = 29;
-        }
-        if remaining < days {
-            break;
-        }
-        remaining -= days;
-        month += 1;
-    }
-
-    let day = remaining as u32 + 1;
-    (year, month, day)
+    let days = total_minutes / MINS_PER_DAY;
+    let months = days / DAYS_PER_MONTH;
+    (
+        EPOCH.saturating_add((months / MONTHS_PER_YEAR) as u32),
+        (months % MONTHS_PER_YEAR) as u32 + 1,
+        (days % DAYS_PER_MONTH) as u32 + 1,
+    )
 }
 
 /// Time-of-day greeting word for the given hour (0–23).

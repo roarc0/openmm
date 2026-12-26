@@ -59,3 +59,30 @@ fn parse(data: &[u8]) -> Option<Vec<SavedNpc>> {
             .collect(),
     )
 }
+
+impl SaveFile {
+    /// Preserve names, flags and unknown fields. Hired NPCs have a temporarily
+    /// hidden location in the world, so keep their original return address.
+    pub fn updated_npcs(&self, npcs: &[SavedNpc]) -> Option<Vec<u8>> {
+        let mut bytes = self.get_file_ci("npcdata.bin")?;
+        if bytes.len() != COUNT * RECORD_SIZE {
+            return None;
+        }
+        for npc in npcs {
+            if !(1..COUNT as i32).contains(&npc.id) {
+                return None;
+            }
+            let start = npc.id as usize * RECORD_SIZE;
+            let row = &mut bytes[start..start + RECORD_SIZE];
+            if !npc.hired {
+                row[FLAGS] &= !(HIRED as u8);
+                row[HOUSE..HOUSE + 4].copy_from_slice(&npc.location.to_le_bytes());
+            }
+            for (slot, value) in npc.topics.iter().enumerate() {
+                let at = EVENTS + 4 * slot;
+                row[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        Some(bytes)
+    }
+}

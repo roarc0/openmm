@@ -1,0 +1,287 @@
+//! One rest session, advanced in six-minute presentation steps like 0x41d330.
+use super::reactions::{Cue, Reaction};
+use crate::{
+    assets::GameAssets,
+    game::{
+        actors::{
+            Actor,
+            combat::{ActorDead, DyingTimer},
+        },
+        map::collision::{BuildingColliders, MAX_STEP_UP, WaterMap},
+        player::{Player, PlayerPhysics, PlayerSettings, party::Party},
+        save::ActiveSave,
+        state::{GameTime, WorldState},
+        ui::{UiMode, UiState},
+    },
+    prepare::loading::PreparedWorld,
+    screens::{
+        PropertyRegistry, PropertySource,
+        runtime::{ScreenActions, ScreenLayers},
+    },
+};
+use bevy::{ecs::system::SystemParam, prelude::*};
+use openmm_data::{assets::global_text::Label, save::rest};
+
+#[test]
+#[ignore = "uses installed rest screen and party template"]
+fn waits_do_not_spend_food_and_rest_cannot_double_charge() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let save = ActiveSave::from_file(crate::game::save::slots::new_game_template()).unwrap();
+    let mut party = Party::default();
+    party.members[1].hp = 1;
+    let mut app = App::new();
+    let mut layers = ScreenLayers::default();
+    let screen = ron::from_str(include_str!("../../../assets/screens/ingame_menu_rest.ron")).unwrap();
+    layers.order.push(PANEL.into());
+    layers.screens.insert(PANEL.into(), screen);
+    app.insert_resource(layers)
+        .insert_resource(assets)
+        .insert_resource(save)
+        .insert_resource(party)
+        .insert_resource(Time::<()>::default())
+        .init_resource::<UiState>()
+        .init_resource::<WorldState>()
+        .init_resource::<PropertyRegistry>()
+        .init_resource::<GameTime>()
+        .init_resource::<PlayerSettings>()
+        .add_message::<Command>()
+        .add_message::<Reaction>()
+        .add_message::<ScreenActions>()
+        .add_systems(Update, handle);
+    app.world_mut().spawn((
+        Player,
+        Transform::default(),
+        PlayerPhysics {
+            on_ground: true,
+            ..default()
+        },
+    ));
+    let before = app.world().resource::<GameTime>().total_minutes();
+    app.world_mut().resource_mut::<WorldState>().game_vars.food = 1;
+    app.world_mut().write_message(Command::Five);
+    app.update();
+    assert_eq!(app.world().resource::<GameTime>().total_minutes(), before + 5);
+    assert_eq!(app.world().resource::<Party>().members[1].hp, 1);
+    app.world_mut().write_message(Command::Heal);
+    app.update();
+    assert_eq!(app.world().resource::<WorldState>().game_vars.food, 1);
+    app.world_mut().resource_mut::<WorldState>().game_vars.food = 5;
+    app.world_mut().write_message(Command::Heal);
+    app.world_mut().write_message(Command::Heal);
+    app.update();
+    app.world_mut().write_message(Command::Exit);
+    app.update();
+    assert_eq!(app.world().resource::<GameTime>().total_minutes(), before + 485);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.food, 3);
+    let member = &app.world().resource::<Party>().members[1];
+    assert_eq!(member.hp, member.max_hp);
+}
+
+const PANEL: &str = "ingame_menu_rest";
+
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Command {
+    Open,
+    Heal,
+    Dawn,
+    Hour,
+    Five,
+    Exit,
+}
+
+#[derive(Default)]
+pub(crate) struct Session {
+    remaining: u32,
+    sleeping: bool,
+}
+
+#[derive(SystemParam)]
+pub(crate) struct Site<'w, 's> {
+    map: Option<Res<'w, PreparedWorld>>,
+    water: Option<Res<'w, WaterMap>>,
+    buildings: Option<Res<'w, BuildingColliders>>,
+    settings: Res<'w, PlayerSettings>,
+    player: Query<'w, 's, (&'static Transform, &'static PlayerPhysics), With<Player>>,
+    enemies: Query<'w, 's, (&'static Transform, &'static Actor), (Without<ActorDead>, Without<DyingTimer>)>,
+}
+impl Site<'_, '_> {
+    fn cost(&self, flying: bool) -> Result<i32, Label> {
+        let (tf, physics) = self.player.single().map_err(|_| Label::RestHere)?;
+        let feet = tf.translation - Vec3::Y * self.settings.eye_height;
+        let structure = self
+            .buildings
+            .as_ref()
+            .and_then(|b| b.floor_height_at(feet.x, feet.z, feet.y, MAX_STEP_UP))
+            .is_some();
+        if flying
+            || !physics.on_ground
+            || (!structure && self.water.as_ref().is_some_and(|w| w.is_water_at(feet.x, feet.z)))
+        {
+            return Err(Label::RestHere);
+        }
+        if self.enemies.iter().any(|(t, a)| {
+            a.hostile
+                && a.hp > 0
+                && rest::near_enemy(
+                    (t.translation - Vec3::Y * a.sprite_half_height - feet)
+                        .abs()
+                        .as_uvec3()
+                        .to_array(),
+                    self.map.is_none(),
+                )
+        }) {
+            return Err(Label::RestEnemies);
+        }
+        Ok(rest::food(
+            self.map
+                .as_ref()
+                .filter(|_| !structure)
+                .and_then(|map| map.terrain_at(feet.x, feet.z)),
+        ))
+    }
+}
+
+struct Panel(std::collections::HashMap<&'static str, String>);
+impl PropertySource for Panel {
+    fn source_name(&self) -> &str {
+        "rest"
+    }
+    fn resolve(&self, path: &str) -> Option<String> {
+        self.0.get(path).cloned()
+    }
+}
+pub(super) fn restore(party: &mut Party, save: &mut ActiveSave, now: u64) {
+    save.party.end_rest_buffs();
+    for (member, c) in party.members.iter_mut().zip(&mut save.party.characters) {
+        if let Some((hp, sp, mask)) = c.rest(member.conditions, member.max_hp, member.max_sp, now) {
+            member.hp = hp;
+            member.sp = sp;
+            member.conditions = mask;
+        }
+    }
+}
+
+pub(crate) fn handle(
+    mut commands: MessageReader<Command>,
+    mut session: Local<Session>,
+    layers: Res<ScreenLayers>,
+    site: Site,
+    mut party: ResMut<Party>,
+    mut save: ResMut<ActiveSave>,
+    mut world: ResMut<WorldState>,
+    mut clock: ResMut<GameTime>,
+    mut ui: ResMut<UiState>,
+    mut registry: ResMut<PropertyRegistry>,
+    assets: Res<GameAssets>,
+    time: Res<Time>,
+    mut actions: MessageWriter<ScreenActions>,
+    mut reactions: MessageWriter<Reaction>,
+) {
+    let visible = layers.input_screen(PANEL).is_some();
+    if !visible {
+        *session = Session::default();
+    }
+    if commands.is_empty() && session.remaining == 0 {
+        return;
+    }
+    let text = |key| assets.data().text.get(key).unwrap_or_default();
+    let mut close = false;
+    for &cmd in commands.read() {
+        if cmd == Command::Exit && visible {
+            close = true;
+            break;
+        }
+        if cmd == Command::Open && ui.mode == UiMode::TurnBattle {
+            ui.footer
+                .set_status(text(Label::RestBattle), 2., time.elapsed_secs_f64());
+            continue;
+        }
+        if cmd == Command::Open {
+            if layers.has_modal() || ui.mode != UiMode::World {
+                continue;
+            }
+        } else if !visible {
+            continue;
+        }
+        if session.remaining > 0 {
+            ui.footer.set_status(text(Label::RestBusy), 2., time.elapsed_secs_f64());
+            continue;
+        }
+        let cost = match site.cost(world.player.fly_mode) {
+            Ok(n) => n,
+            Err(key) => {
+                ui.footer.set_status(text(key), 2., time.elapsed_secs_f64());
+                reactions.write(Reaction::house(party.active, Cue::CannotRest));
+                continue;
+            }
+        };
+        if cmd == Command::Open {
+            use Label::*;
+            let mut panel = Panel(
+                [
+                    ("heal", RestHeal),
+                    ("exit", RestExit),
+                    ("wait", Wait),
+                    ("dawn", WaitDawn),
+                    ("hour", WaitHour),
+                    ("five", WaitFive),
+                    ("day", Day),
+                    ("month", Month),
+                    ("year", Year),
+                ]
+                .into_iter()
+                .map(|(key, label)| (key, text(label).into()))
+                .collect(),
+            );
+            panel.0.insert("cost", cost.to_string());
+            registry.register(Box::new(panel));
+            ui.footer.dismiss_status();
+            actions.write(ScreenActions {
+                actions: vec![format!("ShowScreen(\"{PANEL}\")")],
+            });
+            continue;
+        }
+        session.remaining = match cmd {
+            Command::Dawn => rest::until_dawn(clock.hour(), clock.minute()),
+            Command::Hour => 60,
+            Command::Five => 5,
+            Command::Heal => {
+                if world.game_vars.food < cost {
+                    ui.footer.set_status(text(Label::RestFood), 2., time.elapsed_secs_f64());
+                    continue;
+                }
+                world.game_vars.food -= cost;
+                save.party.food = world.game_vars.food;
+                session.sleeping = true;
+                rest::HEAL_MINUTES
+            }
+            _ => continue,
+        };
+        ui.footer.dismiss_status();
+    }
+    if session.remaining > 0 {
+        let minutes = if close {
+            session.remaining
+        } else {
+            session.remaining.min(rest::STEP)
+        };
+        clock.advance_minutes(minutes);
+        session.remaining -= minutes;
+        if session.remaining == 0 {
+            for c in &mut save.party.characters {
+                c.recovery_delay = 0;
+            }
+            if session.sleeping {
+                restore(&mut party, &mut save, clock.total_minutes());
+                session.sleeping = false;
+                close = true;
+            }
+        }
+    }
+    if close {
+        ui.footer.dismiss_status();
+        actions.write(ScreenActions {
+            actions: vec!["CloseWindow()".into()],
+        });
+    }
+}

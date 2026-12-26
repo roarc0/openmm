@@ -20,6 +20,7 @@ fn class_and_endurance_change_maxima() {
 
 pub struct Growth {
     skills: [[u8; 31]; 6],
+    pub(crate) recovery: [i16; 13],
     hp: [u8; 6],
     sp: [u8; 6],
     hp_factor: [u8; 18],
@@ -46,6 +47,11 @@ impl Growth {
             return None;
         }
         Some(Self {
+            // 0x481a80 indexes SkillRecoveryTimes with one-based item skill IDs.
+            recovery: std::array::from_fn(|i| {
+                let at = 0xc2750 + i * 2;
+                i16::from_le_bytes([data[at], data[at + 1]])
+            }),
             skills: std::array::from_fn(|i| data[0xc2694 + i * 31..0xc2694 + (i + 1) * 31].try_into().unwrap()),
             hp: data.get(0xc2630..0xc2636)?.try_into().ok()?,
             sp: data.get(0xc2638..0xc263e)?.try_into().ok()?,
@@ -55,6 +61,14 @@ impl Growth {
         })
     }
 
+    pub(crate) fn effect(&self, c: &SaveCharacter, idx: usize) -> i32 {
+        let stat = c.base_stats[idx].saturating_add(c.stat_bonuses[idx]).max(0);
+        self.effects
+            .iter()
+            .find(|&&(threshold, _)| stat >= threshold)
+            .map_or(0, |&(_, value)| i32::from(value))
+    }
+
     /// Base maxima, before equipment, age and temporary effects.
     pub fn maxima(&self, c: &SaveCharacter) -> Option<(i16, i16)> {
         const BODYBUILDING: usize = 24;
@@ -62,13 +76,7 @@ impl Growth {
         let id = usize::from(c.class);
         let family = id / 3;
         let level = i32::from(c.level) + i32::from(c.level_bonus());
-        let effect = |idx: usize| {
-            let stat = c.base_stats[idx].saturating_add(c.stat_bonuses[idx]).max(0);
-            self.effects
-                .iter()
-                .find(|&&(threshold, _)| stat >= threshold)
-                .map_or(0, |&(_, value)| i32::from(value))
-        };
+        let effect = |idx: usize| self.effect(c, idx);
         let skill = |index: usize| {
             let value = c.skills[index];
             i32::from(value & 63)
@@ -100,4 +108,38 @@ impl Growth {
         };
         Some((hp.clamp(1, i16::MAX.into()) as i16, sp.clamp(0, i16::MAX.into()) as i16))
     }
+}
+
+#[test]
+fn spending_skill_points_preserves_mastery_and_stops_at_sixty() {
+    assert_eq!(advance_skill(0, 100), Err(SkillLimit::Unknown));
+    assert_eq!(advance_skill(0x43, 3), Err(SkillLimit::Short(1)));
+    assert_eq!(advance_skill(0x43, 8), Ok((0x44, 4)));
+    assert_eq!(advance_skill(0x80 + 59, 60), Ok((0x80 + 60, 0)));
+    assert_eq!(advance_skill(0x80 + 60, 99), Err(SkillLimit::Maximum));
+}
+
+/// 0x42d0c7 uses the low six bits plus one for both the new rank and price.
+/// Skill acquisition is a separate guild service.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkillLimit {
+    Unknown,
+    Maximum,
+    Short(i32),
+}
+pub const SKILL_SOUND: u32 = 20001;
+
+pub fn advance_skill(skill: u8, points: i32) -> Result<(u8, i32), SkillLimit> {
+    let rank = skill & 0x3f;
+    if rank == 0 {
+        return Err(SkillLimit::Unknown);
+    }
+    let cost = i32::from(rank) + 1;
+    if points < cost {
+        return Err(SkillLimit::Short(cost.saturating_sub(points)));
+    }
+    if rank >= 60 {
+        return Err(SkillLimit::Maximum);
+    }
+    Ok((skill + 1, points - cost))
 }

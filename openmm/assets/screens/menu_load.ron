@@ -1,8 +1,9 @@
 (
     id: "menu_load",
+    kind: Modal,
     keys: {
         "Escape": [
-            "LoadScreen(\"menu\")",
+            "CancelLoad()",
         ],
     },
     elements: [
@@ -10,7 +11,7 @@
             id: "icons/LSAVE640.PCX",
             position: (0.0, 0.0),
             size: (640.0, 480.0),
-            z: 0,
+            z: 60,
             states: {
                 "default": (
                     texture: "icons/LSAVE640.PCX",
@@ -25,7 +26,7 @@
             position: (357.0, 365.0),
             size: (64.0, 32.0),
             hit_area: Some((offset: (1.0, 1.0), size: (61.0, 28.0))),
-            z: 6,
+            z: 66,
             states: {
                 "clicked": (
                     texture: "icons/check_p",
@@ -43,7 +44,7 @@
             position: (298.0, 254.0),
             size: (16.0, 16.0),
             hit_area: Some((offset: (0.0, 0.0), size: (16.0, 16.0))),
-            z: 5,
+            z: 65,
             states: {
                 "clicked": (
                     texture: "icons/sarr1_pr",
@@ -61,7 +62,7 @@
             position: (298.0, 383.0),
             size: (16.0, 16.0),
             hit_area: Some((offset: (0.0, 0.0), size: (16.0, 16.0))),
-            z: 6,
+            z: 66,
             states: {
                 "clicked": (
                     texture: "icons/sarr2_pr",
@@ -79,14 +80,14 @@
             position: (457.0, 365.0),
             size: (64.0, 32.0),
             hit_area: Some((offset: (1.0, 1.0), size: (61.0, 28.0))),
-            z: 9,
+            z: 69,
             states: {
                 "clicked": (
                     texture: "icons/x_d",
                 ),
             },
             on_click: [
-                "LoadScreen(\"menu\")",
+                "CancelLoad()",
             ],
             on_hover: [],
             bindings: {},
@@ -96,7 +97,7 @@
             id: "savefile_0",
             position: (107.0, 317.0),
             size: (185.0, 19.0),
-            z: 10,
+            z: 70,
             source: "",
             value: "$saveslot[3]",
             font: "smallnum",
@@ -112,7 +113,7 @@
             id: "new/image.pcx",
             position: (365.0, 220.0),
             size: (150.0, 112.0),
-            z: 12,
+            z: 72,
             states: {
                 "default": (
                     texture: "$saveslot.preview",
@@ -126,7 +127,7 @@
             id: "savefile_1",
             position: (107.0, 257.0),
             size: (185.0, 19.0),
-            z: 10,
+            z: 70,
             source: "",
             value: "$saveslot[0]",
             font: "smallnum",
@@ -142,7 +143,7 @@
             id: "savefile_2",
             position: (107.0, 277.0),
             size: (185.0, 19.0),
-            z: 10,
+            z: 70,
             source: "",
             value: "$saveslot[1]",
             font: "smallnum",
@@ -158,7 +159,7 @@
             id: "savefile_3",
             position: (107.0, 297.0),
             size: (185.0, 19.0),
-            z: 10,
+            z: 70,
             source: "",
             value: "$saveslot[2]",
             font: "smallnum",
@@ -174,7 +175,7 @@
             id: "savefile_4",
             position: (107.0, 337.0),
             size: (185.0, 19.0),
-            z: 10,
+            z: 70,
             source: "",
             value: "$saveslot[4]",
             font: "smallnum",
@@ -190,7 +191,7 @@
             id: "savefile_5",
             position: (107.0, 357.0),
             size: (185.0, 19.0),
-            z: 10,
+            z: 70,
             source: "",
             value: "$saveslot[5]",
             font: "smallnum",
@@ -206,7 +207,7 @@
             id: "savefile_6",
             position: (107.0, 377.0),
             size: (185.0, 19.0),
-            z: 10,
+            z: 70,
             source: "",
             value: "$saveslot[6]",
             font: "smallnum",
@@ -222,7 +223,7 @@
             id: "save_area",
             position: (363.0, 201.0),
             size: (154.0, 14.0),
-            z: 13,
+            z: 73,
             source: "",
             value: "$saveslot.location",
             font: "smallnum",
@@ -234,7 +235,7 @@
             id: "game_time",
             position: (363.0, 336.0),
             size: (154.0, 21.0),
-            z: 13,
+            z: 73,
             source: "",
             value: "$saveslot.time",
             font: "smallnum",

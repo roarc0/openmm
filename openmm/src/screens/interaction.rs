@@ -584,6 +584,8 @@ pub(super) struct ScreenActionParams<'w, 's> {
     pub cursor_query: Query<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
     pub npc: Option<ResMut<'w, crate::game::actors::npc_dialogue::NpcProfile>>,
     pub map_events: Option<Res<'w, crate::game::events::MapEvents>>,
+    pub rest: MessageWriter<'w, crate::game::events::rest::Command>,
+    pub skills: MessageWriter<'w, crate::game::events::skills::Command>,
     pub turns: MessageWriter<'w, crate::game::player::party::turns::Command>,
     pub spells: MessageWriter<'w, super::spellbook::Command>,
     pub house_commands: MessageWriter<'w, crate::game::events::houses::HouseAction>,
@@ -614,6 +616,9 @@ pub(super) fn resolve_buttons(
 /// Process queued actions with full system access (commands, layers, entities, exit).
 /// Uses the scripting executor for Compare/Else/End control flow.
 pub(super) fn process_pending_actions(
+    mut confirm: Local<Option<(bool, f64)>>,
+    state: Res<State<crate::GameState>>,
+    time: Res<Time>,
     mut commands: Commands,
     mut actions_set: ParamSet<(MessageReader<ScreenActions>, Option<MessageWriter<ScreenActions>>)>,
     mut params: ScreenActionParams,
@@ -646,14 +651,64 @@ pub(super) fn process_pending_actions(
         let actions_list = super::scripting::execute_actions(&action_strings, &ctx);
 
         for action in actions_list {
+            let in_game = *state.get() == crate::GameState::Game;
+            let action = match action {
+                Action::CancelLoad if in_game => Action::CloseWindow,
+                Action::CancelLoad => Action::LoadScreen("menu".into()),
+                other => other,
+            };
+            let pending = confirm.take();
             match action {
+                Action::CancelLoad => unreachable!(),
+                Action::SaveGame => {
+                    if in_game {
+                        commands.run_system_cached(crate::game::save::write::checkpoint);
+                    }
+                }
+                Action::ConfirmNewGame | Action::ConfirmQuit => {
+                    use openmm_data::assets::global_text::Label;
+                    if !in_game || params.layers.top_modal_id() != Some("ingame_menu_options") {
+                        continue;
+                    }
+                    let new_game = matches!(action, Action::ConfirmNewGame);
+                    let now = time.elapsed_secs_f64();
+                    if pending.is_some_and(|(new, until)| new == new_game && now < until) {
+                        commands.insert_resource(super::setup::ReturnToMenu(if new_game { "segue" } else { "menu" }));
+                        commands.set_state(crate::GameState::Menu);
+                        if let Some(mut ui) = ui_action_set.p0() {
+                            ui.footer.dismiss_status();
+                        }
+                    } else {
+                        *confirm = Some((new_game, now + 3.));
+                        let key = if new_game {
+                            Label::ConfirmNewGame
+                        } else {
+                            Label::ConfirmQuit
+                        };
+                        if let Some(mut ui) = ui_action_set.p0()
+                            && let Some(prompt) = params.game_assets.data().text.get(key)
+                        {
+                            ui.footer.set_status(prompt, 3., now);
+                        }
+                    }
+                }
                 Action::Quit => {
                     info!("action: Quit");
                     params.exit_writer.write(bevy::app::AppExit::Success);
                 }
                 Action::NewGame(cfg) => {
                     info!("action: NewGame({cfg:?})");
-                    crate::game::save::try_load_save(&mut commands, crate::game::save::slots::new_game_template());
+                    match crate::game::save::ActiveSave::new_campaign(&params.game_assets) {
+                        Ok(mut save) => {
+                            if let Err(reason) = save.finish_creation(&params.game_assets, true) {
+                                error!("Cannot equip default party: {reason}");
+                                continue;
+                            }
+                            commands.insert_resource(save);
+                            commands.set_state(crate::GameState::Loading);
+                        }
+                        Err(e) => error!("Could not start campaign: {e}"),
+                    }
                 }
                 Action::LoadGame(name) => {
                     info!("action: LoadGame(\"{}\")", name);
@@ -705,14 +760,14 @@ pub(super) fn process_pending_actions(
                         continue;
                     };
                     use crate::game::events::houses::HouseAction;
-                    if npc.membership.is_some() {
+                    if npc.offer.is_some() {
                         let choice = match action {
                             Action::NpcTopic(i) => Some(i),
                             Action::DayTopic => Some(3),
                             _ => None,
                         };
                         if let Some(i) = choice {
-                            params.house_commands.write(HouseAction::Join(i));
+                            params.house_commands.write(HouseAction::Accept(i));
                             continue;
                         }
                     }
@@ -724,9 +779,9 @@ pub(super) fn process_pending_actions(
                                     .data()
                                     .houses
                                     .as_ref()
-                                    .is_some_and(|db| db.services.membership(*id).is_some())
+                                    .is_some_and(|db| db.services.offer(*id).is_some())
                             {
-                                params.house_commands.write(HouseAction::Membership(*id));
+                                params.house_commands.write(HouseAction::Offer(*id));
                                 continue;
                             }
                             if let Some((id, _)) = npc.topics.get(index)
@@ -746,6 +801,12 @@ pub(super) fn process_pending_actions(
                                     .max(1)
                         }
                     }
+                }
+                Action::Rest(command) => {
+                    params.rest.write(command);
+                }
+                Action::Skill(command) => {
+                    params.skills.write(command);
                 }
                 Action::Party(command) => {
                     params.turns.write(command);
@@ -767,6 +828,9 @@ pub(super) fn process_pending_actions(
                 Action::TurnPage(delta) => params.journal.turn(delta),
                 Action::Journal(section) => params.journal.select(section),
                 Action::ShowScreen(id) => {
+                    if id == "menu_load" {
+                        params.save_manager.refresh();
+                    }
                     if matches!(id.as_str(), "ingame_menu_map" | "spellbook")
                         && let Some(mut ui) = ui_action_set.p0()
                     {
@@ -859,7 +923,7 @@ pub(super) fn process_pending_actions(
                             }
                             if ui_mode == Some(UiMode::NpcDialogue)
                                 && let Some(npc) = params.npc.as_mut()
-                                && npc.membership.take().is_some()
+                                && npc.offer.take().is_some()
                             {
                                 npc.invitation = None;
                                 npc.greeting_text = None;

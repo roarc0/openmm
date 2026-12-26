@@ -4,11 +4,7 @@
 
 `WorldState` resource is the single source of truth for all runtime player and map state.
 
-`GameSave` is the persistent serialization form (JSON). Transfer with:
-- `WorldState::write_to_save(&self) -> GameSave`
-- `WorldState::read_from_save(&mut self, save: &GameSave)`
-
-`GameSave` is written to `data/saves/{slot}.json`.
+OpenMM loads the native archive into `ActiveSave`, then populates the live world, party and clock. F3 and the Save Game button write independent local checkpoints.
 
 ### Time of Day
 
@@ -63,12 +59,11 @@ All start at level 1.
 - `name_pool: NpcNamePool` — name generation pool
 - `generated_npcs: HashMap<u32, GeneratedNpc>` — lazily-populated for peasant actors with npc_id ≥ 5000
 
-Event loading order (entries from later files extend, not override, per event_id):
-1. Map-specific `.evt` file (e.g., `oute3.evt`, `d01.evt`)
-2. `out.evt` (outdoor maps only; shared events for all outdoor maps)
-3. `global.evt` (always loaded; shared events for all maps)
+MM6 loads a map-specific EVT and STR pair (0x439ea0). NPC topic codes use the separate global script (0x4397ba). Both indoor and outdoor maps can resolve buildings through 2DEvents. The older OUT.EVT lacks the step byte and would produce spurious triggers if merged.
 
-`TwoDEvents` (2devents.txt) is **NOT loaded for indoor maps** (`indoor=true` → `houses = None`). Building `SpeakInHouse` events still work but have no metadata.
+Random branches sample the nonzero labels, including repeated entries. Each sequence starts with the active member. A random ForPartyMember target is chosen once for subsequent operations in the same sequence.
+
+Map reload handlers retain the entire script and start just after the marker. In New Sorpigal, event 226 tests quest bit 302 at step 10 and jumps back to step 7 to change the sword sprite before exiting.
 
 `generated_npcs` is populated lazily at actor spawn time for generic peasant/actor entries.
 
@@ -92,7 +87,16 @@ Opening a chest enters `UiMode::Chest`. Returning to the world through the norma
 - DDM/DLV loaded from save file first, falling back to games.lod for unvisited maps
 - Old JSON GameSave has been removed
 - Unchanged header names retain the original bytes following their null terminators. Renaming a save or changing maps clears the rest of the edited field.
-- New game: copies `new.lod` template → `data/saves/autosave1.mm6`
+- New Game reads the installed `new.lod` in memory. It resets the party and NPC topics, uses fresh map actors, and keeps the shop inventory rows until a stock generator is available. The engine initializes the campaign from MM6 routines 0x485f40 and 0x4588b8, then equips the default party (0x485540) or custom characters (0x4528d3).
+- MM6 tests bits from the high bit down (0x43fdf0). Quest IDs directly index the field at 0xfd. Autonote IDs start at one and use the field at 0x13d (0x40d7ad).
+
+### Checkpoints
+
+F3 and Save Game use the same RON action. Each save patches a temporary copy of the active archive, reads back every changed entry, verifies the destination map, then publishes a new timestamped file in `data/Saves`. A separate PNG holds a 150 × 112 capture of the world for the Load panel. The GOG save directory remains a read source.
+
+The native party record holds the current position at foot level, heading, clock, resources, quest bits, notes, character records, inventory, skills, spells and shop stock. NPC moves and topics update `npcdata.bin`. The extra `openmm.ron` entry stores the active member, EVT variables, and defeated actor IDs used by the loader. Existing DDM and DLV chunks are retained. Individual living actor positions and partial damage are not written back. These checkpoints target OpenMM. Compatibility with the original executable is unverified.
+
+MM6 stores 256 ticks per game minute at offset 0x98 of `party.bin`. The preview uses that clock because installed saves have zero in the header time field. The native calendar starts at midnight on 1 January 1165 and uses twelve 28-day months (0x450305 through 0x450320). Time advances at the engine's configured simulation rate.
 
 ## Map Names and Save
 

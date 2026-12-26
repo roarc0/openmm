@@ -25,6 +25,10 @@ pub enum Action {
     NewGame(Option<String>),
     LoadGame(String),
     LoadSelectedGame,
+    SaveGame,
+    CancelLoad,
+    ConfirmNewGame,
+    ConfirmQuit,
     SelectSave(usize),
     SaveScrollUp,
     SaveScrollDown,
@@ -34,6 +38,8 @@ pub enum Action {
     Resident(usize),
     House(crate::game::events::houses::HouseAction),
     NpcTopic(usize),
+    Rest(crate::game::events::rest::Command),
+    Skill(crate::game::events::skills::Command),
     Party(crate::game::player::party::turns::Command),
     Spell(super::spellbook::Command),
     DayTopic,
@@ -66,7 +72,29 @@ pub fn parse_action(input: &str) -> Action {
         return Action::Unknown(s.into());
     }
 
+    use crate::game::events::rest::Command as Rest;
+    match s {
+        "OpenRest()" => return Action::Rest(Rest::Open),
+        "RestAndHeal()" => return Action::Rest(Rest::Heal),
+        "WaitUntilDawn()" => return Action::Rest(Rest::Dawn),
+        "WaitOneHour()" => return Action::Rest(Rest::Hour),
+        "WaitFiveMinutes()" => return Action::Rest(Rest::Five),
+        "ExitRest()" => return Action::Rest(Rest::Exit),
+        _ => {}
+    }
+    use crate::game::events::skills::Command as Skill;
+    for (name, ctor) in [
+        ("InspectSkill", Skill::Inspect as fn(usize) -> Skill),
+        ("RaiseSkill", Skill::Raise),
+    ] {
+        if let Some(i) = parse_string_arg(s, name).and_then(|v| v.parse().ok()) {
+            return Action::Skill(ctor(i));
+        }
+    }
     use crate::game::player::party::turns::Command as Turn;
+    if s == "Attack()" {
+        return Action::Party(Turn::Attack(None));
+    }
     if s == "PassTurn()" {
         return Action::Party(Turn::Pass);
     }
@@ -85,11 +113,15 @@ pub fn parse_action(input: &str) -> Action {
     if s == "OpenSpellbook()" {
         return Action::Spell(Spell::Open);
     }
+    if s == "CastReadySpell()" {
+        return Action::Spell(Spell::Quick);
+    }
     if s == "ReadySpell()" {
         return Action::Spell(Spell::Ready);
     }
     for (name, ctor) in [
         ("School", Spell::School as fn(usize) -> Spell),
+        ("SpellTarget", Spell::Target),
         ("SelectSpell", Spell::Select),
         ("InspectSpell", Spell::Inspect),
     ] {
@@ -172,6 +204,13 @@ pub fn parse_action(input: &str) -> Action {
     }
     if let Some(name) = parse_string_arg(s, "LoadGame") {
         return Action::LoadGame(name.to_string());
+    }
+    match s {
+        "SaveGame()" => return Action::SaveGame,
+        "CancelLoad()" => return Action::CancelLoad,
+        "ConfirmNewGame()" => return Action::ConfirmNewGame,
+        "ConfirmQuit()" => return Action::ConfirmQuit,
+        _ => {}
     }
     if s == "LoadSelectedGame()" {
         return Action::LoadSelectedGame;

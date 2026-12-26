@@ -17,19 +17,28 @@ pub struct WorldState {
 }
 
 /// Game variables storage — quest flags, map locals, gold, food, etc.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct GameVariables {
     /// Map-local variables (MapVar0..MapVar99), reset on map change.
+    #[serde(with = "locals")]
     pub map_vars: [i32; 100],
     /// Global quest bits (set/cleared by event scripts).
+    #[serde(skip)]
     pub quest_bits: std::collections::HashSet<i32>,
     /// Party gold.
+    #[serde(skip)]
     pub gold: i32,
+    #[serde(skip)]
     pub bank_gold: i32,
     /// Party food rations.
+    #[serde(skip)]
     pub food: i32,
     /// Party reputation (signed — negative is good, positive is bad in MM6).
+    #[serde(skip)]
     pub reputation: i32,
     /// Auto-notes (journal entries).
+    #[serde(skip)]
     pub autonotes: std::collections::HashSet<i32>,
     /// Day counters 1-6 (EvtVariable 0xD8..0xDD), general-purpose timers.
     pub days_counters: [i32; 6],
@@ -40,12 +49,15 @@ pub struct GameVariables {
     /// Total circus prize accumulated (EvtVariable 0xE0).
     pub total_circus_prize: i32,
     /// NPC topic overrides: (npc_id, slot) → event_id (set by SetNPCTopic).
+    #[serde(skip)]
     pub npc_topics: std::collections::HashMap<(i32, u8), i32>,
     /// Party item counts: item_id → count. Backing store for CheckItemsCount / RemoveItems.
+    #[serde(skip)]
     pub items: std::collections::HashMap<i32, i32>,
     /// NPC greeting overrides: npc_id → greeting_id (set by SetNPCGreeting).
     pub npc_greetings: std::collections::HashMap<i32, i32>,
     /// NPC location overrides: npc_id → map_id (set by MoveNPC).
+    #[serde(skip)]
     pub npc_locations: std::collections::HashMap<i32, i32>,
     /// NPC group news overrides: npc_group → news_id (set by SetNPCGroupNews).
     pub npc_group_news: std::collections::HashMap<i32, i32>,
@@ -237,5 +249,18 @@ impl PropertySource for WorldState {
             "player_z" => Some((self.player.position.z as i32).to_string()),
             _ => None,
         }
+    }
+}
+
+/// Serde's built-in array implementations stop at 32 entries.
+mod locals {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    pub(super) fn serialize<S: Serializer>(values: &[i32; 100], serializer: S) -> Result<S::Ok, S::Error> {
+        values.as_slice().serialize(serializer)
+    }
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[i32; 100], D::Error> {
+        Vec::<i32>::deserialize(deserializer)?
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("expected 100 map variables"))
     }
 }

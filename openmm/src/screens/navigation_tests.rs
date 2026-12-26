@@ -92,6 +92,7 @@ fn overlay_modes_have_real_screens() {
         Rest,
         Map,
         TurnBattle,
+        Defeat,
     ] {
         assert!(all.contains_key(screen_for_mode(mode)), "{mode:?}");
     }
@@ -354,4 +355,37 @@ fn active_oval_and_ready_lights_are_separate_native_draws() {
         assert_eq!(oval.position, (x - 6., 376.));
         assert_eq!(oval.size, (69., 91.));
     }
+}
+
+#[test]
+fn skills_tab_substitutes_the_same_row_for_quotes_and_purchases() {
+    use crate::game::events::skills::Command;
+    let all = screens();
+    for index in 0..31 {
+        let row = all["chdetails_skills"]
+            .elements
+            .iter()
+            .filter_map(|e| e.as_text())
+            .find(|t| t.source == format!("sheet.skill_{index}"))
+            .unwrap();
+        assert_eq!(parse_action(&row.on_hover[0]), Action::Skill(Command::Inspect(index)));
+        assert_eq!(parse_action(&row.on_click[0]), Action::Skill(Command::Raise(index)));
+    }
+}
+
+#[test]
+fn game_options_offer_save_load_and_confirm_destructive_choices() {
+    let all = screens();
+    assert_eq!(all["playing"].keys["F3"], ["SaveGame()"]);
+    let options = &all["ingame_menu_options"];
+    for (key, action) in [
+        ("S", "SaveGame()"),
+        ("L", r#"ShowScreen("menu_load")"#),
+        ("N", "ConfirmNewGame()"),
+        ("Q", "ConfirmQuit()"),
+    ] {
+        assert_eq!(options.keys[key][0], action);
+        assert!(options.elements.iter().any(|e| e.on_click() == options.keys[key]));
+    }
+    assert_eq!(all["menu_load"].keys["Escape"], ["CancelLoad()"]);
 }

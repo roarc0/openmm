@@ -8,6 +8,7 @@ use std::error::Error;
 /// One entry per group member. Spread position is computed by the caller using
 /// `spawn_position`, `spawn_radius`, and `group_index`.
 pub struct Monster {
+    pub combat: crate::assets::monsters::combat::Combat,
     /// Display name from mapstats (e.g. "Goblin", "Orc").
     pub name: String,
     /// Group center in MM6 coordinates (NOT yet spread). Caller applies angle × radius.
@@ -218,7 +219,8 @@ impl Monsters {
                     variant,
                     height: desc.height,
                     move_speed: desc.move_speed,
-                    hostile: true,
+                    combat: stats.map(|s| s.combat()).unwrap_or_default(),
+                    hostile: stats.is_some_and(|s| s.hostile_type != 0),
                     radius: sp.radius.max(300),
                     body_radius: desc.radius,
                     sound_ids: desc.sound_ids,

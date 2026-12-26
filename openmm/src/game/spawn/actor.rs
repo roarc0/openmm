@@ -16,7 +16,7 @@ use super::{SpawnCtx, WorldObstacle};
 /// Whether this actor is a monster or an NPC — determines entity name,
 /// `EntityKind` component, and which interactable marker gets attached.
 pub enum ActorKind<'a> {
-    Monster,
+    Monster(openmm_data::assets::monsters::combat::Combat),
     Npc {
         /// Name shown on hover (e.g. "Peasant" or first-name-only).
         hover_name: &'a str,
@@ -90,7 +90,7 @@ pub fn spawn_actor(
     let state_count = states.len();
 
     let (entity_name, entity_kind) = match &params.kind {
-        ActorKind::Monster => (format!("monster:{}", params.name), EntityKind::Monster),
+        ActorKind::Monster(_) => (format!("monster:{}", params.name), EntityKind::Monster),
         ActorKind::Npc { .. } => (format!("npc:{}", params.name), EntityKind::Npc),
     };
 
@@ -138,7 +138,8 @@ pub fn spawn_actor(
 
     // Attach kind-specific interactable component.
     match &params.kind {
-        ActorKind::Monster => {
+        ActorKind::Monster(combat) => {
+            commands.entity(ent).insert(crate::game::actors::damage::Enemy(*combat));
             commands.entity(ent).insert(MonsterInteractable {
                 name: params.name.to_string(),
             });

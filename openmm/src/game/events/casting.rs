@@ -1,0 +1,286 @@
+//! Player spell requests are distinct from map EVT traps, which have no player caster.
+mod impact;
+use super::reactions::{Kind, Reaction};
+use crate::{
+    assets::GameAssets,
+    game::{
+        actors::{Actor, KillActorEvent, target::HostileTarget},
+        player::party::{Party, creation::SplitMix64, member::PartyMember},
+        save::ActiveSave,
+        sound::effects::PlayUiSoundEvent,
+        state::GameTime,
+        ui::UiState,
+    },
+    screens::runtime::{ScreenActions, ScreenLayers},
+};
+use bevy::prelude::*;
+use openmm_data::{
+    assets::{
+        global_text::Label,
+        spells::casting::{CAST_REACTION, Effect, FAILURE_REACTION, shared_life},
+    },
+    save::{buffs::PartyBuff, character::SaveCharacter},
+};
+
+#[test]
+fn targeted_healing_clamps_and_clears_unconsciousness_only() {
+    let mut party = Party::default();
+    let m = &mut party.members[1];
+    let mut saved = SaveCharacter::parse(&[0; openmm_data::save::character::CHARACTER_SIZE]);
+    m.hp = -1;
+    m.max_hp = 8;
+    m.conditions = (1 << 13) | 1;
+    heal(m, &mut saved, 10);
+    assert_eq!((m.hp, saved.hp, m.conditions), (8, 8, 1));
+    m.hp = 0;
+    m.conditions = 1 << 14;
+    heal(m, &mut saved, 10);
+    assert_eq!(m.hp, 0);
+}
+
+#[derive(Message, Clone, Copy)]
+pub(crate) enum Command {
+    Begin { caster: usize, id: usize },
+    Target(usize),
+}
+fn heal(member: &mut PartyMember, saved: &mut SaveCharacter, amount: i16) {
+    if member.hp >= member.max_hp || !SaveCharacter::can_receive_healing(member.conditions) {
+        return;
+    }
+    member.hp = member.hp.saturating_add(amount).min(member.max_hp);
+    saved.hp = i32::from(member.hp);
+    if member.hp > 0 {
+        saved.wake_from_unconsciousness(&mut member.conditions);
+    }
+}
+
+pub(crate) fn handle(
+    mut commands: MessageReader<Command>,
+    mut pending: Local<Option<(usize, usize)>>,
+    mut party: ResMut<Party>,
+    mut save: ResMut<ActiveSave>,
+    assets: Res<GameAssets>,
+    layers: Res<ScreenLayers>,
+    mut actions: MessageWriter<ScreenActions>,
+    mut ui: ResMut<UiState>,
+    time: Res<Time>,
+    clock: Res<GameTime>,
+    indoor: Option<Res<crate::prepare::loading::PreparedIndoorWorld>>,
+    mut reactions: MessageWriter<Reaction>,
+    mut sounds: MessageWriter<PlayUiSoundEvent>,
+    mut impact: impact::Impact,
+) {
+    let data = assets.data();
+    let now = clock.total_minutes();
+    let mut status = |key| {
+        ui.footer
+            .set_status(data.text.get(key).unwrap_or_default(), 2., time.elapsed_secs_f64())
+    };
+    for &command in commands.read() {
+        let (caster, id, target) = match command {
+            Command::Begin { caster, id } => (caster, id, None),
+            Command::Target(i) if i < party.members.len() && layers.top_modal_id() == Some("spell_target") => {
+                let Some((caster, id)) = pending.take() else { continue };
+                actions.write(ScreenActions {
+                    actions: vec![r#"HideScreen("spell_target")"#.into()],
+                });
+                (caster, id, Some(i))
+            }
+            _ => continue,
+        };
+        if caster != party.active || !party.capable(caster) {
+            status(Label::SpellFailed);
+            continue;
+        }
+        let saved = &save.party.characters[caster];
+        let Some(cast) = data.casting.prepare(saved, id) else {
+            status(Label::SpellFailed);
+            continue;
+        };
+        if saved.recovery_delay > 0 {
+            status(Label::SpellFailed);
+            continue;
+        }
+        if party.members[caster].sp < cast.cost {
+            status(Label::NotEnoughMana);
+            continue;
+        }
+        let Some(effect) = cast.effect else {
+            reactions.write(Reaction {
+                member: caster,
+                kind: Kind::Animation(FAILURE_REACTION),
+            });
+            status(Label::SpellFailed);
+            continue;
+        };
+        let mut close = Vec::new();
+        if layers.top_modal_id() == Some("spellbook") {
+            close.push(r#"HideScreen("spellbook")"#.into())
+        }
+        if effect.needs_portrait() && target.is_none() {
+            *pending = Some((caster, id));
+            close.push(r#"ShowScreen("spell_target")"#.into());
+            actions.write(ScreenActions { actions: close });
+            status(Label::SelectTarget);
+            break;
+        }
+        let mut rng = SplitMix64::seeded();
+        let Some(spell) = data.spells_table.as_ref().and_then(|t| t.get(id as u16)) else {
+            continue;
+        };
+        let mut report = spell.name.clone();
+        match effect {
+            Effect::ShareLife(bonus) => {
+                let result = shared_life(party.members.each_ref().map(|m| (m.hp, m.max_hp, m.conditions)), bonus);
+                for (i, hp) in result.into_iter().enumerate() {
+                    party.members[i].hp = hp;
+                    save.party.characters[i].hp = i32::from(hp);
+                }
+            }
+            Effect::Buff { kind, minutes, mastery } => {
+                if kind == PartyBuff::WaterWalk && indoor.is_some() {
+                    status(Label::SpellFailed);
+                    continue;
+                }
+                save.party.grant_buff(kind, mastery, now + minutes, caster);
+            }
+            Effect::Attack(attack) => {
+                if attack.requires_sun() && (indoor.is_some() || !(6..18).contains(&clock.hour())) {
+                    status(Label::SpellFailed);
+                    continue;
+                }
+                let Some(text) = impact.apply(
+                    attack,
+                    spell,
+                    &mut party,
+                    &mut save,
+                    data,
+                    now,
+                    &mut rng,
+                    &mut reactions,
+                ) else {
+                    status(Label::NoTarget);
+                    continue;
+                };
+                report = text;
+            }
+            _ => {
+                for (i, (member, saved)) in party.members.iter_mut().zip(&mut save.party.characters).enumerate() {
+                    if target.is_some_and(|t| t != i) {
+                        continue;
+                    }
+                    match effect {
+                        Effect::Heal { amount, .. } => heal(member, saved, amount),
+                        Effect::HealingTouch { minimum } => heal(member, saved, minimum + rng.index(5) as i16),
+                        Effect::Cure { mask, minutes, .. } => saved.cure(&mut member.conditions, mask, now, minutes),
+                        _ => unreachable!(),
+                    }
+                }
+            }
+        }
+        party.members[caster].sp -= cast.cost;
+        let saved = &mut save.party.characters[caster];
+        saved.sp = i32::from(party.members[caster].sp);
+        saved.recovery_delay = cast.recovery;
+        if !close.is_empty() {
+            actions.write(ScreenActions { actions: close });
+        }
+        if cast.sound != 0 {
+            sounds.write(PlayUiSoundEvent { sound_id: cast.sound });
+        }
+        reactions.write(Reaction {
+            member: caster,
+            kind: Kind::Animation(CAST_REACTION),
+        });
+        ui.footer.set_status(&report, 2., time.elapsed_secs_f64());
+        break;
+    }
+}
+
+#[test]
+#[ignore = "requires installed MM6"]
+fn casting_validates_mana_recovery_and_target_before_charging() {
+    use crate::{
+        game::save::slots::new_game_template,
+        screens::{Screen, ScreenKind},
+        system::config::GameConfig,
+    };
+    let mut save = ActiveSave::from_file(new_game_template()).unwrap();
+    let caster = &mut save.party.characters[0];
+    caster.skills[12] = 3;
+    caster.skills[16] = 1;
+    caster.skills[18] = 2;
+    caster.initialize_spells();
+    caster.recovery_delay = 0;
+    caster.sp = 0;
+    let mut party = Party::default();
+    party.members[0].sp = 0;
+    party.members[2].conditions = 2;
+    let mut app = App::new();
+    app.insert_resource(GameAssets::new(openmm_data::get_data_path().into()).unwrap())
+        .insert_resource(party)
+        .insert_resource(save)
+        .insert_resource(GameConfig::default())
+        .init_resource::<UiState>()
+        .init_resource::<ScreenLayers>()
+        .init_resource::<Time>()
+        .init_resource::<GameTime>()
+        .add_message::<Command>()
+        .add_message::<ScreenActions>()
+        .add_message::<Reaction>()
+        .add_message::<PlayUiSoundEvent>()
+        .add_message::<KillActorEvent>()
+        .add_systems(Update, handle);
+    let begin = Command::Begin { caster: 0, id: 1 };
+    app.world_mut().write_message(begin);
+    app.update();
+    assert!(
+        app.world()
+            .resource::<ActiveSave>()
+            .party
+            .buff(PartyBuff::Torch, 0)
+            .is_none()
+    );
+    app.world_mut().resource_mut::<Party>().members[0].sp = 3;
+    // No target can be picked without a visible hostile.
+    app.world_mut().write_message(Command::Begin { caster: 0, id: 45 });
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 3);
+    assert_eq!(
+        app.world().resource::<ActiveSave>().party.characters[0].recovery_delay,
+        0
+    );
+    app.world_mut().write_message(begin);
+    app.update();
+    let world = app.world_mut();
+    let start = world.resource::<GameTime>().total_minutes();
+    let saved = &world.resource::<ActiveSave>().party;
+    assert_eq!(saved.buff(PartyBuff::Torch, start + 179).unwrap().power, 2);
+    assert!(saved.buff(PartyBuff::Torch, start + 180).is_none());
+    assert_eq!(world.resource::<ActiveSave>().party.characters[0].recovery_delay, 60);
+    assert_eq!(
+        world
+            .resource_mut::<Messages<PlayUiSoundEvent>>()
+            .drain()
+            .next()
+            .unwrap()
+            .sound_id,
+        10000
+    );
+    world.write_message(begin);
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 2);
+    app.world_mut().resource_mut::<ActiveSave>().party.characters[0].recovery_delay = 0;
+    app.world_mut().write_message(Command::Begin { caster: 0, id: 67 });
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 2);
+    let mut layers = app.world_mut().resource_mut::<ScreenLayers>();
+    let mut screen = Screen::new("spell_target");
+    screen.kind = ScreenKind::Modal;
+    layers.screens.insert("spell_target".into(), screen);
+    layers.order.push("spell_target".into());
+    app.world_mut().write_message(Command::Target(2));
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[2].conditions, 0);
+    assert_eq!(app.world().resource::<ActiveSave>().party.characters[0].sp, 1);
+}

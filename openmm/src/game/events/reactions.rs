@@ -25,6 +25,8 @@ pub(crate) enum Kind {
 #[repr(u8)]
 #[derive(Clone, Copy)]
 pub(crate) enum Cue {
+    CannotRest = 13,
+    SkillUp = 14,
     CannotLearn = 20,
     Learned = 21,
     Closed = 3,
@@ -36,6 +38,8 @@ pub(crate) enum Cue {
     Study = 78,
     Heal = 82,
     Donate = 83,
+    Mastery = 85,
+    Membership = 86,
     Train = 87,
 }
 impl Reaction {

@@ -54,12 +54,15 @@ pub enum Threat {
     Red,
 }
 impl Threat {
-    /// 0x40113b and 0x4013bd compare the approximate 3D distance (0x445420)
-    /// to the edge of a hostile actor, using strict bounds.
-    pub fn at(mut distances: [u32; 3], radius: u32) -> Self {
+    pub fn distance(mut distances: [u32; 3]) -> u64 {
         distances.sort_unstable();
         let [z, y, x] = distances.map(u64::from);
-        let distance = (x + (z >> 2) + ((11 * y) >> 5)).saturating_sub(u64::from(radius));
+        x + (z >> 2) + ((11 * y) >> 5)
+    }
+    /// 0x40113b and 0x4013bd compare the approximate 3D distance (0x445420)
+    /// to the edge of a hostile actor, using strict bounds.
+    pub fn at(distances: [u32; 3], radius: u32) -> Self {
+        let distance = Self::distance(distances).saturating_sub(u64::from(radius));
         if (distance as f64) < 307.2 {
             Self::Red
         } else if distance < 5120 {
@@ -131,4 +134,16 @@ pub fn condition_image(mask: u32) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+#[test]
+fn character_voice_blocks_are_distinct_from_interface_cues() {
+    assert!(is_character_voice(5018));
+    assert!(is_character_voice(6188));
+    assert!(!is_character_voice(6200));
+    assert!(!is_character_voice(20001));
+}
+/// Twelve character voice banks of 100 IDs, starting at the first face.
+pub fn is_character_voice(sound: u32) -> bool {
+    (5000..6200).contains(&sound)
 }

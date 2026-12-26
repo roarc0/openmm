@@ -151,6 +151,7 @@ impl LoadingStep {
 }
 
 fn loading_setup(
+    mut started: Local<bool>,
     assets: Res<GameAssets>,
     mut commands: Commands,
     load_request: Option<Res<LoadRequest>>,
@@ -185,12 +186,15 @@ fn loading_setup(
     } else {
         world_state.game_vars.map_vars.fill(0);
     }
+    // --map only selects the initial scene. Later explicit loads own their map.
+    let first_load = !std::mem::replace(&mut *started, true);
     let (map_name, spawn_position, spawn_yaw) = if let Some(r) = load_request {
         (r.map_name.clone(), r.spawn_position, r.spawn_yaw)
     } else {
         let name = cfg
             .map
             .as_ref()
+            .filter(|_| first_load)
             .and_then(|m| {
                 MapName::try_from(m.as_str())
                     .inspect_err(|e| eprintln!("warning: invalid map in config: {e}"))
@@ -568,6 +572,9 @@ pub(super) fn try_load_actors_from_save(
     state: Option<&openmm_data::assets::provider::actors::MapStateSnapshot>,
     game_assets: &GameAssets,
 ) -> Option<openmm_data::assets::Actors> {
+    if !active_save.use_saved_actors() {
+        return None;
+    }
     let save_file = openmm_data::save::SaveFile::open(&active_save.path).ok()?;
     save_file.actors(map_name, game_assets.assets(), state, game_assets.data())
 }

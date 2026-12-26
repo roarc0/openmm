@@ -120,8 +120,13 @@ impl UiAssets {
         }
 
         let path = crate::game::save::slots::slot_path(slot_name);
-        let save = openmm_data::save::file::SaveFile::open(path).ok()?;
-        let img = save.screenshot()?;
+        let img = if slot_name.starts_with("openmm-")
+            && path.parent() == Some(crate::game::save::slots::local_saves_dir().as_path())
+        {
+            image::open(path.with_extension("png")).ok()?
+        } else {
+            openmm_data::save::file::SaveFile::open(path).ok()?.screenshot()?
+        };
         let (w, h) = img.dimensions();
 
         let mut bevy_img = crate::assets::dynamic_to_bevy_image(img);

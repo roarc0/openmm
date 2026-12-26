@@ -9,6 +9,7 @@ mod format;
 mod interaction;
 mod inventory;
 mod loader;
+mod options;
 mod portrait_meters;
 mod portrait_status;
 pub(crate) mod property_source;
@@ -18,6 +19,7 @@ mod setup;
 pub(crate) mod spellbook;
 pub mod ui_assets;
 mod video;
+mod wizard_eye;
 
 pub use format::*;
 pub use loader::*;

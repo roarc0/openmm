@@ -1,0 +1,113 @@
+//! Base physical damage (0x47e410, 0x47ead0) and equipment delay (0x481a80).
+use super::*;
+use crate::assets::progression::Growth;
+
+#[test]
+#[ignore = "uses installed MM6 items and executable"]
+fn physical_attack_depends_on_actual_equipment() {
+    let a = crate::assets::test_lod().unwrap();
+    let growth = a.data().growth.as_ref().unwrap();
+    let items = a.data().items_table.as_ref().unwrap();
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    c.skills.fill(1);
+    c.base_stats.fill(13);
+    assert!(c.strike(items, growth, true, || 0).is_none());
+    assert_eq!(c.strike(items, growth, false, || 0), Some((1, 100)));
+    for (id, ranged, expected) in [(2, false, (6, 90)), (42, true, (5, 100))] {
+        let mut bytes = [0; ITEM_SIZE];
+        bytes[0] = id;
+        c.insert_item(&bytes, (1, 1)).unwrap();
+        c.equip(c.pack_item(0).unwrap(), items, None).unwrap();
+        assert_eq!(c.strike(items, growth, ranged, || 0), Some(expected));
+    }
+    assert_eq!(c.attack_bonus(items, growth, false), 4);
+    assert_eq!(c.attack_bonus(items, growth, true), 1);
+    assert_eq!(c.strike(items, growth, false, || 2), Some((12, 90)));
+    c.raw[ITEMS + FLAGS] |= 2;
+    assert_eq!(c.strike(items, growth, false, || 0), Some((1, 100)));
+}
+
+#[test]
+fn dice_have_bounded_rolls() {
+    assert_eq!(roll("1d9", true, &mut || 8), Some(18));
+    assert_eq!(roll("3d3", false, &mut || 0), Some(3));
+    assert_eq!(roll("1d0", false, &mut || 0), None);
+    assert_eq!(roll("AC", false, &mut || 0), None);
+}
+
+fn roll(dice: &str, extra: bool, next: &mut impl FnMut() -> u64) -> Option<i32> {
+    Some(crate::assets::monsters::combat::Dice::parse(dice)?.roll(extra, next))
+}
+
+impl SaveCharacter {
+    /// Returns damage and recovery ticks. A distant target requires a functional bow.
+    pub fn strike(
+        &self,
+        items: &ItemsTable,
+        growth: &Growth,
+        ranged: bool,
+        mut next: impl FnMut() -> u64,
+    ) -> Option<(i16, i16)> {
+        let worn = |slot| {
+            let item = self.intact(slot, items)?;
+            Some((item, item.gear_skill()?))
+        };
+        let mut damage = 0i32;
+        let mut weapon_delay = None;
+        let slots: &[Slot] = if ranged {
+            &[Slot::Bow]
+        } else {
+            &[Slot::MainHand, Slot::OffHand]
+        };
+        for &slot in slots {
+            let Some((item, index)) = worn(slot) else { continue };
+            let spear = item.skill_group.eq_ignore_ascii_case("Spear") && self.link(Slot::OffHand).is_none();
+            let Some(base) = roll(&item.mod1, spear, &mut next) else {
+                continue;
+            };
+            damage = damage.saturating_add(base).saturating_add(item.mod2);
+            weapon_delay = Some(weapon_delay.unwrap_or(0).max(growth.recovery[index + 1]));
+        }
+        if ranged && weapon_delay.is_none() {
+            return None;
+        }
+        if !ranged {
+            damage = damage
+                .saturating_add(growth.effect(self, 0))
+                .saturating_add(i32::from(self.raw[0x1572] as i8));
+        }
+        let mut delay = i32::from(weapon_delay.unwrap_or(growth.recovery[0])) - growth.effect(self, 4);
+        for slot in [Slot::Armor, Slot::OffHand] {
+            if let Some((item, index)) = worn(slot)
+                && matches!(item.gear_slot(), Some(Slot::Armor | Slot::OffHand))
+            {
+                let penalty = i32::from(growth.recovery[index + 1]);
+                delay += match self.skills[index] >> 6 {
+                    0 => penalty,
+                    1 => penalty / 2,
+                    _ => 0,
+                };
+            }
+        }
+        Some((
+            damage.clamp(1, i16::MAX.into()) as i16,
+            delay.clamp(1, i16::MAX.into()) as i16,
+        ))
+    }
+}
+
+impl SaveCharacter {
+    /// 0x47e270 and 0x47e810 use Accuracy, weapon skill and attack bonuses.
+    pub fn attack_bonus(&self, items: &ItemsTable, growth: &Growth, ranged: bool) -> i32 {
+        let slot = if ranged { Slot::Bow } else { Slot::MainHand };
+        let index = if ranged { 0x1574 } else { 0x1570 };
+        let bonus = self
+            .intact(slot, items)
+            .and_then(|item| Some(i32::from(self.skills[item.gear_skill()?] & 63).saturating_add(item.mod2)))
+            .unwrap_or_default();
+        growth
+            .effect(self, 5)
+            .saturating_add(i32::from(self.raw[index] as i8))
+            .saturating_add(bonus)
+    }
+}

@@ -313,12 +313,12 @@ fn spawn_indoor_monsters(
     // NOTE: Group spread (golden angle) is now pre-applied in the data layer
     // during Monster -> Actor conversion (see Actors::from_monsters) or
     // preserved from individual positions in the saved DLV.
-    for (idx, mon) in monsters.get_actors().iter().enumerate() {
+    for mon in monsters.get_actors() {
         let [bx, by, bz] = mm6_position_to_bevy(mon.position[0], mon.position[1], mon.position[2]);
         let ground_pos = Vec3::new(bx, by, bz);
 
         let params = ActorSpawnParams {
-            kind: ActorKind::Monster,
+            kind: ActorKind::Monster(mon.combat),
             name: &mon.name,
             standing_sprite: &mon.standing_sprite,
             walking_sprite: &mon.walking_sprite,
@@ -336,9 +336,9 @@ fn spawn_indoor_monsters(
             recovery_secs: mon.recovery_secs,
             can_fly: mon.can_fly,
             ai_type: &mon.ai_type,
-            ddm_id: idx as i32,
+            ddm_id: mon.source_index as i32,
             group_id: 0,
-            hostile: true,
+            hostile: mon.is_monster() && mon.combat.hostile,
         };
         if spawn_actor(commands, &mut ctx, &params, None).is_some() {
             debug!("Spawned indoor monster '{}' at {:?}", mon.name, ground_pos);

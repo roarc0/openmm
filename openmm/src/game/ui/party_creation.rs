@@ -592,8 +592,8 @@ pub(crate) fn handle_creation_actions(
                 cs.chosen_skills[i][slot] = None;
             }
             Confirm => {
-                use crate::game::save::{ActiveSave, slots};
-                let Ok(mut save) = ActiveSave::from_file(slots::new_game_template()) else {
+                use crate::game::save::ActiveSave;
+                let Ok(mut save) = ActiveSave::new_campaign(&assets) else {
                     error!("Cannot read party template");
                     continue;
                 };
@@ -609,13 +609,10 @@ pub(crate) fn handle_creation_actions(
                     }
                     continue;
                 }
-                if let Some(growth) = &assets.data().growth {
-                    for c in &mut save.party.characters {
-                        if let Some((hp, sp)) = growth.maxima(c) {
-                            c.hp = hp.into();
-                            c.sp = sp.into();
-                        }
-                    }
+                if let Err(reason) = save.finish_creation(&assets, false) {
+                    error!("Cannot equip new party: {reason}");
+                    cs.message = reason;
+                    continue;
                 }
                 commands.insert_resource(save);
                 commands.set_state(crate::GameState::Loading);

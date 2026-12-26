@@ -16,6 +16,8 @@ pub(crate) enum Command {
     Select(usize),
     Inspect(usize),
     Ready,
+    Quick,
+    Target(usize),
 }
 #[derive(Default)]
 pub(super) struct Book {
@@ -67,6 +69,8 @@ fn book_rejects_slots_outside_the_open_school() {
 }
 pub(super) fn update(
     mut commands: MessageReader<Command>,
+    mut reactions: MessageWriter<crate::game::events::reactions::Reaction>,
+    mut casting: MessageWriter<crate::game::events::casting::Command>,
     mut book: Local<Book>,
     party: Res<crate::game::player::party::Party>,
     layers: Res<ScreenLayers>,
@@ -80,8 +84,22 @@ pub(super) fn update(
     cfg: Res<GameConfig>,
     mut nodes: Query<(&Art, &mut ImageNode, &mut Node, &mut Visibility)>,
 ) {
+    use crate::game::events::casting::Command as Cast;
     if layers.input_screen("spellbook").is_none() {
-        commands.clear();
+        for &command in commands.read() {
+            match (command, layers.top_modal_id()) {
+                (Command::Quick, None | Some("turnbattle")) => {
+                    casting.write(Cast::Begin {
+                        caster: party.active,
+                        id: save.party.characters[party.active].ready_spell(),
+                    });
+                }
+                (Command::Target(i), Some("spell_target")) => {
+                    casting.write(Cast::Target(i));
+                }
+                _ => {}
+            }
+        }
         return;
     }
     let data = assets.data();
@@ -109,25 +127,33 @@ pub(super) fn update(
                     continue;
                 };
                 if let Some(spell) = data.spells_table.as_ref().and_then(|t| t.get(id as u16)) {
-                    let skill = member.school_skill((id - 1) / PER_SCHOOL);
-                    let cost = if skill & 128 != 0 {
-                        spell.sp_cost_master
-                    } else if skill & 64 != 0 {
-                        spell.sp_cost_expert
-                    } else {
-                        spell.sp_cost_normal
+                    let Some(cast) = data.casting.prepare(member, id) else {
+                        continue;
                     };
+                    let cost = cast.cost;
                     ui.footer
                         .set_status(&format!("{}   {} SP", spell.name, cost), 2., time.elapsed_secs_f64());
                 }
                 if matches!(command, Command::Inspect(_)) {
                     continue;
                 }
-                book.selected = Some(id);
+                if book.selected == Some(id) {
+                    casting.write(Cast::Begin { caster: index, id });
+                } else {
+                    book.selected = Some(id);
+                }
             }
+            Command::Quick | Command::Target(_) => continue,
             Command::Ready => {
                 let id = book.selected.take().unwrap_or_default();
                 if save.party.characters[index].set_ready_spell(id) {
+                    if id != 0 {
+                        use crate::game::events::reactions::{Kind, Reaction};
+                        reactions.write(Reaction {
+                            member: index,
+                            kind: Kind::Animation(openmm_data::assets::spells::casting::READY_REACTION),
+                        });
+                    }
                     ui.footer.dismiss_status();
                 }
             }

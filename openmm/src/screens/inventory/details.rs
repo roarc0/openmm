@@ -99,19 +99,20 @@ pub(crate) fn update(
             i32::from(m.resistances[i]) + i32::from(m.resistance_bonuses[i])
         ));
     }
-    for (i, &rank) in m.skills.iter().enumerate() {
-        if rank != 0
-            && let Some(name) = data.text.skill_name(i)
-        {
-            lines.skills.push(format!("{name}    {}", data.text.skill_rank(rank)));
-        }
+    if layers.input_screen("chdetails_skills").is_some() {
+        lines
+            .title
+            .push_str(&format!("     {}   {}", label(SkillPoints), m.skill_points));
+    }
+    for (_, rank, name) in data.text.learned_skills(&m.skills) {
+        lines.skills.push(format!("{name}    {}", data.text.skill_rank(rank)));
     }
     if awards && let Some(table) = &data.awards_table {
         lines.awards = table
             .awards
             .iter()
             .filter(|a| c.has_award(a.id) && !a.text.is_empty())
-            .map(|a| a.text.clone())
+            .map(|a| save.party.award_text(a))
             .collect();
     }
     if scroll.0 != party.active || !awards {

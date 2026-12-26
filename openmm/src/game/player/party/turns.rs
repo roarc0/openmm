@@ -32,6 +32,7 @@ pub(crate) enum Command {
     Select(usize),
     Portrait(usize),
     Next,
+    Attack(Option<Entity>),
     Pass,
 }
 impl Party {

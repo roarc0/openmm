@@ -1,7 +1,9 @@
 //! Bevy-side save integration: ActiveSave resource, state sync, slot helpers.
 
 pub mod load;
+mod new_game;
 pub mod slots;
+pub(crate) mod write;
 
 use bevy::prelude::*;
 use openmm_data::save::file::SaveFile;
@@ -33,14 +35,27 @@ fn mm6_to_bevy_yaw(mm6_dir: i32) -> f32 {
 
 /// Convert Bevy yaw back to MM6 direction (0-2047).
 fn bevy_to_mm6_direction(yaw: f32) -> i32 {
-    let raw = ((yaw + std::f32::consts::FRAC_PI_2) * MM6_DIRECTION_RANGE / std::f32::consts::TAU) as i32;
+    let raw = ((yaw + std::f32::consts::FRAC_PI_2) * MM6_DIRECTION_RANGE / std::f32::consts::TAU).round() as i32;
     raw.rem_euclid(MM6_DIRECTION_RANGE as i32)
+}
+
+const SESSION_ENTRY: &str = "openmm.ron";
+
+/// Fields with no native writer yet travel in one extra archive entry.
+/// Original saves omit it and initialize the same defaults as a fresh game.
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Session {
+    fresh_maps: bool,
+    active: usize,
+    variables: crate::game::state::state::GameVariables,
 }
 
 /// Live save state loaded from a `.mm6` archive.
 /// Holds parsed header + party data and the converted Bevy-space spawn point.
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub struct ActiveSave {
+    session: Session,
     pub path: PathBuf,
     pub header: SaveHeader,
     pub party: SaveParty,
@@ -63,17 +78,26 @@ impl ActiveSave {
         let spawn_position = mm6_to_bevy_position(&party.position);
         let spawn_yaw = mm6_to_bevy_yaw(party.direction);
 
-        // Detect current map from LOD directory name_tail matching.
-        // MM6 doesn't store the map name explicitly — the DDM/DLV written in
-        // the same save cycle as party.bin shares its name_tail bytes.
-        let map_stem = save_file
-            .detect_current_map()
-            .ok_or_else(|| format!("could not detect current map from save '{}'", path.display()))?;
+        // Original DDM/DLV entries may carry map hints in their name tails.
+        // Our LOD writer clears those bytes and updates the header explicitly.
+        let extra = save_file.get_file_ci(SESSION_ENTRY);
+        let map_stem = if extra.is_some() {
+            header.map_stem().to_owned()
+        } else {
+            save_file
+                .detect_current_map()
+                .ok_or_else(|| format!("could not detect current map from save '{}'", path.display()))?
+        };
         let map_name = MapName::try_from(map_stem.as_str())
             .map_err(|e| format!("invalid map '{}' detected from save: {e}", map_stem))?;
         info!("save map: '{}' -> {:?}", map_stem, &map_name);
 
+        let session = extra
+            .map(|data| ron::de::from_bytes(&data))
+            .transpose()?
+            .unwrap_or_default();
         Ok(Self {
+            session,
             path,
             header,
             party,
@@ -89,7 +113,7 @@ impl ActiveSave {
         let pos = transform.translation;
         self.party.position = bevy_to_mm6_position(pos);
 
-        let (_, yaw, _) = transform.rotation.to_euler(EulerRot::YXZ);
+        let (yaw, _, _) = transform.rotation.to_euler(EulerRot::YXZ);
         self.party.direction = bevy_to_mm6_direction(yaw);
 
         self.spawn_position = pos;
@@ -99,11 +123,7 @@ impl ActiveSave {
     /// Update the map name in both header and local state.
     pub fn update_map(&mut self, map_name: &MapName) {
         self.map_name = map_name.clone();
-        let map_str = match map_name {
-            MapName::Outdoor(odm) => format!("{}.odm", odm),
-            MapName::Indoor(name) => format!("{}.blv", name),
-        };
-        self.header.map_name = map_str;
+        self.header.map_name = map_name.filename();
     }
 }
 

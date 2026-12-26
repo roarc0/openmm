@@ -5,6 +5,13 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, Debug)]
 #[repr(u16)]
 pub enum Label {
+    Roderick = 506,
+    Alexis = 507,
+    Serena = 508,
+    Zoltan = 509,
+    CheatedDeath = 524,
+    ConfirmNewGame = 201,
+    ConfirmQuit = 82,
     Might = 144,
     Intellect = 116,
     Personality = 163,
@@ -17,7 +24,19 @@ pub enum Label {
     Level = 131,
     Experience = 83,
     SkillPoints = 207,
+    SpendPoints = 468,
+    MissingPoints = 469,
+    SkillMaximum = 487,
+    InsufficientPoints = 488,
     QuickSpell = 172,
+    SelectTarget = 39,
+    SpellFailed = 428,
+    NoTarget = 496,
+    SpellHit = 134,
+    MeleeHit = 164,
+    BowHit = 189,
+    KillingBlow = 175,
+    NotEnoughMana = 586,
     Fire = 87,
     Electricity = 71,
     Cold = 43,
@@ -61,9 +80,24 @@ pub enum Label {
     Route = 404,
     Fare = 405,
     Closed = 414,
+    RestBusy = 477,
+    RestBattle = 478,
+    RestHere = 479,
+    RestEnemies = 480,
+    RestFood = 482,
+    RestExit = 81,
+    RestHeal = 183,
+    Wait = 236,
+    WaitDawn = 237,
+    WaitFive = 238,
+    WaitHour = 239,
+    Day = 56,
+    Month = 146,
+    Year = 245,
     NoRoute = 561,
     TrainingLimit = 529,
     TrainingCost = 537,
+    Become = 534,
     NeedExperience = 538,
     Am = 472,
     Pm = 473,
@@ -98,11 +132,33 @@ fn bank_labels_match_global_table() {
     let Some(assets) = crate::assets::test_lod() else {
         return;
     };
+    assert_eq!(
+        assets.data().text.get(Label::MeleeHit),
+        Some("%s hits %s for %lu damage")
+    );
+    assert_eq!(
+        assets.data().text.get(Label::BowHit),
+        Some("%s shoots %s for %lu points")
+    );
+    assert_eq!(
+        assets.data().text.get(Label::KillingBlow),
+        Some("%s inflicts %lu points killing %s")
+    );
     assert_eq!(assets.data().text.get(Label::Deposit), Some("Deposit"));
     assert_eq!(assets.data().text.get(Label::Withdraw), Some("Withdraw"));
 }
 
 impl GlobalText {
+    /// Row order shared by the character sheet and its click handler.
+    pub fn learned_skills<'a>(&'a self, skills: &'a [u8]) -> impl Iterator<Item = (usize, u8, &'a str)> + 'a {
+        skills
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, rank)| *rank != 0)
+            .filter_map(|(i, rank)| Some((i, rank, self.skill_name(i)?)))
+    }
+
     pub fn skill_name(&self, index: usize) -> Option<&str> {
         let id = match index {
             0..=15 | 21..=30 => 271 + index,

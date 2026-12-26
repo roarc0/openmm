@@ -10,9 +10,6 @@ use crate::screens::PropertySource;
 /// Number of save slots visible at once in the load/save UI.
 const VISIBLE_SLOTS: usize = 7;
 
-/// MM6 ticks per second (128). 1 game minute = 128 * 60 = 7680 ticks.
-const MM6_TICKS_PER_MINUTE: i64 = 7680;
-
 /// Directory where OpenMM-specific save files are stored.
 pub fn local_saves_dir() -> PathBuf {
     PathBuf::from("data/Saves")
@@ -64,6 +61,7 @@ pub struct SaveManager {
     pub offset: usize,
     pub absolute_selected: Option<usize>,
     last_click: Option<f64>,
+    times: Vec<Option<u64>>,
 }
 
 impl SaveManager {
@@ -82,15 +80,34 @@ impl SaveManager {
             }
         }
         self.saves = all_saves;
-        // Re-sort the combined list to ensure consistent ordering across directories
-        self.saves.sort_by_key(|s| {
-            let slot = &s.slot;
-            match slot.as_str() {
-                s if s.starts_with("autosave") => (0, s.to_string()),
-                s if s.starts_with("quiksave") => (1, s.to_string()),
-                s => (2, s.to_string()),
-            }
+        // Original special slots first, newest checkpoints next.
+        let rank = |slot: &str| match slot {
+            s if s.starts_with("autosave") => 0,
+            s if s.starts_with("quiksave") => 1,
+            s if s.starts_with("openmm-") => 2,
+            _ => 3,
+        };
+        self.saves.sort_by(|a, b| {
+            let group = rank(&a.slot);
+            group.cmp(&rank(&b.slot)).then_with(|| {
+                if group == 2 {
+                    b.slot.cmp(&a.slot)
+                } else {
+                    a.slot.cmp(&b.slot)
+                }
+            })
         });
+        self.times = self
+            .saves
+            .iter()
+            .map(|s| {
+                s.get_file_ci("party.bin")
+                    .filter(|data| data.len() >= openmm_data::save::party::PARTY_BIN_SIZE)
+                    .map(|bytes| {
+                        openmm_data::save::SaveParty::parse(&bytes).ticks() / openmm_data::utils::time::TICKS_PER_MINUTE
+                    })
+            })
+            .collect();
         self.headers = self.saves.iter().map(|s| s.header()).collect();
     }
 
@@ -230,8 +247,9 @@ pub fn update_save_registry(
                 }
             });
 
-            let total_minutes = (header.playing_time / MM6_TICKS_PER_MINUTE) as u64;
-            selected_time = openmm_data::utils::time::format(total_minutes);
+            if let Some(&Some(minutes)) = save_manager.times.get(actual_idx) {
+                selected_time = openmm_data::utils::time::format(minutes);
+            }
         }
     }
 

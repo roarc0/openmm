@@ -195,7 +195,7 @@ pub(super) fn step_done(
         });
         commands.init_resource::<crate::game::map::collision::WaterWalking>();
 
-        crate::game::events::load_map_events(commands, game_assets, &map_base, false);
+        crate::game::events::load_map_events(commands, game_assets, &map_base);
         commands.insert_resource(PreparedWorld {
             map,
             terrain_mesh: mesh,

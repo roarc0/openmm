@@ -4,6 +4,20 @@
 
 Rows join Spells.txt with 14-byte SpellInfo entries at file offset 0xBDD70 + 14 × ID. Triples use Normal, Expert, Master. SP columns show both archive and executable values. Delay is the raw executable value. The last column names an implementation test, not a validated formula. Consult the local spell descriptions for each mastery. See [combat and magic](combat.md).
 
+## Player casting
+
+Press C to open the current character’s book. Click the same learned spell twice to cast it. The spell button sets the selection as that character’s quick spell, shown in blue. S casts the quick spell in real time and turn mode. For single-character spells, click a portrait or use 1–4. Escape cancels targeting without spending SP. The handler checks learned flags, school skill, ability to act, recovery and available SP again when the target is chosen. A missing enemy, an unsupported effect or missing native data leaves SP and recovery untouched. Map EVT traps have their own caster and coordinates and use a separate path.
+
+The engine reads three 16-bit SP values followed by three 16-bit recovery values from each executable row. The last two bytes are unused here. The cost in the spellbook uses the same executable row as the cast. This matters for Static Charge at Expert, which costs two SP although Spells.txt says one. The spell sound is the 16-bit entry at file offset `0xc28e0 + 2 × ID`. MM6 calls CharacterAnimation 49 at `0x429b5a` and reads the sound at `0x429b73`.
+
+Current coverage includes the following effects.
+
+- Torch Light, Wizard Eye and Water Walk use party.bin buff slots 11, 10 and 6. The sixteen 16-byte entries begin at 0x1C4. The first eight bytes are the expiry in game ticks. Power, mastery and overlay occupy two bytes each, then one byte each for the one-based caster and flags. 0x423021 sets Torch Light power to 2, 3 or 4. The renderer approximates this with brighter party lights. Wizard Eye adds actors to the outdoor minimap and event decorations at Master. Expert treasure dots still need world items. Water Walk uses the existing water collision permission and charges the caster at 20-minute boundaries on water. Expiry while standing on water still needs drowning behavior.
+- Awaken, Stone to Flesh, Remove Curse, Remove Fear, Cure Paralysis, Cure Insanity, Cure Weakness, Cure Poison and Cure Disease apply the mastery time limit to each condition’s onset. 0x484840 uses a strict age check. Healing Touch, First Aid, Cure Wounds and Power Cure clamp to the character maximum. Shared Life follows the eligibility and single division at 0x427142, then caps each member individually.
+- Offensive spell IDs 2, 4, 6, 7, 11, 13, 18, 20, 24, 28, 30, 35, 37, 39, 44, 45, 58, 65, 70, 76, 87 and 95 resolve immediately against visible enemies or around the party. Damage rolls follow 0x47f0a0. Cold Beam uses 2d3 and Acid Burst adds 0–8 per skill point. Fireball has a 512-unit radius (0x45d584) and can wound party members. Ring of Fire uses a 512 or 1024 unit radius (0x423999). The combat check applies monster defenses from MONSTERS.TXT. The text value Imm means immunity. 0x421dc0 halves damage up to four times on consecutive resistance rolls. The four inaccurate spells use the close-range hit threshold plus five per school level.
+
+Projectile travel, impact art, explicit enemy picking, range bands for arrow spells, party protection against splash damage, blast occlusion, neutral casualties and the other spell effects remain open. The time windows, light rendering and minimap markers still need visual comparison with the original.
+
 ## Fire
 
 ID | Spell | Res field | SP text | SP exe | Delay | Test

@@ -1,6 +1,7 @@
 //! MM6 party.bin uses the same 28-byte item record for shops and backpacks.
 //! Preserve the entire record so modifiers and charges survive a purchase.
 pub mod equipment;
+pub mod starting;
 use super::{character::SaveCharacter, party::SaveParty};
 
 #[cfg(test)]
@@ -227,4 +228,9 @@ impl SaveCharacter {
         }
         true
     }
+}
+
+pub(super) fn copy_initial_stock(source: &[u8], out: &mut [u8]) {
+    let end = GUILD + (LAST_GUILD - FIRST_GUILD + 1) as usize * ROW_SIZE;
+    out[STANDARD + ROW_SIZE..end].copy_from_slice(&source[STANDARD + ROW_SIZE..end]);
 }

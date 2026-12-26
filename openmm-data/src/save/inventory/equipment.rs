@@ -1,4 +1,6 @@
 //! EquippedItems is a second set of one-based links into the same item table as the grid.
+mod strike;
+mod wounds;
 use super::*;
 use crate::assets::items::{ItemInfo, ItemsTable};
 
@@ -158,6 +160,12 @@ pub enum Failure {
 }
 
 impl ItemInfo {
+    fn gear_skill(&self) -> Option<usize> {
+        const SKILLS: [&str; 12] = [
+            "Staff", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Blaster", "Shield", "Leather", "Chain", "Plate",
+        ];
+        SKILLS.iter().position(|s| self.skill_group.eq_ignore_ascii_case(s))
+    }
     pub fn book_spell(&self) -> Option<usize> {
         const FIRST: u16 = 300;
         let id = usize::from(self.id.checked_sub(FIRST)?) + 1;
@@ -192,6 +200,13 @@ impl SaveCharacter {
         let at = slot.offset();
         let index = (u32::from_le_bytes(self.raw[at..at + 4].try_into().ok()?) as usize).checked_sub(1)?;
         (index < ITEM_COUNT).then_some(index)
+    }
+    fn intact<'a>(&self, slot: Slot, items: &'a ItemsTable) -> Option<&'a ItemInfo> {
+        let at = ITEMS + self.link(slot)? * ITEM_SIZE;
+        if self.raw[at + FLAGS] & 2 != 0 {
+            return None;
+        }
+        items.get(self.equipped(slot)?)
     }
     pub fn equipped(&self, slot: Slot) -> Option<u16> {
         number(&self.raw[ITEMS + self.link(slot)? * ITEM_SIZE..])
@@ -250,10 +265,7 @@ impl SaveCharacter {
         if item.broken() {
             return Err(Failure::Broken);
         }
-        const SKILLS: [&str; 12] = [
-            "Staff", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Blaster", "Shield", "Leather", "Chain", "Plate",
-        ];
-        if let Some(i) = SKILLS.iter().position(|s| info.skill_group.eq_ignore_ascii_case(s))
+        if let Some(i) = info.gear_skill()
             && self.skills[i] == 0
         {
             return Err(Failure::Skill);

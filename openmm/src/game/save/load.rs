@@ -18,7 +18,7 @@ pub fn populate_state_from_save(
     game_time: &mut GameTime,
 ) {
     let sp = &save.party;
-    party.active = 0;
+    party.active = save.session.active.min(party.members.len() - 1);
     party.active_target = openmm_data::enums::EvtTargetCharacter::Active;
 
     // ── Position ────────────────────────────────────────────────────────
@@ -38,7 +38,7 @@ pub fn populate_state_from_save(
     }
 
     // ── Gold, food, reputation ──────────────────────────────────────────
-    world_state.game_vars = Default::default();
+    world_state.game_vars = save.session.variables.clone();
     for npc in &save.npcs {
         world_state
             .game_vars
@@ -69,13 +69,7 @@ pub fn populate_state_from_save(
     }
 
     // ── Calendar -> GameTime ────────────────────────────────────────────
-    *game_time = GameTime::from_calendar(
-        sp.year as u32,
-        sp.month as u32,
-        sp.day as u32,
-        sp.hour as u32,
-        sp.minute as u32,
-    );
+    *game_time = GameTime::from_ticks(sp.ticks());
 
     // ── Characters -> Party members ─────────────────────────────────────
     for (i, sc) in sp.characters.iter().enumerate() {

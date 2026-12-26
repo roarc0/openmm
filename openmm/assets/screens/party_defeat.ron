@@ -1,0 +1,15 @@
+(
+    id: "party_defeat",
+    kind: Modal,
+    elements: [
+        Video((
+            id: "lose_game",
+            position: (0.0, 0.0),
+            size: (640.0, 480.0),
+            z: 100,
+            video: "losegame",
+            skippable: true,
+            on_end: ["CloseWindow()"],
+        )),
+    ],
+)

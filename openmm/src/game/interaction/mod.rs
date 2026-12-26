@@ -96,7 +96,7 @@ pub struct NpcInteractable {
 }
 
 /// Component on monster entities for hover name display.
-/// No click action yet — combat system not implemented.
+/// Interacting requests a targeted attack from the active party member.
 #[derive(Component)]
 pub struct MonsterInteractable {
     pub name: String,

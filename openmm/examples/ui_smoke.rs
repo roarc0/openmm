@@ -39,10 +39,23 @@ fn exercise(
         KeyCode::Escape,
         KeyCode::KeyC,
         KeyCode::Escape,
+        KeyCode::KeyR,
+        KeyCode::Escape,
         KeyCode::KeyI,
         KeyCode::Escape,
+        KeyCode::Escape, // release pointer
+        KeyCode::Escape, // options
+        KeyCode::KeyC,   // controls
+        KeyCode::Escape,
+        KeyCode::KeyL, // in-game load
+        KeyCode::Escape,
+        KeyCode::Escape,
+        KeyCode::Enter,
+        KeyCode::Space,
+        KeyCode::Enter,
     ];
-    let step = (*frame / 60) as usize;
+    const STEP: u32 = 35;
+    let step = (*frame / STEP) as usize;
     if step == 0 {
         return;
     }
@@ -50,7 +63,7 @@ fn exercise(
         exit.write(AppExit::Success);
         return;
     };
-    match *frame % 60 {
+    match *frame % STEP {
         0 => keys.press(key),
         1 => keys.release(key),
         _ => {}
@@ -58,6 +71,8 @@ fn exercise(
 }
 
 fn menu(
+    mut in_world: Local<u32>,
+    cursor: Query<&CursorOptions, With<PrimaryWindow>>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
@@ -92,7 +107,28 @@ fn menu(
             1 => keys.release(KeyCode::Escape),
             _ => {}
         }
-    } else if step >= 8 {
-        exit.write(AppExit::Success);
+    } else if matches!(step, 8 | 9) {
+        let key = if step == 8 { KeyCode::KeyN } else { KeyCode::KeyQ };
+        match phase {
+            0 => keys.press(key),
+            1 => keys.release(key),
+            _ => {}
+        }
+    } else if step >= 10 && (*in_world > 0 || cursor.single().is_ok_and(|c| c.grab_mode == CursorGrabMode::Confined)) {
+        *in_world += 1;
+        match *in_world {
+            100 => keys.press(KeyCode::KeyR),
+            101 => keys.release(KeyCode::KeyR),
+            150 => keys.press(KeyCode::Escape),
+            151 => keys.release(KeyCode::Escape),
+            190 => keys.press(KeyCode::KeyI),
+            191 => keys.release(KeyCode::KeyI),
+            240 => {
+                exit.write(AppExit::Success);
+            }
+            _ => {}
+        }
+    } else if step >= 40 {
+        panic!("Quick Start never entered the world");
     }
 }

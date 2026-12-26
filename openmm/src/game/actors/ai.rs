@@ -27,7 +27,7 @@ use crate::game::actors::{Actor, MonsterAiType};
 use crate::game::map::collision::{BuildingColliders, TerrainHeightMap, WaterMap};
 use crate::game::map::indoor::DoorColliders;
 use crate::game::optional::OptionalWrite;
-use crate::game::player::Player;
+use crate::game::player::{Player, PlayerSettings};
 use crate::game::sound::effects::PlayOnceSoundEvent;
 use crate::game::sprites::{AnimationState, WorldEntity};
 use crate::game::state::tick::{GameTickConfig, GameTickSet, actor_steps, position_phase};
@@ -162,6 +162,7 @@ fn monster_ai_system(
     terrain: Option<Res<TerrainHeightMap>>,
     water_map: Option<Res<WaterMap>>,
     player: Query<&Transform, With<Player>>,
+    settings: Res<PlayerSettings>,
     mut query: Query<
         (&mut Transform, &mut Actor, &mut AnimationState, &mut MonsterAiMode),
         (
@@ -280,7 +281,11 @@ fn monster_ai_system(
         if *ai_mode == MonsterAiMode::Aggro {
             let stop_sq = actor.attack_range * actor.attack_range;
 
-            if dist_sq <= stop_sq {
+            if actor
+                .party_delta(my_pos, player_pos, settings.eye_height)
+                .length_squared()
+                <= stop_sq
+            {
                 if *anim_state == AnimationState::Walking {
                     *anim_state = AnimationState::Idle;
                 }
@@ -294,7 +299,10 @@ fn monster_ai_system(
                 let flat_to_player =
                     Vec3::new(player_pos.x - my_pos.x, 0.0, player_pos.z - my_pos.z).normalize_or_zero();
                 let perp = Vec3::new(-flat_to_player.z, 0.0, flat_to_player.x);
-                let jitter_offset = perp * (jitter_angle.sin() * actor.aggro_range * 0.15);
+                // Taper sideways steering near the party so an aggro radius of
+                // several tiles cannot keep a short-reach monster circling.
+                let approach = (my_pos - player_pos).xz().length().min(actor.aggro_range);
+                let jitter_offset = perp * (jitter_angle.sin() * approach * 0.15);
                 let chase_target = player_pos + jitter_offset;
 
                 let mut cache = actor.cached_steer_offset;

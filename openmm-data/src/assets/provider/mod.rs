@@ -53,6 +53,8 @@ pub struct StaticGameData {
     pub autonotes_table: Option<crate::assets::autonotes::AutonotesTable>,
     /// Item definitions (icons/items.txt).
     pub items_table: Option<crate::assets::items::ItemsTable>,
+    /// Native per-mastery costs, delays and spell sounds.
+    pub casting: crate::assets::spells::casting::CastingTable,
     /// Spell definitions (icons/spells.txt).
     pub spells_table: Option<crate::assets::spells::SpellsTable>,
     /// Player class descriptions (icons/class.txt).
@@ -117,6 +119,7 @@ impl StaticGameData {
 
         Ok(Self {
             text: crate::assets::global_text::GlobalText::load(assets).unwrap_or_default(),
+            casting: crate::assets::spells::casting::CastingTable::read(&exe),
             interface: crate::assets::interface::Interface::load(assets, &exe),
             growth: crate::assets::progression::Growth::read(&exe),
             houses: crate::TwoDEvents::parse(assets)

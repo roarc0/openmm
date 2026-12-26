@@ -1,0 +1,115 @@
+//! Target shape and damage rolls from MM6 0x47f0a0 and the hit handler at 0x431867.
+use super::SpellInfo;
+use crate::assets::monsters::{combat::Combat, resist::Damage};
+
+#[test]
+fn native_damage_rolls() {
+    let damage = |id, roll| Attack::new(id, 4, 0).unwrap().roll(100, &mut || roll);
+    assert_eq!(damage(6, 5), 24);
+    assert_eq!(damage(24, 2), 6);
+    assert_eq!(damage(30, 0), 9);
+    assert_eq!(damage(30, 8), 41);
+    assert_eq!(damage(44, 0), 33);
+    assert_eq!(damage(95, 16), 0);
+    assert_eq!(damage(95, 15), 100);
+    assert_eq!(Attack::new(6, 2, 1).unwrap().radius(), Some(512));
+    assert_eq!(Attack::new(7, 2, 1).unwrap().radius(), Some(1024));
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Attack {
+    id: usize,
+    level: i16,
+    rank: usize,
+}
+
+impl Attack {
+    pub(super) fn new(id: usize, level: i16, rank: usize) -> Option<Self> {
+        matches!(
+            id,
+            2 | 4 | 6 | 7 | 11 | 13 | 18 | 20 | 24 | 28 | 30 | 35 | 37 | 39 | 44 | 45 | 58 | 65 | 70 | 76 | 87 | 95
+        )
+        .then_some(Self { id, level, rank })
+    }
+    /// Fireball impact at 0x45d584 and Ring of Fire at 0x423999.
+    pub fn radius(self) -> Option<u16> {
+        match self.id {
+            6 => Some(512),
+            7 => Some(if self.rank == 0 { 512 } else { 1024 }),
+            _ => None,
+        }
+    }
+    pub fn centered_on_party(self) -> bool {
+        self.id == 7
+    }
+    pub fn requires_sun(self) -> bool {
+        self.id == 87
+    }
+    fn roll(self, hp: i16, random: &mut impl FnMut() -> u64) -> i16 {
+        let level = self.level;
+        let mut dice = |n: i16, d: u64| (0..n).map(|_| 1 + (random() % d) as i16).sum::<i16>();
+        match self.id {
+            2 => dice(1, 8),
+            4 => dice(level, 4),
+            6 => dice(level, 6),
+            7 => 6 + level,
+            11 => 15 + dice(level, 15),
+            13 => 1 + dice(1, 5),
+            18 => dice(level, 8),
+            20 => 10 + dice(level, 10),
+            24 => dice(2, 3),
+            28 => dice(level, 7),
+            // 0x47f2a5 adds the zero-based remainder, unlike the text.
+            30 => 9 + dice(level, 9) - level,
+            35 => 2 + dice(1, 6),
+            37 => 5 + dice(level, 3),
+            39 => dice(level, 5),
+            44 => ((i32::from(hp) * i32::from(25 + 2 * level)) / 100).min(i32::from(i16::MAX)) as i16,
+            45 => dice(1, 6),
+            58 => 5 + dice(level, 2),
+            65 => 12 + dice(level, 12),
+            70 => 8 + dice(level, 2),
+            76 => 30 + dice(level, 5),
+            87 => 20 + dice(level, 20),
+            95 => {
+                if dice(1, 100) <= (self.rank as i16 + 4) * level {
+                    hp
+                } else {
+                    0
+                }
+            }
+            _ => 0,
+        }
+    }
+
+    pub fn damage(
+        self,
+        spell: &SpellInfo,
+        defense: Combat,
+        hp: i16,
+        attack: i32,
+        conditions: u32,
+        mut roll: impl FnMut() -> u64,
+    ) -> i16 {
+        if matches!(self.id, 2 | 35 | 39 | 45) && !defense.hit(attack, 1, 5 * i32::from(self.level), roll()) {
+            return 0;
+        }
+        let mut amount = self.roll(hp, &mut roll);
+        if conditions & 2 != 0 {
+            amount /= 2;
+        }
+        let kind = match spell.resistance.to_ascii_lowercase().as_str() {
+            "fire" => Damage::Fire,
+            "elec" => Damage::Electricity,
+            "cold" => Damage::Cold,
+            "pois" => Damage::Poison,
+            "phys" => Damage::Physical,
+            _ => Damage::Magic,
+        };
+        defense.resist(kind, amount, roll)
+    }
+
+    pub fn splash(self, mut roll: impl FnMut() -> u64) -> i16 {
+        if self.id == 6 { self.roll(0, &mut roll) } else { 0 }
+    }
+}

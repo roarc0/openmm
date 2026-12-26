@@ -10,6 +10,8 @@
 //!   21:Atk2Type  22:Atk2Dmg  23:Atk2Miss  24:Atk2%
 //!   25:Spell  26:Fire  27:Elec  28:Cold  29:Pois  30:Phys  31:Mag  32:Special
 
+pub mod combat;
+pub mod resist;
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -150,12 +152,12 @@ impl MonsterStatsTable {
                 atk2_missile: col_str(&rec, 23),
                 atk2_chance: col_u8(&rec, 24),
                 spell: col_str(&rec, 25),
-                resist_fire: col_u8(&rec, 26),
-                resist_elec: col_u8(&rec, 27),
-                resist_cold: col_u8(&rec, 28),
-                resist_poison: col_u8(&rec, 29),
-                resist_phys: col_u8(&rec, 30),
-                resist_magic: col_u8(&rec, 31),
+                resist_fire: col_resistance(&rec, 26),
+                resist_elec: col_resistance(&rec, 27),
+                resist_cold: col_resistance(&rec, 28),
+                resist_poison: col_resistance(&rec, 29),
+                resist_phys: col_resistance(&rec, 30),
+                resist_magic: col_resistance(&rec, 31),
                 special: col_str(&rec, 32),
             };
 
@@ -267,6 +269,14 @@ impl MonsterStats {
 
 fn col_str(rec: &csv::StringRecord, i: usize) -> String {
     rec.get(i).unwrap_or("").trim().to_string()
+}
+
+fn col_resistance(rec: &csv::StringRecord, i: usize) -> u8 {
+    if rec.get(i).is_some_and(|s| s.trim().eq_ignore_ascii_case("Imm")) {
+        200
+    } else {
+        col_u8(rec, i)
+    }
 }
 
 fn col_u8(rec: &csv::StringRecord, i: usize) -> u8 {

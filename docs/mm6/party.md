@@ -10,6 +10,8 @@ Current code has character and party structs, creation presets and save hydratio
 
 ### Character creation
 
+`SaveParty::give_starting_equipment` follows the quick group at 0x485540 and the custom loadout at 0x4528D3. Quick start equips the trained weapons and armor. Custom characters equip a club and carry their trained gear. Both get a level-two ring from RNDITEMS.TXT, first spells in trained schools, and item 505 in the leader’s pack. Ring enchantments remain unverified.
+
 - [ ] Support the default group and custom creation. Edit each face/name and class, enforce valid face and voice pairings, handle keyboard editing, reset, randomize, cancel and confirm. Verify duplicate portrait policy with the reference.
 - [ ] Load seven starting stats and the permission row for each of the six base classes. Each initial stat vector in the [table](progression-tables.md) is in **Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck** order. Verify distribution pool, per-stat floors, ceilings, refund and cost transitions against the original screen.
 - [ ] Grant the two starting skills, choose two allowed electives, reject duplicates, and recalculate after class changes. Distinguish learnable later from available at creation. Verify default and custom starting loadouts, spells, equipment, consumables, gold, food, letter and ready state.

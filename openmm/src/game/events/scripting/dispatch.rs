@@ -120,6 +120,7 @@ pub(crate) fn dispatch_on_map_reload(map_events: Option<Res<MapEvents>>, mut eve
 /// Process one event sequence per frame from the EventQueue.
 /// Each sequence is executed as a script with control flow (Compare/Jmp/RandomGoTo).
 pub(crate) fn process_events(
+    mut random: Local<Option<crate::game::player::party::creation::SplitMix64>>,
     mut event_queue: ResMut<EventQueue>,
     map_events: Option<Res<MapEvents>>,
     game_assets: Res<GameAssets>,
@@ -153,6 +154,7 @@ pub(crate) fn process_events(
         return;
     };
 
+    let random = random.get_or_insert_with(crate::game::player::party::creation::SplitMix64::seeded);
     let steps = &sequence.steps;
     let id_str = sequence
         .event_id
@@ -160,7 +162,8 @@ pub(crate) fn process_events(
         .unwrap_or_default();
     info!("── Event{} ({} steps) ──", id_str, steps.len());
     let qb = game_assets.quests();
-    let mut pc = 0usize; // program counter (index into steps vec)
+    party.active_target = openmm_data::enums::EvtTargetCharacter::Active;
+    let mut pc = sequence.entry;
     let mut iterations = 0u32;
     const MAX_ITERATIONS: u32 = 500;
 
@@ -318,7 +321,7 @@ pub(crate) fn process_events(
             }
             GameEvent::RandomGoTo { steps: goto_steps } => {
                 if !goto_steps.is_empty() {
-                    let idx = (step as usize) % goto_steps.len();
+                    let idx = random.index(goto_steps.len());
                     let target_step = goto_steps[idx];
                     debug!("  RandomGoTo -> picked step {} from {:?}", target_step, goto_steps);
                     if !execute_conditional_jump(steps, &mut pc, target_step, "RandomGoTo") {
@@ -329,7 +332,12 @@ pub(crate) fn process_events(
             GameEvent::ForPartyMember { player } => {
                 if let Some(target) = openmm_data::enums::EvtTargetCharacter::from_u8(*player) {
                     info!("  ForPartyMember: target = {:?}", target);
-                    party.active_target = target;
+                    party.active_target = if target == openmm_data::enums::EvtTargetCharacter::Random {
+                        openmm_data::enums::EvtTargetCharacter::from_u8(random.index(party.members.len()) as u8)
+                            .unwrap()
+                    } else {
+                        target
+                    };
                 } else {
                     warn!("  ForPartyMember: unknown player byte {}", player);
                 }

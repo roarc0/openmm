@@ -69,6 +69,24 @@ impl<'a> LodDecoder<'a> {
         bitmap.to_image_buffer().ok()
     }
 
+    /// Positive treasure weights from RNDITEMS.TXT, in the original row order.
+    pub fn item_weights(&self, level: u8) -> Option<Vec<(u16, u16)>> {
+        if !(1..=6).contains(&level) {
+            return None;
+        }
+        let raw = self.assets.get_decompressed("icons/rnditems.txt").ok()?;
+        let rows = String::from_utf8_lossy(&raw)
+            .lines()
+            .filter_map(|line| {
+                let mut fields = line.split('\t');
+                let id = fields.next()?.trim().parse::<u16>().ok()?;
+                let weight = fields.nth(usize::from(level))?.trim().parse::<u16>().ok()?;
+                (id > 0 && weight > 0).then_some((id, weight))
+            })
+            .collect();
+        Some(rows)
+    }
+
     /// Item pictures use palette index zero as the mask. RGB keys vary per item.
     pub fn item_icon(&self, name: &str) -> Option<DynamicImage> {
         let raw = self.assets.get_bytes(format!("icons/{}", name.to_lowercase())).ok()?;

@@ -54,6 +54,7 @@ fn footstep_system(
     cfg: Res<crate::system::config::GameConfig>,
     world_state: Res<crate::game::state::WorldState>,
     mut state: Local<FootstepState>,
+    controls: Option<Res<crate::game::controls::ControlSettings>>,
 ) {
     let Ok(player_tf) = player_query.single() else { return };
 
@@ -68,7 +69,7 @@ fn footstep_system(
     let moving = delta.length_squared() > 1.0;
     state.last_position = pos;
 
-    if !moving || cfg.sfx_volume <= 0.0 || world_state.player.fly_mode {
+    if !moving || controls.is_some_and(|c| !c.walk_sound) || cfg.sfx_volume <= 0.0 || world_state.player.fly_mode {
         if let Some(entity) = state.sound_entity.take() {
             commands.entity(entity).despawn();
             state.current_tileset = None;

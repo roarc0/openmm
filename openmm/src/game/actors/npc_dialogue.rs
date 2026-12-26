@@ -16,8 +16,8 @@ pub struct NpcPortrait {
 #[derive(Resource, Default)]
 pub struct NpcProfile {
     pub id: i32,
-    pub(crate) membership: Option<openmm_data::assets::house_services::Membership>,
-    pub(crate) candidates: [String; 4],
+    pub(crate) offer: Option<u16>,
+    pub(crate) candidates: Vec<String>,
     pub(crate) invitation: Option<String>,
     pub topics: Vec<(u16, String)>,
     pub lines: Vec<String>,
@@ -156,12 +156,12 @@ impl PropertySource for NpcProfile {
     }
 
     fn resolve(&self, path: &str) -> Option<String> {
-        if self.membership.is_some() {
+        if self.offer.is_some() {
             if let Some(i) = path.strip_prefix("topic_").and_then(|i| i.parse::<usize>().ok()) {
                 return self.candidates.get(i).cloned();
             }
             if path == "day_topic" {
-                return Some(self.candidates[3].clone());
+                return self.candidates.get(3).cloned();
             }
             if path == "invitation" {
                 return self.invitation.clone();
@@ -228,7 +228,7 @@ impl NpcProfile {
                         .data()
                         .houses
                         .as_ref()
-                        .is_some_and(|db| db.services.membership(id).is_some()))
+                        .is_some_and(|db| db.services.offer(id).is_some()))
                 && let Some(topic) = assets.npctopic().and_then(|labels| labels.get(id))
             {
                 self.topics.push((id, topic.topic.clone()));

@@ -139,6 +139,8 @@ fn peasant_identity_follows_the_sprite_and_survives_roster_filtering() {
     )
     .unwrap();
     for (actor, other) in all.get_actors()[1..].iter().zip(filtered.get_actors()) {
+        assert_eq!(actor.source_index, other.source_index);
+        assert_ne!(other.source_index, 0);
         assert_eq!(actor.name, other.name);
         assert_eq!(actor.portrait_name, other.portrait_name);
         assert_eq!(actor.profession_id, other.profession_id);

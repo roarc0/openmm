@@ -14,8 +14,12 @@ use crate::system::config::GameConfig;
 
 use super::elements::{spawn_runtime_element, spawn_screen_crosshair, spawn_screen_music};
 
+#[derive(Resource)]
+pub(super) struct ReturnToMenu(pub &'static str);
+
 /// Menu state: spawn Camera2d + load "menu" screen.
 pub(super) fn menu_screen_setup(
+    destination: Option<Res<ReturnToMenu>>,
     mut commands: Commands,
     cfg: Res<GameConfig>,
     game_assets: Res<GameAssets>,
@@ -28,8 +32,10 @@ pub(super) fn menu_screen_setup(
 ) {
     commands.spawn((Camera2d, ScreenLayer("__camera__".into())));
 
+    let start = destination.map_or("3dologo", |screen| screen.0);
+    commands.remove_resource::<ReturnToMenu>();
     show_screen(
-        "3dologo",
+        start,
         &mut commands,
         &mut layers,
         &mut ui_assets,

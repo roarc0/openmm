@@ -77,6 +77,7 @@ pub enum UiMode {
     Map,
     /// Turn-based combat mode. Freezes movement, shows combat UI.
     TurnBattle,
+    Defeat,
 }
 
 /// Unified UI state resource.

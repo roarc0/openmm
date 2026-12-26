@@ -446,13 +446,14 @@ fn spawn_player(
 
 /// Show/hide the party torch based on context:
 /// - Indoor: always on (dungeons have no daylight).
-/// - Outdoor: on when dark (before 6am or after 6pm), off during daytime.
+/// - Outdoor: on in darkness or while Torch Light is active.
 /// Inner light: bright hot core close to the player.
 const TORCH_INTENSITY: f32 = 200_000_000.0;
 /// Outer fill: dim wide bleed so the dungeon fades rather than hard-cuts to black.
 const TORCH_FILL_INTENSITY: f32 = 80_000_000.0;
 
 fn party_torch_system(
+    save: Option<Res<ActiveSave>>,
     indoor: Option<Res<PreparedIndoorWorld>>,
     game_time: Option<Res<crate::game::state::GameTime>>,
     mut torch_query: Query<&mut PointLight, With<PartyTorch>>,
@@ -461,14 +462,22 @@ fn party_torch_system(
     let is_indoor = indoor.is_some();
     let lit = if is_indoor {
         true
-    } else if let Some(gt) = game_time {
+    } else if let Some(gt) = game_time.as_ref() {
         let t = gt.time_of_day();
         !(0.25..=0.75).contains(&t)
     } else {
         false
     };
-    let (target, fill_target) = if lit {
-        (TORCH_INTENSITY, TORCH_FILL_INTENSITY)
+    let power = save
+        .zip(game_time)
+        .and_then(|(save, t)| {
+            save.party
+                .buff(openmm_data::save::buffs::PartyBuff::Torch, t.total_minutes())
+        })
+        .map_or(0., |b| f32::from(b.power.min(4)));
+    let (target, fill_target) = if lit || power > 0. {
+        let scale = power.max(1.).powi(2);
+        (scale * TORCH_INTENSITY, scale * TORCH_FILL_INTENSITY)
     } else {
         (0.0, 0.0)
     };
@@ -506,6 +515,11 @@ fn water_overlay_system(
     settings: Res<PlayerSettings>,
     mut actions: Option<bevy::ecs::message::MessageWriter<crate::screens::runtime::ScreenActions>>,
     mut showing: Local<bool>,
+    walking: Option<ResMut<crate::game::map::collision::WaterWalking>>,
+    mut save: ResMut<ActiveSave>,
+    mut party: ResMut<party::Party>,
+    clock: Res<crate::game::state::GameTime>,
+    mut previous: Local<Option<u64>>,
 ) {
     let Ok((transform, physics)) = player_query.single() else {
         return;
@@ -520,7 +534,27 @@ fn water_overlay_system(
         .and_then(|c| c.floor_height_at(pos.x, pos.z, feet_y, crate::game::map::collision::MAX_STEP_UP))
         .is_some();
 
-    let should_show = on_water_tile && physics.on_ground && !on_bridge;
+    let on_water = on_water_tile && physics.on_ground && !on_bridge;
+    let now = clock.total_minutes();
+    let last = previous.replace(now).unwrap_or(now);
+    let mut active = false;
+    if let Some(buff) = save.party.buff(openmm_data::save::buffs::PartyBuff::WaterWalk, now) {
+        active = true;
+        if let Some(i) = buff.caster {
+            if on_water && now / 20 > last / 20 {
+                let m = &mut party.members[i];
+                m.sp = m.sp.saturating_sub(1).max(0);
+                save.party.characters[i].sp = i32::from(m.sp);
+            }
+            active = party.members[i].sp > 0;
+        }
+    }
+    if let Some(mut walking) = walking
+        && walking.0 != active
+    {
+        walking.0 = active;
+    }
+    let should_show = on_water && active;
 
     if should_show != *showing {
         *showing = should_show;

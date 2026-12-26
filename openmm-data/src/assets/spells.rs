@@ -6,6 +6,8 @@
 //!   5: SpCostA, 6: SpCostX, 7: SpCostM, 8: Description,
 //!   9: NormalEffect, 10: ExpertEffect, 11: MasterEffect
 
+pub mod attack;
+pub mod casting;
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
 use std::error::Error;

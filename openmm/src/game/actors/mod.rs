@@ -13,9 +13,13 @@ use bevy::prelude::*;
 pub mod actor;
 pub mod ai;
 pub mod combat;
+pub(crate) mod damage;
+mod defeat;
 pub mod npc_dialogue;
 pub mod npc_text;
 pub mod physics;
+mod strike;
+pub(crate) mod target;
 
 pub use actor::{Actor, ActorParams, MonsterAiType, collision_radius_from_sprite_width};
 pub use ai::MonsterAiMode;
@@ -27,6 +31,7 @@ impl Plugin for ActorsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             combat::ActorCombatPlugin,
+            defeat::DefeatPlugin,
             physics::ActorPhysicsPlugin,
             ai::MonsterAiPlugin,
         ));

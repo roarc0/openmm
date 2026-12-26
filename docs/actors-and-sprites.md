@@ -300,3 +300,21 @@ Run `cargo run -p openmm-data --example test_npc` to inspect the installed outdo
 Actor movement, gravity and combat timers account for one, two or four fixed
 steps per update depending on distance. Phases spread the work over frames.
 An actor outside the draw distance stays paused and accrues no backlog.
+
+## Physical attacks and turn timing
+
+`Attack()` on A requests the nearest living hostile whose centre is in the camera frustum and passes the existing indoor occluder check. World interaction can instead supply a specific monster from the billboard hit test. Both paths use the selected party member and reject recovery, incapacitation and covered screens. The red readiness range permits melee. Beyond that range a working bow is required. The targeting query is shared with offensive spells.
+
+In `openmm-data`, `SaveCharacter::strike` rolls the equipped weapons' ITEMS.TXT Mod1 dice and adds Mod2. The melee path uses both hands, an extra die for a spear with the other hand empty, Might and the saved melee bonus. Broken items are skipped. References are MM6.exe 0x47e410 and 0x47ead0. Attack delay uses the one-based equipment skill index into 0x4c2750, speed and armor/shield mastery penalties from 0x481a80. The character's existing recovery counter controls turn rotation. Damage feedback comes from GLOBAL.TXT 164, 175 and 189. Attack rolls use the target’s armor class (0x421cb0), Accuracy, weapon rank and item bonuses. Resistances can halve or cancel physical damage. Bow damage currently resolves immediately.
+
+Lethal events enter the dying state in PostUpdate, even when turn simulation is paused. The death timer advances when simulation resumes. Indoor kill records use the original DLV slot, which remains stable after dead actors are filtered out. Monster chase and melee checks compare feet to feet so small actors can reach the player regardless of sprite or camera height. Sideways steering tapers near the party. Only hostile monsters in active pursuit can deal melee damage. The attack checks the existing indoor occluders and rolls against armor class (0x421d50). Speed, intact equipment and armor/shield skills contribute to defense. Attack 1 physical melee dice come from MONSTERS.TXT (0x446c20). No damage is inferred for an unknown monster, missile, spell or other attack type.
+
+Damage wakes sleepers and updates HP and condition timers for the struck member. Zero or negative HP causes unconsciousness, or death if HP plus base Endurance reaches zero. At −10 HP or below, worn armor breaks. The native reaction table supplies speech and portrait frames for damage cue 24 (0x47fee0), melee hit/miss cues 51/52 and kill cues 1/2 (0x4312b8, 0x431a9c). The kill handler splits integer XP among members without unconsciousness, death, stone or eradication. Learning adds 9% plus rank times mastery, capped at 4 billion total XP per character (0x421520). Spells and weapons share the same death handler.
+
+Remaining gaps include monster target preferences, nonphysical attacks, enchantments, hireling XP bonuses and projectile flight.
+
+## Party defeat
+
+The active world and turn overlay check whether anyone can act. A sleeping member gets the first chance to wake (0x488ad2). Menus, character creation, rest and covered gameplay layers skip the check. A full defeat interrupts turn mode and shows the installed LOSEGAME clip (0x4a6c70) in a skippable modal. Missing or invalid videos run their end actions so the game can proceed.
+
+MM6.exe 0x453d47–0x4540f3 adds seven days, clears hirelings, party and character buffs, and conditions, increments party deaths and grants award 82. The party retains bank funds, inventory, food and spell points. An ordinary defeat removes carried gold and restores one HP each. A saved Guardian Angel effect preserves half the carried gold, with half HP at expert or full HP at master. The standard EVT MoveToMap path returns the party to oute3.odm at (−9728, −11319, 160), heading 512. The return plays reaction 99 and shows GLOBAL.TXT 524. This reloads the destination even when already in New Sorpigal. The recovery itself never writes a save. Awards 81–87 resolve their count placeholders from party.bin.

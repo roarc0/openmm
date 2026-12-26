@@ -1,0 +1,20 @@
+(
+    id: "spell_target", kind: Modal,
+    keys: {
+        "Escape": ["HideScreen(\"spell_target\")"],
+        "1": ["SpellTarget(\"0\")"],
+        "2": ["SpellTarget(\"1\")"],
+        "3": ["SpellTarget(\"2\")"],
+        "4": ["SpellTarget(\"3\")"],
+    },
+    elements: [
+        Image((id: "target_0", position: (22.0,383.0), size: (59.0,79.0), z: 50,
+            states: {"default": (texture:"")}, on_click: ["SpellTarget(\"0\")"],)),
+        Image((id: "target_1", position: (135.0,383.0), size: (59.0,79.0), z: 50,
+            states: {"default": (texture:"")}, on_click: ["SpellTarget(\"1\")"],)),
+        Image((id: "target_2", position: (248.0,383.0), size: (59.0,79.0), z: 50,
+            states: {"default": (texture:"")}, on_click: ["SpellTarget(\"2\")"],)),
+        Image((id: "target_3", position: (360.0,383.0), size: (59.0,79.0), z: 50,
+            states: {"default": (texture:"")}, on_click: ["SpellTarget(\"3\")"],)),
+    ],
+)

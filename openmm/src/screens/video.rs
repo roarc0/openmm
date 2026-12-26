@@ -21,11 +21,20 @@ pub(super) fn spawn_video_element(
     layer_tag: &ScreenLayer,
     game_assets: &GameAssets,
 ) {
+    // A missing archive or invalid stream must not strand a modal movie.
+    let finish = |commands: &mut Commands| {
+        if !vid.on_end.is_empty() {
+            commands.write_message(ScreenActions {
+                actions: vid.on_end.clone(),
+            });
+        }
+    };
     let Some(bytes) = game_assets.smk_bytes(&vid.video) else {
         warn!(
             "video element '{}': '{}' not found in Anims VID archives",
             vid.id, vid.video
         );
+        finish(commands);
         return;
     };
 
@@ -33,6 +42,7 @@ pub(super) fn spawn_video_element(
         Ok(d) => d,
         Err(e) => {
             warn!("video element '{}': failed to decode '{}': {e}", vid.id, vid.video);
+            finish(commands);
             return;
         }
     };

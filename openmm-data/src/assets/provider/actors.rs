@@ -17,6 +17,7 @@ pub struct MapStateSnapshot {
 
 /// A fully resolved actor from the map's DDM file.
 pub struct Actor {
+    pub combat: crate::assets::monsters::combat::Combat,
     /// Slot in the source map, unaffected by filtering dead or missing actors.
     pub source_index: usize,
     pub street_label: Option<String>,
@@ -166,6 +167,12 @@ impl Actors {
             };
 
             actors.push(Actor {
+                combat: game_data
+                    .monsters
+                    .entries
+                    .get(&entry.internal_name)
+                    .map(|s| s.combat())
+                    .unwrap_or_default(),
                 source_index: idx,
                 street_label: generated_npc.as_ref().map(|_| raw.name.clone()),
                 generated_npc,
@@ -217,6 +224,7 @@ impl Actors {
             let offset_y = (r * angle.sin()) as i32;
 
             actors.push(Actor {
+                combat: m.combat,
                 source_index: actors.len(),
                 street_label: None,
                 generated_npc: None,

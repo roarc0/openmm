@@ -1,15 +1,19 @@
 //! Monster melee attack system.
-//! All attack logic (timing, range, animation, sound) lives here — not dispersed.
+//! Manages swing timing, animation, audio and death transitions.
 
 use bevy::{ecs::message::MessageWriter, prelude::*};
 
 use crate::GameState;
-use crate::game::actors::Actor;
+use crate::game::actors::{
+    Actor, MonsterAiMode,
+    damage::{Enemy, Incoming, reward},
+};
 use crate::game::optional::OptionalWrite;
-use crate::game::player::Player;
+use crate::game::player::{Player, PlayerSettings};
 use crate::game::sound::effects::PlayOnceSoundEvent;
 use crate::game::sprites::AnimationState;
 use crate::game::state::tick::{GameTickConfig, GameTickSet, actor_steps, position_phase};
+use crate::game::{player::party::Party, save::ActiveSave};
 use crate::system::config::GameConfig;
 use openmm_data::ActorSoundSlot;
 
@@ -24,7 +28,7 @@ const ATTACK_BUDGET_WINDOW: f32 = 1.0;
 /// Seconds the dying animation plays before transitioning to Dead state.
 const DYING_ANIM_SECS: f32 = 1.5;
 
-/// Sent when the player clicks on a monster. Triggers death sequence.
+/// Lethal combat result. Consumed even during paused turns.
 #[derive(Message)]
 pub struct KillActorEvent(pub Entity);
 
@@ -50,8 +54,16 @@ impl Plugin for ActorCombatPlugin {
         app.add_message::<KillActorEvent>()
             .init_resource::<AttackBudget>()
             .add_systems(
+                Update,
+                super::strike::attack
+                    .after(crate::game::player::party::turns::update)
+                    .after(crate::game::player::PlayerInputSet)
+                    .run_if(in_state(GameState::Game)),
+            )
+            .add_systems(PostUpdate, monster_die_system.run_if(in_state(GameState::Game)))
+            .add_systems(
                 FixedUpdate,
-                (monster_attack_system, monster_die_system, dying_to_dead_system)
+                (monster_attack_system, dying_to_dead_system)
                     .after(GameTickSet)
                     .run_if(in_state(GameState::Game))
                     .run_if(crate::game::player::party::turns::simulation),
@@ -64,8 +76,13 @@ fn monster_attack_system(
     tick_cfg: Res<GameTickConfig>,
     cfg: Res<GameConfig>,
     mut budget: ResMut<AttackBudget>,
-    mut actors: Query<(&Transform, &mut Actor, &mut AnimationState), (Without<DyingTimer>, Without<ActorDead>)>,
+    mut incoming: Incoming,
+    mut actors: Query<
+        (&Transform, &mut Actor, &mut AnimationState, &Enemy, &MonsterAiMode),
+        (Without<DyingTimer>, Without<ActorDead>),
+    >,
     player: Query<&Transform, With<Player>>,
+    settings: Res<PlayerSettings>,
     mut sounds: Option<MessageWriter<PlayOnceSoundEvent>>,
 ) {
     let Ok(player_tf) = player.single() else {
@@ -85,8 +102,8 @@ fn monster_attack_system(
     let medium_sq = tick_cfg.medium_range_sq;
     let draw_dist_sq = cfg.draw_distance * cfg.draw_distance;
 
-    for (transform, mut actor, mut anim_state) in actors.iter_mut() {
-        if !actor.hostile || actor.attack_range <= 0.0 {
+    for (transform, mut actor, mut anim_state, enemy, mode) in actors.iter_mut() {
+        if !actor.hostile || actor.hp <= 0 || actor.attack_range <= 0.0 {
             continue;
         }
 
@@ -125,18 +142,23 @@ fn monster_attack_system(
         };
         actor.attack_timer = base + stagger * 0.2;
 
-        if transform.translation.distance_squared(player_pos) > actor.attack_range * actor.attack_range {
+        if actor
+            .party_delta(transform.translation, player_pos, settings.eye_height)
+            .length_squared()
+            > actor.attack_range * actor.attack_range
+        {
             continue;
         }
 
-        if budget.count >= MAX_ATTACKS_PER_WINDOW {
+        if *mode != MonsterAiMode::Aggro || budget.count >= MAX_ATTACKS_PER_WINDOW {
             continue;
         }
 
-        // Trigger: animate + sound.
+        // Only hostile actors in active pursuit can damage the party.
         budget.count += 1;
         *anim_state = AnimationState::Attacking;
         actor.attack_anim_remaining = ATTACK_ANIM_SECS;
+        incoming.attempt(enemy, transform.translation, player_pos);
 
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];
         if attack_sound > 0 {
@@ -148,26 +170,30 @@ fn monster_attack_system(
     }
 }
 
-/// Handle click-to-kill: set dying animation, play die sound, add DyingTimer.
-fn monster_die_system(
+/// Handle lethal damage: set dying animation, play die sound, add DyingTimer.
+pub(super) fn monster_die_system(
     mut kill_events: bevy::ecs::message::MessageReader<KillActorEvent>,
-    mut actors: Query<(&mut Actor, &Transform, &mut AnimationState), Without<DyingTimer>>,
+    mut actors: Query<(&mut Actor, &Transform, &mut AnimationState, Option<&Enemy>), Without<DyingTimer>>,
+    mut party: ResMut<Party>,
+    mut save: ResMut<ActiveSave>,
     mut commands: Commands,
     mut sounds: Option<MessageWriter<PlayOnceSoundEvent>>,
     mut world_state: Option<ResMut<crate::game::state::WorldState>>,
 ) {
     for KillActorEvent(entity) in kill_events.read() {
-        let Ok((mut actor, transform, mut anim_state)) = actors.get_mut(*entity) else {
+        let Ok((mut actor, transform, mut anim_state, enemy)) = actors.get_mut(*entity) else {
             continue;
         };
         if matches!(*anim_state, AnimationState::Dying | AnimationState::Dead) {
             continue;
         }
+        if let Some(enemy) = enemy
+            && actor.hostile
+        {
+            reward(enemy, &mut party, &mut save);
+        }
         actor.hp = 0;
-        info!(
-            "Actor '{}' (ddm_id={}) killed by player click (hp→0)",
-            actor.name, actor.ddm_id
-        );
+        info!("Actor '{}' (ddm_id={}) killed (hp→0)", actor.name, actor.ddm_id);
         *anim_state = AnimationState::Dying;
         // Play got_hit immediately (impact grunt), then die as the animation starts.
         let hit_sound = actor.sound_ids[ActorSoundSlot::GotHit as usize];

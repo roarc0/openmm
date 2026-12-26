@@ -3,6 +3,8 @@
 // Contains party position, calendar, gold/food, quest bits, autonotes,
 // and 4 character records. Keeps raw bytes for round-trip fidelity.
 
+pub mod defeat;
+mod start;
 use super::character::{CHARACTER_SIZE, SaveCharacter};
 
 /// Total size of party.bin in bytes.
@@ -20,6 +22,7 @@ const DIRECTION_OFFSET: usize = 0x0034;
 const LOOK_ANGLE_OFFSET: usize = 0x0038;
 
 // Calendar fields (each i32)
+const TIME_OFFSET: usize = 0x98;
 const YEAR_OFFSET: usize = 0x00A0;
 const MONTH_OFFSET: usize = 0x00A4;
 const WEEK_OFFSET: usize = 0x00A8;
@@ -74,9 +77,9 @@ pub struct SaveParty {
     pub reputation: i32,
     /// Total party deaths.
     pub deaths: i32,
-    /// Indices of set quest bits (from 512-bit field, LSB-first).
+    /// Indices of set quest bits (from 512-bit field, MSB-first).
     pub quest_bits: Vec<i32>,
-    /// Indices of set autonote bits (from 128-bit field, LSB-first).
+    /// Indices of set autonote bits (from 128-bit field, MSB-first).
     pub autonote_bits: Vec<i32>,
     /// The four party members.
     pub characters: [SaveCharacter; 4],
@@ -94,13 +97,13 @@ fn write_i32(buf: &mut [u8], offset: usize, val: i32) {
     buf[offset..offset + 4].copy_from_slice(&val.to_le_bytes());
 }
 
-/// Extract indices of set bits from a byte array (LSB-first ordering).
-fn extract_set_bits(bytes: &[u8]) -> Vec<i32> {
+/// Extract indices of set bits from a byte array (MSB-first ordering).
+fn extract_set_bits(bytes: &[u8], base: i32) -> Vec<i32> {
     let mut result = Vec::new();
     for (byte_idx, &byte) in bytes.iter().enumerate() {
         for bit in 0..8 {
-            if byte & (1 << bit) != 0 {
-                result.push((byte_idx * 8 + bit) as i32);
+            if byte & (0x80 >> bit) != 0 {
+                result.push((byte_idx * 8 + bit) as i32 + base);
             }
         }
     }
@@ -108,19 +111,53 @@ fn extract_set_bits(bytes: &[u8]) -> Vec<i32> {
 }
 
 /// Pack set-bit indices back into a zeroed byte array of the given length.
-fn pack_bits(indices: &[i32], len: usize) -> Vec<u8> {
+fn pack_bits(indices: &[i32], len: usize, base: i32) -> Vec<u8> {
     let mut bytes = vec![0u8; len];
     for &idx in indices {
+        if idx < base {
+            continue;
+        }
+        let idx = idx - base;
         let byte_idx = idx as usize / 8;
         let bit = idx as usize % 8;
         if byte_idx < len {
-            bytes[byte_idx] |= 1 << bit;
+            bytes[byte_idx] |= 0x80 >> bit;
         }
     }
     bytes
 }
 
 impl SaveParty {
+    /// Game.Time immediately precedes Game.Year in party.bin (0x908d08).
+    /// Fall back to the date fields for templates without a running clock.
+    pub fn ticks(&self) -> u64 {
+        use crate::utils::time;
+        let ticks = u64::from_le_bytes(self.raw[TIME_OFFSET..YEAR_OFFSET].try_into().unwrap());
+        if ticks != 0 {
+            return ticks;
+        }
+        time::from_calendar(
+            self.year as u32,
+            self.month as u32,
+            self.day as u32,
+            self.hour as u32,
+            self.minute as u32,
+        ) * time::TICKS_PER_MINUTE
+    }
+    pub fn set_ticks(&mut self, ticks: u64) {
+        use crate::utils::time;
+        self.raw[TIME_OFFSET..YEAR_OFFSET].copy_from_slice(&ticks.to_le_bytes());
+        let minutes = ticks / time::TICKS_PER_MINUTE;
+        let (year, month, day) = time::date(minutes);
+        self.year = year as i32;
+        self.month = month as i32 - 1;
+        self.day = day as i32 - 1;
+        self.week = self.day / 7;
+        self.hour = time::hour(minutes) as i32;
+        self.minute = time::minute(minutes) as i32;
+        self.second = ((ticks % time::TICKS_PER_MINUTE) * 60 / time::TICKS_PER_MINUTE) as i32;
+    }
+
     /// Parse party.bin from raw bytes. Panics if data is too short.
     pub fn parse(data: &[u8]) -> Self {
         assert!(
@@ -154,8 +191,8 @@ impl SaveParty {
         let bank_gold = read_i32(data, BANK_GOLD_OFFSET);
         let deaths = read_i32(data, DEATHS_OFFSET);
 
-        let quest_bits = extract_set_bits(&data[QUEST_BITS_OFFSET..QUEST_BITS_OFFSET + QUEST_BITS_LEN]);
-        let autonote_bits = extract_set_bits(&data[AUTONOTE_BITS_OFFSET..AUTONOTE_BITS_OFFSET + AUTONOTE_BITS_LEN]);
+        let quest_bits = extract_set_bits(&data[QUEST_BITS_OFFSET..QUEST_BITS_OFFSET + QUEST_BITS_LEN], 0);
+        let autonote_bits = extract_set_bits(&data[AUTONOTE_BITS_OFFSET..AUTONOTE_BITS_OFFSET + AUTONOTE_BITS_LEN], 1);
 
         let characters = std::array::from_fn(|i| {
             let start = PLAYERS_OFFSET + i * CHARACTER_SIZE;
@@ -209,10 +246,10 @@ impl SaveParty {
         write_i32(&mut buf, BANK_GOLD_OFFSET, self.bank_gold);
         write_i32(&mut buf, DEATHS_OFFSET, self.deaths);
 
-        let qbits = pack_bits(&self.quest_bits, QUEST_BITS_LEN);
+        let qbits = pack_bits(&self.quest_bits, QUEST_BITS_LEN, 0);
         buf[QUEST_BITS_OFFSET..QUEST_BITS_OFFSET + QUEST_BITS_LEN].copy_from_slice(&qbits);
 
-        let anotes = pack_bits(&self.autonote_bits, AUTONOTE_BITS_LEN);
+        let anotes = pack_bits(&self.autonote_bits, AUTONOTE_BITS_LEN, 1);
         buf[AUTONOTE_BITS_OFFSET..AUTONOTE_BITS_OFFSET + AUTONOTE_BITS_LEN].copy_from_slice(&anotes);
 
         // Patch character data back.
@@ -234,6 +271,19 @@ mod tests {
     fn load_party_bin() -> Vec<u8> {
         let save = crate::save::file::SaveFile::open("../data/mm6/data/new.lod").expect("open new.lod");
         save.get_file("party.bin").expect("party.bin missing")
+    }
+
+    #[test]
+    fn native_time_and_calendar_match() {
+        let mut party = SaveParty::parse(&load_party_bin());
+        let ticks = party.ticks();
+        let date = (party.year, party.month, party.day, party.hour, party.minute);
+        party.set_ticks(ticks);
+        assert_eq!((party.year, party.month, party.day, party.hour, party.minute), date);
+        party.set_ticks(336 * 1440 * 256 + 128);
+        let loaded = SaveParty::parse(&party.to_bytes());
+        assert_eq!(loaded.ticks(), 336 * 1440 * 256 + 128);
+        assert_eq!((loaded.year, loaded.month, loaded.day, loaded.second), (1166, 0, 0, 30));
     }
 
     #[test]
@@ -281,5 +331,36 @@ mod tests {
         }
         // Full byte-level round-trip.
         assert_eq!(bytes, data[..PARTY_BIN_SIZE]);
+    }
+}
+
+#[test]
+#[ignore = "uses the installed Awards.txt"]
+fn counted_awards_use_the_current_party_totals() {
+    let a = crate::assets::test_lod().unwrap();
+    let awards = a.data().awards_table.as_ref().unwrap();
+    let mut p = SaveParty::parse(&[0; PARTY_BIN_SIZE]);
+    p.deaths = 4;
+    p.raw[0xf4] = 3;
+    p.raw[0xf0] = 5;
+    p.raw[0x14e..0x152].copy_from_slice(&[6, 7, 8, 9]);
+    for (id, count) in (81..=87).zip(3..=9) {
+        let line = p.award_text(awards.get(id).unwrap());
+        assert!(!line.contains("%u") && line.contains(&count.to_string()), "{line}");
+    }
+}
+
+impl SaveParty {
+    /// Awards.txt lines 81–87 use party counters, including the deaths
+    /// updated by the defeat sequence. See Party at 0x908c70.
+    pub fn award_text(&self, award: &crate::assets::awards::Award) -> String {
+        let n = match award.id {
+            81 => read_i32(&self.raw, 0xf4),
+            82 => self.deaths,
+            83 => read_i32(&self.raw, 0xf0),
+            84..=87 => i32::from(self.raw[0x14e + usize::from(award.id - 84)]),
+            _ => return award.text.clone(),
+        };
+        award.text.replace("%u", &n.to_string())
     }
 }

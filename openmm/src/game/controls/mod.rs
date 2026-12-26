@@ -163,3 +163,22 @@ mod tests {
         assert_eq!(parse_key_code("n"), Some(KeyCode::KeyN));
     }
 }
+
+/// Live settings which have no equivalent in openmm.toml yet.
+#[derive(Resource)]
+pub(crate) struct ControlSettings {
+    pub walk_sound: bool,
+    pub show_damage: bool,
+    pub turn_steps: Option<u8>,
+    pub voice_volume: f32,
+}
+impl Default for ControlSettings {
+    fn default() -> Self {
+        Self {
+            walk_sound: true,
+            show_damage: true,
+            turn_steps: None,
+            voice_volume: 1.,
+        }
+    }
+}

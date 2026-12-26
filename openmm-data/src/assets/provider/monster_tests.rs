@@ -14,6 +14,10 @@ fn monsters_loads_oute3() {
     let gd = game_data(&assets);
     let monsters = Monsters::load(&assets, "oute3.odm", &gd).unwrap();
     assert!(!monsters.is_empty(), "oute3 should have monster spawns");
+    let goblin = monsters.iter().find(|m| m.name == "Goblin").unwrap();
+    assert!(goblin.hostile && goblin.combat.hostile);
+    assert_eq!(goblin.combat.experience, 56);
+    assert_eq!(goblin.combat.damage(0, || 17), Some(9));
 }
 
 #[test]

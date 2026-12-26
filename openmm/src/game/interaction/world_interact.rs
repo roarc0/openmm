@@ -1,12 +1,12 @@
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
-use crate::game::actors::KillActorEvent;
 use crate::game::events::EventQueue;
 use crate::game::events::MapEvents;
 use crate::game::map::indoor::OccluderFaces;
 use crate::game::map::spatial_index::EntitySpatialIndex;
 use crate::game::player::PlayerCamera;
+use crate::game::player::party::turns::Command as Turn;
 use crate::game::sprites::loading::SpriteSheet;
 use crate::game::state::WorldState;
 
@@ -50,7 +50,7 @@ pub(crate) struct WorldInteractParams<'w, 's> {
     pub map_events: Option<Res<'w, MapEvents>>,
     pub spatial: Res<'w, EntitySpatialIndex>,
     pub event_queue: ResMut<'w, EventQueue>,
-    pub kill_events: Option<bevy::ecs::message::MessageWriter<'w, KillActorEvent>>,
+    pub attacks: Option<bevy::ecs::message::MessageWriter<'w, Turn>>,
     pub world_state: Option<Res<'w, WorldState>>,
     pub ui: ResMut<'w, UiState>,
     pub cfg: Res<'w, GameConfig>,
@@ -258,9 +258,9 @@ pub(crate) fn world_interact_system(
         Some((dist, Hit::Monster(entity, name))) => {
             params.ui.footer.set_status(&name, 2.0, now);
             if dist < MAX_INTERACT_RANGE
-                && let Some(mut ke) = params.kill_events
+                && let Some(mut ke) = params.attacks
             {
-                ke.write(KillActorEvent(entity));
+                ke.write(Turn::Attack(Some(entity)));
             }
         }
         None => {}

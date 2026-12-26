@@ -1,13 +1,16 @@
 //! EVT event dispatch: queue, scripting engine, and side-effect handlers.
 
+pub(crate) mod casting;
 pub(crate) mod event_handlers;
 pub mod events;
 pub(crate) mod gear;
 mod guild;
 pub(crate) mod houses;
 pub(crate) mod reactions;
+pub(crate) mod rest;
 pub mod scripting;
 mod shop;
+pub(crate) mod skills;
 
 pub use events::{GENERATED_NPC_ID_BASE, MapEvents, load_map_events};
 pub use scripting::{EventDispatchPlugin, EventQueue};

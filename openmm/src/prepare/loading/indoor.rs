@@ -323,7 +323,7 @@ pub(super) fn step_build_models_indoor(
         })
         .collect();
 
-    crate::game::events::load_map_events(commands, game_assets, &map_base, true);
+    crate::game::events::load_map_events(commands, game_assets, &map_base);
     commands.insert_resource(PreparedIndoorWorld {
         models,
         start_points,

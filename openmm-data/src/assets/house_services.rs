@@ -3,6 +3,7 @@
 use super::twodevents::HouseEntry;
 use crate::Assets;
 use std::collections::HashMap;
+pub mod lesson;
 
 #[cfg(test)]
 mod tests {
@@ -349,3 +350,22 @@ impl HouseEntry {
         }
     }
 }
+
+/// Native topics are intercepted before GLOBAL.EVT by 0x496b4f.
+#[derive(Clone, Copy, Debug)]
+pub enum NativeOffer {
+    Membership(Membership),
+    Lesson(lesson::Lesson),
+}
+
+impl HouseServices {
+    pub fn offer(&self, topic: u16) -> Option<NativeOffer> {
+        self.membership(topic)
+            .map(NativeOffer::Membership)
+            .or_else(|| lesson::Lesson::for_topic(topic).map(NativeOffer::Lesson))
+    }
+}
+
+pub const ALREADY_MEMBER: u16 = 137;
+pub const NOT_ENOUGH_GOLD: u16 = 260;
+pub const INCAPACITATED: u16 = 264;

@@ -119,6 +119,8 @@ fn handle_play_ui_sound(
     mut sound_manager: Option<ResMut<SoundManager>>,
     mut audio_sources: ResMut<Assets<AudioSource>>,
     mut events: MessageReader<PlayUiSoundEvent>,
+    cfg: Res<crate::system::config::GameConfig>,
+    controls: Option<Res<crate::game::controls::ControlSettings>>,
 ) {
     let Some(ref mut sound_manager) = sound_manager else {
         for _ in events.read() {}
@@ -126,6 +128,14 @@ fn handle_play_ui_sound(
     };
 
     for ev in events.read() {
+        let volume = if openmm_data::assets::portraits::is_character_voice(ev.sound_id) {
+            controls.as_ref().map_or(1., |c| c.voice_volume)
+        } else {
+            cfg.sfx_volume
+        };
+        if volume <= 0. {
+            continue;
+        }
         let Some(handle) = sound_manager.load_sound(ev.sound_id, &mut audio_sources) else {
             debug!("UI sound id {} not found", ev.sound_id);
             continue;
@@ -135,6 +145,7 @@ fn handle_play_ui_sound(
             AudioPlayer(handle),
             PlaybackSettings {
                 mode: bevy::audio::PlaybackMode::Despawn,
+                volume: bevy::audio::Volume::Linear(volume),
                 ..default()
             },
             InGame,

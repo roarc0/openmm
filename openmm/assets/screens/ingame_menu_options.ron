@@ -2,60 +2,33 @@
     id: "ingame_menu_options",
     kind: Modal,
     keys: {
-        "Escape": ["HideScreen(\"ingame_menu_options\")"],
+        "Escape": ["CloseWindow()"],
+        "S": ["SaveGame()", "CloseWindow()"],
+        "C": ["ShowScreen(\"ingame_controls_menu\")"],
+        "L": ["ShowScreen(\"menu_load\")"],
+        "N": ["ConfirmNewGame()"],
+        "Q": ["ConfirmQuit()"],
     },
     elements: [
-        Image((
-            id: "icons/Options",
-            position: (8.0, 8.0),
-            size: (460.0, 344.0),
-            z: 1,
-            states: {
-                "default": (
-                    texture: "icons/Options",
-                ),
-            },
-            on_click: [],
-            on_hover: [],
-            bindings: {},
-        )),
-        Image((
-            id: "icons/Quit1",
-            position: (242.0, 266.0),
-            size: (215.0, 39.0),
-            z: 2,
-            states: {
-                "clicked": (
-                    texture: "icons/Quit1",
-                ),
-                "default": (
-                    texture: "",
-                ),
-            },
-            on_click: [
-                "LoadScreen(\"menu\")",
-            ],
-            on_hover: [],
-            bindings: {},
-        )),
-        Image((
-            id: "icons/Resume1",
-            position: (18.0, 160.0),
-            size: (219.0, 39.0),
-            z: 3,
-            states: {
-                "clicked": (
-                    texture: "icons/Resume1",
-                ),
-                "default": (
-                    texture: "",
-                ),
-            },
-            on_click: [
-                "CloseWindow()",
-            ],
-            on_hover: [],
-            bindings: {},
-        )),
+        Image((id: "options", position: (8.0, 8.0), size: (460.0, 344.0), z: 40,
+            states: {"default": (texture: "icons/Options")},)),
+        Image((id: "resume", position: (18.0, 160.0), size: (219.0, 39.0), z: 41,
+            states: {"clicked": (texture: "icons/Resume1"), "default": (texture: "")},
+            on_click: ["CloseWindow()"],)),
+        Image((id: "new", position: (18.0, 213.0), size: (219.0, 39.0), z: 41,
+            states: {"clicked": (texture: "icons/New1"), "default": (texture: "")},
+            on_click: ["ConfirmNewGame()"],)),
+        Image((id: "save", position: (18.0, 266.0), size: (219.0, 39.0), z: 41,
+            states: {"clicked": (texture: "icons/Save1"), "default": (texture: "")},
+            on_click: ["SaveGame()", "CloseWindow()"],)),
+        Image((id: "controls", position: (242.0, 160.0), size: (215.0, 39.0), z: 41,
+            states: {"clicked": (texture: "icons/Control1"), "default": (texture: "")},
+            on_click: ["ShowScreen(\"ingame_controls_menu\")"],)),
+        Image((id: "load", position: (242.0, 213.0), size: (215.0, 39.0), z: 41,
+            states: {"clicked": (texture: "icons/Load1"), "default": (texture: "")},
+            on_click: ["ShowScreen(\"menu_load\")"],)),
+        Image((id: "quit", position: (242.0, 266.0), size: (215.0, 39.0), z: 41,
+            states: {"clicked": (texture: "icons/Quit1"), "default": (texture: "")},
+            on_click: ["ConfirmQuit()"],)),
     ],
 )

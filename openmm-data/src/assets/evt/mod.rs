@@ -35,14 +35,39 @@ fn parse_str_table(assets: &Assets, map_base: &str) -> Vec<String> {
         .or_else(|_| assets.get_decompressed(format!("new/{}.str", map_base)));
     let Ok(data) = data else { return Vec::new() };
 
-    data.split(|&b| b == 0)
-        .filter_map(|s| std::str::from_utf8(s).ok())
-        .filter(|s: &&str| !s.is_empty())
-        .map(|s: &str| s.to_string())
+    decode_strings(&data)
+}
+
+#[test]
+fn empty_and_accented_hints_do_not_shift_later_slots() {
+    assert_eq!(decode_strings(b"Door\0\0Caf\xe9\0Exit\0"), ["Door", "", "Café", "Exit"]);
+}
+
+fn decode_strings(data: &[u8]) -> Vec<String> {
+    // Indexes are offsets in a table of null-terminated strings. Even an
+    // empty slot has an index and may be followed by a referenced hint.
+    data.split_inclusive(|&b| b == 0)
+        .map(|s| {
+            let text = s.strip_suffix(&[0]).unwrap_or(s);
+            encoding_rs::WINDOWS_1252
+                .decode_without_bom_handling(text)
+                .0
+                .into_owned()
+        })
         .collect()
 }
 
 // ── Binary helpers ──────────────────────────────────────────────────────
+
+#[test]
+fn random_branches_keep_duplicate_weights_and_skip_zero_labels() {
+    assert_eq!(random_labels(&[15, 20, 15, 0, 7, 0]), [15, 20, 15, 7]);
+    assert!(random_labels(&[0; 6]).is_empty());
+}
+
+fn random_labels(params: &[u8]) -> Vec<u8> {
+    params.iter().copied().take(6).filter(|&label| label != 0).collect()
+}
 
 /// Read i32 LE from params at offset.
 fn i32_at(params: &[u8], off: usize) -> i32 {
@@ -444,7 +469,9 @@ impl EvtFile {
                         None
                     }
                 }
-                Some(EvtOpcode::RandomGoTo) => Some(GameEvent::RandomGoTo { steps: params.to_vec() }),
+                Some(EvtOpcode::RandomGoTo) => Some(GameEvent::RandomGoTo {
+                    steps: random_labels(params),
+                }),
                 Some(EvtOpcode::SummonItem) => {
                     if params.len() >= 16 {
                         Some(GameEvent::SummonItem {

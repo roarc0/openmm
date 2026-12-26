@@ -30,7 +30,7 @@ impl Party {
             EvtTargetCharacter::Player4 => vec![3],
             EvtTargetCharacter::Active => vec![self.active],
             EvtTargetCharacter::Party => vec![0, 1, 2, 3],
-            EvtTargetCharacter::Random => vec![0], // deterministic fallback
+            EvtTargetCharacter::Random => vec![creation::SplitMix64::seeded().index(self.members.len())],
         }
     }
 

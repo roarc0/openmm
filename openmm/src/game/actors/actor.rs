@@ -118,7 +118,24 @@ pub struct ActorParams {
     pub ai_type: MonsterAiType,
 }
 
+#[test]
+fn melee_reach_uses_feet_instead_of_sprite_and_camera_height() {
+    let a = Vec3::new(0., 20., 0.);
+    let b = Vec3::new(16., 170., 0.);
+    assert_eq!(feet_delta(a, 20., b, 170.), Vec3::new(-16., 0., 0.));
+    assert_eq!(feet_delta(a, 20., b, 70.).y, -100.);
+}
+
+fn feet_delta(actor: Vec3, half_height: f32, player: Vec3, eye_height: f32) -> Vec3 {
+    actor - player + Vec3::Y * (eye_height - half_height)
+}
 impl Actor {
+    /// Compare positions at ground level. Sprite origins are at their centres,
+    /// while the party transform is at eye level.
+    pub(crate) fn party_delta(&self, pos: Vec3, player: Vec3, eye_height: f32) -> Vec3 {
+        feet_delta(pos, self.sprite_half_height, player, eye_height)
+    }
+
     /// Construct an [`Actor`] from [`ActorParams`].
     /// Timer fields (wander_timer, fidget_timer, attack_timer) are deterministically
     /// seeded from the spawn position so nearby actors don't synchronise their behaviour.

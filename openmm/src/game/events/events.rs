@@ -121,9 +121,10 @@ pub fn resolve_building_image(
 
 /// Load event data for a map and insert the MapEvents resource.
 /// `map_base` is the map filename stem without extension, e.g. "oute3" or "d01".
-/// `indoor` controls whether shared outdoor events are loaded.
-pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_base: &str, indoor: bool) {
-    let mut evt = match openmm_data::EvtFile::parse(game_assets.assets(), map_base) {
+/// MM6 0x439ea0 loads a single map EVT/STR pair. The legacy OUT.EVT has
+/// no step byte and merging it would fabricate triggers such as event 37.
+pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_base: &str) {
+    let evt = match openmm_data::EvtFile::parse(game_assets.assets(), map_base) {
         Ok(e) => {
             info!("Loaded {}.evt: {} events", map_base, e.events.len());
             Some(e)
@@ -133,25 +134,6 @@ pub fn load_map_events(commands: &mut Commands, game_assets: &GameAssets, map_ba
             None
         }
     };
-
-    // Merge out.evt events (outdoor map shared events)
-    if !indoor {
-        match openmm_data::EvtFile::parse(game_assets.assets(), "out") {
-            Ok(out) => {
-                info!("Loaded out.evt: {} events", out.events.len());
-                if let Some(ref mut map_evt) = evt {
-                    for (id, actions) in out.events {
-                        map_evt.events.entry(id).or_default().extend(actions);
-                    }
-                } else {
-                    evt = Some(out);
-                }
-            }
-            Err(e) => {
-                debug!("No out.evt: {}", e);
-            }
-        }
-    }
 
     // NPC topics have their own number space. Never append their steps to map triggers.
     let global = openmm_data::EvtFile::parse(game_assets.assets(), "global")
