@@ -41,6 +41,7 @@ struct Session {
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
     fresh_maps: bool,
+    spawn_seed: Option<u32>,
     separate_indoor_rosters: bool,
     active: usize,
     variables: crate::game::state::state::GameVariables,

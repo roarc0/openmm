@@ -23,10 +23,21 @@ fn quick_start_is_not_the_previous_campaign() {
 }
 
 impl ActiveSave {
+    /// Stable per-map streams preserve generated actor indices across map
+    /// transitions. Old saves omit this seed and use the original slot order.
+    pub(crate) fn spawn_seed(&self, map: &MapName) -> Option<u32> {
+        self.session.spawn_seed.map(|seed| {
+            map.filename().bytes().fold(seed, |state, b| {
+                state.wrapping_mul(16777619) ^ u32::from(b.to_ascii_lowercase())
+            })
+        })
+    }
+
     pub(crate) fn new_campaign(assets: &GameAssets) -> Result<Self, Box<dyn std::error::Error>> {
         let mut save = Self::from_file(slots::new_game_template())?;
         save.session = Session {
             fresh_maps: true,
+            spawn_seed: Some(SplitMix64::seeded().next_u64() as u32),
             ..Default::default()
         };
         save.party.start_campaign();

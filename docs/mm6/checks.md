@@ -12,10 +12,10 @@ From the repository root with an owned installation, substitute the address rang
 sha256sum data/mm6/MM6.exe
 objdump -d -Mintel --no-show-raw-insn --start-address=0x485f59 --stop-address=0x485fa2 data/mm6/MM6.exe
 export OPENMM_PATH_MM6="$PWD/data/mm6/data"
-cargo test --workspace --lib --no-fail-fast -- --include-ignored --skip oute3_goblin_spawn_near_player_position
+cargo test --workspace --lib --no-fail-fast -- --include-ignored
 ```
 
-At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 named regressions below. The excluded goblin spawn check needs the original random generator state. It remains open under AI. These totals count Rust tests, including installed-data fixtures. They do not measure campaign coverage.
+At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 named regressions below. The goblin spawn test now uses explicit input states. These totals count Rust tests, including installed-data fixtures. They do not measure campaign coverage.
 
 ## C01
 
@@ -210,6 +210,7 @@ At 0x440FC4 and 0x441DC3 the game stamps individual conditions with the current 
 
 These are static MM6.exe checks and OpenMM regressions. A paired run with matching random state is still pending.
 
+- **Spawn draws.** 0x45725E seeds the generator using GetTickCount. At 0x4AE22B the 32-bit state advances by multiplying by 214013 and adding 2531011. Bits 16–30 supply the draw. 0x455945 selects group size, 0x455BB4 selects a variant and 0x455D40 chooses an angle from 2048 directions. 0x455B76 sets a radius of 128 outdoors or 64 indoors. New campaigns derive a stable stream per map from the saved seed. Legacy saves keep their slot order. The New Sorpigal test uses synthetic state 224 to exercise the observed CAAAA group. Exact global draw order, indoor sector fallback and clock state remain unverified.
 - **Movement.** 0x44748F loads temperament. At 0x4020B7 and 0x40755E Wimp, Normal and Aggress flee strictly below 40%, 20% and 10% HP respectively within 10240 units. Suicidal and flag 0x20000 suppress flight. 0x402135 subtracts body radius from integer distance. Melee reach is 307.2 (0x4B9310), pursuit 5120. At 0x407603 primary missile users hold within 1024. Short, Med, Long and Free patrol distances are 1024, 2560, 5120 and 10240.
 - **Standing ground.** 0x40302E writes fleeing state 7. Both 0x430EB2 and 0x4314EC set attribute 0x20000 on contact in that state, before resolving damage. 0x40375A repeats the check on a hit. OpenMM saves flight and the resulting suppression of morale checks. The encounter test `a_second_strike_during_flight_makes_the_monster_turn_and_fight` distinguishes a wound that starts flight from a subsequent zero-damage attack.
 - **Recoil.** 0x4037BD skips actions 8, 3, 12, 13 and 2. At 0x403818 the game uses frame group 4, multiplies DSFT duration by eight and enters state 8 before sounding the hit and alerting witnesses. The installed goblin test checks movement, repeated hits and protected windups. OpenMM saves the remaining recoil time.

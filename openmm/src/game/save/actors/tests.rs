@@ -28,6 +28,9 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     let mut save = ActiveSave::from_file(source.clone()).unwrap();
     let map = MapName::try_from("oute3.odm").unwrap();
     let dest = MapName::try_from("d01.blv").unwrap();
+    save.session.spawn_seed = Some(1234);
+    let stream = save.spawn_seed(&map);
+    assert_ne!(stream, save.spawn_seed(&dest));
     save.update_map(&dest);
     let mut app = App::new();
     app.insert_resource(save)
@@ -77,6 +80,7 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     let loaded = ActiveSave::from_file(file.clone()).unwrap();
     std::fs::remove_file(file).unwrap();
     std::fs::remove_dir(dir).unwrap();
+    assert_eq!(stream, loaded.spawn_seed(&map));
     let snapshots = loaded.actors_on(&map).unwrap();
     assert_eq!(snapshots[&Origin::Generated(5)].hp, 0);
     let mut restored = monster();

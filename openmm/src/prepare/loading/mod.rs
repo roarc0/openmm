@@ -656,10 +656,11 @@ fn build_preload_queue(
     // Spawn-point monsters (outdoor only — indoor transitions directly to Game).
     // Skip if we already loaded the entire map state from a save file.
     let lod_monsters = if load_request.map_name.is_outdoor() && !loaded_from_save {
-        openmm_data::assets::Monsters::load(
+        openmm_data::assets::Monsters::load_seeded(
             game_assets.assets(),
             &load_request.map_name.to_string(),
             game_assets.data(),
+            active_save.spawn_seed(&load_request.map_name),
         )
         .ok()
     } else {

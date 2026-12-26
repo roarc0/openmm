@@ -15,8 +15,8 @@
 //! to a group of monsters:
 //!
 //! - **Group size**: `MonNLow + Rand() % (MonNHi - MonNLow + 1)` — random within the range.
-//!   In MM6 this uses the global MSVC LCG, so exact sizes differ each map load. Our deterministic
-//!   implementation seeds from spawn position so the same spawn always produces the same group.
+//!   In MM6 this uses the global MSVC LCG, so exact sizes differ each map load. OpenMM
+//!   replays a saved map stream to keep actor slots stable across reloads.
 //!
 //! - **Variant per monster**: each member independently rolls `Rand() % 100` against a
 //!   difficulty-based table (A=90%/B=8%/C=2% at diff 1, … A=10%/B=50%/C=40% at diff 5).

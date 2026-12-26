@@ -1,13 +1,13 @@
 //! Monster sprite resolution — maps DSFT group names to sprite file roots.
 pub mod hive;
+mod rolls;
 
 use crate::Assets;
 use crate::assets::GameData;
 use std::error::Error;
 
 /// A single resolved monster spawn entry for a map.
-/// One entry per group member. Spread position is computed by the caller using
-/// `spawn_position`, `spawn_radius`, and `group_index`.
+/// One entry per group member. Use `position()` for the final coordinates.
 #[derive(Clone)]
 pub struct Monster {
     pub combat: crate::assets::monsters::combat::Combat,
@@ -17,6 +17,7 @@ pub struct Monster {
     pub spawn_position: [i32; 3],
     /// Radius from center for position spreading.
     pub spawn_radius: u16,
+    pub spawn_angle: Option<u16>,
     /// Index within the group (0..group_size). Used by caller to compute spread angle.
     pub group_index: usize,
     /// DSFT-resolved standing sprite root (e.g. "gobl").
@@ -59,6 +60,19 @@ pub struct Monster {
     pub recovery_secs: f32,
 }
 
+impl Monster {
+    /// 0x455B76 selects 128 outdoors and 64 indoors. Old campaigns and
+    /// scripted groups retain their original golden-angle placement.
+    pub fn position(&self) -> [i32; 3] {
+        let angle = self.spawn_angle.map_or(self.group_index as f32 * 2.399_f32, |yaw| {
+            f32::from(yaw) * std::f32::consts::TAU / 2048.
+        });
+        let [x, y, z] = self.spawn_position;
+        let r = f32::from(self.spawn_radius);
+        [x + (r * angle.cos()) as i32, y + (r * angle.sin()) as i32, z]
+    }
+}
+
 /// Per-map resolved monster spawn roster. Created once per map load via `Monsters::load()`.
 pub struct Monsters {
     entries: Vec<Monster>,
@@ -79,6 +93,15 @@ impl Monsters {
     /// Returns one `Monster` per group member, with `spawn_position` = group center.
     /// Position spreading (angle × radius) is left to the caller.
     pub fn load(assets: &Assets, map_name: &str, game_data: &GameData) -> Result<Self, Box<dyn Error>> {
+        Self::load_seeded(assets, map_name, game_data, None)
+    }
+
+    pub fn load_seeded(
+        assets: &Assets,
+        map_name: &str,
+        game_data: &GameData,
+        seed: Option<u32>,
+    ) -> Result<Self, Box<dyn Error>> {
         let odm = crate::assets::odm::Odm::load(assets, map_name)?;
         let spawn_points: Vec<SpawnPointRef> = odm
             .spawn_points
@@ -90,7 +113,7 @@ impl Monsters {
                 monster_index: sp.monster_index,
             })
             .collect();
-        Self::from_spawn_points(&spawn_points, map_name, game_data, assets)
+        Self::from_spawn_points(&spawn_points, map_name, game_data, assets, seed)
     }
 
     /// Resolve monster spawns for an indoor (BLV) map from its spawn points.
@@ -99,6 +122,16 @@ impl Monsters {
         map_name: &str,
         game_data: &GameData,
         assets: &Assets,
+    ) -> Result<Self, Box<dyn Error>> {
+        Self::load_for_blv_seeded(blv_spawn_points, map_name, game_data, assets, None)
+    }
+
+    pub fn load_for_blv_seeded(
+        blv_spawn_points: &[crate::assets::blv::BlvSpawnPoint],
+        map_name: &str,
+        game_data: &GameData,
+        assets: &Assets,
+        seed: Option<u32>,
     ) -> Result<Self, Box<dyn Error>> {
         let spawn_points: Vec<SpawnPointRef> = blv_spawn_points
             .iter()
@@ -109,7 +142,7 @@ impl Monsters {
                 monster_index: sp.monster_index,
             })
             .collect();
-        Self::from_spawn_points(&spawn_points, map_name, game_data, assets)
+        Self::from_spawn_points(&spawn_points, map_name, game_data, assets, seed)
     }
 
     fn from_spawn_points(
@@ -117,6 +150,7 @@ impl Monsters {
         map_name: &str,
         game_data: &GameData,
         assets: &Assets,
+        seed: Option<u32>,
     ) -> Result<Self, Box<dyn Error>> {
         let map_name_lower = map_name.to_lowercase();
         let cfg = game_data
@@ -125,6 +159,8 @@ impl Monsters {
             .ok_or("map not found in mapstats")?;
 
         let mut entries = Vec::new();
+        let mut stream = seed.map(rolls::Rolls);
+        let radius = if map_name_lower.ends_with(".blv") { 64 } else { 128 };
         for sp in spawn_points {
             // Skip item/treasure spawns (spawn_type=2); only process monsters (spawn_type=3).
             if sp.spawn_type != 3 {
@@ -137,36 +173,29 @@ impl Monsters {
                 continue;
             };
 
-            // Deterministic substitute for MM6's global LCG Rand(). |x|*|y| gives better
-            // spread across spawn points than |x|+|y|.
-            let pos_seed = sp.position[0]
+            // Unseeded legacy saves already key deaths and snapshots by slot.
+            let legacy = sp.position[0]
                 .unsigned_abs()
                 .wrapping_mul(sp.position[1].unsigned_abs());
-
-            // MM6 fcn_00455910: forced-variant spawn points (monster_index 4-12) always
-            // produce exactly 1 monster — ebx=1 at function start, never updated for
-            // forced cases (they jump to label_4, bypassing the Rand() group-size calc).
-            // Random spawn points (monster_index 1-3) use Rand() % (max-min+1) + min.
             let group_size = if forced_variant != 0 {
                 1
             } else {
-                let (count_min, count_max) = cfg.count_range_for_slot(slot);
-                let range = (count_max - count_min) as u32 + 1;
-                count_min as usize + (pos_seed % range) as usize
+                let (min, max) = cfg.count_range_for_slot(slot);
+                stream.as_mut().map_or_else(
+                    || usize::from(min) + (legacy % (u32::from(max - min) + 1)) as usize,
+                    |rng| rng.count(min, max),
+                )
             };
-
             for g in 0..group_size {
-                // Each monster independently rolls for A/B/C variant from the difficulty table.
-                // No special "champion" rule — all members use the same probability distribution.
                 let variant = if forced_variant != 0 {
                     forced_variant
                 } else {
-                    // Mix position seed with member index using Knuth multiplicative hash.
-                    let member_seed = pos_seed.wrapping_add((g as u32).wrapping_mul(2654435761));
-                    let roll = (member_seed % 100) as u8;
+                    let roll = stream.as_mut().map_or_else(
+                        || (legacy.wrapping_add((g as u32).wrapping_mul(2654435761)) % 100) as u8,
+                        rolls::Rolls::percent,
+                    );
                     cfg.variant_from_roll(slot, roll)
                 };
-
                 let Some(desc) = game_data.monlist.find_by_name(mon_name, variant) else {
                     continue;
                 };
@@ -211,7 +240,8 @@ impl Monsters {
                 entries.push(Monster {
                     name: display_name.to_string(),
                     spawn_position: sp.position,
-                    spawn_radius: sp.radius,
+                    spawn_radius: if stream.is_some() { radius } else { sp.radius },
+                    spawn_angle: stream.as_mut().map(rolls::Rolls::angle),
                     group_index: g,
                     standing_sprite: st_root,
                     walking_sprite: wa_root,
@@ -434,7 +464,7 @@ impl Summon {
             spawn_type: 3,
             monster_index: u16::from(self.pool) + 3 * u16::from(self.tier),
         };
-        let mut group = Monsters::from_spawn_points(&[point], map, assets.data(), assets)?;
+        let mut group = Monsters::from_spawn_points(&[point], map, assets.data(), assets, None)?;
         let template = group.entries.first().ok_or("unresolved scripted monster")?.clone();
         group.entries.resize(usize::from(self.count), template);
         for (index, monster) in group.entries.iter_mut().enumerate() {

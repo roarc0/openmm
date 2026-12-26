@@ -226,22 +226,12 @@ impl Actors {
     pub fn from_monsters(monsters: &crate::assets::provider::monster::Monsters) -> Self {
         let mut actors = Vec::with_capacity(monsters.len());
         for m in monsters.iter() {
-            // Apply golden angle spread for group members (same as ODM spawning).
-            let angle = m.group_index as f32 * 2.399_f32;
-            let r = m.spawn_radius as f32;
-            let offset_x = (r * angle.cos()) as i32;
-            let offset_y = (r * angle.sin()) as i32;
-
             actors.push(Actor {
                 combat: m.combat,
                 source_index: actors.len(),
                 street_label: None,
                 generated_npc: None,
-                position: [
-                    m.spawn_position[0] + offset_x,
-                    m.spawn_position[1] + offset_y,
-                    m.spawn_position[2],
-                ],
+                position: m.position(),
                 standing_sprite: m.standing_sprite.clone(),
                 walking_sprite: m.walking_sprite.clone(),
                 attacking_sprite: m.attacking_sprite.clone(),

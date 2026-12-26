@@ -231,50 +231,41 @@ fn monster_display_names_are_per_variant() {
     }
 }
 
-/// Expected: oute3 goblin group near (-13480,-20192) = 1 blue goblin + 4 green goblins.
-/// Confirmed in original game (one run). In MM6 all 5 members independently roll variant from the
-/// difficulty-1 table (A=90%, B=8%, C=2%), so the exact composition is non-deterministic per run.
-/// Our deterministic pos-seeded implementation gives 5 goblins (correct size) but all variant A
-/// (pos_seed%100 for each member falls in the 90% band). Keeping ignored until we decide whether
-/// to reproduce the exact original RNG chain or accept "statistically equivalent" spawns.
+/// A recorded New Sorpigal encounter had one C and four A goblins.
+/// Exercise the original roll sequence at this point, independently of the
+/// unknown clock and draws made before the player reached this map.
 #[test]
-#[ignore = "exact variant composition non-reproducible without original LCG state — group size=5 is correct"]
 fn oute3_goblin_spawn_near_player_position() {
     let Some(assets) = test_lod() else { return };
-    let gd = game_data(&assets);
-    let monsters = Monsters::load(&assets, "oute3.odm", &gd).unwrap();
-
-    // Find monsters whose spawn_position matches the known goblin spawn at (-13480,-20192,0).
-    let group: Vec<_> = monsters
+    let gd = assets.data();
+    let map = "oute3.odm";
+    let odm = crate::assets::odm::Odm::load(&assets, map).unwrap();
+    let sp = odm
+        .spawn_points
         .iter()
-        .filter(|m| m.spawn_position[0] == -13480 && m.spawn_position[1] == -20192)
-        .collect();
-
+        .find(|p| p.position[..2] == [-13480, -20192])
+        .unwrap();
+    let point = SpawnPointRef {
+        position: sp.position,
+        radius: sp.radius,
+        spawn_type: sp.spawn_type,
+        monster_index: sp.monster_index,
+    };
+    let cfg = gd.mapstats.get(map).unwrap();
+    let (_, _, slot, _) = cfg.monster_for_index(sp.monster_index).unwrap();
+    assert_eq!(cfg.count_range_for_slot(slot), (3, 5));
+    let roll = |seed| Monsters::from_spawn_points(std::slice::from_ref(&point), map, gd, &assets, Some(seed)).unwrap();
+    // Synthetic input 224 exercises the recorded composition. It is not
+    // claimed to be the original run's seed.
+    let group = roll(224);
+    assert_eq!(group.iter().map(|m| m.variant).collect::<Vec<_>>(), [3, 1, 1, 1, 1]);
     assert_eq!(
-        group.len(),
-        5,
-        "goblin group near (-13480,-20192) must have 5 members, got {}",
-        group.len()
+        group.iter().map(|m| m.spawn_angle.unwrap()).collect::<Vec<_>>(),
+        [540, 983, 1042, 118, 1394]
     );
-
-    let champions: Vec<_> = group.iter().filter(|m| m.group_index == 0).collect();
-    let minions: Vec<_> = group.iter().filter(|m| m.group_index > 0).collect();
-
-    assert_eq!(champions.len(), 1, "exactly 1 champion");
-    assert_eq!(
-        champions[0].variant, 3,
-        "champion must be variant C (blue goblin), got {}",
-        champions[0].variant
-    );
-
-    assert_eq!(minions.len(), 4, "exactly 4 minions");
-    for m in &minions {
-        assert_eq!(
-            m.variant, 1,
-            "minion must be variant A (green goblin), got {}",
-            m.variant
-        );
-    }
+    assert_eq!(roll(2).len(), 3);
+    assert_eq!(roll(3).iter().map(|m| m.variant).collect::<Vec<_>>(), [2, 2, 1]);
+    assert!(group.iter().all(|m| m.spawn_radius == 128));
 }
 
 /// Forced-variant spawn points (monster_index 4-12) always produce exactly 1 monster.

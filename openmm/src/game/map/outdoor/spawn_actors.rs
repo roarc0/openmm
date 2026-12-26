@@ -156,11 +156,8 @@ pub(super) fn spawn_odm_monsters(
             None => continue,
         };
 
-        let angle = mon.group_index as f32 * 2.399_f32;
-        let (wx, wz) = (
-            mon.spawn_position[0] as f32 + mon.spawn_radius as f32 * angle.cos(),
-            -(mon.spawn_position[1] as f32 + mon.spawn_radius as f32 * angle.sin()),
-        );
+        let [x, y, _] = mon.position();
+        let (wx, wz) = (x as f32, -(y as f32));
         let ground_y = probe_ground_height(&prepared.map.height_map[..], colliders, wx, wz);
         let ground_pos = Vec3::new(wx, ground_y, wz);
 

@@ -32,11 +32,12 @@ pub(super) fn step_build_models_indoor(
     // installation DLV contains only the fixed slots alongside BLV encounters.
     let saved = super::try_load_actors_from_save(active_save, &map_key, snapshot.as_ref(), game_assets);
     let resolved_actors = if saved.is_none() {
-        openmm_data::assets::Monsters::load_for_blv(
+        openmm_data::assets::Monsters::load_for_blv_seeded(
             &blv.spawn_points,
             &map_key,
             game_assets.data(),
             game_assets.assets(),
+            active_save.spawn_seed(&load_request.map_name),
         )
         .ok()
         .map(|m| openmm_data::assets::Actors::from_monsters(&m))
