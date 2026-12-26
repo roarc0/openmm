@@ -389,3 +389,18 @@ fn game_options_offer_save_load_and_confirm_destructive_choices() {
     }
     assert_eq!(all["menu_load"].keys["Escape"], ["CancelLoad()"]);
 }
+
+#[test]
+fn jewelry_uses_the_unoutlined_glass_at_the_native_blit_origin() {
+    use bevy::prelude::Vec2;
+    let all = screens();
+    let glass = all["chdetails"]
+        .elements
+        .iter()
+        .find(|e| e.id() == "magnify")
+        .unwrap()
+        .as_image()
+        .unwrap();
+    assert_eq!(Vec2::from(glass.position), Vec2::new(603., 299.));
+    assert_eq!(Vec2::from(glass.size), Vec2::new(33., 51.));
+}

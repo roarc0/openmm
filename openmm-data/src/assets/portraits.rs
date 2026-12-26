@@ -72,6 +72,18 @@ impl Threat {
         }
     }
 }
+#[test]
+fn active_frame_uses_the_timer_divided_by_eight_and_inclusive_first_frame() {
+    assert_eq!(
+        [0, 7, 8, 15, 16, 24, 32, 40, 48].map(|tick| active_frame(tick as f64 / 128., 6)),
+        [0, 0, 0, 0, 1, 2, 3, 4, 0]
+    );
+}
+/// 0x435447 passes the timer at 0x4d518c to 0x444130. MM6 advances
+/// at 128 ticks/s and compares the shifted remainder with an inclusive end.
+pub fn active_frame(seconds: f64, length: usize) -> usize {
+    ((seconds * 16.) as usize % length.max(1)).saturating_sub(1)
+}
 pub const FRAME_RATE: f64 = 32.;
 /// 0x484b5c rolls one idle variation in five, after 32–287 game ticks.
 pub fn idle_delay(roll: usize) -> f64 {

@@ -1,5 +1,6 @@
 //! Compose MM6 layers in painter order. Preserve a matching per-pixel pick map.
 use super::*;
+const GLASS: &str = "magnif-b";
 use image::{RgbaImage, imageops::overlay};
 use openmm_data::assets::items::ItemsTable;
 
@@ -91,16 +92,8 @@ impl<'a> Painter<'a> {
         self.gear(Slot::OffHand, pos);
     }
     fn jewelry(&mut self) {
-        // BACKHAND has a checkerboard key rather than a palette-zero mask.
-        if let Some(pic) = self.assets.lod().icon("backhand") {
-            let mut pixels = pic.into_rgba8();
-            for p in pixels.pixels_mut() {
-                if p[0] == 0 && p[1] == p[2] {
-                    p[3] = 0
-                }
-            }
-            overlay(&mut self.canvas, &pixels, 481, 0);
-        }
+        // 0x40a710 skips only index zero. Black is part of the shading.
+        self.paint("backhand", [481, 0], None);
         self.hits.fill(None);
         if let Some(layout) = self.assets.data().interface.doll.as_ref() {
             for (slot, &point) in Slot::RINGS.into_iter().zip(&layout.rings) {
@@ -115,11 +108,7 @@ impl<'a> Painter<'a> {
         if rings {
             self.jewelry()
         }
-        self.paint(
-            if rings { "guy_up" } else { "magnif-a" },
-            point(layout.toggle.min),
-            None,
-        );
+        self.paint(if rings { "guy_up" } else { GLASS }, point(layout.toggle.min), None);
         if let Some(origin) = grid {
             for i in 0..SaveCharacter::PACK_CELLS {
                 if let Some(p) = self.c.pack_item(i)

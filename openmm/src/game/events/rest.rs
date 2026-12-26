@@ -89,8 +89,53 @@ pub(crate) enum Command {
     Exit,
 }
 
+#[test]
+fn sleep_is_bounded_by_duration_and_independent_of_fps() {
+    for fps in [20, 60, 144] {
+        let mut s = Session {
+            remaining: rest::HEAL_MINUTES,
+            ..default()
+        };
+        let mut total = 0;
+        for _ in 0..fps {
+            total += s.step(1. / fps as f64, false);
+        }
+        assert_eq!(total, 96);
+        for _ in 0..(fps * 5) {
+            total += s.step(1. / fps as f64, false);
+        }
+        assert_eq!(total, 480);
+        assert_eq!(s.step(100., false), 0);
+    }
+    let mut s = Session {
+        remaining: 7,
+        ..default()
+    };
+    assert_eq!(s.step(0., false), 0);
+    assert_eq!(s.step(0.0625, false), 6);
+    assert_eq!(s.step(0.0625, false), 1);
+    assert_eq!(s.step(0.0625, false), 0);
+}
+impl Session {
+    fn step(&mut self, delta: f64, finish: bool) -> u32 {
+        if self.remaining == 0 {
+            return 0;
+        }
+        self.frames += delta * 16.;
+        let frames = (self.frames + 1e-8).floor() as u32;
+        self.frames -= f64::from(frames);
+        let minutes = if finish {
+            self.remaining
+        } else {
+            self.remaining.min(frames.saturating_mul(rest::STEP))
+        };
+        self.remaining -= minutes;
+        minutes
+    }
+}
 #[derive(Default)]
 pub(crate) struct Session {
+    frames: f64,
     remaining: u32,
     sleeping: bool,
 }
@@ -241,6 +286,7 @@ pub(crate) fn handle(
             });
             continue;
         }
+        session.frames = 0.;
         session.remaining = match cmd {
             Command::Dawn => rest::until_dawn(clock.hour(), clock.minute()),
             Command::Hour => 60,
@@ -260,13 +306,11 @@ pub(crate) fn handle(
         ui.footer.dismiss_status();
     }
     if session.remaining > 0 {
-        let minutes = if close {
-            session.remaining
-        } else {
-            session.remaining.min(rest::STEP)
-        };
-        clock.advance_minutes(minutes);
-        session.remaining -= minutes;
+        let instant = session.remaining < rest::STEP && session.frames == 0.;
+        let minutes = session.step(time.delta_secs_f64(), close || instant);
+        if minutes > 0 {
+            clock.advance_minutes(minutes);
+        }
         if session.remaining == 0 {
             for c in &mut save.party.characters {
                 c.recovery_delay = 0;
@@ -274,7 +318,6 @@ pub(crate) fn handle(
             if session.sleeping {
                 restore(&mut party, &mut save, clock.total_minutes());
                 session.sleeping = false;
-                close = true;
             }
         }
     }

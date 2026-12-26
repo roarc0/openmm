@@ -333,3 +333,22 @@ fn equipment_keeps_detail_but_masks_palette_zero() {
         assert!(image.pixels().any(|p| p[3] == 255));
     }
 }
+
+#[test]
+#[ignore = "requires installed MM6 icons.lod"]
+fn native_jewelry_masks_keep_the_black_checkerboard() {
+    let assets = crate::test_lod().unwrap();
+    let lod = assets.lod();
+    let glass = lod.item_icon("magnif-b").unwrap().into_rgba8();
+    assert_eq!(glass.dimensions(), (33, 51));
+    assert!(!glass.pixels().any(|p| p.0 == [255; 4]));
+    let hand = lod.item_icon("backhand").unwrap().into_rgba8();
+    assert_eq!(hand.dimensions(), (153, 353));
+    assert_eq!(hand.pixels().filter(|p| p[3] == 0).count(), 14399);
+    assert_eq!(hand.pixels().filter(|p| p.0 == [0, 0, 0, 255]).count(), 14057);
+    assert!(
+        !hand
+            .pixels()
+            .any(|p| p[0] == 0 && p[1] > 200 && p[2] > 200 && p[3] != 0)
+    );
+}

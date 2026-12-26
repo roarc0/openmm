@@ -13,7 +13,7 @@ use crate::{
     system::config::GameConfig,
 };
 use bevy::prelude::*;
-use openmm_data::assets::portraits::{FRAME_RATE, Threat};
+use openmm_data::assets::portraits::{Threat, active_frame};
 
 #[derive(Component)]
 pub(super) struct Marker {
@@ -88,9 +88,7 @@ pub(super) fn update(
     for (marker, mut image, mut vis) in &mut markers {
         let i = marker.member;
         let handle = match &marker.art {
-            Art::Rim(frames) if party.active == i => {
-                Some(&frames[(time.elapsed_secs_f64() * FRAME_RATE) as usize % frames.len()])
-            }
+            Art::Rim(frames) if party.active == i => Some(&frames[active_frame(time.elapsed_secs_f64(), frames.len())]),
             Art::Ready(handles) if party.capable(i) && save.party.characters[i].recovery_delay <= 0 => Some(
                 &handles[match danger {
                     Threat::Clear => 0,

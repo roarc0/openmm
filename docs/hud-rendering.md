@@ -243,3 +243,9 @@ names, faces, classes, base stats and the four chosen and fixed skills per
 member before loading. Starting equipment and HP/SP still come from the template.
 The MM6 class IDs follow Knight, Cleric, Sorcerer, Paladin, Archer and Druid,
 with three promotion levels per group. Character level is at byte 0x32.
+
+### Character sheet glass and jewelry
+
+The installed executable loads MAGNIF-B at 0x411e8c and draws at byte offset 0x5dbb6 on the 640-wide 16-bit surface (603,299). MAGNIF-A has an extra white outline. BACKHAND is drawn at (481,0) with the same masked blitter (0x40a710). Only palette index zero is transparent. Preserve the black checkerboard and draw GUY_UP at (527,300) to return.
+
+The active rim uses the 128 Hz timer at 0x420ec0 divided by eight at 0x44415b. The first frame holds through remainder one (inclusive comparison at 0x44416e). Portrait expressions have their own clock. Rest uses elapsed time for playback at a chosen 16 six-minute steps per second. The last step is capped at the requested time. The 240 TERRA pictures follow the resulting clock and the panel stays at the final time until dismissed.
