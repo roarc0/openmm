@@ -113,6 +113,14 @@ pub(crate) struct DropItem {
     pub radius: f32,
 }
 
+impl DropItem {
+    pub(crate) fn hit_distance(&self, origin: Vec3, dir: Vec3, at: Vec3, limit: f32) -> Option<f32> {
+        let offset = at - origin;
+        let t = dir.dot(offset);
+        (t > 0. && t < limit && (offset - dir * t).length_squared() <= self.radius.powi(2)).then_some(t)
+    }
+}
+
 // 0x42AB34 draws azimuth and elevation independently. The nonrandom
 // branch always passes one quarter turn for elevation.
 fn direction(random: bool, roll: &mut impl FnMut(usize) -> usize) -> Vec3 {

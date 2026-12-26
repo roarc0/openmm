@@ -160,7 +160,11 @@ pub(crate) fn handle(
         let mut report = spell.name.clone();
         match effect {
             Effect::Telekinesis => {
-                if world.as_deref().and_then(|w| effects.p3().activate(w)).is_none() {
+                if world
+                    .as_deref_mut()
+                    .and_then(|w| effects.p3().activate(w, &mut save, &party, &assets))
+                    .is_none()
+                {
                     status(Label::NoTarget);
                     continue;
                 }
@@ -443,18 +447,17 @@ fn casting_validates_mana_recovery_and_target_before_charging() {
     assert_eq!(app.world().resource::<ActiveSave>().party.characters[0].sp, 1);
 }
 
-#[test]
-#[ignore = "uses the installed Flame Arrow book, spell and projectile tables"]
-fn a_learned_bolt_can_fire_into_empty_space() {
-    use crate::game::{actors::projectile::Flight, player::Player, save::slots::new_game_template};
+#[cfg(test)]
+fn learned_spell(skill: usize, book: u16, spell: usize, sp: i16) -> App {
+    use crate::game::save::slots::new_game_template;
     use openmm_data::save::character::CHARACTER_SIZE;
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::from_file(new_game_template()).unwrap();
     let mut caster = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
-    caster.skills[12] = 3;
+    caster.skills[skill] = 3;
     caster.hp = 10;
-    caster.sp = 20;
-    assert!(caster.receive_item(assets.assets(), 301));
+    caster.sp = i32::from(sp);
+    assert!(caster.receive_item(assets.assets(), book));
     assert_eq!(
         caster
             .read_book(
@@ -462,11 +465,11 @@ fn a_learned_bolt_can_fire_into_empty_space() {
                 assets.data().items_table.as_ref().unwrap()
             )
             .unwrap(),
-        2
+        spell
     );
     save.party.characters[0] = caster;
     let mut party = Party::default();
-    party.members[0].sp = 20;
+    party.members[0].sp = sp;
     party.members[0].hp = 10;
     let mut app = App::new();
     app.insert_resource(assets)
@@ -483,6 +486,14 @@ fn a_learned_bolt_can_fire_into_empty_space() {
         .add_message::<PlayUiSoundEvent>()
         .add_message::<KillActorEvent>()
         .add_systems(Update, handle);
+    app
+}
+
+#[test]
+#[ignore = "uses the installed Flame Arrow book, spell and projectile tables"]
+fn a_learned_bolt_can_fire_into_empty_space() {
+    use crate::game::{actors::projectile::Flight, player::Player};
+    let mut app = learned_spell(12, 301, 2, 20);
     app.world_mut().spawn((Player, Transform::default()));
     app.world_mut().write_message(Command::Begin { caster: 0, id: 2 });
     app.update();
@@ -490,4 +501,59 @@ fn a_learned_bolt_can_fire_into_empty_space() {
     assert_eq!(w.query::<&Flight>().iter(w).count(), 1);
     assert!(w.resource::<ActiveSave>().party.characters[0].recovery_delay > 0);
     assert!(w.resource::<Party>().members[0].sp < 20);
+}
+
+#[test]
+#[ignore = "installed MM6 Telekinesis book and item data"]
+fn telekinesis_collects_only_the_nearest_visible_drop() {
+    use crate::game::{actors::projectile::DropItem, player::PlayerCamera, state::WorldState};
+    let mut app = learned_spell(17, 365, 66, 50);
+    app.init_resource::<WorldState>();
+    let camera = app.world_mut().spawn((PlayerCamera, GlobalTransform::IDENTITY)).id();
+    let mut drop_at = |distance: f32| {
+        app.world_mut()
+            .spawn((
+                DropItem { item: 301, radius: 16. },
+                GlobalTransform::from_translation(Vec3::NEG_Z * distance),
+            ))
+            .id()
+    };
+    let far = drop_at(1800.);
+    let near = drop_at(1200.);
+    let cast = Command::Begin { caster: 0, id: 66 };
+    *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() = GlobalTransform::from_translation(Vec3::X * 100.);
+    app.world_mut().write_message(cast);
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 50);
+    *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() = GlobalTransform::IDENTITY;
+    use crate::game::map::collision::{BuildingColliders, CollisionWall};
+    let center = Vec3::NEG_Z * 600.;
+    let wall = CollisionWall::new(
+        Vec3::Z,
+        -600.,
+        &[
+            center - Vec3::X * 100.,
+            center + Vec3::X * 100.,
+            center + Vec3::Y * 100.,
+        ],
+    );
+    app.insert_resource(BuildingColliders {
+        walls: vec![wall],
+        ..default()
+    });
+    app.world_mut().write_message(cast);
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 50);
+    app.world_mut().remove_resource::<BuildingColliders>();
+    app.world_mut().write_message(cast);
+    app.update();
+    let w = app.world();
+    assert!(w.get::<DropItem>(near).is_none());
+    assert!(w.get::<DropItem>(far).is_some());
+    assert_eq!(w.resource::<Party>().members[0].sp, 20);
+    assert_eq!(w.resource::<WorldState>().game_vars.item_count(301), 1);
+    assert_eq!(
+        w.resource::<ActiveSave>().party.characters[0].pack_item(0).unwrap().id,
+        301
+    );
 }

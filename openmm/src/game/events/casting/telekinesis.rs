@@ -36,7 +36,18 @@ fn intersect(face: &FaceInfo, origin: Vec3, dir: Vec3, limit: f32) -> Option<f32
 
 #[derive(SystemParam)]
 pub(crate) struct Reach<'w, 's> {
+    commands: Commands<'w, 's>,
+    drops: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static crate::game::actors::projectile::DropItem,
+            &'static GlobalTransform,
+        ),
+    >,
     camera: Query<'w, 's, &'static GlobalTransform, With<PlayerCamera>>,
+    buildings: Option<Res<'w, crate::game::map::collision::BuildingColliders>>,
     faces: Option<Res<'w, Faces>>,
     walls: Option<ResMut<'w, OccluderFaces>>,
     objects: Query<
@@ -54,14 +65,22 @@ pub(crate) struct Reach<'w, 's> {
 }
 
 impl Reach<'_, '_> {
-    pub(super) fn activate(&mut self, _world: &WorldState) -> Option<()> {
+    pub(super) fn activate(
+        &mut self,
+        world: &mut WorldState,
+        save: &mut super::ActiveSave,
+        party: &super::Party,
+        assets: &super::GameAssets,
+    ) -> Option<()> {
         let cam = self.camera.single().ok()?;
-        let map = self.map.as_ref()?;
         let origin = cam.translation();
         let dir = *cam.forward();
         let mut limit = self.config.draw_distance;
         if let Some(walls) = &mut self.walls {
             limit = limit.min(walls.min_hit_t_max(origin, dir, limit));
+        }
+        if let Some(buildings) = &self.buildings {
+            limit = buildings.wall_hit(origin, dir, limit);
         }
         let mut selected = None;
         if let Some(faces) = &self.faces {
@@ -98,6 +117,21 @@ impl Reach<'_, '_> {
                 ));
             }
         }
+        let mut pickup = None;
+        for (entity, item, at) in &self.drops {
+            if let Some(t) = item.hit_distance(origin, dir, at.translation(), limit) {
+                pickup = Some((entity, item.item));
+                limit = t;
+            }
+        }
+        if let Some((entity, item)) = pickup {
+            if !crate::game::events::scripting::progress::give(save, &mut world.game_vars, party, assets, item.into()) {
+                return None;
+            }
+            self.commands.entity(entity).despawn();
+            return Some(());
+        }
+        let map = self.map.as_ref()?;
         let (id, source) = selected?;
         let evt = if source.is_some() {
             map.global.as_ref()?

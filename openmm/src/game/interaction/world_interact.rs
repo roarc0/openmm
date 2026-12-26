@@ -227,12 +227,7 @@ pub(crate) fn world_interact_system(
     }
 
     for (entity, item, tf) in &drops {
-        let offset = tf.translation() - origin;
-        let t = dir.dot(offset);
-        if t > 0.
-            && t < MAX_INTERACT_RANGE
-            && t < occluder_t
-            && (offset - dir * t).length_squared() <= item.radius.powi(2)
+        if let Some(t) = item.hit_distance(origin, dir, tf.translation(), MAX_INTERACT_RANGE.min(occluder_t))
             && nearest.as_ref().is_none_or(|n| t < n.0)
         {
             nearest = Some((t, Hit::Item(entity, item.item)));

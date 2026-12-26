@@ -294,3 +294,7 @@ Run `imported_checkpoint_writes_only_the_native_placed_slot` with the installed 
 ## Vertical pursuit and longer detours
 
 0x460A6B–0x460A74 computes vertical velocity and 0x460B6F includes it for flyers. Test `flying_pursuit_changes_height_over_water_and_respects_ceilings`. The engine approximates steering with a shared speed budget and floor and ceiling probes. `pursuit_escapes_a_dead_end_for_a_distant_party` covers pursuit beyond a local search. Test in real dungeons before claiming path parity.
+
+## Remote item pickup
+
+Run `telekinesis_collects_only_the_nearest_visible_drop` to learn the spell from its book, miss, attempt a cast through an outdoor wall and collect the nearer of two drops. The successful cast charges 30 SP and updates the pack and item count. Check trap strength and original targeting distances separately.
