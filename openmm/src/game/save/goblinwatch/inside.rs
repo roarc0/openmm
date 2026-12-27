@@ -4,38 +4,10 @@
 use super::{walk::Walker, *};
 use crate::{
     game::{interaction::clickable::Faces, map::coords::bevy_to_mm6_direction},
-    prepare::loading::{LoadingProgress, PreparedIndoorWorld, step_build_models},
+    prepare::loading::PreparedIndoorWorld,
 };
 
-pub(super) fn prepare(w: &mut World) {
-    let save = w.resource::<ActiveSave>();
-    let request = LoadRequest {
-        map_name: save.map_name.clone(),
-        spawn_position: Some(save.spawn_position.into()),
-        spawn_yaw: Some(save.spawn_yaw),
-    };
-    let assets = w.resource::<GameAssets>();
-    let mut progress = LoadingProgress::default();
-    progress.blv = Some(Blv::load(assets.assets(), &request.map_name.filename()).unwrap());
-    let mut queue = CommandQueue::default();
-    step_build_models(
-        &mut progress,
-        assets,
-        &request,
-        &mut Commands::new(&mut queue, w),
-        save,
-        w.get_resource::<WorldState>(),
-    );
-    queue.apply(w);
-    let doors = w.remove_resource::<BlvDoors>().unwrap();
-    indoor::install_geometry(
-        &mut Commands::new(&mut queue, w),
-        w.resource::<PreparedIndoorWorld>(),
-        doors,
-    );
-    queue.apply(w);
-}
-
+pub(super) use super::super::expedition::prepare;
 pub(super) fn pick(w: &mut World, origin: Vec3, ray: Vec3) -> Option<u16> {
     let limit = w
         .resource_mut::<indoor::OccluderFaces>()

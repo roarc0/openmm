@@ -4,6 +4,8 @@ pub(crate) mod actors;
 mod armageddon;
 mod chests;
 #[cfg(test)]
+mod expedition;
+#[cfg(test)]
 mod goblinwatch;
 pub mod load;
 mod new_game;
