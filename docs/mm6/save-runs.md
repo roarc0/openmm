@@ -33,6 +33,8 @@ Start with disposable source S, a valid local destination A and replacement B wi
 
 ## LOOT-03 · Dynamic objects
 
+[Native pickup evidence at aa03db3](checks.md#darkmoor-native-drops) covers the object table, placement, two pickups and repeat loads with staged party positions. For a separate continuous travel check, use the actual exit and entrance between collections.
+
 [CD2 events 35 and 36](checks.md#discovery-and-dropped-items) already exercise airborne and settled items locally. Reproduce an uncollected object, collect one and leave another. Export, re-save in MM6 and return to the same map. Inspect the object count following the actor rows, object identity, position, velocity and removal. Verify the adjacent chest and actor data survived. Pick up the remaining object, leave and return again. The collected copy must stay gone. An OpenMM-only restore cannot close this native export gap.
 
 ## First bad field

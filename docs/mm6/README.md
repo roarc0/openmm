@@ -10,7 +10,7 @@ Start with `just mm6-progress --gaps`. [The ledger](progress.md) owns current ca
 
 | Goal | Start here | Evidence to bring back |
 | --- | --- | --- |
-| Fix a confirmed implementation gap | [LOOT-03 · Dynamic drops](checks.md#discovery-and-dropped-items) | Trace a CD2 drop to the native DLV, reload in MM6 and check that the item can be collected once. |
+| Investigate loot | [LOOT-04 · Corpse eligibility](../todo.md#combat-comparisons) | Compare a goblin and an air elemental before and after reload, recording the first change in eligibility or reward. |
 | Prove the next playable segment | [A7, A8 and C8 · Custom start](campaign-runs.md#custom-start) | Take one custom party through a cold restart and both opening dungeons. Record the first action requiring assistance. |
 | Reproduce an observed difference | [FIGHT-03 · Temple exit](combat-runs.md#temple-exit) | Match roster and time. Report the first changed actor decision before comparing damage. |
 | Investigate a possible feature gap | [WORLD-03 and ECON-02 · Arena and Circus](world-runs.md#optional-activities) | Establish the original entry condition, reward and repeat behavior. Check the same path in OpenMM. |

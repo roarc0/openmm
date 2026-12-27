@@ -42,7 +42,7 @@ ECON-02 | Open | Compare Circus admission, token consumption across portraits an
 PARTY-01 | Tested | Rest removes temporary conditions and applies illness penalties | [Rest](checks.md#rest-and-illness) | rest_removes_only_temporary_conditions_and_penalizes_illness
 LOOT-01 | Tested | Prevent duplicate stable pickups on map staging | [Pickups](checks.md#ground-pickups-and-portrait-feedback) | staging_does_not_duplicate_stable_pickups
 LOOT-02 | Tested | Save and restore CD2 drops across OpenMM checkpoints and map visits | [Drops](checks.md#discovery-and-dropped-items) | darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups
-LOOT-03 | Missing | Write dynamic CD2 drops to native DLV and verify collection in MM6 after reload | [Drops](checks.md#discovery-and-dropped-items) | -
+LOOT-03 | Tested | Write dynamic CD2 drops to native DLV and verify collection in MM6 after reload | [Native re-save](checks.md#darkmoor-native-drops) | replacing_drop_suffix_preserves_native_slots_and_chest_tail
 LOOT-04 | Open | Compare corpse eligibility, drops and reload for an air elemental and a goblin | [Reproduction](../todo.md#combat-comparisons) | -
 WORLD-01 | Tested | Move door collision for both movement and rays | [Door checks](checks.md#weapon-and-cover-checks) | door_events_move_the_same_barrier_for_bodies_and_rays
 WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](checks.md#temple-floor-boundary) | temple_shortcut_cannot_walk_out_of_the_dungeon

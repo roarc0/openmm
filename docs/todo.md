@@ -16,7 +16,8 @@ Use the IDs below to find the acceptance criteria. Investigate before changing a
 - [ ] **D7, D8, E7, E8, N7** — Follow an item, a hireling and a promotion from purchase or recruitment through use and reload. Test shared training time, honorary awards and failed transactions against [town controls](mm6/world-runs.md#town-services).
 - [x] **MAGIC-06** — [Preserve signed beacon pitch](mm6/checks.md#beacon-pitch). The headless checkpoint and camera regression covers both recall paths and a Town Portal control. Independent play remains under MAGIC-05.
 - [ ] **G6–G8, M7–M8, MAGIC-05** — [Trace all portal destinations and map returns](mm6/world-runs.md#travel). Verify pitch and expiry on imported beacons. Exercise travel, defeat and return with the same party.
-- [ ] **F7, F8, LOOT-03** — [Count CD1 summons and timer firings](mm6/world-runs.md#traps-and-timers). Export dynamic CD2 items to native records and pick them up exactly once in MM6.
+- [ ] **F7, F8** — [Count CD1 summons and timer firings](mm6/world-runs.md#traps-and-timers).
+- [x] **LOOT-03** — [Export CD2 drops to DLV and check pickup after native reload](mm6/checks.md#darkmoor-native-drops).
 - [ ] **H7, H8, I7, I8, END-01** — [Remove campaign shortcuts](mm6/campaign-runs.md#promotions-and-council) one at a time. Recover real carrier loot, enter all crystal dungeons, traverse the Hive and compare score, failure and credits.
 - [ ] **N8** — [Cover the fifteen journal gaps](mm6/campaign-runs.md#optional-objectives). Begin with Nicolai, a rescue with full hire slots and the last statuette after restart.
 - [ ] **WORLD-03, ECON-02** — [Investigate the Arena and Circus](mm6/world-runs.md#optional-activities). Trace reachable dialogue, eligibility, rewards and repeat visits before deciding what needs implementation.
