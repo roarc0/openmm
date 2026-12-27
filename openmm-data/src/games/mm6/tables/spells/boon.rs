@@ -115,3 +115,83 @@ impl Boon {
         }
     }
 }
+
+#[test]
+fn protection_spells_write_only_their_resistance_until_expiry() {
+    use PartyBuff::*;
+    for (id, kind) in [(3, Fire), (14, Electricity), (25, Cold), (36, Magic), (69, Poison)] {
+        for rank in 0..3 {
+            let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+            Boon::new(id, 4, rank).unwrap().apply(&mut party, None, [0; 4], 5);
+            for slot in PartyBuff::PROTECTIONS {
+                let active = party.buff(slot, 244);
+                assert_eq!(active.is_some(), slot == kind, "spell {id}, slot {slot:?}");
+                if let Some(buff) = active {
+                    let mastery = rank as u16 + 1;
+                    assert_eq!((buff.power, buff.mastery), (4 * mastery, mastery));
+                }
+                assert!(party.buff(slot, 245).is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn attribute_spells_select_the_right_stats_and_recipients() {
+    use Personal::*;
+    for (id, stats) in [
+        (48, &[Luck][..]),
+        (56, &[Intellect, Personality]),
+        (59, &[Accuracy]),
+        (73, &[Speed]),
+        (75, &[Might, Endurance]),
+    ] {
+        for rank in 0..3 {
+            let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+            let boon = Boon::new(id, 4, rank).unwrap();
+            boon.apply(&mut party, boon.targeted().then_some(1), [0; 4], 5);
+            for (i, c) in party.characters.iter().enumerate() {
+                for stat in Personal::STATS {
+                    let applies = (rank == 2 || i == 1) && stats.contains(&stat);
+                    assert_eq!(
+                        c.personal(stat, 244),
+                        applies.then_some([18, 22, 22][rank]),
+                        "spell {id}, {stat:?}"
+                    );
+                    assert_eq!(c.personal(stat, 245), None);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn defensive_and_attack_boons_expand_at_expert() {
+    use Personal::*;
+    for (id, kind, power) in [(17, Shield, 0), (38, StoneSkin, 9), (51, Heroism, 9)] {
+        for (rank, end) in [89, 89, 129].into_iter().enumerate() {
+            let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+            let boon = Boon::new(id, 4, rank).unwrap();
+            boon.apply(&mut party, boon.targeted().then_some(1), [0; 4], 5);
+            for (i, c) in party.characters.iter().enumerate() {
+                assert_eq!(c.personal(kind, end - 1), (rank > 0 || i == 1).then_some(power));
+                assert_eq!(c.personal(kind, end), None);
+            }
+        }
+    }
+}
+
+#[test]
+fn master_hour_of_power_skips_weak_members_for_haste_only() {
+    use Personal::*;
+    let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+    Boon::new(85, 4, 2).unwrap().apply(&mut party, None, [2, 0, 0, 0], 5);
+    for (i, c) in party.characters.iter().enumerate() {
+        assert_eq!(c.personal(Haste, 116), (i != 0).then_some(0));
+        assert_eq!(c.personal(Haste, 117), None);
+        for (kind, power) in [(Shield, 0), (StoneSkin, 9), (Bless, 9), (Heroism, 9)] {
+            assert_eq!(c.personal(kind, 308), Some(power));
+            assert_eq!(c.personal(kind, 309), None);
+        }
+    }
+}

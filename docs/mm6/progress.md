@@ -71,6 +71,9 @@ MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting again
 MAGIC-04 | Open | Check Destroy Undead with a nearer living enemy and a visible undead target | [Reproduction](../todo.md#combat-comparisons) | -
 MAGIC-05 | Open | Compare pitched beacon recall on the same and another map and check fractional expiry | [Beacon](world-runs.md#travel) | -
 MAGIC-06 | Tested | Preserve signed pitch when placing, reading and recalling a beacon without changing Town Portal | [Executable and headless recall](checks.md#beacon-pitch) | beacon_restores_camera_through_both_event_paths
+MAGIC-07 | Tested | Charge Static Charge at each rank in the party and save and launch a projectile | [Cast costs](checks.md#spell-costs-and-beacon-expiry) | static_charge_debits_the_executable_cost_at_each_mastery
+MAGIC-08 | Tested | Preserve a fractional-minute beacon deadline through placement and checkpoint | [Expiry](checks.md#spell-costs-and-beacon-expiry) | beacon_keeps_partial_minutes_across_checkpoint_and_expires_at_the_exact_tick
+MAGIC-09 | Tested | Reject expired beacon choices before spending SP, starting recovery or moving | [Payment](checks.md#spell-costs-and-beacon-expiry) | beacon_rechecks_expiry_before_spending_mana_or_queueing_travel
 UI-01 | Tested | Select map arrow by facing and blink the book marker independently | [Map](checks.md#classic-party-panels-and-map) | map_arrows_follow_player_on_hud_and_in_book
 UI-02 | Tested | Retain discovered Goblinwatch outlines after turning | [Discovery](checks.md#discovery-and-dropped-items) | goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning
 UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -

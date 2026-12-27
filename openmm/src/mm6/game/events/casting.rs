@@ -2,6 +2,8 @@
 #[cfg(test)]
 mod checks;
 mod control;
+#[cfg(test)]
+mod effect_tests;
 pub(crate) mod impact;
 pub(crate) mod reanimate;
 mod telekinesis;

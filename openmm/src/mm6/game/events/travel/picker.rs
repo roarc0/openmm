@@ -18,7 +18,7 @@ impl PropertySource for Labels {
     }
 }
 impl Labels {
-    pub(super) fn new(a: &GameAssets, c: &SaveCharacter, now: u64, count: usize) -> Self {
+    pub(super) fn new(a: &GameAssets, c: &SaveCharacter, now_ticks: u64, count: usize) -> Self {
         let data = a.data();
         let mut labels = std::collections::HashMap::new();
         for (key, label) in [
@@ -29,7 +29,7 @@ impl Labels {
             labels.insert(key.into(), data.text.get(label).unwrap_or_default().into());
         }
         for i in 0..count.min(5) {
-            let (name, remaining) = if let Some((d, left)) = c.recall(a.assets(), i, now) {
+            let (name, remaining) = if let Some((d, left)) = c.recall_at_tick(a.assets(), i, now_ticks) {
                 (
                     data.mapstats.get(&d.map).map(|m| m.name.clone()).unwrap_or(d.map),
                     format!("{}d {}h {}m", left / 1440, left / 60 % 24, left % 60),
@@ -137,7 +137,7 @@ pub(crate) fn select(
     let dest = match panel {
         TOWN => data.portals.0.get(i).map(|(_, d)| d.clone()),
         RECALL => save.party.characters[p.caster]
-            .recall(assets.assets(), i, clock.total_minutes())
+            .recall_at_tick(assets.assets(), i, clock.ticks())
             .map(|(d, _)| d),
         _ => None,
     };

@@ -20,6 +20,7 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 use openmm_data::{
     evt::GameEvent,
     save::{buffs::PartyBuff, travel::*},
+    utils::time::TICKS_PER_MINUTE,
 };
 pub(crate) use picker::select;
 const TOWN: &str = "town_portal";
@@ -123,15 +124,17 @@ impl Travel<'_, '_> {
                             camera.rotation.to_euler(EulerRot::YXZ).1,
                         ) as i16,
                     };
-                    return save.party.characters[caster].mark(
+                    return save.party.characters[caster].mark_until_tick(
                         assets.assets(),
                         i,
                         &d,
-                        now + beacon_minutes(rank, skill),
+                        clock
+                            .ticks()
+                            .saturating_add(beacon_minutes(rank, skill) * TICKS_PER_MINUTE),
                     );
                 }
                 RECALL => save.party.characters[caster]
-                    .recall(assets.assets(), i, now)
+                    .recall_at_tick(assets.assets(), i, clock.ticks())
                     .map(|(d, _)| d),
                 _ => None,
             }
@@ -150,7 +153,7 @@ impl Travel<'_, '_> {
             reg.register(Box::new(picker::Labels::new(
                 assets,
                 &save.party.characters[caster],
-                now,
+                clock.ticks(),
                 count,
             )));
             close.push(format!(r#"ShowScreen("{panel}")"#));

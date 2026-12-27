@@ -5,12 +5,9 @@ use crate::{save::character::CHARACTER_SIZE, utils::find_path_case_insensitive};
 #[test]
 #[ignore = "requires installed MM6 spellbooks and executable"]
 fn all_spellbooks_match_native_mastery_costs_recovery_and_sounds() {
-    let Some(assets) = crate::assets::test_lod() else {
-        return;
-    };
-    let Some(path) = find_path_case_insensitive(assets.game_dir().parent().unwrap(), "MM6.exe") else {
-        return;
-    };
+    let assets = crate::assets::test_lod().expect("installed MM6 archives required for spell audit");
+    let path = find_path_case_insensitive(assets.game_dir().parent().unwrap(), "MM6.exe")
+        .expect("installed MM6.exe required for spell audit");
     let exe = std::fs::read(path).unwrap();
     let word = |i| i16::from_le_bytes([exe[i], exe[i + 1]]);
     let data = assets.data();

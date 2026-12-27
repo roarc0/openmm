@@ -18,6 +18,12 @@ cargo test --locked --workspace --lib --no-fail-fast -- --include-ignored
 
 At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 named regressions below. The goblin spawn test now uses explicit input states. These totals count Rust tests, including installed-data fixtures. They do not measure campaign coverage.
 
+## Spell effect inventory
+
+Each [spell row](spell-coverage.md) names a test with an observable result. The data tests check damage bounds, status slots and buff strength or expiry. The [casting tests](../../openmm/src/mm6/game/events/casting/effect_tests.rs) learn books and submit commands, including portrait choice for cures. They stage the target modal. L7 and L8 remain open for broader mastery, failure and UI coverage.
+
+The [Town Portal regression](../../openmm/src/mm6/game/events/travel/tests.rs) stages each Master choice on an indoor map and compares the resulting load request and active save with the [six arrival records](travel.md#town-portal). G6 still needs visit history, lower ranks and actual picker input.
+
 ## C01
 
 **Verified · START · initial resources.** At `0x485F59..0x485FA2` the party receives 0x21C00 ticks at +0x98 with a zero high word, 200 gold at +0xE0, zero bank gold at +0xE4 and 7 food at +0xBC. At 256 ticks per game minute this is 09:00.
@@ -1133,6 +1139,12 @@ Distance | Secondary chance | MM6 loss | Classic loss
   members at the exact tick in one run and 14 on member two at −2 ticks
   in another. Positions and attack phases still differ. These samples
   cannot establish a systematic damage multiplier.
+
+## Spell costs and beacon expiry
+
+`static_charge_debits_the_executable_cost_at_each_mastery` casts a learned Static Charge at three skill ranks. A projectile launches at each rank. Starting at 300 SP, the live party and save both end with 298, 298 and 300 respectively. The [table audit](spells.md#player-casting) checks the source values independently. MAGIC-03 still needs an original-game cast at Expert.
+
+`beacon_keeps_partial_minutes_across_checkpoint_and_expires_at_the_exact_tick` places a Master beacon 37 ticks into a minute and reloads a checkpoint. Only the displayed duration rounds up. The slot is available one tick before expiry and unavailable at the deadline and one tick later. `beacon_rechecks_expiry_before_spending_mana_or_queueing_travel` stages a slot selection at those three times and submits the cast command. Only the valid recall spends 30 SP, starts recovery and queues a move. The deadline is exclusive in OpenMM. Keep MAGIC-05 open for the original game's exact boundary and arrivals.
 
 ## Beacon pitch
 
