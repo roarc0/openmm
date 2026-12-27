@@ -30,17 +30,23 @@ fn beacon_roundtrip_preserves_adjacent_records_and_expires() {
         pitch: -85,
     };
     let c = &mut p.characters[2];
-    assert!(c.place_beacon(4, 17, &dest, 120));
-    assert!(!c.place_beacon(5, 17, &dest, 120));
+    let deadline = 120 * TICKS_PER_MINUTE + 37;
+    assert!(c.place_beacon(4, 17, &dest, deadline));
+    assert!(!c.place_beacon(5, 17, &dest, deadline));
     let bytes = c.to_bytes();
     assert_eq!(&bytes[0x1616..0x1618], &17u16.to_le_bytes());
     let mut copy = SaveCharacter::parse(&bytes);
-    let (map, d, expiry) = copy.beacon(4, 119).unwrap();
+    let (map, d, expiry) = copy.beacon(4, deadline - 1).unwrap();
     assert_eq!(
         (map, d.position, d.direction, d.pitch, expiry),
-        (17, [-55, 95, -3], 512, -85, 120)
+        (17, [-55, 95, -3], 512, -85, deadline)
     );
-    assert!(copy.beacon(4, 120).is_none());
+    assert_eq!(
+        &bytes[START + 4 * STRIDE..START + 4 * STRIDE + 8],
+        &deadline.to_le_bytes()
+    );
+    assert!(copy.beacon(4, deadline).is_none());
+    assert!(copy.beacon(4, deadline + 1).is_none());
     assert!(copy.beacon(3, 0).is_none());
     copy.reset_progression();
     assert!(copy.beacon(4, 0).is_none());
@@ -174,13 +180,13 @@ impl SaveCharacter {
     pub(super) fn clear_beacons(&mut self) {
         self.raw[START..START + COUNT * STRIDE].fill(0);
     }
-    fn place_beacon(&mut self, slot: usize, map: u16, d: &Destination, expires: u64) -> bool {
+    fn place_beacon(&mut self, slot: usize, map: u16, d: &Destination, expires_ticks: u64) -> bool {
         if slot >= COUNT {
             return false;
         }
         let row = &mut self.raw[START + slot * STRIDE..][..STRIDE];
         row.fill(0);
-        row[..8].copy_from_slice(&expires.saturating_mul(TICKS_PER_MINUTE).to_le_bytes());
+        row[..8].copy_from_slice(&expires_ticks.to_le_bytes());
         for (chunk, value) in row[8..20].as_chunks_mut::<4>().0.iter_mut().zip(d.position) {
             chunk.copy_from_slice(&value.to_le_bytes());
         }
@@ -189,23 +195,25 @@ impl SaveCharacter {
         row[26..].copy_from_slice(&map.to_le_bytes());
         true
     }
-    pub fn mark(&mut self, assets: &Assets, slot: usize, d: &Destination, expires: u64) -> bool {
-        map_slot(assets, &d.map).is_some_and(|map| self.place_beacon(slot, map, d, expires))
+    pub fn mark_until_tick(&mut self, assets: &Assets, slot: usize, d: &Destination, expires_ticks: u64) -> bool {
+        map_slot(assets, &d.map).is_some_and(|map| self.place_beacon(slot, map, d, expires_ticks))
     }
-    fn beacon(&self, slot: usize, now: u64) -> Option<(u16, Destination, u64)> {
+    fn beacon(&self, slot: usize, now_ticks: u64) -> Option<(u16, Destination, u64)> {
         if slot >= COUNT {
             return None;
         }
         let row = &self.raw[START + slot * STRIDE..][..STRIDE];
-        let end = u64::from_le_bytes(row[..8].try_into().ok()?).div_ceil(TICKS_PER_MINUTE);
-        if end <= now {
+        let end = u64::from_le_bytes(row[..8].try_into().ok()?);
+        if end <= now_ticks {
             return None;
         }
         let d = decode_beacon(&row[8..]);
         Some((u16::from_le_bytes([row[26], row[27]]), d, end))
     }
-    pub fn recall(&self, assets: &Assets, slot: usize, now: u64) -> Option<(Destination, u64)> {
-        let (idx, destination, end) = self.beacon(slot, now)?;
+    /// Eligibility uses the exact saved tick. Only the time remaining for the picker
+    /// rounds up to whole minutes.
+    pub fn recall_at_tick(&self, assets: &Assets, slot: usize, now_ticks: u64) -> Option<(Destination, u64)> {
+        let (idx, destination, end) = self.beacon(slot, now_ticks)?;
         let map = assets
             .get_lod("games")?
             .list_files()
@@ -215,6 +223,9 @@ impl SaveCharacter {
         if !map.ends_with(".odm") && !map.ends_with(".blv") {
             return None;
         }
-        Some((Destination { map, ..destination }, end - now))
+        Some((
+            Destination { map, ..destination },
+            (end - now_ticks).div_ceil(TICKS_PER_MINUTE),
+        ))
     }
 }

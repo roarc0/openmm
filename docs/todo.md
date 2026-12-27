@@ -14,6 +14,7 @@ Use the IDs below to find the acceptance criteria. Investigate before changing a
 - [ ] **B7, B8, C8** — [Walk both letter branches and the opening dungeons](mm6/campaign-runs.md#opening-quests). Retain real enemies, proof acquisition, a restart and a repeat hand-in. Record the first player action that requires assistance.
 - [ ] **K7, K8, FIGHT-03** — [Compare a fight by action](mm6/combat-runs.md#fight-timeline). Start with one target and one interruption before testing a crowd. Repeat the temple exit at matched party ticks after the native windup changes.
 - [ ] **D7, D8, E7, E8, N7** — Follow an item, a hireling and a promotion from purchase or recruitment through use and reload. Test shared training time, honorary awards and failed transactions against [town controls](mm6/world-runs.md#town-services).
+- [x] **MAGIC-07–09** — [Check Static Charge debits, exact beacon expiry after reload and stale recall payment](mm6/checks.md#spell-costs-and-beacon-expiry). Original-game comparisons remain open.
 - [x] **MAGIC-06** — [Preserve signed beacon pitch](mm6/checks.md#beacon-pitch). The headless checkpoint and camera regression covers both recall paths and a Town Portal control. Independent play remains under MAGIC-05.
 - [ ] **G6–G8, M7–M8, MAGIC-05** — [Trace all portal destinations and map returns](mm6/world-runs.md#travel). Verify pitch and expiry on imported beacons. Exercise travel, defeat and return with the same party.
 - [ ] **F7, F8** — [Count CD1 summons and timer firings](mm6/world-runs.md#traps-and-timers).

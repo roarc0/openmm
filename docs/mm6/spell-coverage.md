@@ -18,7 +18,7 @@ ID | Spell | Regression | Scope and remaining check
 10 | Inferno | visible_spells_burst_once_per_actor_within_depth | Per-target burst and depth. Check damage through cover.
 11 | Incinerate | direct_spell_damage_bounds_at_each_mastery | Skill four damage bounds before resistance at all ranks. Check damage range against a resistant enemy.
 12 | Wizard Eye | learned_party_buffs_expire_on_the_expected_minute | Learned cast, mastery and expiry minute. Compare revealed markers across mastery levels and expiry.
-13 | Static Charge | direct_spell_damage_bounds_at_each_mastery | Skill four damage bounds before resistance at all ranks. Check single-target damage and resistance.
+13 | Static Charge | direct_spell_damage_bounds_at_each_mastery | Skill four damage bounds before resistance at all ranks. [Mana debit](checks.md#spell-costs-and-beacon-expiry) at all ranks. Compare Expert cost in live MM6.
 14 | Protection from Electricity | protection_spells_write_only_their_resistance_until_expiry | Resistance slot, power, mastery and expiry. Check electrical damage before and after expiry.
 15 | Sparks | sparks_rebound_without_impact_then_expire | Projectile bounces and expires. The [fan test](checks.md#fan-spell-trajectories) covers launch angles. Check actor contact.
 16 | Feather Fall | learned_party_buffs_expire_on_the_expected_minute | Learned cast, mastery and expiry minute. Compare landing damage with and without the buff.
@@ -38,7 +38,7 @@ ID | Spell | Regression | Scope and remaining check
 30 | Acid Burst | native_damage_rolls | Level four damage endpoints. Check impact.
 31 | Town Portal | master_town_portal_routes_all_six_choices_through_map_events | Six staged Master choices through map events to saved arrival and facing. Verify destination, party position and resource use after travel.
 32 | Ice Blast | ice_blast_splits_on_contact_and_only_shards_deal_damage | Contact produces damaging shards. Check spread.
-33 | Lloyd's Beacon | beacon_roundtrip_preserves_adjacent_records_and_expires | Slot persistence and expiry. Check actual return travel.
+33 | Lloyd's Beacon | beacon_roundtrip_preserves_adjacent_records_and_expires | Slot persistence, [expiry and payment](checks.md#spell-costs-and-beacon-expiry). Compare native arrival and expiry.
 34 | Stun | stun_adds_recovery_and_pushes_away_from_the_caster | Attack delay and push direction after casting. Check knockback from a cast instead of a seeded impulse.
 35 | Magic Arrow | direct_spell_damage_bounds_at_each_mastery | Skill four damage bounds before resistance at all ranks. Check projectile damage against magic resistance.
 36 | Protection from Magic | protection_spells_write_only_their_resistance_until_expiry | Resistance slot, power, mastery and expiry. Check magic damage before and after expiry.

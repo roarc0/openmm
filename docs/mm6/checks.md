@@ -1140,6 +1140,12 @@ Distance | Secondary chance | MM6 loss | Classic loss
   in another. Positions and attack phases still differ. These samples
   cannot establish a systematic damage multiplier.
 
+## Spell costs and beacon expiry
+
+`static_charge_debits_the_executable_cost_at_each_mastery` casts a learned Static Charge at three skill ranks. A projectile launches at each rank. Starting at 300 SP, the live party and save both end with 298, 298 and 300 respectively. The [table audit](spells.md#player-casting) checks the source values independently. MAGIC-03 still needs an original-game cast at Expert.
+
+`beacon_keeps_partial_minutes_across_checkpoint_and_expires_at_the_exact_tick` places a Master beacon 37 ticks into a minute and reloads a checkpoint. Only the displayed duration rounds up. The slot is available one tick before expiry and unavailable at the deadline and one tick later. `beacon_rechecks_expiry_before_spending_mana_or_queueing_travel` stages a slot selection at those three times and submits the cast command. Only the valid recall spends 30 SP, starts recovery and queues a move. The deadline is exclusive in OpenMM. Keep MAGIC-05 open for the original game's exact boundary and arrivals.
+
 ## Beacon pitch
 
 **MAGIC-06 · Static comparison.** On the [baseline executable](evidence.md), setting Lloyd’s Beacon copies the word at 0x908CA8 into record offset +0x16 at 0x42E467–0x42E46D. The map-name comparison at 0x42E256 selects between two recall paths. Same-map recall sign-extends that word and writes the party pitch at 0x42E28F–0x42E296. Cross-map recall sign-extends it into the pending transfer at 0x42E342–0x42E346. These addresses are virtual addresses. Recheck with GNU objdump from the repository root.

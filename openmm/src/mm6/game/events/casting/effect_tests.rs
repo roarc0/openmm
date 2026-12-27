@@ -173,3 +173,24 @@ fn reanimate_restores_a_visible_corpse_and_clears_its_dead_state() {
         Some(AnimationState::Idle)
     ));
 }
+
+#[test]
+#[ignore = "installed MM6 spellbooks, executable and projectile tables"]
+fn static_charge_debits_the_executable_cost_at_each_mastery() {
+    use crate::mm6::game::actors::projectile::Flight;
+    for (flags, remaining) in [(0, 298), (64, 298), (128, 300)] {
+        let mut app = learned(13);
+        let world = app.world_mut();
+        world.resource_mut::<ActiveSave>().party.characters[0].skills[13] = 5 | flags;
+        world.spawn((Player, Transform::default()));
+        world.write_message(Command::Begin { caster: 0, id: 13 });
+        app.update();
+        let world = app.world_mut();
+        assert_eq!(world.query::<&Flight>().iter(world).count(), 1);
+        assert_eq!(world.resource::<Party>().members[0].sp, remaining);
+        assert_eq!(
+            world.resource::<ActiveSave>().party.characters[0].sp,
+            i32::from(remaining)
+        );
+    }
+}
