@@ -1,25 +1,15 @@
 //! Exercise the combat -> Hive -> EVT -> native checkpoint path.
 use super::*;
 use crate::game::{
-    actors::{
-        Actor, KillActorEvent,
-        ai::MonsterAiPlugin,
-        combat::{ActorCombatPlugin, monster_die_system},
-        projectile,
-    },
+    actors::{Actor, KillActorEvent, ai::MonsterAiPlugin, combat::monster_die_system, projectile},
     events::hive::Boss,
     map::indoor,
-    player::{
-        Player,
-        party::turns::{self, Round},
-    },
+    player::{Player, party::turns},
     save::actors::LiveActors,
-    sound::effects::PlayUiSoundEvent,
     spawn::SpawnCtx,
     state::tick::GameTickConfig,
     ui::Ending,
 };
-use crate::screens::runtime::{ScreenActions, ScreenLayers};
 use bevy::ecs::system::RunSystemOnce;
 use openmm_data::{blv::Blv, dlv::Dlv};
 
@@ -88,7 +78,7 @@ fn load_roster(world: &mut World) {
         .resource::<ActiveSave>()
         .restore_doors(&world.resource::<WorldState>().map.name, &mut doors);
     world.insert_resource(doors);
-    sync_positions(world);
+    battle::sync_positions(world);
 }
 pub(super) fn kill(app: &mut App, boss: Boss) {
     let w = app.world_mut();
@@ -173,15 +163,6 @@ fn hive_missing_ritual_loses_at_reactor_or_exit() {
     }
 }
 
-fn sync_positions(w: &mut World) {
-    for (pos, mut global) in w
-        .query_filtered::<(&Transform, &mut GlobalTransform), With<Actor>>()
-        .iter_mut(w)
-    {
-        *global = GlobalTransform::from(*pos);
-    }
-}
-
 fn boss_id(w: &mut World, boss: Boss) -> Entity {
     w.query::<(Entity, &Boss)>()
         .iter(w)
@@ -211,29 +192,13 @@ fn checkpoint(app: &mut App) {
 
 fn arena(app: App) -> (App, Entity) {
     let mut app = spawn_bosses(app);
-    projectile::party_flights(&mut app);
-    app.add_plugins(ActorCombatPlugin)
-        .insert_resource(State::new(GameState::Game))
-        .init_resource::<crate::system::config::GameConfig>()
-        .init_resource::<Round>()
-        .add_message::<turns::Command>()
-        .add_message::<PlayUiSoundEvent>()
-        .add_message::<ScreenActions>()
-        .add_systems(Update, turns::update);
-    let w = app.world_mut();
-    w.insert_resource(ScreenLayers::default());
-    w.resource_mut::<UiState>().mode = UiMode::World;
-    let player = w.spawn((Player, Transform::default())).id();
+    let player = battle::stage(&mut app);
     (app, player)
 }
 
 fn face_boss(w: &mut World, player: Entity, boss: Boss) -> Entity {
     let target = boss_id(w, boss);
-    let at = w.get::<Transform>(target).unwrap().translation;
-    let height = w.resource::<PlayerSettings>().eye_height;
-    let actor = w.get::<Actor>(target).unwrap();
-    let eye = at + Vec3::new(0., height - actor.sprite_half_height, actor.collision_radius + 80.);
-    *w.get_mut::<Transform>(player).unwrap() = Transform::from_translation(eye).looking_at(at, Vec3::Y);
+    battle::face(w, player, target);
     target
 }
 
@@ -314,7 +279,7 @@ fn hive_counterattacks_survive_windup_and_party_damage_reloads() {
                 .advance_by(std::time::Duration::from_secs_f32(1. / 32.));
             w.resource_mut::<GameTickConfig>().tick = tick;
             w.run_schedule(FixedUpdate);
-            sync_positions(w);
+            battle::sync_positions(w);
             let actor = w.get::<Actor>(target).unwrap();
             if !resumed && let Some(choice) = actor.winding {
                 let remaining = actor.attack_anim_remaining;

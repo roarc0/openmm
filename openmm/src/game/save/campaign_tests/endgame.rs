@@ -1,12 +1,12 @@
-//! Keep one party from Quick Start through victory. Later map visits and
-//! carrier deaths are scripted. The party fights both bosses at close range.
+//! Keep one party from Quick Start through victory. Later map visits are
+//! scripted. The party fights quest carriers and both bosses at close range.
 use super::super::{
     actors::{LiveActors, Origin},
     goblinwatch::take_from_chest,
 };
 use super::*;
 use crate::game::{
-    actors::{KillActorEvent, combat::monster_die_system, loot::Corpses},
+    actors::loot::Corpses,
     events::chest,
     map::indoor::{IndoorLight, monster_params},
     spawn::{SpawnCtx, actor::spawn_actor},
@@ -45,7 +45,7 @@ fn spawn_carriers(w: &mut World, roster: &Actors) -> Vec<Entity> {
     bodies
 }
 
-/// Dispatch lethal hits, reload the unsearched corpses, then search them
+/// Fight the carriers, reload the unsearched corpses, then search them
 /// through the same inventory and map-removal path as world clicks.
 pub(super) fn recover_loot(app: &mut App, carriers: &[(usize, u16)]) {
     let w = app.world_mut();
@@ -61,11 +61,10 @@ pub(super) fn recover_loot(app: &mut App, carriers: &[(usize, u16)]) {
     let roster = Actors::from_raw_actors(game.assets(), &map, &dlv.actors, None, game.data()).unwrap();
     let targets = spawn_carriers(w, &roster);
     assert_eq!(targets.len(), carriers.len());
-    w.init_resource::<Messages<KillActorEvent>>();
-    for &target in &targets {
-        w.write_message(KillActorEvent(target));
-    }
-    w.run_system_once(monster_die_system).unwrap();
+    let member = w.resource::<Party>().active;
+    battle::fight_carriers(app, &targets);
+    let w = app.world_mut();
+    w.resource_mut::<Party>().active = member;
     w.run_system_once(
         |mut save: ResMut<ActiveSave>, world: Res<WorldState>, actors: LiveActors| {
             save.session.actors.record(&world.map.name, &actors);
