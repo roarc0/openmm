@@ -121,7 +121,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 - [Quest state, campaign and endings](mm6/campaign.md)
 - [Combat, monster AI and spellcasting](mm6/combat.md)
-- [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair)
+- [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair) · [Portrait items](mm6/economy.md#portrait-items)
 - [Event execution and compatibility defects](mm6/events.md)
 - [Party, character development and training](mm6/party.md)
 - [Skill effects and executable comparisons](mm6/skills.md)
