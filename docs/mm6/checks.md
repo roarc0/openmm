@@ -474,3 +474,9 @@ Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_a
 Run `just gameplay` from the workspace with the installed MM6 data. Select `campaign`, `town`, `world` or `combat` to run a subset. For a machine-readable result use `just gameplay all --report results.json` with a new filename. The runner compiles the library tests once, resolves each scenario by its unique Rust name and runs it in isolation. Missing, ambiguous, failed and timed-out cases fail the run.
 
 These routes drive headless systems, not screen coordinates. Goblinwatch opens checkpoints in two new processes so that only the save crosses those boundaries. Other scenarios can use seeded inventories and direct map setup. Hive and Oracle are separate late-game fixtures. A pass does not establish a continuous campaign or parity with MM6.exe.
+
+### Native chest records
+
+MM6.exe 0x46CDB9 and 0x48B3AB use 4204 bytes per chest. At 0x41E162 secondary cells store −1 minus the anchor index and 0x41E1C3 writes the one-based item slot. Run `native_chest_writes_only_selected_record_and_rejects_bad_links` and `imported_chest_and_actor_share_one_native_delta` with ignored tests enabled. The latter uses a copy of save000.mm6 and deterministic chest contents. It reads actor HP and remaining items directly from the rewritten OUTE3.DDM and checks the source file byte for byte.
+
+Only available, supported imported deltas are patched. New campaigns and legacy entries without footprint data keep OpenMM session state. Original-engine readback on copies is still open.

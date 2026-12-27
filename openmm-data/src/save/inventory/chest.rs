@@ -27,6 +27,10 @@ pub struct Chest {
 struct Entry {
     cell: usize,
     record: Item,
+    // Preserve the actual covered cells, including irregular imported layouts.
+    // Older OpenMM checkpoints have only the anchor and keep their RON fallback.
+    #[serde(default)]
+    covered: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +45,7 @@ fn read(data: &[u8], at: usize) -> Option<usize> {
 
 /// Both deltas have counted actors, objects and then MapChest records.
 /// The prefixes differ. Checked against all 15 DDM and 52 DLV originals.
-fn record(data: &[u8], outdoors: bool, id: u8) -> Option<&[u8]> {
+fn record_range(data: &[u8], outdoors: bool, id: u8) -> Option<std::ops::Range<usize>> {
     let mut at: usize = if outdoors { 1944 } else { 883 };
     for stride in [548, 100] {
         let bytes = read(data, at)?.checked_mul(stride)?;
@@ -51,9 +55,13 @@ fn record(data: &[u8], outdoors: bool, id: u8) -> Option<&[u8]> {
     if count > 20 || usize::from(id) >= count {
         return None;
     }
-    let table = data.get(at + 4..)?.get(..count * RECORD)?;
-    let start = usize::from(id) * RECORD;
-    table.get(start..start + RECORD)
+    data.get(at + 4..)?.get(..count * RECORD)?;
+    let start = at + 4 + usize::from(id) * RECORD;
+    Some(start..start + RECORD)
+}
+
+fn record(data: &[u8], outdoors: bool, id: u8) -> Option<&[u8]> {
+    data.get(record_range(data, outdoors, id)?)
 }
 
 #[test]
@@ -179,6 +187,16 @@ impl Chest {
                     chest.entries.push(Entry {
                         cell,
                         record: std::mem::take(item),
+                        covered: Some(
+                            row[GRID..]
+                                .as_chunks::<2>()
+                                .0
+                                .iter()
+                                .take(SIDE * SIDE)
+                                .enumerate()
+                                .filter_map(|(i, &v)| (i16::from_le_bytes(v) == -1 - cell as i16).then_some(i as u8))
+                                .collect(),
+                        ),
                     });
                 }
             }
@@ -223,11 +241,57 @@ impl Chest {
                 for c in region(cell, w, h) {
                     occupied[c] = true;
                 }
-                self.entries.push(Entry { cell, record: item });
+                self.entries.push(Entry {
+                    cell,
+                    record: item,
+                    covered: Some(region(cell, w, h).skip(1).map(|i| i as u8).collect()),
+                });
             } else {
                 self.pending.push(item);
             }
         }
+    }
+
+    /// MM6 writes a 0x106c-byte record (0x46cdb9, 0x48b3ab). At 0x41e162
+    /// secondary cells point to -(anchor+1), the anchor to slot+1 at 0x41e1c3.
+    /// Assemble in isolation so a malformed layout never partly changes a map.
+    pub(crate) fn patch_native(&self, data: &mut [u8], outdoors: bool, id: u8) -> Option<()> {
+        let span = record_range(data, outdoors, id)?;
+        if self.picture > 7
+            || (self.width, self.height) != (SIDE, SIDE)
+            || self.entries.len() + self.pending.len() > SLOTS
+        {
+            return None;
+        }
+        let mut row = [0u8; RECORD];
+        row[..2].copy_from_slice(&self.picture.to_le_bytes());
+        row[2..4].copy_from_slice(&(self.flags | PLACED).to_le_bytes());
+        let mut grid = [0i16; SIDE * SIDE];
+        for (slot, e) in self.entries.iter().enumerate() {
+            let anchor = grid.get_mut(e.cell)?;
+            if *anchor != 0 {
+                return None;
+            }
+            *anchor = (slot + 1) as i16;
+            for &i in e.covered.as_ref()? {
+                let link = grid.get_mut(usize::from(i))?;
+                if *link != 0 {
+                    return None;
+                }
+                *link = -1 - e.cell as i16;
+            }
+        }
+        for (dst, item) in row[4..GRID]
+            .chunks_exact_mut(ITEM_SIZE)
+            .zip(self.entries.iter().map(|e| &e.record).chain(&self.pending))
+        {
+            dst.copy_from_slice(item);
+        }
+        for (dst, link) in row[GRID..].chunks_exact_mut(2).zip(grid) {
+            dst.copy_from_slice(&link.to_le_bytes());
+        }
+        data[span].copy_from_slice(&row);
+        Some(())
     }
 
     pub fn items(&self) -> impl Iterator<Item = (usize, u16)> + '_ {
@@ -301,5 +365,46 @@ fn generate(a: &Assets, records: &mut [Item], map_level: u8, roll: &mut impl FnM
                 item[..2].copy_from_slice(&id.to_le_bytes());
             }
         }
+    }
+}
+
+#[test]
+fn native_chest_writes_only_selected_record_and_rejects_bad_links() {
+    for (outdoors, offset) in [(true, 1944), (false, 883)] {
+        let start = offset + 12 + RECORD;
+        let mut data = vec![0; start + RECORD + 3];
+        data[offset + 8] = 2;
+        data[start - 1] = 42;
+        data[start + RECORD] = 99;
+        let mut item = [0u8; ITEM_SIZE];
+        item[..2].copy_from_slice(&543u16.to_le_bytes());
+        item[25] = 15;
+        let mut chest = Chest {
+            picture: 7,
+            flags: 0,
+            width: SIDE,
+            height: SIDE,
+            entries: vec![Entry {
+                cell: 10,
+                record: item,
+                covered: Some(vec![11, 19, 20]),
+            }],
+            pending: vec![item],
+        };
+        chest.patch_native(&mut data, outdoors, 1).unwrap();
+        let row = record(&data, outdoors, 1).unwrap();
+        assert_eq!(&row[..4], &[7, 0, 2, 0]);
+        assert_eq!(&row[4..4 + ITEM_SIZE], &item);
+        assert_eq!(&row[4 + ITEM_SIZE..4 + 2 * ITEM_SIZE], &item);
+        let link = |i: usize| i16::from_le_bytes(row[GRID + i * 2..GRID + i * 2 + 2].try_into().unwrap());
+        assert_eq!(
+            [link(10), link(11), link(19), link(20), link(21)],
+            [1, -11, -11, -11, 0]
+        );
+        assert_eq!((data[start - 1], data[start + RECORD]), (42, 99));
+        let before = data.clone();
+        chest.entries[0].covered = Some(vec![10]);
+        assert!(chest.patch_native(&mut data, outdoors, 1).is_none());
+        assert_eq!(before, data);
     }
 }

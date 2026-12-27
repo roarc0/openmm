@@ -205,3 +205,66 @@ fn imported_checkpoint_writes_only_the_native_placed_slot() {
     assert!(after == before);
     assert!(std::fs::read(path).unwrap() == original);
 }
+
+#[test]
+#[ignore = "installed MM6 imported outdoor map"]
+fn imported_chest_and_actor_share_one_native_delta() {
+    use openmm_data::{
+        assets::ddm::Ddm,
+        save::{file::SaveFile, inventory::chest::Chest},
+    };
+    let assets = crate::assets::GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let path = std::path::PathBuf::from(openmm_data::get_data_path())
+        .parent()
+        .unwrap()
+        .join("Saves/save000.mm6");
+    let original = std::fs::read(&path).unwrap();
+    let mut save = ActiveSave::from_file(path.clone()).unwrap();
+    let map = MapName::try_from("oute3.odm").unwrap();
+    let mut actor = monster();
+    actor.hp = 0;
+    let row = Snapshot::capture(&actor, Vec3::new(10., 130., -20.), MonsterAiMode::Wander);
+    save.session
+        .actors
+        .0
+        .insert(map.filename(), MapActors::from([(Origin::Placed(1), row)]));
+    let a = assets.assets();
+    // The imported save can already have an empty chest. Start from the
+    // same placed map fixture regardless of the player's earlier choices.
+    let chest = Chest::load(a, None, &map, 1, |n| match n {
+        100 => 25,
+        5 => 1,
+        _ => 0,
+    })
+    .unwrap();
+    save.session.chests.insert((map.filename(), 1), chest);
+    let (chest, party) = save.chest(a, &map, 1).unwrap();
+    chest.flags &= !1;
+    let (cell, _) = chest.items().find(|&(_, id)| id == 197).unwrap();
+    chest.take(a, cell, &mut party.characters[0]).unwrap();
+    let mut expected = chest.items().collect::<Vec<_>>();
+    assert!(!expected.is_empty());
+    let mut world = crate::game::state::WorldState::default();
+    let mut party = crate::game::player::party::Party::default();
+    let mut clock = crate::game::state::GameTime::default();
+    super::super::load::populate_state_from_save(&save, &mut world, &mut party, &mut clock);
+    let dir = std::env::temp_dir().join(format!(
+        "openmm-native-chest-{}-{}",
+        std::process::id(),
+        chrono::Local::now().timestamp_nanos_opt().unwrap()
+    ));
+    let file =
+        super::super::write::write_checkpoint(&dir, &save, &world, &party, &clock, &Transform::default(), 0.).unwrap();
+    let native = SaveFile::open(&file).unwrap();
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+    let delta = native.get_file_ci("oute3.ddm").unwrap();
+    assert_eq!(Ddm::parse_from_data(&delta).unwrap()[1].hp, 0);
+    let chest = Chest::load(a, Some(&native), &map, 1, |_| 0).unwrap();
+    assert_eq!(chest.flags & 1, 0);
+    let mut found = chest.items().collect::<Vec<_>>();
+    found.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(found, expected);
+    assert!(std::fs::read(path).unwrap() == original);
+}

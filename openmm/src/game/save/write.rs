@@ -165,11 +165,15 @@ pub(super) fn write_checkpoint(
     let file = dir.join(format!("{name}.mm6"));
     let pending = dir.join(format!(".{name}.tmp"));
     // The data writer creates the staging file exclusively. Only clean up a file we own.
-    let maps = if session.fresh_maps {
-        Vec::new()
-    } else {
-        session.actors.native_updates().collect()
-    };
+    let mut maps = std::collections::BTreeMap::<&str, openmm_data::save::actors::MapUpdates>::new();
+    if !session.fresh_maps {
+        for (map, actors) in session.actors.native_updates() {
+            maps.entry(map).or_default().actors = actors;
+        }
+        for ((map, id), chest) in &session.chests {
+            maps.entry(map).or_default().chests.push((*id, chest));
+        }
+    }
     source.publish_checkpoint(&pending, &chunks, maps)?;
     let result = (|| -> SaveResult<()> {
         let check = SaveFile::open(&pending)?;

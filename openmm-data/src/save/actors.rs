@@ -1,5 +1,5 @@
 //! Patch existing native slots only. Never infer a writable offset from a name scan.
-use super::file::SaveFile;
+use super::{file::SaveFile, inventory::chest::Chest};
 use crate::assets::{
     actor_enums::{AIState, ActorAnimation},
     ddm::{ACTOR_SIZE_MM6, Ddm},
@@ -18,13 +18,21 @@ pub struct ActorUpdate {
     pub removed: bool,
 }
 
+/// One decompression and one archive replacement per map, even if a fight
+/// and a chest interaction both changed the same DDM or DLV.
+#[derive(Default)]
+pub struct MapUpdates<'a> {
+    pub actors: Vec<ActorUpdate>,
+    pub chests: Vec<(u8, &'a Chest)>,
+}
+
 impl SaveFile {
     /// Preserve the source delta header convention and publish all chunks atomically.
     pub fn publish_checkpoint(
         self,
         dest: &Path,
         chunks: &[(&str, Vec<u8>)],
-        maps: Vec<(&str, Vec<ActorUpdate>)>,
+        maps: std::collections::BTreeMap<&str, MapUpdates<'_>>,
     ) -> Result<(), Box<dyn Error>> {
         let deltas: Vec<_> = maps
             .into_iter()
@@ -36,7 +44,7 @@ impl SaveFile {
                     _ => return None,
                 };
                 let raw = self.lod.get_file_case_insensitive(&name)?;
-                let bytes = patch(&raw, ext == "blv", &updates)?;
+                let bytes = patch(&raw, ext == "blv", &updates.actors, &updates.chests)?;
                 Some((name, bytes))
             })
             .collect();
@@ -49,7 +57,7 @@ impl SaveFile {
     }
 }
 
-fn patch(raw: &[u8], indoor: bool, updates: &[ActorUpdate]) -> Option<Vec<u8>> {
+fn patch(raw: &[u8], indoor: bool, updates: &[ActorUpdate], chests: &[(u8, &Chest)]) -> Option<Vec<u8>> {
     let LodData { kind, mut data } = LodData::try_from(raw).ok()?;
     let offset = if indoor {
         Dlv::ACTOR_COUNT_OFFSET
@@ -83,6 +91,11 @@ fn patch(raw: &[u8], indoor: bool, updates: &[ActorUpdate]) -> Option<Vec<u8>> {
             row[0xa2..0xa4].copy_from_slice(&(ActorAnimation::Dead as u16).to_le_bytes());
         }
     }
+    for &(id, chest) in chests {
+        // Older OpenMM saves may have only the anchor and no secondary
+        // links. Keep their original native row and authoritative RON.
+        chest.patch_native(&mut data, !indoor, id);
+    }
     match kind {
         CompressionKind::None => Some(data),
         CompressionKind::Zlib48 => None,
@@ -111,13 +124,13 @@ fn indoor_slot_update_rejects_truncation_and_preserves_tail() {
         alerted: false,
     };
     let changes = std::slice::from_ref(&update);
-    assert!(patch(&bytes[..bytes.len() - 1], true, changes).is_none());
+    assert!(patch(&bytes[..bytes.len() - 1], true, changes, &[]).is_none());
     bytes.extend([0xaa, 0xbb]);
-    let changed = patch(&bytes, true, changes).unwrap();
+    let changed = patch(&bytes, true, changes, &[]).unwrap();
     assert!(changed.ends_with(&[0xaa, 0xbb]));
     assert_eq!(
         Dlv::parse_actors(&changed).unwrap()[0].ai_state,
         AIState::Removed as u16
     );
-    assert!(patch(&bytes, true, &[ActorUpdate { slot: 1, ..update }]).is_none());
+    assert!(patch(&bytes, true, &[ActorUpdate { slot: 1, ..update }], &[]).is_none());
 }
