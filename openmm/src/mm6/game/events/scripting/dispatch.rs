@@ -886,23 +886,35 @@ pub(crate) fn process_events(
                 item_type,
                 item_id,
             } => {
-                let Some(id) = (if *item_id == 0 {
-                    openmm_data::save::inventory::rewards::treasure(game_assets.assets(), *strength, *item_type, |n| {
-                        random.index(n)
-                    })
+                let given = if *item_id == 0 {
+                    match transition.active_save.party.give_treasure(
+                        game_assets.assets(),
+                        progress::first_recipient(&party),
+                        *strength,
+                        *item_type,
+                        |n| random.index(n),
+                    ) {
+                        Ok(id) => {
+                            world_state.game_vars.give_item(id.into(), 1);
+                            true
+                        }
+                        Err(openmm_data::save::inventory::equipment::Failure::Occupied) => false,
+                        Err(_) => {
+                            warn!("Missing reward for level {strength}, category {item_type}");
+                            continue;
+                        }
+                    }
                 } else {
-                    u16::try_from(*item_id).ok()
-                }) else {
-                    warn!("Missing reward for level {strength}, category {item_type}");
-                    continue;
+                    let Ok(id) = u16::try_from(*item_id) else { continue };
+                    progress::give(
+                        &mut transition.active_save,
+                        &mut world_state.game_vars,
+                        &party,
+                        game_assets,
+                        id.into(),
+                    )
                 };
-                if !progress::give(
-                    &mut transition.active_save,
-                    &mut world_state.game_vars,
-                    &party,
-                    game_assets,
-                    id.into(),
-                ) {
+                if !given {
                     feedback.reactions.write(Reaction::house(
                         party.active,
                         crate::mm6::game::events::reactions::Cue::Full,

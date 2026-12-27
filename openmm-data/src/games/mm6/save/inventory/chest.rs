@@ -1,5 +1,5 @@
 //! MapChest in the shared MM6 indoor and outdoor delta layout.
-use super::{ITEM_SIZE, SaveCharacter, Stock, number, rewards};
+use super::{ITEM_SIZE, SaveCharacter, SaveParty, Stock, number};
 use crate::{Assets, save::SaveFile, utils::MapName};
 use serde::{Deserialize, Serialize};
 
@@ -75,7 +75,7 @@ fn rejects_truncated_tables_and_out_of_bounds_ids() {
 #[test]
 #[ignore = "uses the installed MM6 maps and items"]
 fn chest_map_tables_and_transfers() {
-    let Some(a) = crate::test_lod() else { return };
+    let a = crate::test_lod().expect("installed MM6 archives");
     let mut count = 0;
     for info in &a.data().mapstats.maps {
         let Ok(map) = MapName::try_from(info.filename.as_str()) else {
@@ -89,7 +89,8 @@ fn chest_map_tables_and_transfers() {
         count += 1;
     }
     assert!(count >= 60);
-    let mut c = Chest::load(&a, None, &MapName::try_from("d01.blv").unwrap(), 1, |_| 0).unwrap();
+    let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+    let mut c = Chest::load(&a, &mut party, None, &MapName::try_from("d01.blv").unwrap(), 1, |_| 0).unwrap();
     assert_eq!((c.picture, c.flags), (7, 3));
     let (anchor, id) = c.items().next().unwrap();
     let mut full = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
@@ -101,7 +102,7 @@ fn chest_map_tables_and_transfers() {
     assert_eq!(c.take(&a, anchor, &mut member), Some(Loot::Item(id)));
     assert_eq!(member.item_ids().next(), Some(id));
     assert_eq!(c.take(&a, anchor, &mut member), None);
-    let mut coins = Chest::load(&a, None, &MapName::try_from("oute3.odm").unwrap(), 1, |n| {
+    let mut coins = Chest::load(&a, &mut party, None, &MapName::try_from("oute3.odm").unwrap(), 1, |n| {
         if n == 100 { 25 } else { 0 }
     })
     .unwrap();
@@ -141,6 +142,7 @@ fn size(a: &Assets, id: u16) -> Option<(usize, usize)> {
 impl Chest {
     pub fn load(
         a: &Assets,
+        party: &mut SaveParty,
         save: Option<&SaveFile>,
         map: &MapName,
         id: u8,
@@ -188,7 +190,7 @@ impl Chest {
             }
         }
         let level = a.data().mapstats.get(&map.filename()).map_or(0, |m| m.treasure_level);
-        generate(a, &mut records, level, &mut roll);
+        generate(a, party, &mut records, level, &mut roll);
         let mut cells: Vec<_> = (0..SIDE * SIDE).collect();
         for end in (1..cells.len()).rev() {
             cells.swap(end, roll(end + 1));
@@ -322,7 +324,13 @@ fn region(start: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
 
 // MM6 0x456353 expands negative item numbers, mapping the marker and
 // MAPSTATS treasure level through the inclusive range table at 0x4c03a8.
-fn generate(a: &Assets, records: &mut [Item], map_level: u8, roll: &mut impl FnMut(usize) -> usize) {
+fn generate(
+    a: &Assets,
+    party: &mut SaveParty,
+    records: &mut [Item],
+    map_level: u8,
+    roll: &mut impl FnMut(usize) -> usize,
+) {
     let mut choice = roll(100);
     for slot in 0..records.len() {
         let marker = i32::from_le_bytes(records[slot][..4].try_into().unwrap());
@@ -357,16 +365,8 @@ fn generate(a: &Assets, records: &mut [Item], map_level: u8, roll: &mut impl FnM
                 if attempt == 0 {
                     item[super::FLAGS] = 1;
                 }
-            } else if let Some(id) = rewards::treasure(a, tier as u8, 0, &mut *roll) {
-                item[..2].copy_from_slice(&id.to_le_bytes());
-                if a.data()
-                    .items_table
-                    .as_ref()
-                    .and_then(|db| db.get(id))
-                    .is_some_and(|info| info.id_rep_st == 0)
-                {
-                    item[super::FLAGS] = 1;
-                }
+            } else if let Some(record) = party.roll_treasure(a, tier as u8, 0, roll) {
+                *item = record;
             }
         }
     }
@@ -411,4 +411,62 @@ fn native_chest_writes_only_selected_record_and_rejects_bad_links() {
         assert!(chest.patch_native(&mut data, outdoors, 1).is_none());
         assert_eq!(before, data);
     }
+}
+
+#[test]
+#[ignore = "uses the installed treasure and item tables"]
+fn generated_chest_equipment_keeps_bonus_across_failed_pickup_and_save() {
+    let a = crate::test_lod().expect("installed MM6 archives");
+    let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+    let db = a.data().items_table.as_ref().unwrap();
+    let weights = a.lod().item_weights(6).unwrap();
+    let ring = weights
+        .iter()
+        .position(|(id, _)| {
+            db.get(*id)
+                .is_some_and(|info| info.equip_stat.eq_ignore_ascii_case("Ring"))
+        })
+        .unwrap();
+    let choice = weights[..ring].iter().map(|(_, w)| usize::from(*w)).sum::<usize>();
+    let mut rolls = [60, 0, 0, 0, 5, choice].into_iter();
+    let mut records = [[0; ITEM_SIZE]; 2];
+    records[0][..4].copy_from_slice(&(-6i32).to_le_bytes());
+    records[1][0] = 2;
+    records[1][12] = 45;
+    let stored = records[1];
+    generate(&a, &mut party, &mut records, 6, &mut |n| {
+        let v = rolls.next().unwrap_or(0);
+        assert!(v < n);
+        v
+    });
+    let item = records[0];
+    assert_eq!(number(&item), Some(weights[ring].0));
+    assert_ne!(item[4], 0);
+    assert_ne!(item[8], 0);
+    assert_eq!(records[1], stored);
+    let mut chest = Chest {
+        picture: 0,
+        flags: PLACED,
+        width: SIDE,
+        height: SIDE,
+        entries: Vec::new(),
+        pending: vec![item],
+    };
+    chest.place(&a, &[0]);
+    let mut full = party.characters[0].clone();
+    full.raw[super::GRID..super::GRID + super::COLS * super::ROWS * 4].fill(1);
+    assert_eq!(chest.take(&a, 0, &mut full), None);
+    let mut data = vec![0; 895 + RECORD];
+    data[891] = 1;
+    chest.patch_native(&mut data, false, 0).unwrap();
+    assert_eq!(&record(&data, false, 0).unwrap()[4..4 + ITEM_SIZE], &item);
+    assert!(chest.take(&a, 0, &mut party.characters[0]).is_some());
+    let saved = SaveParty::parse(&party.to_bytes());
+    assert_eq!(
+        saved.characters[0]
+            .inspect_item(super::equipment::Location::Pack(0))
+            .unwrap()
+            .bytes,
+        item
+    );
 }

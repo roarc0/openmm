@@ -245,7 +245,7 @@ fn imported_chest_and_actor_share_one_native_delta() {
     let a = assets.assets();
     // The imported save can already have an empty chest. Start from the
     // same placed map fixture regardless of the player's earlier choices.
-    let chest = Chest::load(a, None, &map, 1, |n| match n {
+    let chest = Chest::load(a, &mut save.party, None, &map, 1, |n| match n {
         100 => 25,
         5 => 1,
         _ => 0,
@@ -274,7 +274,7 @@ fn imported_chest_and_actor_share_one_native_delta() {
     std::fs::remove_dir(dir).unwrap();
     let delta = native.get_file_ci("oute3.ddm").unwrap();
     assert_eq!(Ddm::parse_from_data(&delta).unwrap()[1].hp, 0);
-    let chest = Chest::load(a, Some(&native), &map, 1, |_| 0).unwrap();
+    let chest = Chest::load(a, &mut save.party, Some(&native), &map, 1, |_| 0).unwrap();
     assert_eq!(chest.flags & 1, 0);
     let mut found = chest.items().collect::<Vec<_>>();
     found.sort_unstable();
@@ -297,4 +297,22 @@ fn native_pack_old_lizard_snapshots_keep_deaths_and_real_damage() {
         row.restore(&mut actual, &mut pos, &mut mode, 31);
         assert_eq!((actual.hp, actual.max_hp), (expected, 280));
     }
+}
+
+#[test]
+fn pending_corpse_keeps_the_roll_and_reads_legacy_ids() {
+    use openmm_data::save::inventory::rewards::LootItem;
+    let mut actor = monster();
+    let mut record = [0; 28];
+    record[0] = 50;
+    record[4] = 2;
+    record[8] = 7;
+    actor.pending_loot = Some((LootItem::Generated(record), true));
+    let snapshot = Snapshot::capture(&actor, Vec3::ZERO, MonsterAiMode::Wander);
+    let restored: Snapshot = ron::from_str(&ron::to_string(&snapshot).unwrap()).unwrap();
+    assert_eq!(restored.pending_loot, actor.pending_loot);
+    assert_eq!(
+        ron::from_str::<(LootItem, bool)>("(301,false)").unwrap(),
+        (LootItem::Fixed(301), false)
+    );
 }

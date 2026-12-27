@@ -49,7 +49,9 @@ impl ActiveSave {
                     Some(SaveFile::open(&self.path).ok()?)
                 };
                 let mut rng = SplitMix64::seeded();
-                slot.insert(Chest::load(assets, source.as_ref(), map, id, |n| rng.index(n))?)
+                slot.insert(Chest::load(assets, &mut self.party, source.as_ref(), map, id, |n| {
+                    rng.index(n)
+                })?)
             }
         };
         Some((row, &mut self.party))

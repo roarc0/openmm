@@ -47,8 +47,11 @@ impl Corpses<'_, '_> {
         let mut lines = Vec::new();
         if actor.pending_loot.is_none() {
             let rng = self.rng.get_or_insert_with(SplitMix64::seeded);
-            let result = enemy.0.treasure.search(assets.assets(), |n| rng.index(n));
-            actor.pending_loot = result.item.map(|id| (id, result.remains));
+            let result = enemy
+                .0
+                .treasure
+                .search(assets.assets(), &mut save.party, |n| rng.index(n));
+            actor.pending_loot = result.item.map(|item| (item, result.remains));
             if result.gold > 0 {
                 let (total, fee) = data
                     .prof_table
@@ -70,9 +73,11 @@ impl Corpses<'_, '_> {
             }
         }
         let mut remove = true;
-        if let Some((id, remains)) = actor.pending_loot {
+        if let Some((item, remains)) = actor.pending_loot {
+            let id = item.id();
             let count = save.party.characters.len();
-            if (0..count).any(|i| save.party.characters[(party.active + i) % count].receive_loot(assets.assets(), id)) {
+            if (0..count).any(|i| save.party.characters[(party.active + i) % count].receive_loot(assets.assets(), item))
+            {
                 world.game_vars.give_item(id.into(), 1);
                 world.game_vars.mark_quest_pickup(id);
                 actor.pending_loot = None;

@@ -177,12 +177,16 @@ pub(crate) fn take_ground_item(
     true
 }
 
-pub(crate) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, value: i32) -> bool {
-    let Ok(id) = u16::try_from(value) else { return false };
-    let first = match party.active_target {
+pub(super) fn first_recipient(party: &Party) -> usize {
+    match party.active_target {
         openmm_data::enums::EvtTargetCharacter::Party => party.active,
         _ => party.target_indices(party.active_target)[0],
-    };
+    }
+}
+
+pub(crate) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, value: i32) -> bool {
+    let Ok(id) = u16::try_from(value) else { return false };
+    let first = first_recipient(party);
     let len = save.party.characters.len();
     for offset in 0..len {
         if save.party.characters[(first + offset) % len].receive_item(a.assets(), id) {

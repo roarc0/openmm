@@ -230,7 +230,7 @@ pub(crate) struct Snapshot {
     #[serde(default)]
     pub(crate) removed: bool,
     #[serde(default)]
-    pending_loot: Option<(u16, bool)>,
+    pending_loot: Option<(openmm_data::save::inventory::rewards::LootItem, bool)>,
     #[serde(default)]
     credited: bool,
     hp: i16,
