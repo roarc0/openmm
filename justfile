@@ -108,3 +108,7 @@ help:
 # Headless installed-data regressions. Optional route: campaign, world, combat, town.
 gameplay *args:
     python3 scripts/gameplay.py "$@"
+
+# Compare two frames or visible windows in MM6 coordinates (requires Pillow).
+visual *args:
+    python3 scripts/visual.py "$@"
