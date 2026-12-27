@@ -19,7 +19,7 @@ pub enum Version {
     MM8,
 }
 
-/// All editions share the 32-byte root. MM8 adds 48 opaque bytes after each filename.
+/// All editions share the 32-byte root. MM8 extends the member name field from 16 to 64 bytes.
 #[derive(Clone, Copy)]
 struct Layout {
     stride: usize,
@@ -112,7 +112,7 @@ impl LodArchive {
         let mut offsets = Vec::with_capacity(count);
         let mut lookup = HashMap::with_capacity(count);
         for (i, row) in data[directory..end].chunks_exact(layout.stride).enumerate() {
-            let name = text(&row[..NAME])?;
+            let name = text(&row[..layout.fields])?;
             let fields = &row[layout.fields..];
             let relative = Le::read_u32(fields) as usize;
             let size = Le::read_u32(&fields[4..]) as usize;

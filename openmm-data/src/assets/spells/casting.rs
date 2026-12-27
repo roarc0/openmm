@@ -369,10 +369,8 @@ fn casting_bonuses_and_free_minutes_keep_mastery_and_base_costs() {
     c.skills[19] = 3;
     c.skills[20] = 3;
     c.initialize_spells();
-    let mut npcs = crate::save::SaveFile::open("../data/mm6/data/new.lod")
-        .unwrap()
-        .npcs()
-        .unwrap();
+    let Some(save) = crate::save::test_save() else { return };
+    let mut npcs = save.npcs().unwrap();
     for (npc, job) in npcs.iter_mut().zip([17, 18, 19, 17]) {
         npc.profession = job;
         npc.hired = true;

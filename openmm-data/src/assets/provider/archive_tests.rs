@@ -40,6 +40,12 @@ fn check_installation(path: &Path) {
             continue;
         }
         let archive = LodArchive::open(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        if file.file_name().is_some_and(|n| n.eq_ignore_ascii_case("EnglishD.lod"))
+            && archive.version == crate::Version::MM8
+            && archive.members().len() == 3450
+        {
+            assert!(archive.member("hammerhands_character-portrait.wav").is_some());
+        }
         for (i, (entry, data)) in archive.members().enumerate() {
             assert_eq!(entry.size, data.len());
             assert!(archive.member(&entry.name).is_some());
@@ -51,9 +57,10 @@ fn check_installation(path: &Path) {
 #[test]
 fn installed_archives_when_available() {
     check_installation(Path::new(&crate::get_data_path()));
-    for var in ["OPENMM_PATH_MM7", "OPENMM_PATH_MM8"] {
-        if let Some(root) = std::env::var_os(var) {
-            check_installation(Path::new(&root));
-        }
+    for (var, folder) in [("OPENMM_PATH_MM7", "mm7"), ("OPENMM_PATH_MM8", "mm8")] {
+        let root = std::env::var_os(var)
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../data").join(folder));
+        check_installation(&root);
     }
 }

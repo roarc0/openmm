@@ -208,6 +208,23 @@ Modern and Custom can reflect the sky, sun and visible scenery in outdoor water,
 Reflections fade to sky near screen edges. This adds GPU work and is off by default.
 Use `--reflective-water false` to override the config for one run.
 
+### Launching the original Windows games on Linux
+
+With Wine or Proton installed, put the original game folders in `data/mm6`,
+`data/mm7` and `data/mm8`. Each folder should contain its `MM6.exe`, `MM7.exe`
+or `MM8.exe`. To use a different installation, set `OPENMM_PATH_MM6`,
+`OPENMM_PATH_MM7` or `OPENMM_PATH_MM8` to that folder.
+
+```bash
+just run-og                 # VI
+just run-og --game 7        # VII
+just run-og --game 8        # VIII
+```
+
+These commands run the original games. OpenMM gameplay currently supports VI.
+The launcher defaults to Proton 11.0 with a separate prefix for each game.
+Pass `--isolated` to play a disposable copy or `--choose` to select another Proton build.
+
 ## Controls
 
 | Input | Action |

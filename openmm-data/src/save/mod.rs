@@ -102,6 +102,6 @@ pub(crate) fn test_template() -> Option<std::path::PathBuf> {
 }
 
 #[cfg(test)]
-fn test_save() -> Option<SaveFile> {
+pub(crate) fn test_save() -> Option<SaveFile> {
     Some(SaveFile::open(test_template()?).expect("open installed new.lod"))
 }

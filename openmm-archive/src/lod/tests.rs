@@ -183,3 +183,24 @@ fn editor_export_preserves_original_and_rejects_failed_validation() {
     std::fs::remove_file(source).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn mm8_voice_names_share_prefixes_but_are_distinct() {
+    // Original EnglishD.lod includes names longer than a classic LOD field.
+    let first = "hammerhands_character-portrait.wav";
+    let second = "hammerhands_character-voice.wav";
+    let mut bytes = fixture("MMVIII", 76, 64);
+    bytes[320..320 + first.len()].copy_from_slice(first.as_bytes());
+    let archive = LodArchive::from_bytes(bytes).unwrap();
+    assert_eq!(archive.member(first).unwrap(), b"zz");
+    assert!(archive.member(&first[..16]).is_none());
+    let edited = archive.into_patched(&[(second, b"voice")]).unwrap();
+    let archive = LodArchive::from_bytes(edited).unwrap();
+    assert_eq!(archive.member(first).unwrap(), b"zz");
+    assert_eq!(archive.member(second).unwrap(), b"voice");
+    let mut writer = LodWriter::new(Version::MM8);
+    writer.add_file(first, vec![42]).add_file(&"a".repeat(63), vec![1]);
+    let archive = LodArchive::from_bytes(writer.into_bytes().unwrap()).unwrap();
+    assert_eq!(archive.member(first).unwrap(), [42]);
+    assert!(archive.into_patched(&[(&"b".repeat(64), b"invalid")]).is_err());
+}

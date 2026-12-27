@@ -6,9 +6,9 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-fn validate_name(name: &str) -> Result<(), Box<dyn Error>> {
-    if name.is_empty() || name.len() >= NAME || name.contains('\0') {
-        return Err(format!("invalid LOD name {name:?}: expected 1–15 bytes without NUL").into());
+fn validate_name(name: &str, width: usize) -> Result<(), Box<dyn Error>> {
+    if name.is_empty() || name.len() >= width || name.contains('\0') {
+        return Err(format!("invalid LOD name {name:?}: expected 1–{} bytes without NUL", width - 1).into());
     }
     Ok(())
 }
@@ -75,7 +75,7 @@ impl LodWriter {
         let mut offset = self.entries.len() * layout.stride;
         let mut directory = Vec::with_capacity(offset);
         for (name, data) in &self.entries {
-            validate_name(name)?;
+            validate_name(name, layout.fields)?;
             let row = append_record(&mut directory, layout, name);
             fields(&mut row[layout.fields..], offset, data.len())?;
             offset = offset.checked_add(data.len()).ok_or("LOD size overflow")?;
@@ -92,7 +92,7 @@ impl LodWriter {
         Le::write_u32(&mut header[164..], 100);
         Le::write_u32(&mut header[172..], 1);
         if !self.root.is_empty() {
-            validate_name(&self.root)?;
+            validate_name(&self.root, NAME)?;
         }
         header[ROOT..ROOT + self.root.len()].copy_from_slice(self.root.as_bytes());
         fields(&mut header[272..], DIRECTORY, offset)?;
@@ -152,7 +152,7 @@ impl LodArchive {
             let index = if let Some(&i) = self.lookup.get(key(name).as_ref()) {
                 i
             } else {
-                validate_name(name)?;
+                validate_name(name, self.layout.fields)?;
                 let i = members.len();
                 u16::try_from(i + 1)?;
                 additions.push(name);

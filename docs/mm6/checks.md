@@ -751,3 +751,21 @@ Run `cargo test --locked --workspace --lib -- --include-ignored` with the instal
 For a live check, use a disposable Classic checkpoint at (-10970, -8968, 160), heading 1024, pitch −150. In separate runs Space and a click near (234, 181) removed the visible horseshoe and logged one item 463. The first member's pack showed the shoe. In ten frames sampled with the pack open, portraits one and four changed while the other two stayed still.
 
 MM6 0x410AB1 starts the backpack hit grid at (14, 17) and follows negative cell links at 0x410AE8. Check the empty center of a horseshoe and the lower cells of a large item. Only the original anchor should be painted and consumed. For the Might fountain, stand at (-8336, -5810, 160), heading 512, pitch −145 and click the water near (219, 157). The first use shows sparkles, adds autonote 3 and displays the script's short Might message. The repeat branch says “Refreshing!” and grants no second bonus.
+
+## Original VII and VIII installations
+
+The English GOG releases reached party creation in VII and character creation in VIII after selecting New Game with Proton 11.0
+on isolated 640×480 desktops. Run `just run-og --game 7 --isolated` or
+`just run-og --game 8 --isolated`. These checks use the shipped executables.
+OpenMM gameplay for both games remains planned.
+
+Game | GOG setup | SHA-256 of MM7-Rel.exe or MM8-Rel.exe | Raw LOD round trip
+---|---|---|---
+VII | 1.1 hotfix (10933) | `b746592b4823882882cfff0a1a9b1bc0bee1655b93b84850ca0e7c4517d702c2` | 15,548 members across five archives
+VIII | 1.0 (22833) | `5326d56459ca74126447bcfd07a8cc85a419663e2281500f0f043f13ffe77a0b` | 20,215 members across six archives
+
+Run the [round-trip example](../openmm-data-crate.md#container-layout-and-verification)
+against `data/mm7/DATA` and `data/mm8/Data`. In VIII, 406 of 3,450 EnglishD.lod
+records have no NUL in their first 16 bytes. Check that the entire name
+`hammerhands_character-portrait.wav` resolves. The four base archives in VIII
+and all five VII archives use classic container layouts.

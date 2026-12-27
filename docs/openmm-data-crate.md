@@ -32,8 +32,8 @@ fn export(source: &Path, output: &Path, member: &str, bytes: &[u8])
 ```
 
 For a new archive, use `LodWriter::new(Version::MM6).with_root("chapter")`,
-`add_file` and `save_new` or `into_bytes`. New names take 1–15 UTF-8 bytes and
-exclude NUL. For existing data prefer `archive.into_patched(&[("name", bytes)])`
+`add_file` and `save_new` or `into_bytes`. Root names and classic member names take 1–15 UTF-8 bytes.
+MMVIII member names take up to 63 bytes. New names exclude NUL. For existing data prefer `archive.into_patched(&[("name", bytes)])`
 or `LodWriter::patch`. They preserve unknown records and padding, update the
 first matching entry and append missing names. The last update to a name wins.
 Fixed-size edits reuse the input buffer when payloads do not overlap.
@@ -73,8 +73,13 @@ Legacy OpenMM GameMM* files with zero roots use 32-byte records. The reader
 bounds members against the actual file because some editions understate root
 size. See the [OpenEnroth layouts](https://raw.githubusercontent.com/OpenEnroth/OpenEnroth/master/src/Library/Lod/LodSnapshots.h)
 and [reader](https://raw.githubusercontent.com/OpenEnroth/OpenEnroth/master/src/Library/Lod/LodReader.cpp).
-MM7 and MM8 coverage currently uses synthetic containers. Payload interpretation
-and typed saves remain MM6-specific.
+The tag identifies the **container layout**. It cannot identify the installed
+game. The English GOG VII installation and the base archives of VIII use MMVI
+and GameMMVI tags. In VIII, EnglishD.lod and EnglishT.lod use MMVIII records.
+Their names occupy up to 64 bytes before the offset field, including padding.
+Choose game-specific payload codecs from the installation context.
+[Installed archive checks](mm6/checks.md#original-vii-and-viii-installations)
+cover raw data. Typed save support remains MM6-specific.
 
 Installed-data tests return early when the installation is absent, including
 when explicitly enabled with `--include-ignored`. Rust reports those early
@@ -84,7 +89,8 @@ Run `cargo test -p openmm-archive -p openmm-data --lib` without game files.
 To measure raw lookup time, run
 `cargo run --release -p openmm-archive --example lod_reads -- /path/to/SPRITES.LOD`.
 Optional archive
-checks use `OPENMM_PATH_MM6`, `OPENMM_PATH_MM7` and `OPENMM_PATH_MM8`.
+checks use `data/mm6`, `data/mm7` and `data/mm8` or the corresponding
+`OPENMM_PATH_MM6`, `OPENMM_PATH_MM7` and `OPENMM_PATH_MM8` overrides.
 Run `cargo run -p openmm-data --example lod_roundtrip -- /path/to/Data`
 to rebuild each archive in memory and compare every member by ordinal.
 Fresh archives regenerate directory metadata. Use patching for preservation.

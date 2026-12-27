@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
-# Launch the installed game. Other arguments go to MM6, e.g. -nomovie to start at the menu.
+# Launch the installed game. Other arguments go to the game, e.g. -nomovie to start at the menu.
+#   --game 6|7|8     choose the original game (default 6)
 #   --isolated       play a disposable copy of the installation
 #   --proton NAME    use this Proton build (also OPENMM_PROTON) instead of Proton 11.0
 #   --choose         pick a Proton build from a menu
@@ -83,7 +84,7 @@ use_proton() {
         "$experimental" | files) suffix= ;;
         *) suffix="-$(printf %s "${name#Proton[ -]}" | tr -c 'A-Za-z0-9._-' '-')" ;;
     esac
-    export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-mm6-proton$suffix}"
+    export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-mm${game}-proton$suffix}"
     export PATH="$proton/bin:$PATH"
     # Supply the 32-bit Flatpak dependencies only to this game.
     runtime=/var/lib/flatpak/runtime
@@ -108,11 +109,18 @@ use_proton() {
     done
 }
 
+game=6
 isolate=false
 choose=false
 requested=${OPENMM_PROTON:-}
 while [ $# -gt 0 ]; do
     case "$1" in
+        --game)
+            case "${2:-}" in
+                6|7|8) game=$2; shift ;;
+                *) echo "--game needs 6, 7 or 8" >&2; exit 1 ;;
+            esac
+            ;;
         --isolated) isolate=true ;;
         --choose) choose=true ;;
         --proton)
@@ -126,8 +134,13 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-cd "${OPENMM_PATH_MM6:-data/mm6}"
-test -f MM6.exe || { echo "MM6.exe missing in $PWD" >&2; exit 1; }
+case "$game" in
+    6) cd "${OPENMM_PATH_MM6:-data/mm6}" ;;
+    7) cd "${OPENMM_PATH_MM7:-data/mm7}" ;;
+    8) cd "${OPENMM_PATH_MM8:-data/mm8}" ;;
+esac
+exe="MM$game.exe"
+test -f "$exe" || { echo "$exe missing in $PWD" >&2; exit 1; }
 
 # Choose before copying the installation, so mistakes fail quickly.
 files=
@@ -164,11 +177,11 @@ if $isolate; then
     echo "Keeping comparison copy in $isolated" >&2
     command cp -RL . "$isolated/"
     cd "$isolated"
-    export OPENMM_PATH_MM6="$PWD"
+    export "OPENMM_PATH_MM$game=$PWD"
 fi
 
 export GDK_BACKEND=x11
-# Some shells set this for safety. Wine honors it and then cannot find MM6.exe here.
+# Some shells set this for safety. Wine honors it and then cannot find the game executable here.
 unset NoDefaultCurrentDirectoryInExePath
 wine=${WINE:-wine}
 if [ -n "$files" ]; then
@@ -176,11 +189,11 @@ if [ -n "$files" ]; then
     use_proton "$files"
 fi
 
-export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-mm6}"
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-mm$game}"
 if [ "${OPENMM_NO_GAMESCOPE:-0}" != 1 ] && command -v gamescope >/dev/null; then
     # gamescope scales the native frame to a centered fullscreen picture.
     # Its file capabilities make the loader drop LD_LIBRARY_PATH, so set it again for Wine.
     exec gamescope -f -w 640 -h 480 -W 1920 -H 1080 -- \
-        env ${LD_LIBRARY_PATH:+"LD_LIBRARY_PATH=$LD_LIBRARY_PATH"} "$wine" explorer /desktop=MM6,640x480 MM6.exe "$@"
+        env ${LD_LIBRARY_PATH:+"LD_LIBRARY_PATH=$LD_LIBRARY_PATH"} "$wine" explorer "/desktop=MM$game,640x480" "$exe" "$@"
 fi
-exec "$wine" explorer "/desktop=MM6,${OPENMM_OG_DESKTOP:-640x480}" MM6.exe "$@"
+exec "$wine" explorer "/desktop=MM$game,${OPENMM_OG_DESKTOP:-640x480}" "$exe" "$@"
