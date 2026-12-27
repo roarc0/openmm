@@ -11,11 +11,19 @@
 3. Save during a windup where allowed. Reload, wait, count releases and record remaining recovery. Compare with uninterrupted playback.
 4. Kill, search, leave and return. Check one XP payment, body state, actual loot and whether any queued attack lands after death.
 
+For the turn-based pass, press Enter with a melee pursuer and a visible archer. Watch the approach, wait at the hand, then attack or pass with B. Check the hourglass through windup and missile flight. Open the spellbook during a windup, close it and count releases. Kill a monster, leave the next member ready and check that the body settles while the other actors hold position. Use Space to search nearby bodies. Repeat with Classic and Modern.
+
+The installed-data tests stage initiatives on the OpenMM fixed schedule. MM6.exe at `0x404D71–0x404DAB` compares delays, then puts type 4 before type 3 on a tie and orders like types by ID. OpenMM uses map slots to break monster ties. It spends 64 movement ticks separately from 100 initiative ticks. Animation playback and projectile flight hold the queue. These staging checks do not establish frame-for-frame timing in the original executable.
+
 Choose the [encounter regression](../../openmm/src/mm6/game/actors/encounter_tests.rs) that matches the first difference.
 
 | First difference | Local control |
 | --- | --- |
 | Combat continues while waiting for input | `turn_encounter_stops_for_input_and_resumes_after_pass` |
+| A later portrait preempts a monster or enemies release together | `enemy_initiative_preempts_a_later_portrait_and_resolves_one_attack_at_a_time` |
+| Pursuit stalls or a corpse never settles | `pursuit_spends_movement_and_death_finishes_while_choosing` |
+| A missile lets the next actor act before contact | `turn_missile_holds_initiative_through_windup_menu_and_flight` |
+| An attack or corpse shows the wrong frame | `turn_view_plays_attacks_and_holds_the_last_corpse_frame` |
 | Recoil cancels or restarts a windup | `recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup` |
 | Leaving melee range still results in a hit | `leaving_queued_impact_radius_before_release_avoids_the_blow` |
 | A saved cast restarts or releases twice | `native_spell_resumes_remaining_windup_and_releases_once` |

@@ -77,7 +77,7 @@ type Victims<'w, 's> = Query<
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct AttackInput<'w, 's> {
     commands: MessageReader<'w, 's, Command>,
-    flights: Query<'w, 's, &'static projectile::Flight>,
+    turn: crate::mm6::game::player::party::turns::TurnInput<'w, 's>,
     player: Query<'w, 's, &'static Transform, With<Player>>,
     settings: Res<'w, PlayerSettings>,
     layers: Res<'w, ScreenLayers>,
@@ -92,7 +92,7 @@ pub(super) fn attack(
 ) {
     let AttackInput {
         mut commands,
-        flights,
+        turn,
         player,
         settings,
         layers,
@@ -116,7 +116,7 @@ pub(super) fn attack(
     else {
         return;
     };
-    if ui.mode == UiMode::TurnBattle && flights.iter().any(projectile::Flight::combat) {
+    if turn.blocked(ui.mode, party, &save) {
         return;
     }
     let i = party.active;

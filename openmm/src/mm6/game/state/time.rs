@@ -14,8 +14,8 @@ const SECS_PER_GAME_MINUTE: f64 = time::TICKS_PER_MINUTE as f64 / time::TICKS_PE
 /// Authoritative in-game clock.
 ///
 /// Runs at two real seconds per game minute. A full 24-hour game day passes
-/// in 48 real minutes. The clock pauses while `UiMode` is not `World`
-/// (inventory, dialogue, chests, etc.) or when explicitly stopped via the
+/// in 48 real minutes. Turn combat advances by fixed movement and recovery
+/// ticks. The clock pauses in menus and while selecting actions, or via the
 /// console commands `time stop` / `time start`.
 ///
 /// **Epoch:** midnight, 1 January, Year 1165 (Monday).
@@ -51,6 +51,12 @@ impl GameTime {
     pub(crate) fn advance_rested(&mut self, minutes: u32) {
         self.elapsed_secs += f64::from(minutes) * SECS_PER_GAME_MINUTE;
         self.pending_check = None;
+    }
+
+    pub(crate) fn advance_turn(&mut self, ticks: u16) {
+        if !self.paused {
+            self.advance_seconds(f64::from(ticks) / time::TICKS_PER_REAL_SECOND as f64);
+        }
     }
 
     fn advance_seconds(&mut self, seconds: f64) {
@@ -258,7 +264,7 @@ impl Plugin for GameTimePlugin {
             Update,
             (
                 advance_game_time
-                    .run_if(crate::mm6::game::player::party::turns::simulation)
+                    .run_if(crate::mm6::game::ui::is_world_mode)
                     .run_if(in_state(GameState::Game)),
                 crate::mm6::game::events::rest::fatigue::update
                     .after(advance_game_time)

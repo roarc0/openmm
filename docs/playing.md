@@ -237,6 +237,8 @@ These bindings apply to VI. See [VII and VIII](#select-a-game) for preview contr
 | **F4** | Toggle fullscreen |
 | **F1** | Toggle developer console |
 
+In turn-based combat, watch the hand and hourglass. The hand means the selected character can act. Press **A** or click a hostile to attack, cast a spell, or press **B** to pass. Enemies approach in short movement phases and attack in initiative order. While the hourglass is visible, wait for the current action and any missiles to finish. You can turn to aim, but walking resumes when you leave turn mode.
+
 Shortcuts change with the active screen.
 
 | Screen | Keys |

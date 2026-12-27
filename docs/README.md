@@ -96,7 +96,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 ### VI investigation procedures
 
 - [Custom party through Hive, alternate quests and promotion evidence](mm6/campaign-runs.md)
-- [Fight timelines and spell validation](mm6/combat-runs.md)
+- [Fight timelines, turn order and spell validation](mm6/combat-runs.md)
 - [Classic frames, controls, audio and performance](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)
 - [Services, travel, timers and optional content](mm6/world-runs.md)

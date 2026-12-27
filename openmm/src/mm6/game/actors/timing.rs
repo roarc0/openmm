@@ -36,6 +36,12 @@ impl ActorClock<'_> {
         if distance_sq > limit {
             return None;
         }
+        if matches!(self.phase(), Step::Enemy(_)) {
+            return Some(Elapsed {
+                seconds: self.time.delta_secs(),
+                check_sight: true,
+            });
+        }
         if let Step::Move(ticks) | Step::Combat(ticks) = self.phase() {
             return Some(Elapsed {
                 seconds: f32::from(ticks) / RECOVERY_PER_SECOND,

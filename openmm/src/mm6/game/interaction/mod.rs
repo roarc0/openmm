@@ -110,10 +110,9 @@ impl Plugin for InteractionPlugin {
             Update,
             (
                 hover_hint_system.run_if(crate::mm6::game::ui::game_input_active),
-                world_interact_system.run_if(
-                    crate::mm6::game::ui::game_input_active
-                        .or_else(search_pressed.and_then(crate::mm6::game::ui::battle_view)),
-                ),
+                world_interact_system
+                    .before(crate::mm6::game::player::party::turns::update)
+                    .run_if(crate::mm6::game::ui::game_input_active.or_else(crate::mm6::game::ui::battle_view)),
             )
                 .chain()
                 .after(crate::mm6::game::map::spatial_index::SpatialIndexSet)

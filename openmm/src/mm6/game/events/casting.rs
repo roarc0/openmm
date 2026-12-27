@@ -78,7 +78,7 @@ pub(crate) fn handle(
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
     assets: Res<GameAssets>,
-    layers: Res<ScreenLayers>,
+    (layers, turn): (Res<ScreenLayers>, crate::mm6::game::player::party::turns::TurnInput),
     mut actions: MessageWriter<ScreenActions>,
     mut ui: ResMut<UiState>,
     time: Res<Time>,
@@ -141,6 +141,7 @@ pub(crate) fn handle(
         }
     }
     for &command in commands.read() {
+        let mode = ui.mode;
         let mut status = |key| {
             if matches!(key, Label::SpellFailed | Label::NotEnoughMana) {
                 sounds.play(FeedbackSound::SpellFailed);
@@ -175,7 +176,7 @@ pub(crate) fn handle(
             }
             _ => continue,
         };
-        if caster != party.active || !party.capable(caster) {
+        if caster != party.active || !party.capable(caster) || turn.blocked(mode, &party, &save) {
             status(Label::SpellFailed);
             continue;
         }

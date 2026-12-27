@@ -133,9 +133,19 @@ pub(crate) fn world_interact_system(
         *cam_global.forward()
     };
     let search = super::search_pressed(keys, gamepads);
-    let loot_only = params.ui.mode == super::UiMode::TurnBattle;
+    let battle = params.ui.mode == super::UiMode::TurnBattle;
+    // Search still only loots. A click can aim at a live hostile without
+    // activating a doorway or opening dialogue behind it.
+    if battle && !search && !click {
+        return;
+    }
     let range = if search {
         MAX_INTERACT_RANGE
+    } else if battle {
+        params
+            .cfg
+            .draw_distance
+            .min(openmm_data::assets::monsters::behavior::PURSUIT)
     } else {
         params.cfg.draw_distance
     };
@@ -172,7 +182,7 @@ pub(crate) fn world_interact_system(
     }
     let mut nearest: Option<(f32, Hit)> = None;
 
-    if !loot_only && let Some(faces) = params.clickable_faces.as_ref() {
+    if !battle && let Some(faces) = params.clickable_faces.as_ref() {
         for face in &faces.faces {
             if let Some(t) = face.hit_distance(origin, dir, occluder_t).or_else(|| {
                 let (ray, limit) = probe(face.center())?;
@@ -211,8 +221,17 @@ pub(crate) fn world_interact_system(
     // range, so the heavy matrix + polygon + mask work here only runs for a
     // handful of nearby entities instead of every `WorldEntity` on the map.
     for entity in params.spatial.query_radius(origin.x, origin.z, range) {
+        if battle
+            && !search
+            && !params
+                .living
+                .get(entity)
+                .is_ok_and(|actor| actor.hostile && actor.hp > 0)
+        {
+            continue;
+        }
         if let Ok((info, g_tf, sheet_opt)) = params.decorations.get(entity) {
-            if loot_only || info.hidden || (search && info.event_id == 0 && info.global_event.is_none()) {
+            if battle || info.hidden || (search && info.event_id == 0 && info.global_event.is_none()) {
                 continue;
             }
             let center = g_tf.translation();
@@ -247,13 +266,14 @@ pub(crate) fn world_interact_system(
         // failed search into a targeted attack against a living actor.
         if search
             && let Ok(actor) = params.living.get(entity)
-            && (loot_only || actor.hostile || !params.npcs.contains(entity))
+            && (battle || actor.hostile || !params.npcs.contains(entity))
         {
             continue;
         }
+        let reach = if battle { range } else { MAX_INTERACT_RANGE };
         if let Ok((info, g_tf, sheet)) = params.npcs.get(entity) {
             let center = g_tf.translation();
-            if origin.distance_squared(center) > MAX_INTERACT_RANGE * MAX_INTERACT_RANGE {
+            if origin.distance_squared(center) > reach * reach {
                 continue;
             }
             let Some((center, sw, sh)) = sheet.display_bounds(center) else {
@@ -265,7 +285,7 @@ pub(crate) fn world_interact_system(
                 sh / 2.,
                 sheet.current_mask.as_deref(),
                 !params.living.contains(entity),
-            ) && t < MAX_INTERACT_RANGE
+            ) && t < reach
                 && nearest.as_ref().is_none_or(|n| t < n.0)
             {
                 let hit = match params.living.get(entity) {
@@ -279,7 +299,7 @@ pub(crate) fn world_interact_system(
 
         if let Ok((_, info, g_tf, sheet)) = params.monsters.get(entity) {
             let center = g_tf.translation();
-            if origin.distance_squared(center) > MAX_INTERACT_RANGE * MAX_INTERACT_RANGE {
+            if origin.distance_squared(center) > reach * reach {
                 continue;
             }
             let Some((center, sw, sh)) = sheet.display_bounds(center) else {
@@ -291,7 +311,7 @@ pub(crate) fn world_interact_system(
                 sh / 2.,
                 sheet.current_mask.as_deref(),
                 !params.living.contains(entity),
-            ) && t < MAX_INTERACT_RANGE
+            ) && t < reach
                 && nearest.as_ref().is_none_or(|n| t < n.0)
             {
                 nearest = Some((t, Hit::Monster(entity, info.name.clone())));
@@ -299,7 +319,7 @@ pub(crate) fn world_interact_system(
         }
     }
 
-    for (entity, item, tf) in &drops {
+    for (entity, item, tf) in drops.iter().filter(|_| !battle || search) {
         if let Some(t) = item
             .hit_distance(origin, dir, tf.translation(), MAX_INTERACT_RANGE.min(occluder_t))
             .or_else(|| {
@@ -372,7 +392,7 @@ pub(crate) fn world_interact_system(
                     params.ui.footer.set_status(&message, 2., now);
                 }
             } else if !search
-                && dist < MAX_INTERACT_RANGE
+                && (battle || dist < MAX_INTERACT_RANGE)
                 && let Some(mut ke) = params.attacks
             {
                 ke.write(Turn::Attack(Some(entity)));

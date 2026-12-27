@@ -25,9 +25,7 @@ use crate::mm6::{
             Billboard,
             material::{SpriteMaterial, unlit_billboard_material},
         },
-        ui::UiState,
     },
-    screens::runtime::ScreenLayers,
 };
 use bevy::prelude::*;
 use openmm_data::assets::dobjlist::ObjectDescFlags as Flags;
@@ -68,12 +66,9 @@ impl Plugin for ProjectilePlugin {
                 )
                     .chain()
                     .run_if(in_state(GameState::Game))
-                    .run_if(active),
+                    .run_if(crate::mm6::game::ui::combat_view),
             );
     }
-}
-fn active(ui: Res<UiState>, layers: Res<ScreenLayers>) -> bool {
-    strike::available(ui.mode, layers.top_modal_id())
 }
 
 #[derive(Clone, Copy)]
@@ -1110,4 +1105,51 @@ fn ice_blast_splits_on_contact_and_only_shards_deal_damage() {
     assert_eq!(velocities.iter().filter(|v| v.x < -1.).count(), 2);
     app.update();
     assert!(!app.world().resource::<Messages<Arrival>>().is_empty());
+}
+
+#[test]
+#[ignore = "uses installed MM6 archer attacks and missile speeds"]
+fn turn_missile_holds_initiative_through_windup_menu_and_flight() {
+    use super::encounter_tests::{add, enter_turns, setup};
+    use crate::mm6::{game::save::ActiveSave, screens::runtime::ScreenLayers};
+    use bevy::ecs::system::RunSystemOnce;
+    let mut w = setup();
+    w.init_resource::<Messages<Arrival>>();
+    let archer = add(&mut w, "Archer", 800.);
+    enter_turns(&mut w, 2);
+    w.get_mut::<Actor>(archer).unwrap().attack_timer = 0.;
+    let delay = |w: &World| w.resource::<ActiveSave>().party.characters[0].recovery_delay;
+    w.run_schedule(FixedUpdate);
+    let remaining = w.get::<Actor>(archer).unwrap().attack_anim_remaining;
+    assert!(remaining > 0.);
+    let mut layers = w.resource_mut::<ScreenLayers>();
+    let book = crate::mm6::screens::load_screen("spellbook").unwrap();
+    layers.order.push(book.id.clone());
+    layers.screens.insert(book.id.clone(), book);
+    for _ in 0..10 {
+        w.run_schedule(FixedUpdate);
+    }
+    assert_eq!(w.get::<Actor>(archer).unwrap().attack_anim_remaining, remaining);
+    let mut layers = w.resource_mut::<ScreenLayers>();
+    layers.order.pop();
+    layers.screens.remove("spellbook");
+    for _ in 0..100 {
+        w.run_schedule(FixedUpdate);
+        if w.query::<&Flight>().iter(&w).next().is_some() {
+            break;
+        }
+    }
+    assert_eq!(w.query::<&Flight>().iter(&w).count(), 1);
+    for _ in 0..100 {
+        w.run_schedule(FixedUpdate);
+        assert_eq!(delay(&w), 2);
+        w.run_system_once(advance).unwrap();
+        if w.query::<&Flight>().iter(&w).next().is_none() {
+            break;
+        }
+    }
+    assert_eq!(w.resource::<Messages<Arrival>>().len(), 1);
+    w.run_system_once(damage::landed).unwrap();
+    w.run_schedule(FixedUpdate);
+    assert_eq!(delay(&w), 0);
 }

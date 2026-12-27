@@ -4,7 +4,7 @@ use super::{
     super::{Player, PlayerSettings},
     Party,
 };
-use crate::mm6::game::actors::{Actor, projectile::Flight};
+use crate::mm6::game::actors::{Actor, combat::EnemyTurns, projectile::Flight};
 use crate::mm6::game::sprites::AnimationState;
 use crate::mm6::{
     game::{
@@ -84,6 +84,24 @@ pub(crate) enum Step {
     Waiting,
     Move(u16),
     Combat(u16),
+    // A single attack plays to release without spending anyone else's recovery.
+    Enemy(Entity),
+}
+
+/// Independent message readers can see an attack even when the party
+/// command reader rejected it. Check the same turn before committing an action.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct TurnInput<'w, 's> {
+    round: Option<Res<'w, Round>>,
+    flights: Query<'w, 's, &'static Flight>,
+}
+
+impl TurnInput<'_, '_> {
+    pub(crate) fn blocked(&self, mode: UiMode, party: &Party, save: &ActiveSave) -> bool {
+        mode == UiMode::TurnBattle
+            && (self.round.as_ref().is_some_and(|r| !r.awaiting_input(party, save))
+                || self.flights.iter().any(Flight::combat))
+    }
 }
 
 impl Round {
@@ -106,6 +124,10 @@ impl Round {
             && self.movement == 0
             && party.capable(party.active)
             && save.party.characters[party.active].recovery_delay <= 0
+    }
+
+    pub(crate) fn walking_allowed(&self) -> bool {
+        !self.in_battle || matches!(self.step, Step::Move(_))
     }
 
     fn begin(&mut self) {
@@ -144,12 +166,12 @@ impl Round {
 
 pub(crate) fn fixed_step(
     mut round: ResMut<Round>,
-    ui: Res<UiState>,
-    layers: Res<ScreenLayers>,
+    (ui, layers): (Res<UiState>, Res<ScreenLayers>),
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
-    time: Res<Time>,
+    (time, mut clock): (Res<Time>, ResMut<crate::mm6::game::state::GameTime>),
     flights: Query<&Flight>,
+    enemies: EnemyTurns,
 ) {
     round.step = Step::Waiting;
     if ui.mode != UiMode::TurnBattle
@@ -163,7 +185,24 @@ pub(crate) fn fixed_step(
     let Some(delay) = party.first_delay(&delays) else {
         return;
     };
-    round.advance(time.delta_secs(), delay.max(0) as u16);
+    // MM6.exe 0x404D71 orders both kinds of actor by remaining delay.
+    // On a tie type 4 (party) precedes type 3 (monster). Never tick past
+    // the earliest event, even when a fixed frame spans several initiatives.
+    let mut next = delay.max(0) as u16;
+    if round.movement == 0
+        && next > 0
+        && let Some((ticks, enemy)) = enemies.next(clock.ticks())
+    {
+        if ticks == 0 {
+            round.step = Step::Enemy(enemy);
+            return;
+        }
+        next = next.min(ticks);
+    }
+    round.advance(time.delta_secs(), next);
+    if let Step::Move(ticks) | Step::Combat(ticks) = round.step {
+        clock.advance_turn(ticks);
+    }
     if let Step::Combat(ticks) = round.step {
         for c in &mut save.party.characters {
             c.recovery_delay = c.recovery_delay.saturating_sub(ticks as i16).max(0);
@@ -177,7 +216,7 @@ pub(crate) fn fixed_step(
 
 pub(crate) fn simulation(ui: Res<UiState>, layers: Option<Res<ScreenLayers>>, round: Option<Res<Round>>) -> bool {
     if ui.mode == UiMode::TurnBattle {
-        return round.is_some_and(|r| r.step != Step::Waiting)
+        return round.is_some_and(|r| matches!(r.step, Step::Move(_) | Step::Combat(_)))
             && layers.is_some_and(|l| l.top_modal_id() == Some("turnbattle"));
     }
     crate::mm6::game::ui::is_world_mode(ui, layers)

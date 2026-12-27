@@ -18,6 +18,11 @@ pub fn is_world_mode(ui: Res<UiState>, layers: Option<Res<ScreenLayers>>) -> boo
     ui.mode == UiMode::World && !layers.is_some_and(|l| l.has_modal())
 }
 
+/// Keep combat visuals and projectiles running while initiative waits for input.
+pub(crate) fn combat_view(ui: Res<UiState>, layers: Option<Res<ScreenLayers>>) -> bool {
+    super::actors::combat_active(ui.mode, layers.as_deref().and_then(ScreenLayers::top_modal_id))
+}
+
 /// Run condition: game input is fully active — UiState mode is World, no modal screen
 /// open, and no console open. Use this on all player/world input systems.
 pub fn game_input_active(

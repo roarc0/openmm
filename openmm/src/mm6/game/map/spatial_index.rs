@@ -177,7 +177,7 @@ impl Plugin for SpatialIndexPlugin {
             rebuild_and_cull
                 .in_set(SpatialIndexSet)
                 .run_if(in_state(GameState::Game))
-                .run_if(crate::mm6::game::ui::is_world_mode),
+                .run_if(crate::mm6::game::ui::combat_view),
         );
     }
 }

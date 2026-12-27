@@ -556,7 +556,8 @@ fn load_sprite_with_palette_offset(
 /// Works with Actor entities (NPCs/monsters) and directional decorations (FacingYaw).
 /// Only processes visible entities within draw distance. Skips material swap when
 /// the displayed (state, frame, direction) hasn't changed.
-pub fn update_sprite_sheets(
+pub(super) fn update_sprite_sheets(
+    round: Option<Res<crate::mm6::game::player::party::turns::Round>>,
     time: Res<Time>,
     cfg: Res<crate::system::config::GameConfig>,
     camera_query: Query<&GlobalTransform, With<PlayerCamera>>,
@@ -581,6 +582,7 @@ pub fn update_sprite_sheets(
     let cam_pos = camera_gt.translation();
     let cam_forward = camera_gt.forward().as_vec3();
     let dt = time.delta_secs();
+    let walking = round.as_ref().is_none_or(|r| r.walking_allowed());
 
     for (mut sprites, mut mat_handle, mut transform, global_transform, anim_state, actor, facing_yaw, vis) in
         query.iter_mut()
@@ -611,7 +613,7 @@ pub fn update_sprite_sheets(
             {
                 3
             }
-            AnimationState::Walking if sprites.states.len() > 1 && !sprites.states[1].is_empty() => 1,
+            AnimationState::Walking if walking && sprites.states.len() > 1 && !sprites.states[1].is_empty() => 1,
             _ => 0,
         };
         // Dead corpses don't animate — skip all the update logic but keep current frame.
@@ -624,13 +626,14 @@ pub fn update_sprite_sheets(
         // Reset frame when state changes
         if state_idx != sprites.current_state {
             sprites.current_state = state_idx;
-            // Dead corpses jump to last frame of dying animation (the corpse-on-ground frame).
-            sprites.current_frame = if is_dead && frame_count > 0 { frame_count - 1 } else { 0 };
+            sprites.current_frame = 0;
             sprites.frame_timer = 0.0;
         }
 
-        // Dead corpses: skip animation advancement, but still allow rotation updates.
-        if !is_dead {
+        // Dying and Dead share a sheet, so the state index need not change.
+        if is_dead {
+            sprites.current_frame = frame_count - 1;
+        } else {
             // Advance animation timer; dying animation clamps on the last frame instead of looping.
             let one_shot = matches!(anim_state, AnimationState::Dying | AnimationState::Hit);
             sprites.frame_timer += dt;
@@ -779,6 +782,64 @@ pub fn load_decoration_directions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turn_view_plays_attacks_and_holds_the_last_corpse_frame() {
+        use crate::mm6::{
+            GameState,
+            game::{
+                sprites::SpritesPlugin,
+                state::GameTime,
+                ui::{UiMode, UiState},
+            },
+            screens::runtime::ScreenLayers,
+        };
+        let mut app = App::new();
+        app.add_plugins(SpritesPlugin)
+            .insert_resource(State::new(GameState::Game))
+            .init_resource::<crate::system::config::GameConfig>()
+            .init_resource::<GameTime>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Time>()
+            .init_resource::<ScreenLayers>()
+            .insert_resource(UiState {
+                mode: UiMode::TurnBattle,
+                ..default()
+            });
+        let w = app.world_mut();
+        #[cfg(feature = "perf_log")]
+        w.init_resource::<crate::mm6::screens::debug::perf_log::PerfCounters>();
+        let mut layers = w.resource_mut::<ScreenLayers>();
+        let battle = crate::mm6::screens::load_screen("turnbattle").unwrap();
+        layers.order.push(battle.id.clone());
+        layers.screens.insert(battle.id.clone(), battle);
+        w.resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(160));
+        w.spawn((PlayerCamera, GlobalTransform::IDENTITY));
+        let id = w
+            .spawn((
+                SpriteSheet::new(vec![vec![default(); 4]; 4], vec![], vec![]),
+                MeshMaterial3d::<SpriteMaterial>::default(),
+                Transform::from_xyz(0., 0., -100.),
+                Visibility::Inherited,
+                AnimationState::Attacking,
+            ))
+            .id();
+        let frame = |w: &World| {
+            let sheet = w.get::<SpriteSheet>(id).unwrap();
+            (sheet.current_state, sheet.current_frame)
+        };
+        w.run_schedule(Update);
+        assert_eq!(frame(w), (2, 1));
+        w.run_schedule(Update);
+        assert_eq!(frame(w), (2, 2));
+        w.entity_mut(id).insert(AnimationState::Dying);
+        w.run_schedule(Update);
+        assert_eq!(frame(w), (3, 1));
+        w.entity_mut(id).insert(AnimationState::Dead);
+        w.run_schedule(Update);
+        assert_eq!(frame(w), (3, 3));
+    }
 
     #[test]
     #[ignore = "installed MM6 monster sprites and palettes"]

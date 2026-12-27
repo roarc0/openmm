@@ -32,6 +32,10 @@ use crate::mm6::{
 use openmm_data::assets::monsters::behavior::MELEE;
 
 pub(super) fn setup() -> World {
+    setup_app(false)
+}
+
+fn setup_app(interactions: bool) -> World {
     let mut app = App::new();
     let mut party = Party::default();
     for m in &mut party.members {
@@ -61,6 +65,17 @@ pub(super) fn setup() -> World {
         .insert_resource(GameAssets::new(openmm_data::get_data_path().into()).unwrap())
         .add_systems(Update, turns::update)
         .add_systems(FixedUpdate, turns::fixed_step.before(GameTickSet));
+    if interactions {
+        use crate::mm6::game::{
+            events::EventQueue, interaction::InteractionPlugin, map::spatial_index::SpatialIndexPlugin,
+            state::WorldState,
+        };
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<EventQueue>()
+            .init_resource::<WorldState>()
+            .add_plugins((SpatialIndexPlugin, InteractionPlugin));
+    }
     let mut w = std::mem::take(app.world_mut());
     #[cfg(feature = "perf_log")]
     w.init_resource::<crate::mm6::screens::debug::perf_log::PerfCounters>();
@@ -257,7 +272,10 @@ fn turn_encounter_stops_for_input_and_resumes_after_pass() {
     }
     assert_eq!(delays(&w), opening);
     assert_eq!(w.resource::<Round>().step, Step::Move(4));
+    // A party member wins the tie. The goblin then acts before the next member.
+    w.get_mut::<Actor>(id).unwrap().attack_timer = 2. / 128.;
     w.run_schedule(FixedUpdate);
+    assert!(w.get::<Actor>(id).unwrap().winding.is_none());
     w.run_schedule(Update);
     let first = w.resource::<Party>().active;
     let ready = delays(&w);
@@ -268,12 +286,19 @@ fn turn_encounter_stops_for_input_and_resumes_after_pass() {
     }
     assert_eq!(delays(&w), ready);
     assert_eq!(w.resource::<Round>().step, Step::Waiting);
-    for _ in 0..4 {
-        w.write_message(turns::Command::Pass);
-        w.run_schedule(Update);
+    w.write_message(turns::Command::Pass);
+    w.run_schedule(Update);
+    w.run_schedule(FixedUpdate);
+    assert!(w.get::<Actor>(id).unwrap().winding.is_some());
+    for _ in 0..100 {
         w.run_schedule(FixedUpdate);
-        w.run_schedule(Update);
+        if w.resource::<Round>().awaiting_input(w.resource(), w.resource()) {
+            break;
+        }
     }
+    assert!(w.resource::<Round>().awaiting_input(w.resource(), w.resource()));
+    assert_ne!(w.resource::<Party>().active, first);
+    assert!(w.get::<Actor>(id).unwrap().winding.is_none());
     assert!(delays(&w)[first] > 0);
     assert!(w.get::<Actor>(id).unwrap().attack_timer > 0.3);
 }
@@ -827,4 +852,128 @@ fn native_spell_resumes_remaining_windup_and_releases_once() {
     }
     assert!(w.get::<Actor>(mage).unwrap().winding.is_none());
     assert_eq!(w.query::<&projectile::Flight>().iter(&w).count(), 1);
+}
+
+pub(super) fn enter_turns(w: &mut World, delay: i16) {
+    let mut layers = w.resource_mut::<ScreenLayers>();
+    let layer = crate::mm6::screens::load_screen("turnbattle").unwrap();
+    layers.order.push(layer.id.clone());
+    layers.screens.insert(layer.id.clone(), layer);
+    w.resource_mut::<UiState>().mode = UiMode::TurnBattle;
+    w.run_schedule(Update);
+    for c in &mut w.resource_mut::<ActiveSave>().party.characters {
+        c.recovery_delay = delay;
+    }
+    for _ in 0..16 {
+        w.run_schedule(FixedUpdate);
+    }
+}
+
+#[test]
+#[ignore = "uses installed MM6 actor and character profiles"]
+fn enemy_initiative_preempts_a_later_portrait_and_resolves_one_attack_at_a_time() {
+    use crate::mm6::game::save::actors::Origin;
+    let mut w = setup();
+    let later = add(&mut w, "Goblin", 160.);
+    let first = add(&mut w, "Goblin", 150.);
+    w.entity_mut(first).insert(Origin::Placed(2));
+    w.entity_mut(later).insert(Origin::Placed(7));
+    enter_turns(&mut w, 2);
+    for id in [later, first] {
+        w.get_mut::<Actor>(id).unwrap().attack_timer = 1. / 128.;
+    }
+    let delay = |w: &World| w.resource::<ActiveSave>().party.characters[0].recovery_delay;
+    w.run_schedule(FixedUpdate);
+    assert_eq!(delay(&w), 1, "stop at the first monster's initiative");
+    w.run_schedule(FixedUpdate);
+    assert!(w.get::<Actor>(first).unwrap().winding.is_some());
+    assert!(w.get::<Actor>(later).unwrap().winding.is_none());
+    assert_eq!(*w.get::<AnimationState>(first).unwrap(), AnimationState::Attacking);
+    let mut second_started = false;
+    for _ in 0..160 {
+        if w.get::<Actor>(later).unwrap().winding.is_some() {
+            assert!(w.get::<Actor>(first).unwrap().winding.is_none());
+            second_started = true;
+        }
+        if delay(&w) == 0 {
+            break;
+        }
+        w.run_schedule(FixedUpdate);
+    }
+    assert!(second_started);
+    assert!(w.resource::<Round>().awaiting_input(w.resource(), w.resource()));
+    for id in [first, later] {
+        let actor = w.get::<Actor>(id).unwrap();
+        assert!(actor.winding.is_none() && actor.attack_timer > 0.);
+    }
+}
+
+#[test]
+#[ignore = "uses installed MM6 movement and death animation data"]
+fn pursuit_spends_movement_and_death_finishes_while_choosing() {
+    let mut w = setup();
+    let start = w.resource::<GameTime>().ticks();
+    let walker = add(&mut w, "Goblin", 1400.);
+    let slain = add(&mut w, "Goblin", 800.);
+    enter_turns(&mut w, 2);
+    let x = |w: &World| w.get::<Transform>(walker).unwrap().translation.x;
+    let after_move = x(&w);
+    assert!(after_move < 1400.);
+    w.run_schedule(FixedUpdate);
+    assert!(w.resource::<Round>().awaiting_input(w.resource(), w.resource()));
+    w.write_message(KillActorEvent(slain));
+    w.run_schedule(PostUpdate);
+    assert_eq!(*w.get::<AnimationState>(slain).unwrap(), AnimationState::Dying);
+    for _ in 0..128 {
+        w.run_schedule(FixedUpdate);
+    }
+    assert_eq!(*w.get::<AnimationState>(slain).unwrap(), AnimationState::Dead);
+    assert!(w.get::<combat::ActorDead>(slain).is_some());
+    assert_eq!(x(&w), after_move);
+    assert_eq!(w.resource::<GameTime>().ticks() - start, 64 + 2);
+    for _ in 0..4 {
+        w.write_message(turns::Command::Pass);
+        w.run_schedule(Update);
+    }
+    for _ in 0..25 {
+        w.run_schedule(FixedUpdate);
+        assert_eq!(x(&w), after_move);
+    }
+    w.run_schedule(FixedUpdate);
+    assert!(x(&w) < after_move);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 party and goblin profile"]
+fn turn_click_targets_hostiles_only_on_a_ready_turn() {
+    use crate::mm6::game::{interaction::MonsterInteractable, player::PlayerCamera, sprites::loading::SpriteSheet};
+    let mut w = setup_app(true);
+    let enemy = add(&mut w, "Goblin", 0.);
+    let at = Vec3::NEG_Z * 800.;
+    w.entity_mut(enemy).insert((
+        Transform::from_translation(at),
+        GlobalTransform::from_translation(at),
+        Visibility::Inherited,
+        MonsterInteractable { name: "Goblin".into() },
+        SpriteSheet::new(vec![], vec![(120., 160.)], vec![]),
+    ));
+    w.spawn((PlayerCamera, Camera::default(), GlobalTransform::IDENTITY));
+    enter_turns(&mut w, 2);
+    let click = |w: &mut World| {
+        let mut mouse = w.resource_mut::<ButtonInput<MouseButton>>();
+        mouse.reset_all();
+        mouse.press(MouseButton::Left);
+        w.run_schedule(Update);
+    };
+    let delay = |w: &World| w.resource::<ActiveSave>().party.characters[0].recovery_delay;
+    click(&mut w);
+    assert_eq!(delay(&w), 2);
+    w.run_schedule(FixedUpdate);
+    assert_eq!(delay(&w), 0);
+    w.get_mut::<Actor>(enemy).unwrap().hostile = false;
+    click(&mut w);
+    assert_eq!(delay(&w), 0);
+    w.get_mut::<Actor>(enemy).unwrap().hostile = true;
+    click(&mut w);
+    assert!(delay(&w) > 0);
 }

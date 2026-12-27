@@ -167,11 +167,15 @@ impl Plugin for SpritesPlugin {
         );
         app.add_systems(
             Update,
-            (flicker_system, loading::update_sprite_sheets, billboard_face_camera)
+            (
+                flicker_system.run_if(crate::mm6::game::ui::is_world_mode),
+                loading::update_sprite_sheets,
+                billboard_face_camera,
+            )
                 .chain()
                 .after(SpatialIndexSet)
                 .run_if(in_state(GameState::Game))
-                .run_if(crate::mm6::game::ui::is_world_mode),
+                .run_if(crate::mm6::game::ui::combat_view),
         );
     }
 }
