@@ -3,6 +3,7 @@ mod bonuses;
 pub use bonuses::GearBonuses;
 pub mod disarm;
 pub mod gear_attack;
+mod school;
 mod strike;
 mod wounds;
 use super::*;

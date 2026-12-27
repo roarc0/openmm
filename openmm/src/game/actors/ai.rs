@@ -91,6 +91,7 @@ pub(super) fn monster_ai_system(
     #[cfg(feature = "perf_log")]
     let mut steer_count: u32 = 0;
 
+    let turn_movement = matches!(timing.phase(), Step::Move(_));
     let mut searches = route::SEARCHES_PER_TICK;
     for (mut transform, mut actor, mut anim_state, mut ai_mode) in query.iter_mut() {
         if actor.hp <= 0 {
@@ -113,7 +114,11 @@ pub(super) fn monster_ai_system(
         let my_pos = transform.translation;
         let dt = elapsed.seconds * if actor.effects.slowed(timing.ticks()) { 0.5 } else { 1. };
 
-        let distance = actor.party_distance(my_pos, player_pos, settings.eye_height);
+        let distance = if turn_movement {
+            actor.turn_movement_distance(my_pos, player_pos, settings.eye_height)
+        } else {
+            actor.party_distance(my_pos, player_pos, settings.eye_height)
+        };
         let afraid = actor.effects.afraid(timing.ticks())
             || (actor.hostile && actor.ai_type.flees(actor.hp, actor.max_hp, distance, actor.attributes));
         let charmed = actor.effects.charmed(timing.ticks()) || afraid;
@@ -121,7 +126,7 @@ pub(super) fn monster_ai_system(
             *ai_mode = MonsterAiMode::Wander;
         }
         // Let attack animation play out without interference.
-        if matches!(*anim_state, AnimationState::Attacking) && !matches!(timing.phase(), Step::Move(_)) {
+        if matches!(*anim_state, AnimationState::Attacking) && !turn_movement {
             continue;
         }
 
@@ -155,6 +160,11 @@ pub(super) fn monster_ai_system(
                         actor.sight_blocked = walls.as_deref_mut().is_some_and(|w| w.blocked(my_pos, player_pos));
                     }
                     if !actor.sight_blocked {
+                        // 0x407550 promotes all three proximity types in turn mode.
+                        // Real time explicitly writes 4 only for type 1 (0x402052).
+                        if turn_movement || actor.aggro_range == MELEE {
+                            actor.alert();
+                        }
                         *ai_mode = MonsterAiMode::Aggro;
                         *anim_state = AnimationState::Walking;
                         debug!("Monster '{}' aggros player", actor.name);

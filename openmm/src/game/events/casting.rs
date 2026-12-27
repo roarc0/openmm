@@ -20,7 +20,7 @@ use bevy::prelude::*;
 use openmm_data::{
     assets::{
         global_text::Label,
-        spells::casting::{CAST_REACTION, Effect, FAILURE_REACTION, shared_life},
+        spells::casting::{CAST_REACTION, Effect, FAILURE_REACTION, healing_touch, shared_life},
     },
     save::{buffs::PartyBuff, character::SaveCharacter},
 };
@@ -167,7 +167,7 @@ pub(crate) fn handle(
         let prepared = if scroll.is_some() {
             data.casting.prepare_scroll(id)
         } else {
-            data.casting.prepare(saved, id)
+            data.casting.prepare_party(&save.party, &save.npcs, caster, id, now)
         };
         let Some(cast) = prepared else {
             status(Label::SpellFailed);
@@ -358,7 +358,9 @@ pub(crate) fn handle(
                     }
                     match effect {
                         Effect::Heal { amount, .. } => heal(member, saved, amount),
-                        Effect::HealingTouch { minimum } => heal(member, saved, minimum + rng.index(5) as i16),
+                        Effect::HealingTouch { minimum } => {
+                            heal(member, saved, healing_touch(minimum, || rng.next_u64()))
+                        }
                         Effect::Cure { mask, minutes, .. } => {
                             let affected = member.conditions & mask != 0;
                             saved.cure(&mut member.conditions, mask, now, minutes);
@@ -663,4 +665,24 @@ fn armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds() {
     assert!(after < 200);
     app.update();
     assert_eq!(hp(&app), after);
+}
+
+#[test]
+#[ignore = "installed MM6 Create Food spellbook"]
+fn noon_waiver_precedes_the_mana_check_and_keeps_recovery() {
+    use crate::game::state::WorldState;
+    let mut app = learned_spell(19, 377, 78, 0);
+    app.init_resource::<WorldState>();
+    app.world_mut().resource_mut::<WorldState>().game_vars.food = 0;
+    for (when, expected) in [("11:59", 0), ("12:00", 1)] {
+        let w = app.world_mut();
+        assert!(w.resource_mut::<GameTime>().set_clock(when));
+        w.write_message(Command::Begin { caster: 0, id: 78 });
+        app.update();
+        assert_eq!(app.world().resource::<WorldState>().game_vars.food, expected);
+    }
+    let party = &app.world().resource::<ActiveSave>().party;
+    assert_eq!(party.food, 1);
+    assert_eq!(party.characters[0].sp, 0);
+    assert_eq!(party.characters[0].recovery_delay, 97);
 }

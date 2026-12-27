@@ -150,6 +150,45 @@ fn live_encounter_sight_melee_and_ranged_recovery() {
 }
 
 #[test]
+#[ignore = "installed MM6 Goblin profile"]
+fn turn_detection_promotes_visible_monsters_at_the_integer_radius() {
+    let mut w = setup();
+    let diagonal = add(&mut w, "Goblin", 780.);
+    let edge = add(&mut w, "Goblin", 1056.);
+    for id in [diagonal, edge] {
+        let mut actor = w.get_mut::<Actor>(id).unwrap();
+        actor.aggro_range = 1024.;
+        actor.move_speed = 0.;
+    }
+    // 780 + floor(11 * 780 / 32) - 32 = 1016, while sqrt gives 1071.
+    w.get_mut::<Transform>(diagonal).unwrap().translation.z = 780.;
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.get::<MonsterAiMode>(diagonal), Some(&MonsterAiMode::Wander));
+    let mut layer = Screen::new("turnbattle");
+    layer.kind = ScreenKind::Modal;
+    let mut layers = w.resource_mut::<ScreenLayers>();
+    layers.screens.insert("turnbattle".into(), layer);
+    layers.order.push("turnbattle".into());
+    w.resource_mut::<UiState>().mode = UiMode::TurnBattle;
+    w.run_schedule(Update);
+    w.run_schedule(FixedUpdate);
+    assert!(matches!(w.resource::<Round>().step, Step::Move(_)));
+    assert!(w.get::<Actor>(diagonal).unwrap().at_full_hostility());
+    assert_eq!(w.get::<MonsterAiMode>(diagonal), Some(&MonsterAiMode::Aggro));
+    assert!(!w.get::<Actor>(edge).unwrap().at_full_hostility());
+    assert_eq!(w.get::<MonsterAiMode>(edge), Some(&MonsterAiMode::Wander));
+    w.get_mut::<Transform>(edge).unwrap().translation.x = 1055.;
+    w.run_schedule(FixedUpdate);
+    assert!(w.get::<Actor>(edge).unwrap().at_full_hostility());
+    w.get_mut::<Transform>(edge).unwrap().translation.x = 5300.;
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.get::<MonsterAiMode>(edge), Some(&MonsterAiMode::Wander));
+    w.get_mut::<Transform>(edge).unwrap().translation.x = 1800.;
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.get::<MonsterAiMode>(edge), Some(&MonsterAiMode::Aggro));
+}
+
+#[test]
 #[ignore = "uses the installed MM6 party equipment and monster recovery"]
 fn turn_encounter_stops_for_input_and_resumes_after_pass() {
     let mut w = setup();
