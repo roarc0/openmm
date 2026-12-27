@@ -71,7 +71,10 @@ Keyboard entry is needed for paths and other text.
 
 `welcome/settings.rs` lists the editable fields. The three profile buttons
 share one draft with the list. Editing a preset-controlled visual option
-switches to Custom. Save writes the differences to the current TOML or YAML
+switches to Custom. Selecting Custom restores the last saved combination of
+world, display, controls and sound settings. Until the first Custom save,
+it keeps the current draft. Paths and debug options stay shared. After defeat,
+mouse look and running return to the saved preferences. Save writes the differences to the current TOML or YAML
 file. Clearing the start map removes its key. Window and startup settings may
 need a restart. The two flight preferences are stored but currently unused by
 movement. The legacy `capslock_toggle_mouse_look` key controls F3.
@@ -81,11 +84,11 @@ movement. The legacy `capslock_toggle_mouse_look` key controls F3.
 ## Compact MM6 HUD
 
 The experimental HUD is off by default, including in Modern. To enable it,
-choose Modern and select **Advanced → World → Compact HUD (experimental)**, or start with
+choose Modern or Custom and select **Advanced → World → Compact HUD (experimental)**, or start with
 `--profile modern --modern-hud`. The saved key is `modern_hud`.
 Saving in Advanced switches the HUD in place. Turn the option off to
 restore the original layout without changing lighting or leaving Modern.
-Classic and Custom always use the original layout.
+Classic uses the original layout while retaining the compact HUD preference.
 
 The camera fills the letterboxed play area. Click the time for the calendar or
 the round minimap for the map book. The map uses the original terrain and indoor

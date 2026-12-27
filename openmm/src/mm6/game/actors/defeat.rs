@@ -8,7 +8,7 @@ use crate::mm6::{
             reactions::{Kind, Reaction},
         },
         player::{
-            Player, PlayerPhysics, PlayerSettings,
+            MouseLookEnabled, Player, PlayerPhysics, PlayerSettings,
             party::{Party, creation::SplitMix64},
         },
         save::ActiveSave,
@@ -50,7 +50,14 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
         game::save::slots::new_game_template,
         screens::{Screen, ScreenKind},
     };
+    use crate::system::config::{GameConfig, Profile};
     use openmm_data::evt::GameEvent;
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Custom);
+    cfg.open_world = true;
+    cfg.modern_hud = true;
+    cfg.mouse_look = true;
+    cfg.always_run = false;
     let mut party = Party::default();
     for m in &mut party.members {
         m.hp = 0;
@@ -58,7 +65,9 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     party.members[1].hp = 3;
     party.members[1].conditions = ASLEEP;
     let mut app = App::new();
-    app.init_resource::<Phase>()
+    app.insert_resource(cfg)
+        .insert_resource(MouseLookEnabled(false))
+        .init_resource::<Phase>()
         .init_resource::<PlayerSettings>()
         .init_resource::<UiState>()
         .init_resource::<ScreenLayers>()
@@ -111,10 +120,19 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
             },
         ))
         .id();
+    let window = app
+        .world_mut()
+        .spawn((bevy::window::PrimaryWindow, bevy::window::CursorOptions::default()))
+        .id();
     app.insert_resource(Phase::Movie);
     app.update();
     assert!(app.world_mut().resource_mut::<EventQueue>().pop().is_none());
     assert_eq!(*app.world().resource::<Phase>(), Phase::Playing);
+    let cfg = app.world().resource::<GameConfig>();
+    assert!(cfg.streaming() && cfg.use_modern_hud());
+    assert!(app.world().resource::<MouseLookEnabled>().0);
+    assert!(!app.world().get::<bevy::window::CursorOptions>(window).unwrap().visible);
+    assert!(!app.world().resource::<WorldState>().player.is_running);
     let tf = app.world().get::<Transform>(player).unwrap();
     let eye = app.world().resource::<PlayerSettings>().eye_height;
     assert_eq!(tf.translation, Vec3::new(-9728., 160. + eye, 11319.));
@@ -204,8 +222,19 @@ fn arrival(
     assets: Res<GameAssets>,
     time: Res<Time>,
     mut reactions: MessageWriter<Reaction>,
+    cfg: Res<crate::system::config::GameConfig>,
+    mut world: ResMut<WorldState>,
+    mouse: Option<ResMut<MouseLookEnabled>>,
+    mut cursor: Query<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
 ) {
     if *phase == Phase::Returning {
+        // Both the local teleport and the full map load end here. Restore
+        // saved controls after the movie, leaving ordinary map travel alone.
+        world.player.is_running = cfg.always_run;
+        if let Some(mut mode) = mouse {
+            mode.0 = cfg.mouse_look;
+        }
+        crate::mm6::game::ui::grab_cursor(&mut cursor, cfg.mouse_look);
         if let Some(text) = assets.data().text.get(Label::CheatedDeath) {
             ui.footer.set_status(text, 2., time.elapsed_secs_f64());
         }

@@ -58,22 +58,12 @@ impl Advanced {
         settings::sync_command(&mut self.draft, before, live);
     }
 
-    fn preset(&mut self, profile: Profile, original: &GameConfig) {
+    fn preset(&mut self, profile: Profile) {
         let c = &mut self.draft;
         if profile == Profile::Custom {
-            // Restore the pre-preset appearance and controls. Leave independent changes alone.
-            c.profile = profile;
-            c.lighting = original.lighting.clone();
-            c.weather = original.weather;
-            c.shadows = original.shadows;
-            c.visible_sun = original.visible_sun;
-            c.fixed_sun = original.fixed_sun;
-            c.bloom = original.bloom;
-            c.flicker = original.flicker;
-            c.mouse_look = original.mouse_look;
-            c.always_run = original.always_run;
-            c.crosshair = original.crosshair;
-            c.always_strafe = original.always_strafe;
+            if c.profile != Profile::Custom {
+                c.select_custom();
+            }
         } else {
             c.apply_profile(profile);
             c.mouse_look = profile == Profile::Modern;
@@ -121,7 +111,7 @@ fn first_launch(
     let suggested = cfg.welcome.take().unwrap_or(cfg.profile);
     let mut advanced = Advanced::new(&cfg);
     if suggested != cfg.profile {
-        advanced.preset(suggested, &cfg);
+        advanced.preset(suggested);
     }
     commands.insert_resource(advanced);
     commands.spawn((Camera2d, PrimaryEguiContext, DespawnOnExit(GameState::Welcome)));
@@ -161,7 +151,7 @@ fn show(
         vec![]
     };
     let terminal = (*state.get() == GameState::Game && cfg.console).then(|| (&mut *console, &*diagnostics));
-    match panel::draw(ctx, &mut advanced, &cfg, &pads, terminal) {
+    match panel::draw(ctx, &mut advanced, &pads, terminal) {
         panel::Outcome::Continue => return,
         panel::Outcome::Cancel => {}
         panel::Outcome::Save => {
@@ -177,7 +167,7 @@ fn show(
                 advanced.error = Some("The MM6 folder cannot be empty.".into());
                 return;
             }
-            if let Err(e) = cfg.save_choices(&advanced.draft) {
+            if let Err(e) = cfg.save_choices(&mut advanced.draft) {
                 warn!("Could not save Advanced preferences: {e}");
                 advanced.error = Some("Could not save. Check the configuration file.".into());
                 return;
@@ -213,14 +203,17 @@ fn advanced_keeps_the_existing_menu_camera() {
 
 #[test]
 fn presets_leave_independent_settings_and_cancel_leaves_original() {
-    let cfg = GameConfig::default();
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Classic);
+    cfg.mouse_look = false;
     let mut editor = Advanced::new(&cfg);
     editor.draft.debug = true;
-    editor.preset(Profile::Classic, &cfg);
+    editor.preset(Profile::Classic);
     assert!(!editor.draft.mouse_look && !editor.draft.always_run && !editor.draft.crosshair);
-    editor.preset(Profile::Modern, &cfg);
+    editor.preset(Profile::Modern);
     assert!(editor.draft.mouse_look && editor.draft.always_run);
-    editor.preset(Profile::Custom, &cfg);
-    assert_eq!(editor.draft.mouse_look, cfg.mouse_look);
+    editor.preset(Profile::Custom);
+    assert!(editor.draft.mouse_look && editor.draft.shadows);
+    assert!(!cfg.mouse_look && !cfg.shadows);
     assert!(editor.draft.debug && !cfg.debug);
 }

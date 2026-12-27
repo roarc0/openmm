@@ -640,7 +640,11 @@ pub(super) fn cmd_profile(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &
             state.push_output("Usage: profile [classic|modern|custom]".into());
             return;
         };
-        cfg.apply_profile(profile);
+        if profile == Profile::Custom && cfg.profile != profile {
+            cfg.select_custom();
+        } else {
+            cfg.apply_profile(profile);
+        }
     }
     state.push_output(format!("Profile: {:?}", cfg.profile));
 }
