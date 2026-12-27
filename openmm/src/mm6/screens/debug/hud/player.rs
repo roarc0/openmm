@@ -13,8 +13,7 @@ pub fn update_map_info_text(
         return;
     }
 
-    let map_name = world_state.map.name.to_string().to_uppercase();
-    let map_str = format!("  {}", map_name);
+    let map_str = world_state.map.name.to_string().to_uppercase();
 
     for mut text in &mut query {
         if **text != map_str {
@@ -33,11 +32,11 @@ pub fn update_player_mode_text(
     }
 
     let mode_str = if world_state.player.fly_mode {
-        "  FLY"
+        "FLY"
     } else if world_state.player.is_running {
-        "  RUN"
+        "RUN"
     } else {
-        "  WALK"
+        "WALK"
     };
 
     for mut text in &mut query {
@@ -62,12 +61,12 @@ pub fn update_position_text(
     let coords_str = if let Some(transform) = player_query.iter().next() {
         let (yaw, _, _): (f32, f32, f32) = transform.rotation.to_euler(EulerRot::YXZ);
         let spawn_str = if cfg.debug && spawn_progress.total > 0 && spawn_progress.done < spawn_progress.total {
-            format!("  SPAWN: {}/{}", spawn_progress.done, spawn_progress.total)
+            format!("  SPAWN {}/{}", spawn_progress.done, spawn_progress.total)
         } else {
             String::new()
         };
         format!(
-            "  X:{:.0}  Y:{:.0}  Z:{:.0}  YAW:{:.0}deg{}",
+            "X {:.0}   Y {:.0}   Z {:.0}   YAW {:.0}°{}",
             transform.translation.x,
             transform.translation.y,
             transform.translation.z,
@@ -75,7 +74,7 @@ pub fn update_position_text(
             spawn_str,
         )
     } else {
-        "  POS: --".to_string()
+        "POS --".to_string()
     };
 
     for mut text in &mut query {
@@ -101,7 +100,7 @@ pub fn update_tile_text(
         .and_then(|tf| prepared.terrain_at(tf.translation.x, tf.translation.z));
 
     let tileset_str = if let Some(ts) = tileset {
-        format!("  {ts}")
+        ts.to_string()
     } else {
         String::new()
     };
