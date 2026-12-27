@@ -925,3 +925,17 @@ Run `temple_shortcut_cannot_walk_out_of_the_dungeon`. Cutting across the cave be
 ## Proof pickup flags
 
 MM6.exe 0x421750, 0x421835 and 0x421932 flag items 506 and 455 during corpse searches. 0x420825 and 0x45BD37 cover world pickups. Q184 marks the Devil of Baa proof and Q185 marks Longfang's proof. Check `only_picking_up_a_proof_marks_its_quest_bit`, `six_council_objectives_share_one_party` and `longfang_proof_marks_the_quest_until_humphrey_receives_it`. Staged carrier encounters test delivery through G62 and G16, including bit removal on reload. Scripted grants, backpack transfers and failed pickups must leave these flags alone.
+
+## Temple readback
+
+Run `just route-diff live --temple target/temple-pair` on a new output directory. The optional detour adds three stops before Castle Ironfist. The exporter checks the native records for all four awards, quest state, heart count and payment. Live also checks the MM6 re-saves after writing the comparison report. Use `--temple` with compare for existing pairs.
+
+The first nine-stop run used the installed GOG MM6.exe under Proton 11 in a disposable copy and OpenMM Classic at 640×480. OpenMM started with the stock new.lod backup. MM6 started its own party at the first stop, then loaded and re-saved the other eight OpenMM snapshots. The route export preceded the D02 shortcut fix. A fresh export after the fix also passed the same state checks.
+
+Stop | Native observations | Changed scene / HUD pixels at tolerance 8
+---|---|---
+abandoned-temple | Q130 active, no heart, award 53 retained. Facing 500 became 384 after TurnDelta rounding. The OpenMM corridor is darker and its minimap reveals fewer outlines. | 89.35% / 5.37%
+spider-proof | Q130 active, one heart in the fourth pack. Monsters are visible outside the temple in both clients. During the MM6 run HP changed from 31 to 24 and 21 to 12 for members one and three. | 94.37% / 11.20%
+buford-reward | No heart, Q130 cleared, awards 42 and 53 on all four. Gold rose from 2210 to 3210 and every character gained 3000 XP. Only elapsed time differed in the compared fields. | 96.89% / 9.14%
+
+Timing and encounter rolls were not synchronized. Compare matched scene geometry, discovery bits and lighting separately. Verify exit pressure from the same outdoor actor snapshot and elapsed time before changing combat balance. This run does not establish an independent original quest playthrough.

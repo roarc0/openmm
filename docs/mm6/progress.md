@@ -23,6 +23,7 @@ SCRIPT-02 | Tested | Create CD2 object bursts with scripted speeds and collectib
 SAVE-01 | Tested | Restore a checkpoint without overwriting its source | [C06](checks.md#c06) | checkpoint_reloads_live_values_without_overwriting_source
 SAVE-02 | Tested | Write a native chest and actor in the same delta | [Actor saves](checks.md#native-actor-checkpoint) | imported_chest_and_actor_share_one_native_delta
 SAVE-03 | Open | Independently compare equipment enchantments, charges and pack locations after MM6 re-save | [Readback limits](checks.md#paired-route-comparison) | -
+SAVE-04 | Tested | Preserve Q130, the heart, awards and payouts through MM6 re-saves of the temple route | [Readback](checks.md#temple-readback) | goblinwatch_through_abandoned_temple
 TIME-01 | Tested | Preserve fractional time across calendar jumps | [Clock](checks.md#real-time-clock) | native_real_time_preserves_half_minutes_and_calendar_jumps
 QUEST-01 | Tested | Withhold the letter and block both rewards | [C07](checks.md#c07) | missing_letter_blocks_both_rewards
 QUEST-02 | Tested | Retain letter quest state through two reloads | [C07](checks.md#c07) | letter_quest_survives_two_checkpoint_loads
@@ -42,6 +43,7 @@ WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](chec
 AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery
 FIGHT-02 | Open | Match one Goblinwatch attack, interruption, recovery and return strike in both real time and turn mode | [Combat](checks.md#monster-decisions-and-initiative) | -
+FIGHT-03 | Open | Replay the temple exit under equal hostile pressure and compare incoming damage at matched time | [Exit](checks.md#temple-readback) | -
 MAGIC-01 | Tested | Learn 99 books and check mastery costs, recovery and sound data | [Spells](spells.md#player-casting) | all_spellbooks_match_native_mastery_costs_recovery_and_sounds
 MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards | [Ice Blast](checks.md#ice-blast) | ice_blast_splits_on_contact_and_only_shards_deal_damage
 MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -
@@ -50,5 +52,6 @@ UI-02 | Tested | Retain discovered Goblinwatch outlines after turning | [Discove
 UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -
 UI-04 | Open | Compare thin faces and moving doors with native outline flags at matched poses | [Discovery](checks.md#discovery-and-dropped-items) | -
 GPU-01 | Difference | Match Goblinwatch wall edges at fixed effective pose, then measure wall brightness with identical Torch Light state | [Frames](checks.md#classic-frame-review) | -
+GPU-02 | Difference | Match D02 corridor lighting and revealed minimap at the entrance | [Temple readback](checks.md#temple-readback) | -
 MEDIA-01 | Tested | Trigger hurt speech on landing after a long fall | [Feedback](checks.md#ground-pickups-and-portrait-feedback) | a_long_fall_plays_the_hurt_voice_only_on_landing
 END-01 | Staged | Remove late scripted travel and staged carriers from the victory proof | [Victory](checks.md#council-through-hive-regression) | quick_start_to_victory
