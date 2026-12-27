@@ -30,7 +30,7 @@ const SLOPE_SLIDE_SPEED: f32 = 4000.0;
 /// Sample offset for terrain gradient calculation.
 const SLOPE_SAMPLE_DIST: f32 = 32.0;
 
-fn gravity_system(
+pub(super) fn gravity_system(
     air: Option<Res<super::air::AirMagic>>,
     time: Res<Time>,
     height_map: Option<Res<TerrainHeightMap>>,

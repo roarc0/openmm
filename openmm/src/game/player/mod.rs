@@ -671,3 +671,19 @@ mod sync_tests {
         assert!((app.world().resource::<WorldState>().player.yaw - 1.0).abs() < 1e-5);
     }
 }
+
+/// Replay the normal terrain, wall, gravity and pose systems without a renderer.
+#[cfg(test)]
+pub(crate) fn walk_schedule() -> Schedule {
+    let mut schedule = Schedule::default();
+    schedule.add_systems(
+        (
+            player_movement,
+            physics::gravity_system,
+            sync_player_to_world_state,
+            crate::game::state::time::advance_game_time,
+        )
+            .chain(),
+    );
+    schedule
+}
