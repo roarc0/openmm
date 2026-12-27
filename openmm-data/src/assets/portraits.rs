@@ -84,7 +84,8 @@ fn active_frame_uses_the_timer_divided_by_eight_and_inclusive_first_frame() {
 pub fn active_frame(seconds: f64, length: usize) -> usize {
     ((seconds * 16.) as usize % length.max(1)).saturating_sub(1)
 }
-pub const FRAME_RATE: f64 = 32.;
+// 484980 and 488F50 expand a DPFT duration by eight 128 Hz ticks.
+pub const FRAME_RATE: f64 = 16.;
 /// 0x484b5c rolls one idle variation in five, after 32–287 game ticks.
 pub fn idle_delay(roll: usize) -> f64 {
     (32 + (roll & 255)) as f64 / 128.

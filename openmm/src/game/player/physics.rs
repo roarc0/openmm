@@ -14,7 +14,8 @@ impl Plugin for PhysicsPlugin {
         app.add_systems(
             Update,
             // Resolve ground contact for the new pose before next frame's landing check.
-            gravity_system
+            (gravity_system, super::fall::react)
+                .chain()
                 .after(super::PlayerInputSet)
                 .run_if(in_state(GameState::Game))
                 .run_if(crate::game::ui::is_world_mode),

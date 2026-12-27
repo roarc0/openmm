@@ -95,7 +95,7 @@ impl Interface {
         (choose(&row[..2], seed), choose(&row[3..], seed / 2))
     }
 
-    /// DPFT entries count 1/32-second ticks. A group can repeat a frame.
+    /// DPFT entries count 1/16-second ticks. A group can repeat a frame.
     pub fn frame(&self, group: u8, mut tick: u32) -> Option<u8> {
         let start = self
             .frames

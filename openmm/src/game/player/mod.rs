@@ -1,5 +1,6 @@
 //! Player systems — spawn, physics, camera, torch, and key bindings.
 pub(crate) mod air;
+mod fall;
 mod input;
 pub(crate) mod party;
 pub(crate) mod physics;
@@ -49,6 +50,7 @@ pub struct PartyTorchFill;
 pub struct PlayerCamera;
 
 #[derive(Component, Default)]
+#[require(fall::Descent)]
 pub struct PlayerPhysics {
     pub vertical_velocity: f32,
     pub on_ground: bool,

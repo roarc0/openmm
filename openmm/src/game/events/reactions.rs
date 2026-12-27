@@ -212,12 +212,27 @@ fn speech_and_face_share_the_target_and_reset() {
         [1, 1, 25, 1]
     );
     w.resource_mut::<Time>()
-        .advance_by(std::time::Duration::from_millis(130));
+        .advance_by(std::time::Duration::from_millis(260));
     app.update();
     assert_eq!(app.world().resource::<Party>().members[2].expression.index(), 26);
     app.world_mut()
         .resource_mut::<Time>()
-        .advance_by(std::time::Duration::from_millis(400));
+        .advance_by(std::time::Duration::from_millis(800));
     app.update();
     assert_eq!(app.world().resource::<Party>().members[2].expression.index(), 1);
+}
+
+#[test]
+#[ignore = "uses the installed portrait frames"]
+fn idle_glance_uses_the_native_duration_then_returns_to_neutral() {
+    let a = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut face = Track {
+        action: Some((54, 1.)),
+        idle_at: 0.,
+    };
+    let mut rng = SplitMix64::seeded();
+    let table = &a.data().interface;
+    assert_eq!(face.frame(table, 1.49, 0, &mut rng).index(), 21);
+    assert_eq!(face.frame(table, 1.5, 0, &mut rng).index(), 1);
+    assert!((1.75..3.75).contains(&face.idle_at));
 }
