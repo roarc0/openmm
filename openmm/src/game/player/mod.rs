@@ -302,6 +302,7 @@ fn explicit_map_does_not_inherit_an_unrelated_checkpoint_position() {
 }
 
 fn spawn_player(
+    controls: Option<Res<crate::game::controls::ControlSettings>>,
     world: Res<crate::game::state::WorldState>,
     current: Res<crate::game::map::CurrentMap>,
     mut commands: Commands,
@@ -382,6 +383,10 @@ fn spawn_player(
         )
     };
 
+    let turning = controls
+        .as_ref()
+        .map_or(crate::game::controls::Turning::Profile, |c| c.turning);
+    let start_yaw = turning.loaded_yaw(&cfg, start_yaw);
     info!(
         "Player spawn: pos=({:.1}, {:.1}, {:.1}) yaw={:.1}deg indoor={}",
         start_x,

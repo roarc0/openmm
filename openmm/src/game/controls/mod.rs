@@ -169,7 +169,7 @@ mod tests {
 pub(crate) struct ControlSettings {
     pub walk_sound: bool,
     pub show_damage: bool,
-    pub turn_steps: Option<u8>,
+    pub turning: Turning,
     pub voice_volume: f32,
 }
 impl Default for ControlSettings {
@@ -177,8 +177,55 @@ impl Default for ControlSettings {
         Self {
             walk_sound: true,
             show_damage: true,
-            turn_steps: None,
+            turning: Turning::Profile,
             voice_volume: 1.,
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Turning {
+    Profile,
+    Sixteen,
+    ThirtyTwo,
+    Smooth,
+}
+
+impl Turning {
+    pub fn steps(self, cfg: &crate::system::config::GameConfig) -> Option<u8> {
+        match self {
+            Self::Profile => (cfg.profile == crate::system::config::Profile::Classic).then_some(16),
+            Self::Sixteen => Some(16),
+            Self::ThirtyTwo => Some(32),
+            Self::Smooth => None,
+        }
+    }
+
+    /// MM6.exe 0x44f2fc..0x44f307 divides and multiplies by TurnDelta on load.
+    pub fn loaded_yaw(self, cfg: &crate::system::config::GameConfig, yaw: f32) -> f32 {
+        use crate::game::map::coords::{bevy_to_mm6_direction, mm6_to_bevy_yaw};
+        let Some(steps) = self.steps(cfg) else { return yaw };
+        let step = 2048 / i32::from(steps);
+        mm6_to_bevy_yaw(bevy_to_mm6_direction(yaw) / step * step)
+    }
+}
+
+#[test]
+fn loaded_heading_matches_goblinwatch_readback() {
+    use crate::{
+        game::map::coords::{bevy_to_mm6_direction, mm6_to_bevy_yaw},
+        system::config::{GameConfig, Profile},
+    };
+    let mut cfg = GameConfig::default();
+    let raw = mm6_to_bevy_yaw(1400);
+    assert_eq!(Turning::Profile.loaded_yaw(&cfg, raw), raw);
+    cfg.apply_profile(Profile::Classic);
+    for (mode, expected) in [
+        (Turning::Profile, 1280),
+        (Turning::Sixteen, 1280),
+        (Turning::ThirtyTwo, 1344),
+        (Turning::Smooth, 1400),
+    ] {
+        assert_eq!(bevy_to_mm6_direction(mode.loaded_yaw(&cfg, raw)), expected);
     }
 }

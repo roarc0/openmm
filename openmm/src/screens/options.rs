@@ -4,7 +4,11 @@ use super::{
     runtime::{RuntimeElement, ScreenLayers},
     ui_assets::UiAssets,
 };
-use crate::{assets::GameAssets, game::controls::ControlSettings, system::config::GameConfig};
+use crate::{
+    assets::GameAssets,
+    game::controls::{ControlSettings, Turning},
+    system::config::GameConfig,
+};
 use bevy::{prelude::*, window::PrimaryWindow};
 const PANEL: &str = "ingame_controls_menu";
 
@@ -47,9 +51,9 @@ fn change(id: &str, cfg: &mut GameConfig, settings: &mut ControlSettings) {
         "low" => cfg.render_scale = 0.5,
         "med" => cfg.render_scale = 0.75,
         "high" => cfg.render_scale = 1.,
-        "16x" => settings.turn_steps = Some(16),
-        "32x" => settings.turn_steps = Some(32),
-        "smoo" => settings.turn_steps = None,
+        "16x" => settings.turning = Turning::Sixteen,
+        "32x" => settings.turning = Turning::ThirtyTwo,
+        "smoo" => settings.turning = Turning::Smooth,
         "walk" => settings.walk_sound = !settings.walk_sound,
         "damage" => settings.show_damage = !settings.show_damage,
         _ => {
@@ -80,9 +84,9 @@ fn selected(id: &str, cfg: &GameConfig, settings: &ControlSettings) -> bool {
         "low" => cfg.render_scale < 0.625,
         "med" => (0.625..0.875).contains(&cfg.render_scale),
         "high" => cfg.render_scale >= 0.875,
-        "16x" => settings.turn_steps == Some(16),
-        "32x" => settings.turn_steps == Some(32),
-        "smoo" => settings.turn_steps.is_none(),
+        "16x" => settings.turning.steps(cfg) == Some(16),
+        "32x" => settings.turning.steps(cfg) == Some(32),
+        "smoo" => settings.turning.steps(cfg).is_none(),
         "walk" => settings.walk_sound,
         "damage" => settings.show_damage,
         _ => {
