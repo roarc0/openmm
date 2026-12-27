@@ -74,6 +74,9 @@ pub(super) fn spawn(
         let Some(frames) = groups.get(&item.id) else { continue };
         let [x, y, z] = item.position;
         let base = Vec3::from_array(map_position(x, y, z));
+        if let Some(&source) = scene.lights.get(&item.id) {
+            clock.add_lamp(commands, base, source);
+        }
         let frame = &frames[0];
         commands.spawn((
             Mesh3d(quad.clone()),

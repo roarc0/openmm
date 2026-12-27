@@ -38,8 +38,17 @@ pub struct Frame {
     pub luminous: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct LightSource {
+    pub radius: u16,
+    pub height: u16,
+    pub rgb: [u8; 3],
+    pub animated: bool,
+}
+
 #[derive(Default)]
 pub struct Scenery {
+    pub lights: HashMap<u16, LightSource>,
     pub groups: HashMap<u16, Vec<Frame>>,
     pub missing: Vec<String>,
 }
@@ -76,6 +85,23 @@ impl Installation {
             let index = Le::read_u16(&row[72..]) as usize;
             if index == 0 || Le::read_u16(&row[74..]) & 0x22 != 0 {
                 continue;
+            }
+            let Some(first) = frames.get(index) else {
+                scene.missing.push(format!("frame {index}"));
+                continue;
+            };
+            // Both the description and the sprite can supply a light.
+            let radius = Le::read_u16(&row[70..]).max(Le::read_u16(&first[48..]));
+            if radius > 0 {
+                scene.lights.insert(
+                    id,
+                    LightSource {
+                        radius,
+                        height: Le::read_u16(&row[66..]),
+                        rgb: [row[80], row[81], row[82]],
+                        animated: first[44] & 1 != 0,
+                    },
+                );
             }
             let mut group = Vec::new();
             for frame in frames.iter().skip(index) {
@@ -133,6 +159,7 @@ fn installed_title_and_decoration_frames() {
                 .count();
             if file.split('.').next() == Some(game.edition().first_map) {
                 assert_eq!(count, if game == Game::Mm7 { 141 } else { 731 });
+                assert!(scenery.lights.values().any(|s| s.animated && s.radius > 0));
                 assert!(scenery.groups.values().any(|frames| frames.len() > 1));
             }
             total += count;

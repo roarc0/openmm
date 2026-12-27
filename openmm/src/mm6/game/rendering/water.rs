@@ -1,11 +1,14 @@
 //! Optional forward water pass. Keep opaque terrain in the depth buffer so
 //! the shoreline and buildings can be traced without a second world camera.
-use bevy::{prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
+use bevy::prelude::*;
 
-use super::sky::{SKY_PROJECTION, SkyMaterial};
 use crate::mm6::game::map::collision::WaterMap;
 use crate::mm6::game::map::outdoor::{BspWaterMaterial, TerrainMaterial};
 use crate::mm6::game::player::PlayerCamera;
+use crate::shared::{
+    sky::{SKY_PROJECTION, SkyMaterial},
+    water::{ReflectiveWater, depth_map},
+};
 use crate::system::config::GameConfig;
 use bevy::{anti_alias::taa::TemporalAntiAliasing, core_pipeline::prepass::DepthPrepass, pbr::ScreenSpaceTransmission};
 use openmm_data::odm::{ODM_SIZE, ODM_TILE_SCALE};
@@ -21,47 +24,6 @@ impl Plugin for WaterPlugin {
     }
 }
 
-#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
-struct ReflectiveWater {
-    // Bevy binds white for None, covering the whole face of a pool or fountain.
-    #[texture(0)]
-    #[sampler(1)]
-    mask: Option<Handle<Image>>,
-    #[texture(2)]
-    #[sampler(3)]
-    sky: Handle<Image>,
-    #[uniform(4)]
-    sky_projection: Vec4,
-    #[texture(5, dimension = "2d_array")]
-    #[sampler(6)]
-    bed: Option<Handle<Image>>,
-    #[uniform(7)]
-    bed_layer: i32,
-    #[texture(8)]
-    #[sampler(9)]
-    depth: Option<Handle<Image>>,
-    #[uniform(10)]
-    map_span: f32,
-}
-
-impl Material for ReflectiveWater {
-    fn fragment_shader() -> ShaderRef {
-        "mm6/shaders/reflective_water.wesl".into()
-    }
-
-    fn reads_view_transmission_texture(&self) -> bool {
-        true
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
-    }
-}
-
 #[derive(Component)]
 struct Overlay(Entity);
 
@@ -70,52 +32,6 @@ struct OriginalPool(Handle<BspWaterMaterial>);
 
 type NewTerrain<'w, 's> =
     Query<'w, 's, (Entity, &'static Mesh3d, &'static MeshMaterial3d<TerrainMaterial>), Without<Overlay>>;
-
-/// Estimate submersion from distance to land. Shore tiles count as land.
-/// Four eight-neighbour passes reach the deep-water cutoff. Clamp at the
-/// map edge so an ocean reaching the boundary stays deep.
-fn depth_map(map: &WaterMap) -> Option<Image> {
-    use bevy::{
-        asset::RenderAssetUsages,
-        image::ImageSampler,
-        render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-    };
-    const N: usize = ODM_SIZE;
-    if map.cells.len() != N * N {
-        return None;
-    }
-    let mut field: Vec<u8> = map.cells.iter().map(|&water| if water { 255 } else { 0 }).collect();
-    let mut next = field.clone();
-    for _ in 0..4 {
-        for (i, d) in next.iter_mut().enumerate() {
-            if field[i] != 255 {
-                *d = field[i];
-                continue;
-            }
-            let (x, y) = (i % N, i / N);
-            for row in y.saturating_sub(1)..=(y + 1).min(N - 1) {
-                for col in x.saturating_sub(1)..=(x + 1).min(N - 1) {
-                    let step = if row == y || col == x { 64 } else { 91 };
-                    *d = (*d).min(field[row * N + col].saturating_add(step));
-                }
-            }
-        }
-        std::mem::swap(&mut field, &mut next);
-    }
-    let mut image = Image::new(
-        Extent3d {
-            width: N as u32,
-            height: N as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        field,
-        TextureFormat::R8Unorm,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    image.sampler = ImageSampler::linear();
-    Some(image)
-}
 
 fn water_systems() -> bevy::ecs::schedule::ScheduleConfigs<bevy::ecs::system::ScheduleSystem> {
     (
@@ -192,7 +108,9 @@ fn attach_water(
     let depth = if terrain.is_empty() {
         None
     } else {
-        map.as_deref().and_then(depth_map).map(|image| images.add(image))
+        map.as_deref()
+            .and_then(|map| depth_map(&map.cells))
+            .map(|image| images.add(image))
     };
     for (entity, mesh, handle) in &terrain {
         let Some(mut mat) = terrain_materials.get_mut(handle.id()) else {
@@ -238,7 +156,7 @@ mod tests {
             cells: vec![true; ODM_SIZE * ODM_SIZE],
         };
         map.cells[0] = false;
-        let pixels = depth_map(&map).unwrap().data.unwrap();
+        let pixels = depth_map(&map.cells).unwrap().data.unwrap();
         assert_eq!(&pixels[..5], &[0, 64, 128, 192, 255]);
         assert_eq!(pixels[ODM_SIZE + 1], 91);
         assert_eq!(pixels[ODM_SIZE - 1], 255);

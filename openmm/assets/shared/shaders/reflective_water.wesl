@@ -46,7 +46,8 @@ fn reflected_sky(p: vec3<f32>, ray: vec3<f32>, sun: vec4<f32>) -> vec3<f32> {
     let hit = offset.xz + ray.xz * (projection.x - offset.y) / max(ray.y, 0.01);
     let uv = hit * projection.y + projection.zz + globals.time * vec2(0.003, 0.001);
     let clouds = textureSampleLevel(sky, sky_sampler, uv, 0.0).rgb;
-    var color = mix(fog.base_color.rgb, clouds, smoothstep(0.0, 0.15, ray.y));
+    let sky_tint = mix(vec3(0.035, 0.055, 0.12), vec3(1.0), smoothstep(0.0, 0.25, sun.y));
+    var color = mix(fog.base_color.rgb, clouds * sky_tint, smoothstep(0.0, 0.15, ray.y));
     if sun.w > 0.5 && sun.y > 0.0 && ray.y > 0.0 {
         let alignment = clamp(dot(sun.xyz, ray), 0.0, 1.0);
         color += vec3(1.0, 0.89, 0.69) * (2.5 * pow(alignment, 850.0) + 0.16 * pow(alignment, 40.0));

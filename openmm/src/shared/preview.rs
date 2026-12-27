@@ -1,22 +1,21 @@
 //! Read-only outdoor inspection. No MM6 save, simulation, or screen systems run here.
 mod light;
 mod menu;
+mod scene;
 mod scenery;
-use super::engine;
-use super::{engine::EngineConfigPlugin, textures::*, walking::Ground, world};
+mod water;
+
+use super::{
+    engine::{self, EngineConfigPlugin},
+    sky::{self, SkyMaterial},
+    walking::Ground,
+    water::ReflectiveWater,
+    world,
+};
 use crate::system::config::GameConfig;
 use bevy::{input::mouse::AccumulatedMouseMotion, prelude::*};
-use openmm_data::games::presentation::Scenery;
-use openmm_data::{
-    games::{Installation, outdoor::Outdoor},
-    odm::ODM_SIZE,
-    terrain::{Diagonal, vertex},
-};
-use std::{
-    collections::{HashMap, HashSet},
-    error::Error,
-    path::PathBuf,
-};
+use scene::{Batch, Scene, terrain};
+use std::{collections::HashMap, path::PathBuf};
 
 #[derive(States, Clone, Copy, Debug, Hash, Eq, PartialEq)]
 enum Page {
@@ -42,108 +41,27 @@ pub(crate) fn install(app: &mut App, cfg: GameConfig, path: String) {
         })
         .add_systems(
             Update,
-            (navigate, follow_sky, scenery::update, light::update)
+            (
+                navigate,
+                toggle_legend,
+                follow_sky,
+                scenery::update,
+                light::update,
+                light::illuminate,
+            )
                 .chain()
                 .run_if(in_state(Page::Outdoor)),
         );
+    water::register(app);
+    app.add_plugins(MaterialPlugin::<SkyMaterial>::default());
     if !direct {
         menu::register(app);
     }
 }
 
-struct Scene {
-    map: Outdoor,
-    scenery: Scenery,
-    textures: HashMap<String, Image>,
-}
-impl Scene {
-    fn load(cfg: &GameConfig, root: &std::path::Path) -> Result<Self, Box<dyn Error>> {
-        if cfg.save.is_some() || cfg.editor {
-            return Err("VII and VIII support read-only outdoor maps. Remove --save and --editor.".into());
-        }
-        let game = cfg.game;
-        let source = Installation::locate(game, root)?;
-        let map = source
-            .maps()?
-            .load(cfg.map.as_deref().unwrap_or(game.edition().first_map))?;
-        let bitmaps = source.open("bitmaps")?;
-        let terrain: HashSet<_> = map.tiles.iter().map(|&id| map.textures[id as usize].as_str()).collect();
-        let mut names = terrain.clone();
-        names.insert("sky01");
-        names.extend(world::model_texture_names(&map.models));
-        let mut textures = HashMap::new();
-        let mut missing = Vec::new();
-        let bitmap = |name: &str| {
-            bitmaps
-                .member(name)
-                .and_then(|b| openmm_data::Image::try_from(b).ok())
-                .and_then(|img| img.to_image_buffer().ok())
-                .map(|img| img.into_rgba8())
-        };
-        let water = bitmap("wtrtyl");
-        for name in names {
-            if let Some(mut pixels) = bitmap(name) {
-                if terrain.contains(name)
-                    && let Some(water) = &water
-                {
-                    openmm_data::games::outdoor::fill_water(&mut pixels, water);
-                }
-                let mut image = rgba8_to_bevy_image(pixels);
-                if cfg.lighting == "enhanced" {
-                    image.sampler = repeat_linear_sampler();
-                    image = filtered_image(image);
-                } else {
-                    image.sampler = repeat_nearest_sampler();
-                }
-                textures.insert(name.to_string(), image);
-            } else {
-                missing.push(name);
-            }
-        }
-        info!(
-            "{} {} • {} models • {} bitmaps",
-            game.edition().title,
-            map.name,
-            map.models.len(),
-            textures.len()
-        );
-        if !missing.is_empty() {
-            warn!("Unavailable bitmaps: {missing:?}");
-        }
-        let scenery = source.scenery(&map.decorations, &bitmaps)?;
-        Ok(Self { map, textures, scenery })
-    }
-}
-
-#[derive(Default)]
-struct Batch {
-    positions: Vec<[f32; 3]>,
-    uvs: Vec<[f32; 2]>,
-    normals: Vec<[f32; 3]>,
-}
-
-fn terrain(map: &Outdoor, batches: &mut HashMap<String, Batch>) {
-    let point = |x: usize, y: usize| Vec3::from_array(vertex(&map.heights, x as i32, y as i32));
-    for y in 0..ODM_SIZE - 1 {
-        for x in 0..ODM_SIZE - 1 {
-            let name = &map.textures[map.tiles[y * ODM_SIZE + x] as usize];
-            let batch = batches.entry(name.clone()).or_default();
-            let corners = [point(x, y), point(x + 1, y), point(x, y + 1), point(x + 1, y + 1)];
-            let coords = [[0., 0.], [1., 0.], [0., 1.], [1., 1.]];
-            for [a, b, c] in Diagonal::TopLeft.triangles() {
-                let normal = (corners[b] - corners[a]).cross(corners[c] - corners[a]).normalize();
-                for i in [a, b, c] {
-                    batch.positions.push(corners[i].to_array());
-                    batch.uvs.push(coords[i]);
-                    batch.normals.push(normal.to_array());
-                }
-            }
-        }
-    }
-}
-
 #[derive(Component)]
 struct Viewer {
+    shore: Option<Transform>,
     overview: Transform,
     start: Option<Transform>,
     flying: bool,
@@ -152,17 +70,42 @@ struct Viewer {
 
 #[derive(Component)]
 struct Controls;
+
+#[derive(Component)]
+struct Legend;
+fn toggle_legend(keys: Res<ButtonInput<KeyCode>>, mut legends: Query<&mut Visibility, With<Legend>>) {
+    if keys.just_pressed(KeyCode::KeyH) {
+        for mut visibility in &mut legends {
+            visibility.toggle_inherited_hidden();
+        }
+    }
+}
 const WALK: &str = "Walk   WASD move | Shift run | F fly | Home reset | Esc";
 const FLY: &str = "Fly   WASD move | Q/E height | Shift fast | F land | Home | Esc";
 const BLOCKED: &str = "Cannot land here. Fly over solid ground and press F.";
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct SceneAssets<'w> {
+    meshes: ResMut<'w, Assets<Mesh>>,
+    images: ResMut<'w, Assets<Image>>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+    skies: ResMut<'w, Assets<SkyMaterial>>,
+    surfaces: ResMut<'w, Assets<water::Surface>>,
+    reflections: ResMut<'w, Assets<ReflectiveWater>>,
+}
 
 fn setup(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     root: Res<PreviewRoot>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    SceneAssets {
+        mut meshes,
+        mut images,
+        mut materials,
+        mut skies,
+        mut surfaces,
+        mut reflections,
+    }: SceneAssets,
     mut windows: Query<&mut Window>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -170,7 +113,9 @@ fn setup(
         map,
         mut textures,
         scenery,
-    } = match Scene::load(&cfg, &root.0) {
+        sky,
+        mut water,
+    } = match Scene::load(&cfg, &root.0, &mut images) {
         Ok(scene) => scene,
         Err(e) => {
             error!("Cannot open {}: {e}", cfg.game.edition().title);
@@ -235,15 +180,40 @@ fn setup(
             cull_mode: None,
             ..default()
         };
+        let mesh = meshes.add(mesh);
+        if let Some(mask) = water.mask(&name, &mut images) {
+            match &water.mode {
+                Some(water::Mode::Animated(anim)) => {
+                    let handle = surfaces.add(water::Surface {
+                        base: material,
+                        extension: anim.waves(mask),
+                    });
+                    if !clock.enhanced {
+                        clock.water.push(handle.clone());
+                    }
+                    commands.spawn((DespawnOnExit(Page::Outdoor), Mesh3d(mesh), MeshMaterial3d(handle)));
+                    continue;
+                }
+                Some(water::Mode::Reflective(template)) => {
+                    let surface = reflections.add(ReflectiveWater {
+                        mask,
+                        ..template.clone()
+                    });
+                    commands.spawn((
+                        DespawnOnExit(Page::Outdoor),
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(surface),
+                        bevy::light::NotShadowCaster,
+                    ));
+                }
+                None => {}
+            }
+        }
         let material = materials.add(material);
         if !clock.enhanced {
             clock.tint.push(material.clone());
         }
-        commands.spawn((
-            DespawnOnExit(Page::Outdoor),
-            Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(material),
-        ));
+        commands.spawn((DespawnOnExit(Page::Outdoor), Mesh3d(mesh), MeshMaterial3d(material)));
     }
     let mut areas = std::collections::BTreeMap::new();
     for model in &map.models {
@@ -260,26 +230,52 @@ fn setup(
         .map(|(pos, n)| *pos / (*n as f32))
         .unwrap_or_default();
     let overview = Transform::from_translation(target + Vec3::new(-2100., 2070., 4200.)).looking_at(target, Vec3::Y);
-    if let Some(sky) = textures.remove("sky01") {
-        let material = materials.add(StandardMaterial {
-            base_color_texture: Some(images.add(sky)),
-            unlit: true,
-            cull_mode: None,
-            ..default()
-        });
-        clock.tint.push(material.clone());
-        commands.spawn((
-            Mesh3d(meshes.add(super::sky::build_sky_plane(140000., 6.))),
-            MeshMaterial3d(material),
+    if let Some(sky_texture) = sky {
+        let mut entity = commands.spawn((
+            Mesh3d(meshes.add(sky::build_sky_plane(sky::SKY_SIZE, sky::SKY_UV_REPEAT))),
             bevy::light::NotShadowCaster,
             bevy::light::NotShadowReceiver,
             DespawnOnExit(Page::Outdoor),
             Sky,
         ));
+        if clock.enhanced {
+            let handle = skies.add(SkyMaterial {
+                sky_texture,
+                atmosphere: Vec4::Y,
+                moon: Vec4::ZERO,
+                sky_top: Vec4::ZERO,
+                horizon: Vec4::ZERO,
+            });
+            clock.sky = Some(handle.clone());
+            entity.insert(MeshMaterial3d(handle));
+        } else {
+            let material = materials.add(StandardMaterial {
+                base_color_texture: Some(sky_texture),
+                unlit: true,
+                cull_mode: None,
+                ..default()
+            });
+            clock.tint.push(material.clone());
+            entity.insert(MeshMaterial3d(material));
+        }
     }
     commands.insert_resource(clock);
+    let shore = water::shoreline(
+        &map,
+        &water.surface,
+        map.party_start
+            .map(|p| {
+                let [x, y, z] = p.position;
+                Vec3::from_array(super::coords::map_position(x, y, z))
+            })
+            .unwrap_or(target),
+    );
+    let beach = if shore.is_some() { " | B shore" } else { "" };
     let toggle = if cfg.fixed_sun { "" } else { " | T day/night" };
-    let label = format!("{title}   [{}]\nRight-drag or arrows to look{toggle}", map.file);
+    let label = format!(
+        "{title}   [{}]\nRight-drag or arrows to look{toggle}{beach} | H hide",
+        map.file
+    );
     let marker = map.party_start;
     let ground = Ground::new(map);
     let start = marker.and_then(|m| ground.start(m));
@@ -308,14 +304,24 @@ fn setup(
         },
         home,
         Viewer {
+            shore,
             overview,
             start,
             flying,
             fall: 0.,
         },
     ));
+    if matches!(water.mode, Some(water::Mode::Reflective(_))) {
+        camera.insert((
+            bevy::pbr::ScreenSpaceTransmission::default(),
+            bevy::core_pipeline::prepass::DepthPrepass,
+        ));
+    }
     if let Some(fxaa) = engine::camera_fxaa(&cfg) {
         camera.insert(fxaa);
+    }
+    if let Some(taa) = engine::camera_taa(&cfg) {
+        camera.insert(taa);
     }
     if let Some(smaa) = engine::camera_smaa(&cfg) {
         camera.insert(smaa);
@@ -323,6 +329,7 @@ fn setup(
     commands
         .spawn((
             DespawnOnExit(Page::Outdoor),
+            Legend,
             Node {
                 position_type: PositionType::Absolute,
                 flex_direction: FlexDirection::Column,
@@ -386,6 +393,16 @@ fn navigate(
         return;
     };
     for (mut camera, mut viewer) in &mut cameras {
+        if keys.just_pressed(KeyCode::KeyB)
+            && let Some(view) = viewer.shore
+        {
+            *camera = view;
+            viewer.flying = true;
+            viewer.fall = 0.;
+            for mut text in &mut controls {
+                **text = FLY.into();
+            }
+        }
         let reset = keys.just_pressed(KeyCode::Home);
         if reset || keys.just_pressed(KeyCode::KeyF) {
             let mut blocked = false;

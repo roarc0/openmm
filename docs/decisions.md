@@ -66,6 +66,15 @@ title layout reader and load their own button art from the selected installation
 This keeps the preview independent of VI gameplay and the editor. Revisit
 the schema when more screens need shared controls. See the [menu checks](mm6/checks.md#openmm-outdoor-previews).
 
+## D12 · Share shader code and keep water assets edition-specific
+
+**Adopted.** `assets/shared/shaders` holds shader programs used by multiple
+games. The preview loads each edition's `shaders/water.ron` to choose the
+bitmap names and playback rate. VII uses the keyed hardware shoreline instead
+of the baked blue coast. VIII has keyed shore textures under the standard names.
+Terrain tiles and masks clamp at their edges. Models and repeating waves wrap.
+VI retains its padded terrain atlas. See the [shoreline checks](mm6/checks.md#openmm-outdoor-previews).
+
 ## New decision template
 
 Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

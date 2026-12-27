@@ -30,7 +30,7 @@ The Cargo workspace contains three crates.
 - **`openmm-data`** — Game-specific maps, models, tables, palettes, images and saves, independent of the engine
 - **`openmm`** — Bevy 0.20 game engine application
   - `lib.rs` selects one runtime. Keep gameplay in `mm6/`, `mm7/` or `mm8/`. VII and VIII install the title menu and outdoor preview.
-  - Keep edition assets under `openmm/assets/mm6/`, `mm7/` and `mm8/`. Each has its own `screens/menu.ron`.
+  - Keep edition assets under `openmm/assets/mm6/`, `mm7/` and `mm8/`. Each has its own `screens/menu.ron`. Shared shader programs live under `openmm/assets/shared/shaders/`.
   - `shared/` holds engine setup, image sampling, sky geometry and the outdoor preview. Keep it independent of game modules.
   - `shared/world.rs` prepares terrain and textured meshes. Keep actor spawning, event bindings and collision rules in the game runtime.
   - `openmm-data/src/games/mm6/tables/` owns VI startup tables. The shared map catalog reads only common fields from each edition's table archive.

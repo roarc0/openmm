@@ -3,8 +3,6 @@ use bevy::{
     camera::visibility::NoFrustumCulling,
     light::{NotShadowCaster, NotShadowReceiver},
     prelude::*,
-    render::render_resource::AsBindGroup,
-    shader::ShaderRef,
 };
 
 use crate::mm6::GameState;
@@ -12,36 +10,6 @@ use crate::mm6::assets::GameAssets;
 use crate::mm6::game::InGame;
 use crate::mm6::game::map::{is_indoor, is_outdoor};
 use crate::mm6::prepare::loading::PreparedWorld;
-
-/// Custom unlit material for the sky with time-scrolling UVs.
-#[derive(Asset, AsBindGroup, TypePath, Debug, Clone)]
-pub struct SkyMaterial {
-    #[uniform(0)]
-    pub atmosphere: Vec4,
-    #[uniform(3)]
-    pub moon: Vec4,
-    #[uniform(4)]
-    pub sky_top: Vec4,
-    #[uniform(5)]
-    pub horizon: Vec4,
-    #[texture(1)]
-    #[sampler(2)]
-    pub sky_texture: Handle<Image>,
-}
-
-impl Material for SkyMaterial {
-    fn vertex_shader() -> ShaderRef {
-        "mm6/shaders/sky.wesl".into()
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        "mm6/shaders/sky.wesl".into()
-    }
-
-    fn alpha_mode(&self) -> AlphaMode {
-        AlphaMode::Blend
-    }
-}
 
 pub struct SkyPlugin;
 
@@ -128,14 +96,6 @@ fn spawn_sky(
         InGame,
     ));
 }
-
-/// Height, UV scale and center UV for intersecting the sky plane in reflections.
-pub(super) const SKY_PROJECTION: Vec4 = Vec4::new(
-    SKY_HEIGHT_ABOVE_CAMERA,
-    SKY_UV_REPEAT / SKY_SIZE,
-    SKY_UV_REPEAT * 0.5,
-    0.0,
-);
 
 /// Update the clear color (sky background) based on time of day.
 /// Outdoor only — gated by `run_if` on `PreparedIndoorWorld` absence.
@@ -260,22 +220,6 @@ fn weather_updates_a_paused_camera_and_restores_configured_range() {
             assert_eq!((start, end), (cfg.fog_start, cfg.fog_end));
         }
     }
-}
-
-/// An artistic orbit, full at the epoch, one lunation per MM6 month.
-/// xyz aims the disc across the sky. w is the phase angle in radians.
-fn moon_sample(minutes: u64) -> Vec4 {
-    use openmm_data::utils::time::{DAYS_PER_MONTH, MINS_PER_DAY};
-    use std::f32::consts::TAU;
-    let month = MINS_PER_DAY * DAYS_PER_MONTH;
-    let phase = TAU * (minutes % month) as f32 / month as f32;
-    let hour_angle = TAU * (minutes % MINS_PER_DAY) as f32 / MINS_PER_DAY as f32;
-    let (east, alt) = hour_angle.sin_cos();
-    let axis = Vec3::new(-0.81, 0., -0.59);
-    let tangent = Vec3::new(-axis.z, 0., axis.x);
-    (axis * 0.88 + tangent * east + Vec3::Y * alt * 0.47)
-        .normalize()
-        .extend(phase)
 }
 
 #[test]

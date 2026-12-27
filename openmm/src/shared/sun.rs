@@ -66,3 +66,9 @@ pub fn sprite_tint_from_time(tod: f32) -> Color {
 
     Color::srgb(r, g, b)
 }
+
+pub(crate) fn flame_variation(frame: u64, phase: f32, rate: f32) -> f32 {
+    // Integer flame rates and hundredth harmonics repeat every 100 seconds.
+    let t = (frame % 1600) as f32 * std::f32::consts::TAU / 16. * rate;
+    0.065 * (t + phase).sin() + 0.035 * (t * 1.73 + phase * 2.).sin() + 0.025 * (t * 0.43 - phase).sin()
+}

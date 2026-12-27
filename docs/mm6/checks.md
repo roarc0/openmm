@@ -817,6 +817,23 @@ and all five VII archives use classic container layouts.
 
 ## OpenMM outdoor previews
 
+**Terrain and water.** In VII and VIII, use `--map out01 --profile modern --reflective-water --antialiasing off`.
+Press B for a shoreline view, H to hide controls and T to check night.
+Compare with `--profile classic` for the installed water sequence.
+`tile_edges_clamp_and_building_textures_repeat` checks both sampling modes.
+`installed_islands_keep_shore_masks_aligned_in_both_profiles` checks the
+water material choice and matching texture and mask sizes and addressing.
+Scripted 640 × 480 captures on Emerald Island and Dagger Wound Island
+showed no straight seams across the sampled Modern shorelines with reflective
+water enabled and AA off, FXAA, SMAA, TAA or 2×, 4× and 8× MSAA. The camera
+used the same B viewpoint in each run. These checks cover selected views.
+The animation rate of eight frames per second is a preview setting and has
+not been timed against the original executables.
+
+**VI smoke check.** Scripted Quick Start reached New Sorpigal with Modern
+lighting and reflective water enabled after sharing the shaders. The startup
+view checks sky, terrain and HUD. It does not show the VI coast.
+
 `menus_cover_all_actions_and_match_installed_art` checks each preview menu
 against the installed title artwork. `installed_title_and_decoration_frames`
 resolves outdoor decoration frames from the English GOG installations.

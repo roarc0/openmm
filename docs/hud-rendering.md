@@ -209,7 +209,7 @@ The mode toggle updates both `StandardMaterial` (models) and `TerrainMaterial` (
 
 ## Sky
 
-- Large flat quad above the camera rendered with custom `SkyMaterial` (WESL shader `shaders/sky.wesl`) with time-scrolling UVs
+- Large flat quad above the camera rendered with custom `SkyMaterial` (WESL shader `shared/shaders/sky.wesl`) with time-scrolling UVs
 - The vertex shader centers the quad on the camera. The CPU leaves the mesh transform unchanged.
 - Indoor maps skip the sky dome and set `ClearColor = BLACK`
 - Sky texture name from `Odm.sky_texture`; falls back to `"plansky1"` if empty or missing
@@ -222,7 +222,7 @@ The mode toggle updates both `StandardMaterial` (models) and `TerrainMaterial` (
 - `water_texture` — animated water
 - `water_mask` — R8 image, white = water pixel
 
-The WESL shader (`shaders/water.wesl`) replaces cyan marker pixels in the terrain atlas with animated water.
+The WESL shader (`mm6/shaders/water.wesl`) replaces cyan marker pixels in the terrain atlas with animated water.
 
 Water mask uses **nearest** filtering to keep cell boundaries sharp even when the terrain atlas uses linear filtering.
 
@@ -238,7 +238,7 @@ when required by another effect. The reflection preference remains saved.
 The outdoor camera enables a depth prepass and one scene color copy through
 Bevy’s screen-space transmission pass.
 
-`shaders/reflective_water.wesl` traces rippled reflection rays through the depth
+`shared/shaders/reflective_water.wesl` traces rippled reflection rays through the depth
 buffer and blends hits with the moving sky plane and sun. Only visible opaque
 geometry can appear in the scene reflection. Misses and screen edges fade to
 the sky. Indoor maps, collision and water movement rules are unchanged.

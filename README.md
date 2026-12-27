@@ -168,9 +168,13 @@ Use `--map` to skip the title and exit directly with Esc.
 
 Choose **Classic** or **Modern** in the lower left for this session, or
 launch with `--profile modern`. Modern adds filtered textures, directional
-lighting, configurable shadows and weather haze. Both profiles show animated
-scenery and a day/night cycle. Press T to switch between noon and midnight
-unless the sun is fixed.
+lighting, configurable shadows, flickering lights and weather haze. Both
+profiles show animated scenery, water and a day/night cycle. Open **Settings**
+on the title screen to adjust the preview. Check **Reflections** for ripples,
+reflections and a visible bed in shallow water.
+
+Press T to switch between noon and midnight unless the sun is fixed. B flies
+to a nearby shoreline on maps with open water. H hides or restores the controls.
 
 Start on foot at Party Start or in the air if no safe start is available.
 Walk with WASD, hold Shift to run, and right-drag or use the arrow keys to
@@ -242,6 +246,9 @@ Try `--profile modern --weather overcast` for one run.
 
 Enable **Reflective water** on the welcome screen, set `reflective_water = true` in `openmm.toml`, or try it for one run with
 `./target/release/openmm --map oute3 --reflective-water`.
+
+In VII and VIII, try `just run --game 7 --profile modern --reflective-water`
+or change the game number to 8. The title menu also exposes **Reflections**.
 
 Modern and Custom can reflect the sky, sun and visible scenery in outdoor water, pools and fountains. Classic always uses the animated water tile and remembers the preference for switching back.
 Reflections fade to sky near screen edges. This adds GPU work and is off by default.

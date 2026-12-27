@@ -1,5 +1,6 @@
 //! Water tile mipmaps and terrain atlas masks.
-use bevy::{asset::RenderAssetUsages, prelude::*};
+use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
+use openmm_data::odm::ODM_SIZE;
 pub(crate) fn water_mask_image(mask: image::DynamicImage) -> Image {
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     // Image::from_dynamic expands grayscale to RGBA. Both water passes only sample red.
@@ -100,4 +101,91 @@ fn water_keeps_native_tile_and_complete_mip_chain() {
     let bytes = water.data.unwrap();
     assert_eq!(&bytes[..tile.len()], tile.as_raw());
     assert_eq!(bytes.len(), (32 + 8 + 2 + 1) * 4);
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+pub(crate) struct ReflectiveWater {
+    // Bevy binds white for None, covering the whole face of a pool or fountain.
+    #[texture(0)]
+    #[sampler(1)]
+    pub mask: Option<Handle<Image>>,
+    #[texture(2)]
+    #[sampler(3)]
+    pub sky: Handle<Image>,
+    #[uniform(4)]
+    pub sky_projection: Vec4,
+    #[texture(5, dimension = "2d_array")]
+    #[sampler(6)]
+    pub bed: Option<Handle<Image>>,
+    #[uniform(7)]
+    pub bed_layer: i32,
+    #[texture(8)]
+    #[sampler(9)]
+    pub depth: Option<Handle<Image>>,
+    #[uniform(10)]
+    pub map_span: f32,
+}
+
+impl Material for ReflectiveWater {
+    fn fragment_shader() -> ShaderRef {
+        "shared/shaders/reflective_water.wesl".into()
+    }
+
+    fn reads_view_transmission_texture(&self) -> bool {
+        true
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+/// Estimate submersion from distance to land. Shore tiles count as land.
+/// Four eight-neighbour passes reach the deep-water cutoff. Clamp at the
+/// map edge so an ocean reaching the boundary stays deep.
+pub(crate) fn depth_map(cells: &[bool]) -> Option<Image> {
+    use bevy::{
+        asset::RenderAssetUsages,
+        image::ImageSampler,
+        render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    };
+    const N: usize = ODM_SIZE;
+    if cells.len() != N * N {
+        return None;
+    }
+    let mut field: Vec<u8> = cells.iter().map(|&water| if water { 255 } else { 0 }).collect();
+    let mut next = field.clone();
+    for _ in 0..4 {
+        for (i, d) in next.iter_mut().enumerate() {
+            if field[i] != 255 {
+                *d = field[i];
+                continue;
+            }
+            let (x, y) = (i % N, i / N);
+            for row in y.saturating_sub(1)..=(y + 1).min(N - 1) {
+                for col in x.saturating_sub(1)..=(x + 1).min(N - 1) {
+                    let step = if row == y || col == x { 64 } else { 91 };
+                    *d = (*d).min(field[row * N + col].saturating_add(step));
+                }
+            }
+        }
+        std::mem::swap(&mut field, &mut next);
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width: N as u32,
+            height: N as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        field,
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::linear();
+    Some(image)
 }

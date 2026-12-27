@@ -1,0 +1,7 @@
+(
+    surface: "wtrtyl",
+    // Software shores have baked blue water. Use the keyed hardware set.
+    shoreline: Some(("wtrdr", "hwtrdr")),
+    frames: ["hdwtr000", "hdwtr001", "hdwtr002", "hdwtr003", "hdwtr004", "hdwtr005", "hdwtr006", "hdwtr007"],
+    frames_per_second: 8.0,
+)

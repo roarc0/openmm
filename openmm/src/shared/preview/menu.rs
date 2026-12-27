@@ -1,6 +1,6 @@
 //! Native title screens for the two outdoor viewers.
 use super::{Page, PreviewRoot};
-use crate::system::config::{GameConfig, Profile};
+use crate::system::config::{GameConfig, Profile, Weather};
 use bevy::prelude::*;
 use bevy_egui::{
     EguiContexts, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, PrimaryEguiContext,
@@ -38,6 +38,7 @@ struct Menu {
 #[derive(Copy, Clone)]
 enum Panel {
     Maps,
+    Settings,
     Credits,
 }
 #[derive(serde::Deserialize)]
@@ -161,6 +162,7 @@ fn draw(
         let mut close = key(egui::Key::Escape);
         let heading = match page {
             Panel::Maps => "Load outdoor map",
+            Panel::Settings => "Outdoor settings",
             Panel::Credits => "Credits",
         };
         egui::Window::new(heading)
@@ -176,6 +178,7 @@ fn draw(
                 egui::ScrollArea::vertical()
                     .max_height(rect.height() * 0.58)
                     .show(ui, |ui| match page {
+                        Panel::Settings => settings(ui, &mut cfg),
                         Panel::Maps => {
                             for (file, name) in &art.maps {
                                 if ui.selectable_label(false, format!("{name}    {file}")).clicked() {
@@ -253,6 +256,13 @@ fn draw(
                                     cfg.apply_profile(profile);
                                 }
                             }
+                            if ui.button("Settings").clicked() {
+                                *panel = Some(Panel::Settings);
+                            }
+                            if cfg.profile != Profile::Classic {
+                                ui.checkbox(&mut cfg.reflective_water, "Reflections")
+                                    .on_hover_text("Ripples, shoreline depth and screen-space reflections");
+                            }
                         });
                     });
             });
@@ -260,6 +270,37 @@ fn draw(
     if let Some(map) = launch {
         cfg.map = Some(map);
         next.set(Page::Outdoor);
+    }
+}
+
+fn settings(ui: &mut egui::Ui, cfg: &mut GameConfig) {
+    ui.label("Changes apply to this session.");
+    ui.separator();
+    let mut enhanced = cfg.lighting == "enhanced";
+    let mut changed = ui.checkbox(&mut enhanced, "Dynamic lighting").changed();
+    if changed {
+        cfg.lighting = if enhanced { "enhanced" } else { "classic" }.into();
+    }
+    changed |= ui.checkbox(&mut cfg.fixed_sun, "Keep the sun at noon").changed();
+    ui.add_enabled_ui(enhanced, |ui| {
+        changed |= ui.checkbox(&mut cfg.visible_sun, "Show sun").changed();
+        changed |= ui.checkbox(&mut cfg.shadows, "Sun shadows").changed();
+        changed |= ui.checkbox(&mut cfg.flicker, "Flickering lights").changed();
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Weather");
+            for w in [Weather::Auto, Weather::Clear, Weather::Overcast, Weather::Fog] {
+                changed |= ui.selectable_value(&mut cfg.weather, w, format!("{w:?}")).changed();
+            }
+        });
+    });
+    if changed {
+        cfg.profile = Profile::Custom;
+    }
+    ui.separator();
+    if cfg.profile == Profile::Classic {
+        ui.label("Classic uses animated water. Select Modern to enable reflections.");
+    } else {
+        ui.checkbox(&mut cfg.reflective_water, "Reflective water");
     }
 }
 

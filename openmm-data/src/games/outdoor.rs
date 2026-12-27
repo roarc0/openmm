@@ -263,21 +263,33 @@ mod tests {
 
 /// MM7/8 shoreline tiles key water with magenta. Resolve before generating filtered levels.
 pub fn fill_water(tile: &mut image::RgbaImage, water: &image::RgbaImage) {
+    fill_water_mask(tile, water);
+}
+
+/// Preserve a mask only for tiles with a keyed shoreline. The filled bitmap
+/// remains usable as a static fallback when the animation is unavailable.
+pub fn fill_water_mask(tile: &mut image::RgbaImage, water: &image::RgbaImage) -> Option<image::GrayImage> {
+    let size = tile.dimensions();
+    let mut mask = None;
     let (w, h) = water.dimensions();
     if w == 0 || h == 0 {
-        return;
+        return None;
     }
     for (x, y, pixel) in tile.enumerate_pixels_mut() {
         if pixel[0] > 230 && pixel[1] < 26 && pixel[2] > 230 {
             *pixel = *water.get_pixel(x % w, y % h);
+            mask.get_or_insert_with(|| image::GrayImage::new(size.0, size.1))
+                .put_pixel(x, y, image::Luma([255]));
         }
     }
+    mask
 }
 
 #[test]
 fn shoreline_uses_native_water_only_for_keyed_pixels() {
     let mut tile = image::RgbaImage::from_raw(2, 1, vec![255, 0, 255, 255, 36, 64, 88, 255]).unwrap();
     let water = image::RgbaImage::from_pixel(1, 1, image::Rgba([1, 2, 3, 255]));
-    fill_water(&mut tile, &water);
+    assert_eq!(fill_water_mask(&mut tile, &water).unwrap().as_raw(), &[255, 0]);
+    assert!(fill_water_mask(&mut tile, &water).is_none());
     assert_eq!(tile.as_raw(), &[1, 2, 3, 255, 36, 64, 88, 255]);
 }

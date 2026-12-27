@@ -1,5 +1,6 @@
 //! Low-frequency intensity animation for existing lights. No extra light sources.
 use crate::mm6::{game::state::GameTime, system::config::GameConfig};
+use crate::shared::sun::flame_variation as variation;
 use bevy::prelude::*;
 use openmm_data::utils::time::TICKS_PER_MINUTE;
 
@@ -25,12 +26,6 @@ impl Flame {
 // One game minute lasts a second. Sample at 16 Hz and pause with the clock.
 pub(super) fn sample(clock: &GameTime) -> u64 {
     clock.ticks() / (TICKS_PER_MINUTE / 16)
-}
-
-fn variation(frame: u64, phase: f32, rate: f32) -> f32 {
-    // Integer flame rates and hundredth harmonics repeat every 100 seconds.
-    let t = (frame % 1600) as f32 * std::f32::consts::TAU / 16. * rate;
-    0.065 * (t + phase).sin() + 0.035 * (t * 1.73 + phase * 2.).sin() + 0.025 * (t * 0.43 - phase).sin()
 }
 
 pub(crate) fn party_factor(clock: &GameTime) -> f32 {
