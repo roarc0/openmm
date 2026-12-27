@@ -74,6 +74,7 @@ pub(super) fn sort_by_distance_mm6<T>(
 /// Uses a time budget to avoid spending too long per frame.
 pub(super) fn lazy_spawn(
     mut commands: Commands,
+    state: Res<State<crate::GameState>>,
     pending: Option<ResMut<PendingSpawns>>,
     prepared: Res<PreparedWorld>,
     game_assets: Res<GameAssets>,
@@ -159,7 +160,7 @@ pub(super) fn lazy_spawn(
             {
                 spawned += 1;
             }
-            if dec.sound_id > 0 {
+            if dec.sound_id > 0 && *state.get() == crate::GameState::Game {
                 sound_events.try_write(crate::game::sound::effects::PlaySoundEvent {
                     sound_id: dec.sound_id as u32,
                     position: dec_pos,
@@ -202,6 +203,58 @@ pub(super) fn lazy_spawn(
     progress.done = p.idx;
 
     if p.idx >= bb_len + actor_len + monster_len {
+        if *state.get() == crate::GameState::Loading {
+            let cache = std::mem::take(&mut p.sprite_cache);
+            commands.queue(move |world: &mut World| {
+                if let Some(mut load) = world.get_resource_mut::<crate::prepare::loading::prefetch::GridLoad>() {
+                    load.recycle(cache);
+                }
+            });
+        }
+        if cfg.streaming() {
+            commands.queue(super::continent::prepare_scenery);
+        }
         commands.remove_resource::<PendingSpawns>();
     }
+}
+
+/// Only generated slots are replaced when the encounter calendar rolls over.
+pub(super) fn refill(
+    mut commands: Commands,
+    save: Res<crate::game::save::ActiveSave>,
+    current: Res<crate::game::map::CurrentMap>,
+    game: Res<GameAssets>,
+    prepared: Res<PreparedWorld>,
+    root: Res<super::continent::Root>,
+    actors: Query<(Entity, &crate::game::save::actors::Origin)>,
+    mut progress: ResMut<SpawnProgress>,
+) {
+    let Ok(monsters) = openmm_data::assets::Monsters::load_seeded(
+        game.assets(),
+        &current.0.to_string(),
+        game.data(),
+        save.spawn_seed(&current.0),
+    ) else {
+        return;
+    };
+    for (id, origin) in &actors {
+        if matches!(origin, crate::game::save::actors::Origin::Generated(_)) {
+            commands.entity(id).despawn();
+        }
+    }
+    progress.done = 0;
+    progress.total = monsters.entries().len();
+    commands.insert_resource(PendingSpawns {
+        billboard_order: Vec::new(),
+        actor_order: Vec::new(),
+        idx: 0,
+        frames_elapsed: 0,
+        sprite_cache: prepared.sprite_cache.clone(),
+        dec_sprite_cache: default(),
+        decorations: openmm_data::assets::Decorations::empty(),
+        actors: None,
+        monster_order: (0..progress.total).collect(),
+        monsters: Some(monsters),
+        terrain_entity: root.0,
+    });
 }

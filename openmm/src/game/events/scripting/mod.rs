@@ -91,3 +91,25 @@ pub(crate) fn trap_timer(world: &mut World) {
     world.resource_mut::<crate::game::state::GameTime>().advance_hours(24.);
     world.run_system_once(timers::update).unwrap();
 }
+
+/// Outdoor borders retain the game state, so run just the map lifecycle.
+pub(crate) fn leave_outdoor(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce;
+    world.run_system_once(timers::leave).unwrap();
+    world.resource_mut::<EventQueue>().clear();
+}
+
+pub(crate) fn enter_outdoor(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce;
+    world.run_system_once(decorations::initialize).unwrap();
+    world.run_system_once(summons::reset).unwrap();
+    world.run_system_once(timers::register).unwrap();
+    world.run_system_once(dispatch::dispatch_on_map_reload).unwrap();
+}
+
+#[cfg(test)]
+pub(crate) fn init_map_test(world: &mut World) {
+    world.init_resource::<EventQueue>();
+    world.init_resource::<summons::Cursor>();
+    world.init_resource::<timers::MapTimers>();
+}

@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 
 use crate::game::optional::OptionalWrite;
-use crate::game::sprites::material::SpriteMaterial;
+
 use crate::prepare::loading::PreparedWorld;
 
 use super::bsp;
@@ -20,7 +20,7 @@ pub(super) fn spawn_world(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    _sprite_materials: Option<ResMut<Assets<SpriteMaterial>>>,
+    state: Res<State<crate::GameState>>,
     mut terrain_materials: Option<ResMut<Assets<spawn_terrain::TerrainMaterial>>>,
     mut bsp_water_materials: Option<ResMut<Assets<super::bsp_water::BspWaterMaterial>>>,
     mut prepared: ResMut<PreparedWorld>,
@@ -37,7 +37,10 @@ pub(super) fn spawn_world(
         &mut meshes,
         &mut materials,
         terrain_materials.as_deref_mut(),
-        prepared.terrain_mesh.clone(),
+        std::mem::replace(
+            &mut prepared.terrain_mesh,
+            Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, default()),
+        ),
         terrain_tex_handle,
         extension,
     );
@@ -56,10 +59,13 @@ pub(super) fn spawn_world(
     let player_spawn = active_save.spawn_position;
     let orders = compute_all_sprites_spawns(prepared, player_spawn);
 
-    music_events.try_write(crate::game::sound::music::PlayMusicEvent {
-        track: prepared.music_track,
-        volume: cfg.music_volume,
-    });
+    commands.insert_resource(super::continent::Root(terrain_entity_id));
+    if *state.get() == crate::GameState::Game {
+        music_events.try_write(crate::game::sound::music::PlayMusicEvent {
+            track: prepared.music_track,
+            volume: cfg.music_volume,
+        });
+    }
 
     let total = orders.billboard.len() + orders.actor.len() + orders.monster.len();
     commands.insert_resource(SpawnProgress { total, done: 0 });
@@ -68,8 +74,8 @@ pub(super) fn spawn_world(
         actor_order: orders.actor,
         idx: 0,
         frames_elapsed: 0,
-        sprite_cache: prepared.sprite_cache.clone(),
-        dec_sprite_cache: prepared.dec_sprite_cache.clone(),
+        sprite_cache: std::mem::take(&mut prepared.sprite_cache),
+        dec_sprite_cache: std::mem::take(&mut prepared.dec_sprite_cache),
         decorations: prepared.decorations.clone(),
         actors: prepared.resolved_actors.take(),
         monsters: prepared.resolved_monsters.take(),

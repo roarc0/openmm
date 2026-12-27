@@ -82,23 +82,26 @@ fn poll_renderer(
     if ready && world.get_resource::<CurrentMap>().is_some_and(|map| !map.0.is_indoor()) {
         let terrain = world
             .query::<(&Mesh3d, &MeshMaterial3d<TerrainMaterial>)>()
-            .single(&world)
-            .ok();
-        ready = terrain.is_some_and(|(mesh, handle)| {
-            meshes.get(mesh.id()).is_some()
-                && world
-                    .resource::<Assets<TerrainMaterial>>()
-                    .get(&handle.0)
-                    .is_some_and(|mat| {
-                        mat.base
-                            .base_color_texture
-                            .as_ref()
-                            .is_some_and(|tex| images.get(tex.id()).is_some())
-                            && images.get(mat.extension.water_texture.id()).is_some()
-                            && images.get(mat.extension.water_mask.id()).is_some()
-                            && images.get(mat.extension.terrain_mips.id()).is_some()
-                    })
-        }) && world.get_resource::<SpawnProgress>().is_none_or(|p| p.done >= p.total);
+            .iter(&world)
+            .map(|(mesh, handle)| (mesh.id(), handle.id()))
+            .collect::<Vec<_>>();
+        ready = !terrain.is_empty()
+            && terrain.into_iter().all(|(mesh, handle)| {
+                meshes.get(mesh).is_some()
+                    && world
+                        .resource::<Assets<TerrainMaterial>>()
+                        .get(handle)
+                        .is_some_and(|mat| {
+                            mat.base
+                                .base_color_texture
+                                .as_ref()
+                                .is_some_and(|tex| images.get(tex.id()).is_some())
+                                && images.get(mat.extension.water_texture.id()).is_some()
+                                && images.get(mat.extension.water_mask.id()).is_some()
+                                && images.get(mat.extension.terrain_mips.id()).is_some()
+                        })
+            })
+            && world.get_resource::<SpawnProgress>().is_none_or(|p| p.done >= p.total);
     }
     world.resource_mut::<Reveal>().sample(ready);
 }

@@ -28,25 +28,41 @@ Set `LoadRequest` resource fields before transitioning to `GameState::Loading`:
 
 Each step runs in a single frame. `LoadingProgress` is a private resource that carries intermediate data between steps; it is discarded once the final prepared world resource is produced.
 
-## Experimental outdoor preloading
+## Experimental connected outdoors
 
 Run `just run map=oute3 --profile modern --preload-outdoors` or set
 `preload_outdoors = true` in the Modern configuration. The default is off.
-Classic and Custom ignore the option and release the cache on update.
+Classic and Custom always use normal travel. Start a new load after
+changing profiles to rebuild the scene.
 
-After gameplay starts, a worker parses the 15 outdoor maps and tile tables.
-Past halfway from the map center to a border, another task builds terrain for
-the nearest edge. Only one prediction is kept. Each expanded terrain mesh
-has 1,666,374 vertices, about 76 MiB for positions, normals, UVs and tangents.
-The loader takes a completed mesh only for the matching destination. Late
-or missing data follows the regular loading path. At info level look for
-`Outdoor preload outd3.odm: map=true, terrain=true` when traveling west
-from New Sorpigal.
+The first outdoor load prepares the 15-map grid. Worker tasks build
+terrain, atlases, model data and encounter rosters. The main thread
+uploads the assets and stages the maps one at a time, reusing decoded
+sprite groups. This trades startup time and memory for continuous
+walking and flying. Returning from a dungeon currently rebuilds the grid.
 
-The travel bar remains while the atlas, buildings, sprites and renderer
-finish. Adjacent maps are not drawn together. Preloading never runs EVT,
-rolls encounters or spawns actors. The normal transition snapshots the
-source actors, switches map locals and checks refill dates on entry.
+Each outdoor mesh ends at the playable edge facing another map. The two
+heightmaps share averaged border samples, including corners. The outer
+coast retains the horizon extension. Adjacent terrain, buildings and
+scenery are visible, but dormant gameplay entities and their lights have
+Bevy's Disabled component. Scenery previews share the original meshes and
+materials and have no interaction or collision components.
+
+At a border, the game keeps the player, camera and HUD. It translates
+map roots and player coordinates by one playable width, preserving the
+distance traveled beyond the edge. The outgoing map stores actor slots,
+local variables and timer history. The destination supplies its own
+collision, picking, NPC, EVT and actor data. Map reload scripts, summons
+and calendar refills use the normal entry rules. The player cannot fight
+monsters across an inactive border. Indoor transitions, scripted travel
+and missing destinations use the loading screen.
+
+For the installed-data regression, run
+`cargo test -p openmm --lib new_sorpigal_round_trip -- --ignored`.
+The test crosses north from New Sorpigal and back, checking the seam,
+actor identities and HP, map variables, event tables and absence of a
+loading request. In a live run the info log reports `Outdoor handoff`
+with the map names and CPU switch time. This excludes rendering time.
 
 ## First visible frame
 

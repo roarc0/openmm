@@ -49,6 +49,7 @@ pub fn spawn_bsp_models(
                     }
                     let mesh_handle = meshes.add(sub.mesh.clone());
                     let sub_marker = BspSubMesh {
+                        root: terrain_entity_id,
                         model_index: model_index as u32,
                         face_indices: sub.face_indices.clone(),
                         texture_name: sub.texture_name.clone(),
