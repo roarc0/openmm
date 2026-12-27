@@ -104,6 +104,10 @@ impl UiAssets {
         Some(handle)
     }
 
+    pub(crate) fn invalidate_save_preview(&mut self, slot_name: &str) {
+        self.textures.remove(&format!("saveslot:preview:{slot_name}"));
+    }
+
     /// Load a save file screenshot (`image.pcx`) into a cached handle.
     pub fn get_or_load_screenshot(
         &mut self,
@@ -119,15 +123,28 @@ impl UiAssets {
             self.textures.remove(&cache_key);
         }
 
+        // An empty slot must clear the previous selection's preview.
+        if slot_name.is_empty() {
+            let blank = crate::assets::dynamic_to_bevy_image(DynamicImage::new_rgb8(1, 1));
+            let handle = images.add(blank);
+            self.textures.insert(cache_key, handle.clone());
+            return Some(handle);
+        }
         let path = crate::game::save::slots::slot_path(slot_name);
         let img = if slot_name.starts_with("openmm-")
+            && !slot_name.starts_with("openmm-slot-")
             && path.parent() == Some(crate::game::save::slots::local_saves_dir().as_path())
         {
             image::open(path.with_extension("png"))
                 .ok()
-                .or_else(|| openmm_data::save::file::SaveFile::open(&path).ok()?.screenshot())?
+                .or_else(|| openmm_data::save::file::SaveFile::open(&path).ok()?.screenshot())
         } else {
-            openmm_data::save::file::SaveFile::open(path).ok()?.screenshot()?
+            openmm_data::save::file::SaveFile::open(path)
+                .ok()
+                .and_then(|save| save.screenshot())
+        };
+        let Some(img) = img else {
+            return self.get_or_load_screenshot("", images, cfg);
         };
         let (w, h) = img.dimensions();
 

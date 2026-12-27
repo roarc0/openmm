@@ -33,6 +33,7 @@ pub enum Action {
     SelectSave(usize),
     SaveScrollUp,
     SaveScrollDown,
+    MoveSaveSelection(isize),
     MapBook(super::map_book::Command),
     Advanced,
     Quit,
@@ -238,6 +239,8 @@ pub fn parse_action(input: &str) -> Action {
     }
     match s {
         "SaveGame()" => return Action::SaveGame,
+        "PreviousSave()" => return Action::MoveSaveSelection(-1),
+        "NextSave()" => return Action::MoveSaveSelection(1),
         "CancelLoad()" => return Action::CancelLoad,
         "ConfirmNewGame()" => return Action::ConfirmNewGame,
         "Advanced()" => return Action::Advanced,
