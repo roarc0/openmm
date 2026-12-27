@@ -70,7 +70,39 @@ movement. The legacy `capslock_toggle_mouse_look` key controls F3.
 
 `debug_play_area` controls the outdoor boundary gizmos independently of `debug` and `console`. The Advanced panel and the left bracket shortcut update the same configuration field.
 
-## HUD Elements
+## Compact MM6 HUD
+
+The experimental HUD is off by default, including in Modern. To enable it,
+choose Modern and select **Advanced → World → Compact HUD (experimental)**, or start with
+`--profile modern --modern-hud`. The saved key is `modern_hud`.
+Saving in Advanced switches the HUD in place. Turn the option off to
+restore the original layout without changing lighting or leaving Modern.
+Classic and Custom always use the original layout.
+
+The camera fills the letterboxed play area. Click the time for the calendar or
+the round minimap for the map book. The map uses the original terrain and indoor
+outlines, heading arrow, zoom controls and Wizard Eye markers. The lower left
+holds Quick Reference, Auto Notes, Quests, Cast Spell and Options. The lower
+right holds Rest beside separate food and gold rows. Both meters sit to the
+right of each portrait. Vertical oval lights use the same recovery and threat
+rules as Classic. Hover hints and timed messages share the footer above the
+party. The shaded backing disappears with the message.
+
+`screens/modern_hud` arranges the resolved gameplay screens before spawning.
+`assets/mm6/modern/hud.ron` defines extra labels and resource icons.
+`icons.png` is a strip of ten transparent 64-pixel cells in the order listed
+in `modern_hud/icons.rs`. The compact controls use gold linework inspired by
+the VI book spines, with open circular rims and transparent centers.
+Edit `icons.svg` and run `rsvg-convert icons.svg -o icons.png`
+in that directory to rebuild the strip. The apple, coins, fonts, map and
+party portraits come from the game.
+
+A live switch rebuilds only the active `ingame` and `playing` layers. It keeps
+the screen stack and camera and skips screen activation callbacks. The
+viewport and picking use the active layout. A load failure leaves the
+previous screens in place.
+
+## Classic HUD Elements
 
 - Six border pieces (border1–6)
 - Tap frames: tap1=morning, tap2=day, tap3=evening, tap4=night

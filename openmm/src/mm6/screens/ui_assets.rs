@@ -21,6 +21,8 @@ pub fn hud_sampler(cfg: &GameConfig) -> bevy::image::ImageSampler {
 /// Cached UI texture handles and their original pixel dimensions.
 #[derive(Resource, Default)]
 pub struct UiAssets {
+    /// Active layout. Camera and picking follow the spawned HUD, including during a swap.
+    pub(crate) modern_hud: bool,
     textures: HashMap<String, Handle<Image>>,
     /// Original pixel dimensions (width, height) of each loaded asset.
     dimensions: HashMap<String, (u32, u32)>,
@@ -56,7 +58,9 @@ impl UiAssets {
             // Stale cache entry: handle no longer exists in Assets<Image>.
             self.textures.remove(name);
         }
-        let img = if let Some(state) = name.strip_prefix("advanced/") {
+        let img = if let Some(icon) = name.strip_prefix("modern/") {
+            super::modern_hud::icon(icon)?
+        } else if let Some(state) = name.strip_prefix("advanced/") {
             DynamicImage::ImageRgba8(super::welcome::menu_button(state))
         } else {
             game_assets.lod().icon(name)?

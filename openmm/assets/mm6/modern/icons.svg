@@ -1,0 +1,82 @@
+<!-- Render with rsvg-convert icons.svg -o icons.png. Each control occupies a 64px cell. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="64" viewBox="0 0 640 64">
+ <defs>
+  <linearGradient id="brass" x2=".28" y2="1">
+   <stop stop-color="#745130"/><stop offset=".23" stop-color="#ffebae"/><stop offset=".46" stop-color="#be9356"/><stop offset=".76" stop-color="#735035"/><stop offset="1" stop-color="#d6b17a"/>
+  </linearGradient>
+  <g id="jewel" stroke="#1b110d" stroke-width="2">
+   <ellipse cx="32" cy="32" rx="29" ry="25" fill="url(#brass)" stroke-width="4"/>
+   <ellipse cx="32" cy="32" rx="23" ry="19" fill="currentColor"/>
+   <path fill="#090d19" opacity=".42" stroke="none" d="M10 28Q28 54 54 24C58 55 11 61 10 28"/>
+   <ellipse cx="27" cy="23" rx="14" ry="8" fill="#ffffdd" stroke="none" opacity=".36"/>
+   <ellipse cx="23" cy="21" rx="6" ry="4" fill="#ffffe9" stroke="none"/>
+   <path d="M29 45Q41 44 47 36" stroke="#fffacc" stroke-width="3" opacity=".65" fill="none"/>
+  </g>
+  <!-- Small cuts of light along the stamped gold lines. -->
+  <linearGradient id="leaf" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="9" y2="21" spreadMethod="reflect">
+   <stop stop-color="#bc883f"/>
+   <stop offset=".28" stop-color="#eac274"/>
+   <stop offset=".42" stop-color="#fff5be"/>
+   <stop offset=".6" stop-color="#efd18a"/>
+   <stop offset="1" stop-color="#ce9d50"/>
+  </linearGradient>
+  <!-- A pair of tapered crescents leaves the face of each seal open. -->
+  <g id="rim" transform="translate(3 3) scale(.90625)">
+   <path d="M27 6C-1 11 -1 52 28 58C-4 55 -5 8 27 6ZM37 6C65 11 65 52 36 58C68 55 69 8 37 6Z" fill="url(#brass)" stroke="#28190e" stroke-width="2.6" paint-order="stroke"/>
+   <path d="M10 19Q15 9 25 7M54 45Q49 55 39 57" fill="none" stroke="#fbe8a8" stroke-width="1.25"/>
+   <path d="M32 2L35 6L32 10L29 6ZM32 55L35 58L32 62L29 58Z" stroke="#3b2411" stroke-width="1.2" fill="url(#brass)"/>
+  </g>
+  <g id="seals">
+   <use xlink:href="#rim" x="0"/>
+   <use xlink:href="#rim" x="64"/>
+   <use xlink:href="#rim" x="128"/>
+   <use xlink:href="#rim" x="192"/>
+   <use xlink:href="#rim" x="256"/>
+   <use xlink:href="#rim" x="320"/>
+   <use xlink:href="#rim" x="384"/>
+  </g>
+  <g id="marks" fill="none" stroke-linejoin="round" stroke-linecap="round">
+   <!-- Quick reference -->
+   <g transform="translate(12 12) scale(.625)">
+    <circle cx="39" cy="23" r="15"/>
+    <path d="M29 33L9 54M18 39L24 45M11 47L16 52"/>
+    <path d="M30 21Q32 15 37 14"/>
+   </g>
+   <!-- Auto notes -->
+   <g transform="translate(76 12) scale(.625)">
+    <path d="M18 56C11 35 43 33 46 7C37 18 12 20 18 43Q47 42 46 7"/>
+    <path d="M18 43Q21 27 37 22"/>
+   </g>
+   <!-- Quests -->
+   <g transform="translate(140 12) scale(.625) rotate(21 32 32)">
+    <path d="M29 39L29 17L32 5L35 17L35 39ZM21 41Q32 37 43 41M32 40V55"/>
+    <path d="M30 56L32 54L34 56L32 58Z"/>
+   </g>
+   <!-- Cast spell -->
+   <g transform="translate(204 12) scale(.625)">
+    <path d="M32 9L37 25L54 25L40 35L46 51L32 41L18 51L24 35L10 25L27 25Z"/>
+    <path d="M32 28V34M29 31H35"/>
+   </g>
+   <!-- Options -->
+   <g transform="translate(268 12) scale(.625) rotate(38 32 32)">
+    <path d="M32 27C18 33 16 15 26 16C23 5 41 5 38 16C48 15 46 33 32 27ZM32 27V55M32 50H42V45M32 39H39M27 32H37"/>
+   </g>
+   <!-- Rest -->
+   <g transform="translate(332 12) scale(.625)">
+    <path d="M6 48Q20 30 25 14Q29 36 42 51L6 48ZM25 14L43 17Q48 37 58 45L42 51M25 14V8M43 17V13"/>
+    <path d="M14 48Q22 40 25 29L28 50M32 18Q38 33 46 42"/>
+   </g>
+   <!-- Calendar -->
+   <g transform="translate(396 12) scale(.625)">
+    <path d="M13 8H51M13 56H51M18 9C18 27 46 36 46 55M46 9C46 27 18 36 18 55M22 18H42M24 49L32 42L40 49Z"/>
+   </g>
+  </g>
+ </defs>
+ <use xlink:href="#seals"/>
+ <use xlink:href="#marks" stroke="#1b1009" stroke-width="6.8" opacity=".92" y="1"/>
+ <use xlink:href="#marks" stroke="#89531f" stroke-width="4.6"/>
+ <use xlink:href="#marks" stroke="url(#leaf)" stroke-width="3.15" y="-.6"/>
+ <use xlink:href="#jewel" x="448" color="#0eb650"/>
+ <use xlink:href="#jewel" x="512" color="#ecb729"/>
+ <use xlink:href="#jewel" x="576" color="#d83422"/>
+</svg>

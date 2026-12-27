@@ -139,6 +139,7 @@ impl Plugin for InteractionPlugin {
 /// or gamepad interaction always aims straight ahead, even with a free pointer.
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct Pointer<'w, 's> {
+    hud: crate::mm6::screens::modern_hud::HudPointer<'w, 's>,
     windows: Query<'w, 's, (&'static Window, &'static bevy::window::CursorOptions), With<bevy::window::PrimaryWindow>>,
     ui: Option<Res<'w, crate::mm6::screens::ui_assets::UiAssets>>,
 }
@@ -156,7 +157,11 @@ impl Pointer<'_, '_> {
         if cursor.grab_mode != bevy::window::CursorGrabMode::None {
             return Some(*tf.forward());
         }
-        let (x, y, w, h) = super::rendering::viewport::viewport_rect(window, cfg, self.ui.as_deref()?);
+        let ui = self.ui.as_deref()?;
+        if ui.modern_hud && self.hud.contains(window) {
+            return None;
+        }
+        let (x, y, w, h) = super::rendering::viewport::viewport_rect(window, cfg, ui);
         let viewport = Rect::from_corners(Vec2::new(x, y), Vec2::new(x + w, y + h));
         super::rendering::viewport::pointer_direction(camera, tf, viewport, window.cursor_position()?)
     }

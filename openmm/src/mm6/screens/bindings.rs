@@ -384,7 +384,17 @@ type MarkerOnly = (Without<MinimapBinding>, Without<MapOverview>);
 
 #[derive(SystemParam)]
 struct MapNodes<'w, 's> {
-    hud: Query<'w, 's, (&'static CroppedImage, &'static mut Node, &'static mut ImageNode), With<MinimapBinding>>,
+    hud: Query<
+        'w,
+        's,
+        (
+            &'static CroppedImage,
+            &'static mut Node,
+            &'static mut ImageNode,
+            Option<&'static mut super::modern_hud::map::RoundMap>,
+        ),
+        With<MinimapBinding>,
+    >,
     overview: Query<
         'w,
         's,
@@ -475,7 +485,7 @@ fn minimap_scroll(
     let Some(handle) = map.hud.as_ref() else {
         // No usable map — hide the minimap.
         let offscreen = Val::Px(-9999.0);
-        for (_, mut node, _) in &mut nodes.hud {
+        for (_, mut node, _, _) in &mut nodes.hud {
             if node.left != offscreen {
                 node.left = offscreen;
             }
@@ -488,12 +498,28 @@ fn minimap_scroll(
     let Vec2 { x: nx, y: nz } = map.projection.locate(player_tf.translation);
 
     let scale = if indoor.is_some() { zoom.indoor } else { zoom.outdoor };
-    for (crop, mut node, mut img_node) in &mut nodes.hud {
+    for (crop, mut node, mut img_node, round) in &mut nodes.hud {
         let crop_w_px = crop.crop_w * sx;
         let crop_h_px = crop.crop_h * sy;
         // Square map image sized to crop width (matches original HUD behavior).
         let map_img_size = crop_w_px * 3. * f32::from(scale) / 512.;
 
+        if img_node.image != *handle {
+            img_node.image = handle.clone();
+        }
+        if let Some(mut map) = round {
+            if let Some(texture) = images.get(handle) {
+                map.update(
+                    &mut node,
+                    &mut img_node,
+                    Vec2::new(crop_w_px, crop_h_px),
+                    Vec2::new(nx, nz),
+                    crop_w_px / map_img_size,
+                    texture.size_f32(),
+                );
+            }
+            continue;
+        }
         // Center player in viewport, offset to match TAP transparent window.
         // Round to avoid subpixel jitter triggering UI layout every frame.
         // 0x43524c passes (480,25)..(632,140), centered at (556,82).
@@ -515,9 +541,6 @@ fn minimap_scroll(
         }
         if node.height != target_h {
             node.height = target_h;
-        }
-        if img_node.image != *handle {
-            img_node.image = handle.clone();
         }
     }
 }

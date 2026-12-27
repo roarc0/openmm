@@ -40,6 +40,14 @@ impl HudDimensions {
 
 /// Compute all HUD dimensions from letterboxed logical size and actual asset dimensions.
 pub(super) fn hud_dimensions(width: f32, height: f32, ui: &UiAssets) -> HudDimensions {
+    if ui.modern_hud {
+        return HudDimensions {
+            scale_y: 0.,
+            border1_w: 0.,
+            border2_h: 0.,
+            border3_h: 0.,
+        };
+    }
     let scale_x = width / REF_W;
     let scale_y = height / REF_H;
 

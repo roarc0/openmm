@@ -77,6 +77,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     (
         "World",
         &[
+            field!(modern_hud, "Compact HUD (experimental)", Toggle),
             field!(open_world, "Open world", Toggle),
             Field {
                 key: "weather",
@@ -170,7 +171,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
 impl Field {
     pub fn locked(&self, cfg: &GameConfig) -> Option<&'static str> {
         match self.key {
-            "open_world" if cfg.profile != Profile::Modern => Some("Modern only"),
+            "open_world" | "modern_hud" if cfg.profile != Profile::Modern => Some("Modern only"),
             "reflective_water" if cfg.profile == Profile::Classic => Some("Requires Modern or Custom"),
             _ => None,
         }

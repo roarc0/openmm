@@ -1,0 +1,21 @@
+(
+    id: "modern_hud",
+    elements: [
+        Text((id:"location", source:"player.map_name", position:(195.,6.), size:(250.,19.),
+            z:8, font:"quick", align:"center", fit_width:true)),
+        Image((id:"hourglass", position:(8.,7.), size:(15.,18.), z:8,
+            states:{"default":(texture:"modern/time")},
+            on_click:["ShowScreen(\"ingame_menu_calendar\")"], on_hover:["evt:Hint(\"$currentTime\")"])),
+        Text((id:"clock", source:"time.rest_clock", position:(26.,8.), size:(78.,16.),
+            z:8, font:"lucida", align:"left", fit_width:true,
+            on_click:["ShowScreen(\"ingame_menu_calendar\")"], on_hover:["evt:Hint(\"$currentTime\")"])),
+        Text((id:"north", value:"N", position:(571.,0.), size:(16.,14.), font:"arrus", align:"center", color:"yellow", z:8)),
+        Text((id:"south", value:"S", position:(571.,124.), size:(16.,14.), font:"arrus", align:"center", z:8)),
+        Text((id:"west", value:"W", position:(516.,62.), size:(16.,14.), font:"arrus", align:"center", z:8)),
+        Text((id:"east", value:"E", position:(624.,62.), size:(16.,14.), font:"arrus", align:"center", z:8)),
+        Image((id:"apple", position:(568.,430.), size:(12.,17.), z:8,
+            states:{"default":(texture:"icons/apple")}, transparent_color:"cyan")),
+        Image((id:"coins", position:(565.,454.), size:(20.,15.), z:8,
+            states:{"default":(texture:"icons/coinSM")}, transparent_color:"cyan")),
+    ],
+)

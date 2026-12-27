@@ -59,7 +59,7 @@ pub(super) fn spawn_runtime_element(
             spawn_video_element(commands, images, audio_sources, vid, layer_tag, game_assets);
         }
         ScreenElement::Text(txt) => {
-            spawn_text_element(commands, txt, index, screen_id, layer_tag);
+            spawn_text_element(commands, txt, index, screen_id, layer_tag, ui_assets.modern_hud);
         }
     }
 }
@@ -191,7 +191,7 @@ pub(super) fn spawn_image_element(
         None
     };
 
-    let node = Node {
+    let mut node = Node {
         position_type: PositionType::Absolute,
         left: Val::Percent(img.position.0 / REF_W * 100.0),
         top: Val::Percent(img.position.1 / REF_H * 100.0),
@@ -206,6 +206,9 @@ pub(super) fn spawn_image_element(
     };
 
     let binding = img.bindings.get("source").map(|s| s.as_str());
+    if ui_assets.modern_hud && screen_id == "ingame" && binding == Some("party.portrait") {
+        node.border_radius = BorderRadius::MAX_ELLIPTICAL;
+    }
     let auto_sky_crop = binding == Some("sky_scroll") && img.crop_w <= 0.0 && img.crop_h <= 0.0;
     let has_crop = (img.crop_w > 0.0 && img.crop_h > 0.0) || auto_sky_crop;
 
@@ -351,6 +354,9 @@ pub(super) fn spawn_image_element(
                     }
                     Some("minimap") => {
                         inner.insert(MinimapBinding);
+                        if ui_assets.modern_hud {
+                            inner.insert(super::modern_hud::map::decoration());
+                        }
                     }
                     _ => {}
                 }
@@ -452,6 +458,9 @@ pub(super) fn spawn_image_element(
             initial_vis,
             bevy::ui::FocusPolicy::Pass,
         ));
+        if ui_assets.modern_hud && screen_id == "ingame" {
+            super::modern_hud::style(&mut entity, img);
+        }
         match binding {
             Some(kind @ ("party.health" | "party.mana")) => {
                 if let Some(member) = img.bindings.get("member").and_then(|v| v.parse().ok())
@@ -688,6 +697,7 @@ pub(super) fn spawn_text_element(
     index: usize,
     screen_id: &str,
     layer_tag: &ScreenLayer,
+    modern_hud: bool,
 ) {
     // Text starts hidden. Width/position set dynamically by text_update.
     let node = Node {
@@ -730,6 +740,9 @@ pub(super) fn spawn_text_element(
         },
     ));
 
+    if modern_hud && screen_id == "ingame" && txt.source == "ui.footer" {
+        super::modern_hud::message_style(&mut entity);
+    }
     if screen_id == "npc_speak"
         || txt.source.starts_with("house.service_")
         || txt.source.starts_with("house.resident_")
