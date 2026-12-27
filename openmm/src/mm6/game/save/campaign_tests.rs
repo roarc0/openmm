@@ -109,13 +109,25 @@ fn reload(app: &mut App) {
     reload_at(app, &Transform::default(), 0.);
 }
 
+// Two parallel saves can observe the same clock tick. Reserve each directory
+// before publishing so cleanup never touches another campaign's files.
+fn checkpoint_directory() -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    loop {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("openmm-campaign-{}-{id}", std::process::id()));
+        match std::fs::create_dir(&path) {
+            Ok(()) => return path,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => panic!("Cannot create {path:?}: {error}"),
+        }
+    }
+}
+
 fn reload_at(app: &mut App, camera: &Transform, eye_height: f32) {
     let w = app.world();
-    let dir = std::env::temp_dir().join(format!(
-        "openmm-campaign-{}-{}",
-        std::process::id(),
-        chrono::Utc::now().timestamp_nanos_opt().unwrap()
-    ));
+    let dir = checkpoint_directory();
     let file = write_checkpoint(
         &dir,
         w.resource(),
