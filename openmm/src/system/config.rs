@@ -18,6 +18,9 @@ struct Cli {
     welcome: Option<bool>,
     #[arg(long, value_enum)]
     profile: Option<Profile>,
+    /// Preload outdoor maps and nearby terrain (Modern only).
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    preload_outdoors: Option<bool>,
     #[arg(long, value_enum)]
     weather: Option<Weather>,
     /// Load directly into a map (e.g. "oute3" or "outb2")
@@ -253,6 +256,7 @@ struct ConfigFile {
     ssao_radius: Option<f32>,
     flicker: Option<bool>,
     profile: Option<Profile>,
+    preload_outdoors: Option<bool>,
     weather: Option<Weather>,
     path_mm6: Option<String>,
     map: Option<String>,
@@ -318,6 +322,7 @@ pub struct GameConfig {
     #[serde(skip)]
     pub welcome: Option<Profile>,
     pub profile: Profile,
+    pub preload_outdoors: bool,
     pub weather: Weather,
     /// Path to the config file (not serialized).
     #[serde(skip)]
@@ -439,6 +444,7 @@ impl Default for GameConfig {
         Self {
             welcome: None,
             profile: Profile::Custom,
+            preload_outdoors: false,
             weather: Weather::Clear,
             config_path: PathBuf::from(CONFIG_PATH),
             startup_marker: None,
@@ -590,6 +596,7 @@ impl GameConfig {
         let mut resolved = GameConfig {
             welcome: None,
             profile,
+            preload_outdoors: cli.preload_outdoors.or(file_cfg.preload_outdoors).unwrap_or_default(),
             weather: file_cfg.weather.unwrap_or_default(),
             config_path: config_path.clone(),
             startup_marker: Some(marker),
@@ -967,4 +974,19 @@ fn debug_map_bounds_are_independent_of_the_hud() {
     assert!(hud.debug && !hud.debug_play_area);
     let bounds = resolve(&["openmm", "--debug", "false", "--debug-play-area", "true"]);
     assert!(!bounds.debug && bounds.debug_play_area);
+}
+
+#[test]
+fn outdoor_preload_is_opt_in_and_cli_wins() {
+    let path = PathBuf::from("settings.toml");
+    let file = GameConfig::decode(&path, "profile = 'modern'\npreload_outdoors = true").unwrap();
+    let cli = Cli::try_parse_from(["openmm", "--preload-outdoors", "false"]).unwrap();
+    assert!(!GameConfig::resolve(cli, file, path).preload_outdoors);
+    assert_eq!(
+        Cli::try_parse_from(["openmm", "--preload-outdoors"])
+            .unwrap()
+            .preload_outdoors,
+        Some(true)
+    );
+    assert!(!GameConfig::default().preload_outdoors);
 }

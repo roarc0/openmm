@@ -6,7 +6,7 @@ use openmm_data::Assets;
 /// Wraps Assets Hub with global game data loaded once at startup.
 #[derive(Resource)]
 pub struct GameAssets {
-    assets: Assets,
+    assets: std::sync::Arc<Assets>,
     media: std::sync::RwLock<openmm_data::assets::MediaCache>,
 }
 
@@ -14,9 +14,13 @@ impl GameAssets {
     pub fn new(path: std::path::PathBuf) -> Result<Self, Box<dyn Error>> {
         let assets = Assets::new(&*path.to_string_lossy())?;
         Ok(Self {
-            assets,
+            assets: assets.into(),
             media: std::sync::RwLock::new(openmm_data::assets::MediaCache::new()),
         })
+    }
+
+    pub(crate) fn shared_assets(&self) -> std::sync::Arc<Assets> {
+        self.assets.clone()
     }
 
     pub fn assets(&self) -> &Assets {

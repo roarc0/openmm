@@ -3,6 +3,8 @@ mod helpers;
 pub(crate) use helpers::indoor_material;
 mod indoor;
 mod outdoor;
+mod prefetch;
+use std::sync::Arc;
 
 use bevy::prelude::*;
 
@@ -10,7 +12,7 @@ use crate::{GameState, assets::GameAssets, despawn_all, game::map::CurrentMap, s
 use openmm_data::{
     blv::Blv,
     dtile::{Dtile, TileTable},
-    odm::{Odm, OdmData},
+    odm::Odm,
     utils::MapName,
 };
 
@@ -24,17 +26,24 @@ pub struct LoadingPlugin;
 
 impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            OnEnter(GameState::Loading),
-            (
-                crate::game::save::actors::snapshot_outgoing,
-                despawn_all::<crate::game::InGame>,
-                loading_setup,
+        app.init_resource::<prefetch::OutdoorCache>()
+            .add_systems(
+                Update,
+                prefetch::update
+                    .run_if(in_state(GameState::Game))
+                    .after(crate::game::player::PlayerInputSet),
             )
-                .chain(),
-        )
-        .add_systems(Update, loading_step.run_if(in_state(GameState::Loading)))
-        .add_systems(OnExit(GameState::Loading), cleanup_loading_step);
+            .add_systems(
+                OnEnter(GameState::Loading),
+                (
+                    crate::game::save::actors::snapshot_outgoing,
+                    despawn_all::<crate::game::InGame>,
+                    loading_setup,
+                )
+                    .chain(),
+            )
+            .add_systems(Update, loading_step.run_if(in_state(GameState::Loading)))
+            .add_systems(OnExit(GameState::Loading), cleanup_loading_step);
     }
 }
 
@@ -58,9 +67,8 @@ pub struct LoadRequest {
 #[derive(Resource)]
 pub(crate) struct LoadingProgress {
     pub(crate) step: LoadingStep,
-    pub(crate) odm: Option<Odm>,
-    pub(crate) tile_table: Option<TileTable>,
-    pub(crate) odm_data: Option<OdmData>,
+    pub(crate) odm: Option<Arc<Odm>>,
+    pub(crate) tile_table: Option<Arc<TileTable>>,
     pub(crate) terrain_mesh: Option<Mesh>,
     pub(crate) terrain_texture: Option<Image>,
     pub(crate) water_mask: Option<Image>,
@@ -164,6 +172,7 @@ fn loading_setup(
     load_request: Option<Res<LoadRequest>>,
     mut active_save: ResMut<crate::game::save::ActiveSave>,
     cfg: Res<GameConfig>,
+    mut cache: ResMut<prefetch::OutdoorCache>,
     mut world_state: ResMut<crate::game::state::WorldState>,
     mut party: ResMut<crate::game::player::party::Party>,
     mut game_time: ResMut<crate::game::state::GameTime>,
@@ -230,12 +239,13 @@ fn loading_setup(
         world_state.map.map_x = odm.x;
         world_state.map.map_y = odm.y;
     }
+    let (cached, terrain_mesh) = cache.destination(&cfg, &map_name);
     commands.insert_resource(LoadingProgress {
         step: LoadingStep::ParseMap,
-        odm: None,
-        tile_table: None,
-        odm_data: None,
-        terrain_mesh: None,
+        odm: cached.as_ref().map(|c| c.map.clone()),
+        tile_table: cached.as_ref().map(|c| c.tiles.clone()),
+
+        terrain_mesh,
         terrain_texture: None,
         water_mask: None,
         water_texture: None,
@@ -425,34 +435,31 @@ fn step_parse_map(
         }
         return;
     }
-    match Odm::load(game_assets.assets(), &map_name) {
-        Ok(odm) => {
-            match odm.tile_table(game_assets.assets()) {
-                Ok(tile_table) => {
-                    // Build water map from tile data
-                    if let Ok(dtile) = Dtile::load(game_assets.assets()) {
-                        let water_cells: Vec<bool> =
-                            odm.tile_map.iter().map(|&idx| dtile.is_deep_water_tile(idx)).collect();
-                        progress.water_cells = Some(water_cells);
-                        progress.terrain_lookup = Some(openmm_data::terrain::TerrainLookup::new(&dtile, odm.tile_data));
-                    }
-                    progress.tile_table = Some(tile_table);
-                    progress.odm = Some(odm);
-                    progress.step = progress.step.next();
-                }
-                Err(e) => {
-                    error!("Failed to load tile table: {}", e);
-                    commands.remove_resource::<LoadRequest>();
-                    game_state.set(GameState::Menu);
-                }
+    if progress.odm.is_none() {
+        match prefetch::MapData::load(game_assets.assets(), &map_name) {
+            Ok(data) => {
+                progress.odm = Some(data.map);
+                progress.tile_table = Some(data.tiles);
+            }
+            Err(e) => {
+                error!("Failed to load {map_name}: {e}");
+                commands.remove_resource::<LoadRequest>();
+                game_state.set(GameState::Menu);
+                return;
             }
         }
-        Err(e) => {
-            error!("Failed to parse map {}: {}", map_name, e);
-            commands.remove_resource::<LoadRequest>();
-            game_state.set(GameState::Menu);
-        }
     }
+    if let Some(odm) = &progress.odm
+        && let Ok(dtile) = Dtile::load(game_assets.assets())
+    {
+        progress.water_cells = Some(odm.tile_map.iter().map(|&idx| dtile.is_deep_water_tile(idx)).collect());
+        progress.terrain_lookup = Some(openmm_data::terrain::TerrainLookup::new(&dtile, odm.tile_data));
+    }
+    progress.step = if progress.terrain_mesh.is_some() {
+        LoadingStep::BuildAtlas
+    } else {
+        LoadingStep::BuildTerrain
+    };
 }
 
 fn step_build_models(

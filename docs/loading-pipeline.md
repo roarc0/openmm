@@ -28,6 +28,26 @@ Set `LoadRequest` resource fields before transitioning to `GameState::Loading`:
 
 Each step runs in a single frame. `LoadingProgress` is a private resource that carries intermediate data between steps; it is discarded once the final prepared world resource is produced.
 
+## Experimental outdoor preloading
+
+Run `just run map=oute3 --profile modern --preload-outdoors` or set
+`preload_outdoors = true` in the Modern configuration. The default is off.
+Classic and Custom ignore the option and release the cache on update.
+
+After gameplay starts, a worker parses the 15 outdoor maps and tile tables.
+Past halfway from the map center to a border, another task builds terrain for
+the nearest edge. Only one prediction is kept. Each expanded terrain mesh
+has 1,666,374 vertices, about 76 MiB for positions, normals, UVs and tangents.
+The loader takes a completed mesh only for the matching destination. Late
+or missing data follows the regular loading path. At info level look for
+`Outdoor preload outd3.odm: map=true, terrain=true` when traveling west
+from New Sorpigal.
+
+The travel bar remains while the atlas, buildings, sprites and renderer
+finish. Adjacent maps are not drawn together. Preloading never runs EVT,
+rolls encounters or spawns actors. The normal transition snapshots the
+source actors, switches map locals and checks refill dates on entry.
+
 ## First visible frame
 
 The loading animation advances at 30 ticks per second, follows completed

@@ -11,19 +11,22 @@ use crate::{GameState, assets::GameAssets, game::map::CurrentMap, game::map::coo
 
 pub(super) fn step_build_terrain(progress: &mut LoadingProgress) {
     if let (Some(odm), Some(tile_table)) = (&progress.odm, &progress.tile_table) {
-        let odm_data = OdmData::new(odm, tile_table);
-        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
-        mesh.insert_indices(Indices::U32(odm_data.indices.clone()));
-        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, odm_data.positions.clone());
-        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, odm_data.normals.clone());
-        mesh.duplicate_vertices();
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, odm_data.uvs.clone());
-        _ = mesh.generate_tangents();
-
-        progress.terrain_mesh = Some(mesh);
-        progress.odm_data = Some(odm_data);
+        progress.terrain_mesh = Some(terrain_mesh(odm, tile_table));
         progress.step = progress.step.next();
     }
+}
+
+pub(super) fn terrain_mesh(odm: &super::Odm, tile_table: &super::TileTable) -> Mesh {
+    let odm_data = OdmData::new(odm, tile_table);
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    mesh.insert_indices(Indices::U32(odm_data.indices));
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, odm_data.positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, odm_data.normals);
+    mesh.duplicate_vertices();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, odm_data.uvs);
+    _ = mesh.generate_tangents();
+
+    mesh
 }
 
 fn water_mask_image(mask: image::DynamicImage) -> Image {

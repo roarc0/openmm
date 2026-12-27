@@ -155,7 +155,7 @@ pub struct StartPoint {
 /// Resource containing everything needed to spawn the world after loading.
 #[derive(Resource)]
 pub struct PreparedWorld {
-    pub map: openmm_data::odm::Odm,
+    pub map: std::sync::Arc<openmm_data::odm::Odm>,
     pub terrain_mesh: Mesh,
     pub terrain_texture: Image,
     pub water_bed_layer: Option<u32>,
