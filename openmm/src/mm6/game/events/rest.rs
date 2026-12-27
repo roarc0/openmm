@@ -30,7 +30,9 @@ use openmm_data::{
 #[cfg(test)]
 fn rest_app() -> App {
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
-    let save = ActiveSave::from_file(crate::mm6::game::save::slots::new_game_template()).unwrap();
+    let mut save = ActiveSave::from_file(crate::mm6::game::save::slots::new_game_template()).unwrap();
+    // These controls assume no equipment or fatigue carried over from Quick Start.
+    save.party.start_campaign();
     let mut party = Party::default();
     party.members[1].hp = 1;
     let mut app = App::new();
