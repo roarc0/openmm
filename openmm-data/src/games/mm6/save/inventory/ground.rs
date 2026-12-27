@@ -1,4 +1,5 @@
 //! MM6 map deltas store sprite objects between the actors and chests.
+pub mod export;
 use crate::{Assets, save::SaveFile, utils::MapName};
 
 use super::super::file::delta_name;

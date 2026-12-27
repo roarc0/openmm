@@ -1,4 +1,5 @@
 //! Native MM6 map deltas. Never infer a writable offset from a name scan.
+use super::inventory::ground::export::GroundUpdate;
 use super::{file::SaveFile, inventory::chest::Chest};
 use crate::assets::monsters::combat::Choice;
 use crate::assets::{
@@ -75,6 +76,7 @@ pub struct ActorUpdate {
 #[derive(Default)]
 pub struct MapUpdates<'a> {
     pub actors: Vec<ActorUpdate>,
+    pub ground: Option<&'a GroundUpdate>,
     pub outlines: Option<&'a super::exploration::IndoorExploration>,
     pub chests: Vec<(u8, &'a Chest)>,
 }
@@ -87,20 +89,33 @@ impl SaveFile {
         chunks: &[(&str, Vec<u8>)],
         maps: std::collections::BTreeMap<&str, MapUpdates<'_>>,
     ) -> Result<(), Box<dyn Error>> {
-        let deltas: Vec<_> = maps
-            .into_iter()
-            .filter_map(|(map, updates)| {
-                let (stem, ext) = map.rsplit_once('.')?;
-                let name = match ext {
-                    "odm" => format!("{stem}.ddm"),
-                    "blv" => format!("{stem}.dlv"),
-                    _ => return None,
-                };
-                let raw = self.lod.member(&name)?;
-                let bytes = patch(raw, ext == "blv", &updates.actors, &updates.chests, updates.outlines)?;
-                Some((name, bytes))
-            })
-            .collect();
+        let mut deltas = Vec::new();
+        for (map, updates) in maps {
+            let Some((stem, ext)) = map.rsplit_once('.') else {
+                continue;
+            };
+            let name = match ext {
+                "odm" => format!("{stem}.ddm"),
+                "blv" => format!("{stem}.dlv"),
+                _ => continue,
+            };
+            let bytes = self.lod.member(&name).and_then(|raw| {
+                patch(
+                    raw,
+                    ext == "blv",
+                    &updates.actors,
+                    &updates.chests,
+                    updates.outlines,
+                    updates.ground,
+                )
+            });
+            if let Some(bytes) = bytes {
+                deltas.push((name, bytes));
+            } else if updates.ground.is_some() {
+                // A session that references an unpublished suffix could hide unrelated objects.
+                return Err(format!("invalid ground object delta for {map}").into());
+            }
+        }
         let mut all = super::snapshot::borrowed(chunks);
         all.extend(deltas.iter().map(|(name, data)| (name.as_str(), data.as_slice())));
         self.publish_borrowed(dest, &all)
@@ -113,6 +128,7 @@ fn patch(
     updates: &[ActorUpdate],
     chests: &[(u8, &Chest)],
     outlines: Option<&super::exploration::IndoorExploration>,
+    ground: Option<&GroundUpdate>,
 ) -> Option<Vec<u8>> {
     let LodData { kind, mut data } = LodData::try_from(raw).ok()?;
     let offset = if indoor {
@@ -132,6 +148,9 @@ fn patch(
         // Older OpenMM saves may have only the anchor and no secondary
         // links. Keep their original native row and authoritative RON.
         chest.patch_native(&mut data, !indoor, id);
+    }
+    if let Some(ground) = ground {
+        ground.apply(&mut data)?;
     }
     if matches!(kind, CompressionKind::None) {
         return Some(data);
@@ -186,18 +205,18 @@ fn indoor_slot_update_rejects_truncation_and_preserves_tail() {
         alerted: false,
     };
     let changes = std::slice::from_ref(&update);
-    assert!(patch(&bytes[..bytes.len() - 1], true, changes, &[], None).is_none());
+    assert!(patch(&bytes[..bytes.len() - 1], true, changes, &[], None, None).is_none());
     bytes.extend([0xaa, 0xbb]);
     let mut mask = super::exploration::IndoorExploration::default();
     mask.reveal(13);
-    let changed = patch(&bytes, true, changes, &[], Some(&mask)).unwrap();
+    let changed = patch(&bytes, true, changes, &[], Some(&mask), None).unwrap();
     assert_eq!(changed[9], 4);
     assert!(changed.ends_with(&[0xaa, 0xbb]));
     assert_eq!(
         Dlv::parse_actors(&changed).unwrap()[0].ai_state,
         AIState::Removed as u16
     );
-    assert!(patch(&bytes, true, &[ActorUpdate { slot: 1, ..update }], &[], None).is_none());
+    assert!(patch(&bytes, true, &[ActorUpdate { slot: 1, ..update }], &[], None, None).is_none());
 }
 
 #[test]

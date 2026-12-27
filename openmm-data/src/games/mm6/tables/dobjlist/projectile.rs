@@ -85,6 +85,10 @@ impl Projectiles {
     pub fn arrow(&self) -> Option<i16> {
         self.spell(100)
     }
+    /// The second word in a saved object indexes DOBJLIST, independently of sprite ID.
+    pub fn descriptor_index(&self, id: i16) -> Option<u16> {
+        self.list.objects.iter().position(|row| row.id == id)?.try_into().ok()
+    }
     pub fn get(&self, id: i16) -> Option<&ObjectDesc> {
         self.list.get_by_id(id)
     }

@@ -7,6 +7,7 @@ mod chests;
 mod expedition;
 #[cfg(test)]
 mod goblinwatch;
+mod ground;
 pub mod load;
 mod new_game;
 pub mod slots;
@@ -49,6 +50,9 @@ struct Session {
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
     drops: std::collections::BTreeMap<String, Vec<SavedDrop>>,
+    /// Native copies of live session drops in the source archive. Suppress these
+    /// on OpenMM load and replace the same suffix on the next checkpoint.
+    native_drop_slots: std::collections::BTreeMap<String, std::ops::Range<usize>>,
     collected: std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>,
     blasts: Vec<Blast>,
     trap_warning: Option<chests::TrapWarning>,
@@ -69,36 +73,6 @@ struct DoorPose {
 }
 
 impl ActiveSave {
-    pub(super) fn store_drops(&mut self, map: &MapName, live: &LiveDrops) {
-        let drops: Vec<_> = live.snapshot().collect();
-        if !drops.is_empty() {
-            self.session.drops.insert(map.filename(), drops);
-        }
-    }
-
-    pub(crate) fn take_drops(&mut self, map: &MapName) -> Vec<SavedDrop> {
-        self.session.drops.remove(&map.filename()).unwrap_or_default()
-    }
-
-    pub(crate) fn ground_items(
-        &self,
-        assets: &openmm_data::Assets,
-        map: &MapName,
-    ) -> Vec<openmm_data::save::inventory::ground::Pickup> {
-        let source = self
-            .use_saved_actors()
-            .then(|| SaveFile::open(&self.path).ok())
-            .flatten();
-        let taken = self.session.collected.get(&map.filename());
-        let mut rows = openmm_data::save::inventory::ground::pickups(assets, source.as_ref(), map).unwrap_or_default();
-        rows.retain(|r| !taken.is_some_and(|set| set.contains(&r.slot)));
-        rows
-    }
-
-    pub(crate) fn collect_ground_item(&mut self, map: &MapName, slot: usize) {
-        self.session.collected.entry(map.filename()).or_default().insert(slot);
-    }
-
     pub(crate) fn blasts(&self) -> &[Blast] {
         &self.session.blasts
     }

@@ -218,7 +218,6 @@ fn publish(
         .variables
         .last_visit
         .insert(world.map.name.to_string(), time.ticks());
-    chunks.push((super::SESSION_ENTRY, ron::to_string(&session)?.into_bytes()));
     if !snapshot.npcs.is_empty() {
         for npc in &mut snapshot.npcs {
             if !npc.hired
@@ -244,6 +243,11 @@ fn publish(
     let pending = dir.join(format!(".{name}-{}.tmp", stamp.timestamp_micros()));
     // The data writer creates the staging file exclusively. Only clean up a file we own.
     let mut maps = std::collections::BTreeMap::<&str, openmm_data::save::actors::MapUpdates>::new();
+    let ground = session.ground_updates(&source);
+    for (map, update) in &ground {
+        maps.entry(map).or_default().ground = Some(update);
+    }
+    chunks.push((super::SESSION_ENTRY, ron::to_string(&session)?.into_bytes()));
     if !session.fresh_maps {
         for (map, mask) in &session.variables.indoor_exploration {
             maps.entry(map).or_default().outlines = Some(mask);

@@ -18,6 +18,8 @@ use bevy::prelude::*;
 pub(crate) struct SavedDrop {
     item: u16,
     sprite: i16,
+    #[serde(default)]
+    descriptor: u16,
     position: [f32; 3],
     velocity: Option<[f32; 3]>,
     age: f32,
@@ -25,6 +27,7 @@ pub(crate) struct SavedDrop {
 
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct LiveDrops<'w, 's> {
+    assets: Option<Res<'w, GameAssets>>,
     rows: Query<
         'w,
         's,
@@ -45,6 +48,11 @@ impl LiveDrops<'_, '_> {
             .map(|(drop, visual, tf, flight)| SavedDrop {
                 item: drop.item,
                 sprite: visual.id,
+                descriptor: self
+                    .assets
+                    .as_ref()
+                    .and_then(|a| a.data().projectiles.descriptor_index(visual.id))
+                    .unwrap_or_default(),
                 position: tf.translation.to_array(),
                 velocity: flight.map(|f| f.velocity.to_array()),
                 age: visual.age,
@@ -53,6 +61,18 @@ impl LiveDrops<'_, '_> {
 }
 
 impl SavedDrop {
+    pub(crate) fn native(&self) -> Option<openmm_data::save::inventory::ground::export::DropRecord> {
+        use crate::mm6::game::save::bevy_to_mm6_position;
+        let [x, y, z] = self.velocity.unwrap_or_default();
+        (self.descriptor != 0).then(|| openmm_data::save::inventory::ground::export::DropRecord {
+            sprite: self.sprite,
+            descriptor: self.descriptor,
+            item: self.item,
+            position: bevy_to_mm6_position(self.position.into()),
+            velocity: [x, -z, y].map(|v| v.round() as i16),
+        })
+    }
+
     fn restore(self, commands: &mut Commands, assets: &GameAssets) {
         let Some(obj) = assets.data().projectiles.get(self.sprite) else {
             return;
@@ -177,6 +197,7 @@ fn darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups() {
     use openmm_data::{evt::GameEvent, utils::MapName};
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
     let map = MapName::try_from("cd2.blv").unwrap();
     let dest = MapName::try_from("d01.blv").unwrap();
     save.update_map(&map);
@@ -217,11 +238,26 @@ fn darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups() {
     ));
     let (mut state, mut party, mut clock) = (WorldState::default(), Party::default(), GameTime::default());
     save::load::populate_state_from_save(&checkpoint, &mut state, &mut party, &mut clock);
-    let file =
-        save::write::write_checkpoint(&dir, &checkpoint, &state, &party, &clock, &Transform::default(), 0.).unwrap();
+    // Stand 174 units south of the launch point, looking toward the sword.
+    let feet = Transform::from_xyz(551., 1., -13970.);
+    let file = save::write::write_checkpoint(&dir, &checkpoint, &state, &party, &clock, &feet, 0.).unwrap();
+    let archive = openmm_data::save::SaveFile::open(&file).unwrap();
+    assert_eq!(&archive.chunk("cd2.dlv").unwrap()[4..8], &1u32.to_le_bytes());
+    assert_eq!(archive.map_visit_ticks(&map), Some(clock.ticks()));
+    let native_swords = |world: &World, path: &std::path::Path| {
+        let save = openmm_data::save::SaveFile::open(path).unwrap();
+        openmm_data::save::inventory::ground::pickups(world.resource::<GameAssets>().assets(), Some(&save), &map)
+            .unwrap()
+            .into_iter()
+            .filter(|row| row.item == 1)
+            .collect::<Vec<_>>()
+    };
+    let swords = native_swords(&world, &file);
+    assert_eq!(swords.len(), 2);
+    assert!(swords.iter().any(|s| s.position == [1, 14144, 300]));
     let loaded = ActiveSave::from_file(file.clone()).unwrap();
-    std::fs::remove_file(file).unwrap();
-    std::fs::remove_dir(dir).unwrap();
+    let assets = world.resource::<GameAssets>().assets();
+    assert!(loaded.ground_items(assets, &map).iter().all(|row| row.item != 1));
     world.insert_resource(loaded);
     for id in ids {
         world.despawn(id);
@@ -252,6 +288,19 @@ fn darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups() {
     let remaining = reentry.take_drops(&map);
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].position, resting.to_array());
+    let second =
+        save::write::write_checkpoint(&dir, &after, &state, &party, &clock, &Transform::default(), 0.).unwrap();
+    let remaining = native_swords(&world, &second);
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].position, [1, 14144, 300]);
+    let mut empty = ActiveSave::from_file(second.clone()).unwrap();
+    assert_eq!(empty.take_drops(&map).len(), 1);
+    let third = save::write::write_checkpoint(&dir, &empty, &state, &party, &clock, &Transform::default(), 0.).unwrap();
+    assert!(native_swords(&world, &third).is_empty());
+    for path in [file, second, third] {
+        std::fs::remove_file(path).unwrap();
+    }
+    std::fs::remove_dir(dir).unwrap();
     assert!(after.enter_encounter_map(&map, 7 * 1440, 7, true));
     assert!(after.take_drops(&map).is_empty());
 }
