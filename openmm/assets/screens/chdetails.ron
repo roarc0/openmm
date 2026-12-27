@@ -85,9 +85,6 @@
             size: (64.0, 32.0),
             z: 11,
             states: {
-                "clicked": (
-                    texture: "icons/buttawa2",
-                ),
                 "default": (
                     texture: "icons/buttawa${sheet.tab_awards}",
                 ),
@@ -110,9 +107,6 @@
             size: (64.0, 32.0),
             z: 12,
             states: {
-                "clicked": (
-                    texture: "icons/buttski2",
-                ),
                 "default": (
                     texture: "icons/buttski${sheet.tab_skills}",
                 ),
@@ -135,9 +129,6 @@
             size: (64.0, 32.0),
             z: 13,
             states: {
-                "clicked": (
-                    texture: "icons/buttsta2",
-                ),
                 "default": (
                     texture: "icons/buttsta${sheet.tab_stats}",
                 ),
@@ -160,9 +151,6 @@
             size: (64.0, 32.0),
             z: 14,
             states: {
-                "clicked": (
-                    texture: "icons/buttinv2",
-                ),
                 "default": (
                     texture: "icons/buttinv${sheet.tab_inventory}",
                 ),
