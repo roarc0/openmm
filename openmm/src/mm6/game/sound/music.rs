@@ -40,7 +40,8 @@ fn handle_play_music(
             commands.entity(entity).despawn();
         }
 
-        if ev.track == 0 || ev.volume <= 0.0 {
+        // Keep a muted track available for live volume changes after a load.
+        if ev.track == 0 {
             continue;
         }
 
@@ -75,5 +76,31 @@ fn sync_music_volume(
     }
     for mut sink in music_sinks.iter_mut() {
         sink.set_volume(bevy::audio::Volume::Linear(cfg.music_volume));
+    }
+}
+
+#[test]
+#[ignore = "requires installed MM6 archives"]
+fn loading_while_muted_keeps_a_track_to_unmute() {
+    use crate::mm6::assets::GameAssets;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut manager = super::SoundManager::from_game_assets(&assets).unwrap();
+    // Exercise the playback request without a device or original music.
+    manager.track_cache.insert("music/2".into(), Handle::default());
+    let mut app = App::new();
+    app.insert_resource(assets)
+        .insert_resource(manager)
+        .init_resource::<Assets<AudioSource>>()
+        .add_message::<PlayMusicEvent>()
+        .add_systems(Update, handle_play_music);
+    for (track, expected) in [(2, 1), (0, 0)] {
+        app.world_mut().write_message(PlayMusicEvent { track, volume: 0. });
+        app.update();
+        let world = app.world_mut();
+        let mut query = world.query_filtered::<&PlaybackSettings, With<MapMusic>>();
+        assert_eq!(query.iter(world).count(), expected);
+        if track != 0 {
+            assert_eq!(query.single(world).unwrap().volume, bevy::audio::Volume::Linear(0.));
+        }
     }
 }
