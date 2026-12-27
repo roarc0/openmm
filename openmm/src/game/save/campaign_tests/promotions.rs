@@ -1,15 +1,26 @@
-//! Promotion hand-ins use the installed GLOBAL.EVT. Supply the objective
-//! (e.g. the escort or proof item) without simulating the intervening dungeon.
+//! Exercise promotion objectives with the installed scripts. Spawn-only
+//! proof items are supplied separately from map and dialogue event checks.
 use super::*;
-use crate::game::player::party::class::Class;
-use openmm_data::{enums::EvtVariable, evt::GameEvent};
+use crate::game::{player::party::class::Class, ui::npc_dialogue::hire};
+use openmm_data::evt::GameEvent;
 
-fn add(app: &mut App, var: EvtVariable, value: i32) {
+fn hire_builder(app: &mut App, id: i32) {
     app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
     app.world_mut()
         .resource_mut::<EventQueue>()
-        .push_single(GameEvent::Add { var, value });
+        .push_single(GameEvent::SpeakNPC { npc_id: id });
     app.update();
+    for _ in 0..2 {
+        app.world_mut().write_message(hire::Command::Join);
+        app.update();
+    }
+    assert!(
+        app.world()
+            .resource::<ActiveSave>()
+            .npcs
+            .iter()
+            .any(|n| n.id == id && n.hired)
+    );
 }
 
 struct Lineup {
@@ -90,16 +101,40 @@ fn cleric_promotions_distinguish_relic_from_restored_temple() {
     for (lineup, mut app) in parties(Class::Cleric(0)) {
         choose(&mut app, 16, 35, 46);
         choose(&mut app, 16, 36, 47);
-        add(&mut app, EvtVariable::QBITS, 106);
+        app.add_message::<hire::Command>()
+            .add_systems(Update, hire::handle.after(process_events));
+        visit(&mut app, "outc2.odm");
+        hire_builder(&mut app, 274); // Ral, Carpenter
+        map_event(&mut app, 19);
+        assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(106));
+        hire_builder(&mut app, 284); // George Almond, Stone Cutter
         reload(&mut app);
+        map_event(&mut app, 19);
+        reload(&mut app);
+        let vars = &app.world().resource::<WorldState>().game_vars;
+        assert!(vars.has_qbit(106));
+        assert_eq!(vars.npcs_in_party, 0);
+        let save = app.world().resource::<ActiveSave>();
+        for profession in [63, 64] {
+            assert!(!save.party.has_profession(&save.npcs, profession));
+        }
         choose(&mut app, 16, 36, 48);
         lineup.verify(&mut app, 4, 20, 15000, 105);
         choose(&mut app, 16, 37, 49);
         choose(&mut app, 16, 38, 50);
-        supply(&mut app, 434);
-        choose(&mut app, 16, 38, 51);
-        add(&mut app, EvtVariable::QBITS, 108);
+        visit(&mut app, "t4.blv");
+        map_event(&mut app, 13);
         reload(&mut app);
+        let vars = &app.world().resource::<WorldState>().game_vars;
+        assert_eq!(vars.item_count(434), 1);
+        assert!(vars.has_qbit(51) && vars.has_qbit(188));
+        choose(&mut app, 16, 38, 51);
+        visit(&mut app, "outc2.odm");
+        map_event(&mut app, 19);
+        reload(&mut app);
+        let vars = &app.world().resource::<WorldState>().game_vars;
+        assert_eq!(vars.item_count(434), 0);
+        assert!(!vars.has_qbit(188) && vars.has_qbit(108));
         choose(&mut app, 16, 38, 52);
         lineup.verify(&mut app, 5, 22, 45000, 107);
     }
@@ -133,8 +168,17 @@ fn paladin_promotions_return_the_escort_and_consume_proof() {
     for (lineup, mut app) in parties(Class::Paladin(0)) {
         choose(&mut app, 4, 13, 19);
         choose(&mut app, 4, 14, 20);
-        add(&mut app, EvtVariable::NPCS, 11);
+        visit(&mut app, "d07.blv");
+        map_event(&mut app, 56);
         reload(&mut app);
+        assert!(app.world().resource::<WorldState>().game_vars.has_qbit(171));
+        assert!(
+            app.world()
+                .resource::<ActiveSave>()
+                .npcs
+                .iter()
+                .any(|n| n.id == 11 && n.hired)
+        );
         choose(&mut app, 4, 14, 21);
         lineup.verify(&mut app, 10, 8, 15000, 88);
         assert!(
@@ -165,9 +209,20 @@ fn archer_promotions_require_all_six_towers() {
         choose(&mut app, 15, 92, 111);
         lineup.verify(&mut app, 13, 28, 15000, 121);
         choose(&mut app, 15, 93, 112);
-        for tower in 156..=161 {
+        for (map, event, tower) in [
+            ("oute3.odm", 231, 156),
+            ("oute2.odm", 211, 157),
+            ("outd1.odm", 210, 158),
+            ("outc2.odm", 210, 159),
+            ("outb2.odm", 211, 160),
+            ("outc1.odm", 210, 161),
+        ] {
             choose(&mut app, 15, 100, 113);
-            add(&mut app, EvtVariable::QBITS, tower);
+            visit(&mut app, map);
+            map_event(&mut app, event);
+            let vars = &app.world().resource::<WorldState>().game_vars;
+            assert!(vars.has_qbit(tower), "{map} event {event}");
+            assert_eq!(vars.item_count(486), 1);
         }
         reload(&mut app);
         choose(&mut app, 15, 100, 115);

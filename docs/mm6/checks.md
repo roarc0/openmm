@@ -434,6 +434,10 @@ MM6 0x49C221 and 0x49CA81 skip unknown-to-class and already acquired skills, zer
 
 MM6 0x4A55BF and 0x4A576F check service flags before merchant acceptance. Keep refused items visible and issue reactions 76 or 79 without charging or removing them. Exercise shop_rejections_leave_backpack_and_gold_unchanged and verify the updated item after repair or identification.
 
+### Promotion objectives
+
+Run `cleric_promotions_distinguish_relic_from_restored_temple`, `paladin_promotions_return_the_escort_and_consume_proof` and `archer_promotions_require_all_six_towers` with ignored tests enabled. The cleric case hires NPCs 274 and 284, checks Free Haven event 19 with one and both builders and verifies the native profession removal at 0x44217E. Temple of the Sun event 13 gives item 434. Free Haven event 19 consumes it, clears Q188 and sets Q108 before GLOBAL event 38. Silver Helm Outpost event 56 recruits NPC 11 and records Q171. Six outdoor switch scripts test item 486 and Q156–161. The test still supplies the tower key and dragon proof directly. These are scripted checkpoint tests, with no navigation or combat simulation.
+
 ### Live trainer requirements
 
 The event comparisons at 0x4402CB–0x44031F and master trainers at 0x496DEB and 0x496E82 call the same current stat functions. At 0x47D960–0x47E262, age scales the base before the primary condition, truncating twice. The rows at 0x4C2844 and 0x4C27B4 store Accuracy before Speed. Apply flat bonuses, equipment, active spells and hired Luck professions afterward. Light and Dark compare effective reputation including hirelings (0x496FAF and 0x496FCD). The fame check at 0x49709D uses the same wrapped total as Quick Reference.
