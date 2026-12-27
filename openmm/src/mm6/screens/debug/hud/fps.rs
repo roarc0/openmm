@@ -83,11 +83,15 @@ pub fn tick_fps_history(diagnostics: Res<DiagnosticsStore>, mut fps_history: Res
     }
 }
 
+#[derive(Component)]
+pub struct LowFpsText;
+
 pub fn update_fps_text(
     time: Res<Time>,
     mut throttle: ResMut<HudThrottle>,
     fps_history: Res<FpsHistory>,
     mut query: Query<(&mut Text, &mut TextColor), With<FpsText>>,
+    mut lows: Query<&mut TextSpan, With<LowFpsText>>,
 ) {
     if !throttle.0.tick(time.delta()).just_finished() {
         return;
@@ -96,10 +100,20 @@ pub fn update_fps_text(
     let avg = fps_history.averaged();
     let low_1 = fps_history.percentile_low(1.0);
     let fps_str = if avg > 0.0 {
-        format!("FPS: {:.0} ({:.0} min)", avg, low_1)
+        format!("{avg:.0} FPS")
     } else {
-        "FPS: --".into()
+        "-- FPS".into()
     };
+    let low_str = if avg > 0.0 {
+        format!("  1% low {low_1:.0}")
+    } else {
+        String::new()
+    };
+    for mut low in &mut lows {
+        if **low != low_str {
+            **low = low_str.clone();
+        }
+    }
     let color = if avg > 0.0 { fps_color(avg) } else { Color::WHITE };
 
     for (mut text, mut tc) in &mut query {

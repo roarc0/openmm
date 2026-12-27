@@ -3,8 +3,8 @@ use super::fps::FpsHistory;
 use bevy::prelude::*;
 
 pub const FPS_CHART_WIDTH: usize = 60;
-pub const FPS_CHART_HEIGHT: f32 = 50.0;
-pub const FPS_CHART_BAR_W: f32 = 3.0;
+pub const FPS_CHART_HEIGHT: f32 = 32.0;
+pub const FPS_CHART_BAR_W: f32 = 1.0;
 
 #[derive(Component)]
 pub struct FpsChartBar(pub usize);
@@ -60,8 +60,8 @@ pub fn update_fps_chart(
         if idx < width {
             let fps = fps_history.samples[start + idx];
             let ratio = ((fps - scale_min) / range).clamp(0.0, 1.0) as f32;
-            node.height = Val::Px(ratio * FPS_CHART_HEIGHT);
-            *bg = BackgroundColor(fps_color(fps));
+            node.height = Val::Px((ratio * FPS_CHART_HEIGHT).max(1.0));
+            *bg = BackgroundColor(fps_color(fps).with_alpha(0.75));
         } else {
             node.height = Val::Px(0.0);
         }
