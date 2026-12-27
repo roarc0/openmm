@@ -98,13 +98,22 @@ pub(super) fn gravity_system(
                 transform.translation.y = max_eye_y;
             }
         } else {
+            // Integrate over the frame. Using only the final velocity erases
+            // takeoff when a long frame spans the apex of a jump.
+            let initial = physics.vertical_velocity;
             physics.vertical_velocity -= settings.gravity * dt;
+            let mut rise = (initial + physics.vertical_velocity) * 0.5 * dt;
             if air.as_ref().is_some_and(|a| a.feather && a.leap == Vec3::ZERO) {
                 physics.vertical_velocity = physics.vertical_velocity.max(-settings.speed);
+                rise = rise.max(-settings.speed * dt);
             }
-            transform.translation.y += physics.vertical_velocity * dt;
+            transform.translation.y += rise;
 
-            if transform.translation.y - ground_y < 2.0 {
+            // Ground snapping is for landings. At high FPS the first upward
+            // step can be smaller than the two-unit contact tolerance.
+            if transform.translation.y < ground_y
+                || (physics.vertical_velocity <= 0. && transform.translation.y - ground_y < 2.0)
+            {
                 transform.translation.y = ground_y;
                 physics.vertical_velocity = 0.0;
                 physics.on_ground = true;

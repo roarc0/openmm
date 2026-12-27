@@ -605,7 +605,11 @@ A | 0x42B24A queues 0x17 through 0x42B252 | Attack or shoot
 B | 0x42B091 checks recovery and advances the action | Pass in turn mode
 Space | 0x42B26C queues 0x194, dispatched at 0x42F382 to 0x45B8A0 | Search once per press. Turn mode currently restricts this to loot
 
-The original scans every other pixel in a strip extending 50 reference pixels either side of center, sorts packed hits by depth and calls 0x421670 for a dead actor at 0x45BC45. OpenMM approximates this with the center ray and projected candidate points in the strip, using occlusion, sprite masks and a 512-unit reach. Thin or partially hidden objects and depth ties still need paired checks. Mouse and E retain precise aiming.
+The original scans every other pixel in a strip extending 50 reference pixels either side of center, sorts packed hits by depth and calls 0x421670 for a dead actor at 0x45BC45. OpenMM approximates this with the center ray and projected candidate points in the strip, using occlusion, sprite masks and a 512-unit reach. For fallen actors, Space samples the middle and ends of opaque runs from the bottom of the current sprite up. Thin or partially hidden objects and depth ties still need paired checks. Mouse and E retain precise aiming.
+
+Headless regressions against 3c2cfe9 cover two input failures. With installed data, `space_searches_opaque_corpse_pixels_once` checks all five final Goblin facing masks. The previous three centerline samples hit padding on every one. A staged body behind a wall yields nothing, removing the wall allows one pickup, and a second press yields nothing. Native loot rolls and reload remain open under LOOT-04.
+
+The grounded X test checks 1, 16 and 150 ms launch frames and subsequent landing. At 1 ms the old floor tolerance cancelled the upward step. At 150 ms using only the final velocity lost the rise before the apex. These are OpenMM timing checks, without a paired native trajectory measurement.
 
 Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_allows_jump_takeoff_and_landing`. With installed data and ignored tests enabled, run `quick_spell_requires_a_readied_spell_and_enough_mana` and `space_searches_below_crosshair_once_without_enter_or_click_side_effects`.
 

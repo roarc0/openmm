@@ -63,6 +63,38 @@ fn in_search_strip(ndc: Vec3) -> bool {
     ndc.x.abs() <= 100. / 460. && ndc.y.abs() <= 1. && (0.0..=1.0).contains(&ndc.z)
 }
 
+/// The dying animation shares a padded canvas with the standing frames.
+/// Scan opaque runs from the feet up, including the ends of each run so
+/// partial cover and the edge of the search strip can expose a body.
+fn search_body(
+    mask: &super::AlphaMask,
+    center: Vec3,
+    right: Vec3,
+    half_height: f32,
+    mut visible: impl FnMut(Vec3) -> Option<f32>,
+) -> Option<f32> {
+    let width = mask.width as usize;
+    if width == 0 {
+        return None;
+    }
+    for (y, row) in mask.data.chunks_exact(width).enumerate().rev() {
+        let v = (y as f32 + 0.5) / mask.height as f32;
+        let line = center + Vec3::Y * ((1. - 2. * v) * half_height);
+        let mut x = 0;
+        while let Some(offset) = row[x..].iter().position(|&solid| solid) {
+            let start = x + offset;
+            x = start + row[start..].iter().take_while(|&&solid| solid).count();
+            for pixel in [(start + x) / 2, start, x - 1] {
+                let u = (pixel as f32 + 0.5) / width as f32;
+                if let Some(t) = visible(line + right * (2. * u - 1.)) {
+                    return Some(t);
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Detect click/interact on the nearest interactable in the world (decoration, NPC, or BSP face)
 /// and push exactly one event. By finding the global nearest hit before pushing, this guarantees
 /// only one UI can open per interaction — no stacking of events from overlapping targets.
@@ -153,7 +185,7 @@ pub(crate) fn world_interact_system(
         }
     }
 
-    let mut sprite_hit = |center: Vec3, half_w: f32, half_h: f32, mask: Option<&super::AlphaMask>| {
+    let mut sprite_hit = |center: Vec3, half_w: f32, half_h: f32, mask: Option<&super::AlphaMask>, body: bool| {
         let rotation = facing_rotation(origin, dir, center);
         let hit =
             |ray, limit| billboard_hit_test(origin, ray, center, rotation, half_w, half_h, mask).filter(|&t| t < limit);
@@ -161,10 +193,16 @@ pub(crate) fn world_interact_system(
             if !search {
                 return None;
             }
-            [0., -0.5, 0.5].into_iter().find_map(|y| {
-                let (ray, limit) = probe(center + Vec3::Y * (half_h * y))?;
+            let mut visible = |point| {
+                let (ray, limit) = probe(point)?;
                 hit(ray, limit)
-            })
+            };
+            if body && let Some(mask) = mask {
+                return search_body(mask, center, rotation * Vec3::X * half_w, half_h, visible);
+            }
+            [0., -0.5, 0.5]
+                .into_iter()
+                .find_map(|y| visible(center + Vec3::Y * (half_h * y)))
         })
     };
 
@@ -192,7 +230,7 @@ pub(crate) fn world_interact_system(
                 }
                 (info.half_w, info.half_h, info.mask.as_deref())
             };
-            if let Some(t) = sprite_hit(center, half_w, half_h, mask)
+            if let Some(t) = sprite_hit(center, half_w, half_h, mask, false)
                 && t < range
                 && nearest.as_ref().is_none_or(|n| t < n.0)
             {
@@ -221,8 +259,13 @@ pub(crate) fn world_interact_system(
             let Some((center, sw, sh)) = sheet.display_bounds(center) else {
                 continue;
             };
-            if let Some(t) = sprite_hit(center, sw / 2., sh / 2., sheet.current_mask.as_deref())
-                && t < MAX_INTERACT_RANGE
+            if let Some(t) = sprite_hit(
+                center,
+                sw / 2.,
+                sh / 2.,
+                sheet.current_mask.as_deref(),
+                !params.living.contains(entity),
+            ) && t < MAX_INTERACT_RANGE
                 && nearest.as_ref().is_none_or(|n| t < n.0)
             {
                 let hit = match params.living.get(entity) {
@@ -242,8 +285,13 @@ pub(crate) fn world_interact_system(
             let Some((center, sw, sh)) = sheet.display_bounds(center) else {
                 continue;
             };
-            if let Some(t) = sprite_hit(center, sw / 2., sh / 2., sheet.current_mask.as_deref())
-                && t < MAX_INTERACT_RANGE
+            if let Some(t) = sprite_hit(
+                center,
+                sw / 2.,
+                sh / 2.,
+                sheet.current_mask.as_deref(),
+                !params.living.contains(entity),
+            ) && t < MAX_INTERACT_RANGE
                 && nearest.as_ref().is_none_or(|n| t < n.0)
             {
                 nearest = Some((t, Hit::Monster(entity, info.name.clone())));
@@ -367,68 +415,5 @@ pub(crate) fn decoration_proximity_system(
     }
 }
 
-#[test]
-#[ignore = "uses installed MM6 item data"]
-fn space_searches_below_crosshair_once_without_enter_or_click_side_effects() {
-    use crate::mm6::game::{actors::projectile::DropItem, events::casting::learned_spell, state::WorldState};
-    let mut app = learned_spell(12, 301, 2, 20);
-    app.init_resource::<WorldState>()
-        .init_resource::<EntitySpatialIndex>()
-        .init_resource::<EventQueue>()
-        .init_resource::<ButtonInput<KeyCode>>()
-        .init_resource::<ButtonInput<MouseButton>>()
-        .add_systems(Update, world_interact_system);
-    use bevy::camera::CameraProjection;
-    let mut camera = Camera::default();
-    camera.computed.clip_from_view = PerspectiveProjection { fov: 1.5, ..default() }.get_clip_from_view();
-    app.world_mut().spawn((PlayerCamera, camera, GlobalTransform::IDENTITY));
-    let mut drop_at = |x, y, z| {
-        app.world_mut()
-            .spawn((
-                DropItem {
-                    slot: None,
-                    item: 301,
-                    radius: 8.,
-                },
-                GlobalTransform::from_translation(Vec3::new(x, y, z)),
-            ))
-            .id()
-    };
-    let hidden = drop_at(0., 40., -100.);
-    let side = drop_at(60., 0., -100.);
-    let near = drop_at(0., -60., -150.);
-    let far = drop_at(0., -60., -240.);
-    let distant = drop_at(0., 0., -600.);
-    // The upper half is occluded. A center-only wall test would miss this.
-    app.insert_resource(OccluderFaces::new(vec![
-        crate::mm6::game::map::indoor::OccluderFaceInfo {
-            normal: Vec3::Z,
-            plane_dist: -50.,
-            vertices: vec![
-                Vec3::new(-40., 5., -50.),
-                Vec3::new(40., 5., -50.),
-                Vec3::new(40., 60., -50.),
-                Vec3::new(-40., 60., -50.),
-            ],
-        },
-    ]));
-    app.world_mut()
-        .resource_mut::<ButtonInput<KeyCode>>()
-        .press(KeyCode::Enter);
-    app.world_mut()
-        .resource_mut::<ButtonInput<MouseButton>>()
-        .press(MouseButton::Left);
-    app.update();
-    assert!(app.world().get::<DropItem>(near).is_some());
-    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().reset_all();
-    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-    keys.reset_all();
-    keys.press(KeyCode::Space);
-    app.update();
-    assert!(app.world().get::<DropItem>(near).is_none());
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
-    app.update();
-    for entity in [hidden, side, far, distant] {
-        assert!(app.world().get::<DropItem>(entity).is_some());
-    }
-}
+#[cfg(test)]
+mod tests;

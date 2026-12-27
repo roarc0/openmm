@@ -44,9 +44,11 @@ LOOT-01 | Tested | Prevent duplicate stable pickups on map staging | [Pickups](c
 LOOT-02 | Tested | Save and restore CD2 drops across OpenMM checkpoints and map visits | [Drops](checks.md#discovery-and-dropped-items) | darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups
 LOOT-03 | Tested | Write dynamic CD2 drops to native DLV and verify collection in MM6 after reload | [Native re-save](checks.md#darkmoor-native-drops) | replacing_drop_suffix_preserves_native_slots_and_chest_tail
 LOOT-04 | Open | Compare corpse eligibility, drops and reload for an air elemental and a goblin | [Reproduction](../todo.md#combat-comparisons) | -
+LOOT-05 | Tested | Search a fallen Goblin once with Space while respecting cover | [Search](checks.md#combat-keys-and-space-search) | space_searches_opaque_corpse_pixels_once
 WORLD-01 | Tested | Move door collision for both movement and rays | [Door checks](checks.md#weapon-and-cover-checks) | door_events_move_the_same_barrier_for_bodies_and_rays
 WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](checks.md#temple-floor-boundary) | temple_shortcut_cannot_walk_out_of_the_dungeon
 WORLD-03 | Open | Follow Sunday route 3 to the Arena, exercise NPC 307 and verify reward and return | [Arena](world-runs.md#optional-activities) | -
+WORLD-04 | Tested | Launch a grounded X jump on short and long frames and land | [Jump](checks.md#combat-keys-and-space-search) | free_cursor_allows_jump_takeoff_and_landing
 AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
 AI-02 | Open | Check whether draw distance changes enemy recovery and Moon Ray targets at a fixed pose | [Reproduction](../todo.md#combat-comparisons) | -
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery

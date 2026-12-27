@@ -646,12 +646,20 @@ mod tests {
         let floor = height(&app);
         frame(&mut app, Some(KeyCode::Space));
         assert_eq!(height(&app), floor);
-        frame(&mut app, Some(KeyCode::KeyX));
-        assert!(height(&app) > floor);
-        for _ in 0..120 {
-            frame(&mut app, None);
+        for ms in [1, 150, 16] {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_millis(ms));
+            frame(&mut app, Some(KeyCode::KeyX));
+            assert!(height(&app) > floor, "jump cancelled at {ms} ms");
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs_f32(1. / 60.));
+            for _ in 0..120 {
+                frame(&mut app, None);
+            }
+            assert_eq!(height(&app), floor);
         }
-        assert_eq!(height(&app), floor);
         app.world_mut().resource_mut::<GameConfig>().mouse_look = false;
         frame(&mut app, Some(KeyCode::ArrowUp));
         assert!(
