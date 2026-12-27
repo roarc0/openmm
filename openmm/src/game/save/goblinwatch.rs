@@ -356,7 +356,7 @@ fn solve(mut w: World, copies: &mut Copies) -> World {
     w
 }
 
-fn take_from_chest(w: &mut World, event: u16, chest_id: u8, expected: u16) {
+pub(super) fn take_from_chest(w: &mut World, event: u16, chest_id: u8, expected: u16) {
     w.remove_resource::<chest::Open>();
     local(w, event);
     if !w.contains_resource::<chest::Open>() {
@@ -376,6 +376,7 @@ fn take_from_chest(w: &mut World, event: u16, chest_id: u8, expected: u16) {
         "chest".into(),
         ron::from_str(include_str!("../../../assets/screens/chest.ron")).unwrap(),
     );
+    layers.order.retain(|name| name != "chest");
     layers.order.push("chest".into());
     w.write_message(chest::Take {
         chest: chest_id,
