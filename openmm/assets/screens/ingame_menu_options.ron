@@ -4,7 +4,7 @@
     keys: {
         "R": ["CloseWindow()"],
         "Escape": ["CloseWindow()"],
-        "S": ["SaveGame()", "CloseWindow()"],
+        "S": ["ShowScreen(\"menu_save\")"],
         "C": ["ShowScreen(\"ingame_controls_menu\")"],
         "L": ["ShowScreen(\"menu_load\")"],
         "N": ["ConfirmNewGame()"],
@@ -21,7 +21,7 @@
             on_click: ["ConfirmNewGame()"],)),
         Image((id: "save", position: (18.0, 266.0), size: (219.0, 39.0), z: 41,
             states: {"clicked": (texture: "icons/Save1"), "default": (texture: "")},
-            on_click: ["SaveGame()", "CloseWindow()"],)),
+            on_click: ["ShowScreen(\"menu_save\")"],)),
         Image((id: "controls", position: (242.0, 160.0), size: (215.0, 39.0), z: 41,
             states: {"clicked": (texture: "icons/Control1"), "default": (texture: "")},
             on_click: ["ShowScreen(\"ingame_controls_menu\")"],)),

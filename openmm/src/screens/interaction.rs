@@ -781,8 +781,23 @@ pub(super) fn process_pending_actions(
             match action {
                 Action::CancelLoad => unreachable!(),
                 Action::SaveGame => {
-                    if in_game {
-                        commands.run_system_cached(crate::game::save::write::checkpoint);
+                    if in_game
+                        && params.layers.top_modal_id() == Some("menu_save")
+                        && let Some(destination) = params.save_manager.confirm()
+                    {
+                        let mode = ui_action_set.p0().as_ref().map(|ui| ui.mode);
+                        for id in ["menu_save", "ingame_menu_options"] {
+                            hide_screen(
+                                id,
+                                &mut commands,
+                                &mut params.layers,
+                                &params.layer_entities,
+                                &mut params.cursor_query,
+                                mode,
+                                &mut actions,
+                            );
+                        }
+                        commands.run_system_cached_with(crate::game::save::write::checkpoint, destination);
                     }
                 }
                 Action::ConfirmNewGame | Action::ConfirmQuit => {
@@ -993,7 +1008,12 @@ pub(super) fn process_pending_actions(
                 Action::TurnPage(delta) => params.journal.turn(delta),
                 Action::Journal(section) => params.journal.select(section),
                 Action::ShowScreen(id) => {
-                    if id == "menu_load" {
+                    if id == "menu_save" {
+                        if !in_game || params.layers.top_modal_id() != Some("ingame_menu_options") {
+                            continue;
+                        }
+                        params.save_manager.begin_save();
+                    } else if id == "menu_load" {
                         params.save_manager.refresh();
                     }
                     if matches!(id.as_str(), "ingame_menu_map" | "spellbook")

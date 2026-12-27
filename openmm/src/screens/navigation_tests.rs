@@ -444,7 +444,7 @@ fn game_options_offer_save_load_and_confirm_destructive_choices() {
     assert!(!all["playing"].keys.contains_key("F3"));
     let options = &all["ingame_menu_options"];
     for (key, action) in [
-        ("S", "SaveGame()"),
+        ("S", r#"ShowScreen("menu_save")"#),
         ("L", r#"ShowScreen("menu_load")"#),
         ("N", "ConfirmNewGame()"),
         ("Q", "ConfirmQuit()"),
@@ -453,6 +453,14 @@ fn game_options_offer_save_load_and_confirm_destructive_choices() {
         assert!(options.elements.iter().any(|e| e.on_click() == options.keys[key]));
     }
     assert_eq!(all["menu_load"].keys["Escape"], ["CancelLoad()"]);
+    let save = &all["menu_save"];
+    assert_eq!(save.keys["Escape"], ["CloseWindow()"]);
+    assert_eq!(save.keys["Enter"], ["SaveGame()"]);
+    for i in 0..7 {
+        let row = save.elements.iter().find(|e| e.id() == format!("slot_{i}")).unwrap();
+        assert_eq!(row.on_click(), [format!(r#"SelectSave("{i}")"#)]);
+        assert_eq!(row.as_text().unwrap().color, format!("$saveslot[{i}].color"));
+    }
 }
 
 #[test]

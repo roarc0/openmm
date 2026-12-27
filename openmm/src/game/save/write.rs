@@ -93,12 +93,28 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     assert!(!world.game_vars.indoor_lights["oracle"][&12]);
     assert!(world.game_vars.dead_actor_ids["oute3"].contains(&88));
     assert_eq!(world.game_vars.bank_gold, 123);
+    let mut slot = slots::Destination {
+        slot: 2,
+        name: "Janice’s Key".into(),
+        overwrite: false,
+    };
+    let named = publish(&dir, &save, &world, &party, &time, &transform, 150., Some(&slot)).unwrap();
+    assert_eq!(named, dir.join("openmm-slot-002.mm6"));
+    assert_eq!(SaveFile::open(&named).unwrap().header().save_name, slot.name);
+    slot.name = "Goblinwatch".into();
+    assert!(publish(&dir, &save, &world, &party, &time, &transform, 150., Some(&slot)).is_err());
+    assert_eq!(SaveFile::open(&named).unwrap().header().save_name, "Janice’s Key");
+    slot.overwrite = true;
+    publish(&dir, &save, &world, &party, &time, &transform, 150., Some(&slot)).unwrap();
+    assert_eq!(SaveFile::open(&named).unwrap().header().save_name, slot.name);
+    fs::remove_file(named).unwrap();
     assert_eq!(before, fs::read(source).unwrap());
     fs::remove_file(file).unwrap();
     fs::remove_file(other).unwrap();
     fs::remove_dir(dir).unwrap();
 }
 
+#[cfg(test)]
 pub(super) fn write_checkpoint(
     dir: &Path,
     active: &ActiveSave,
@@ -108,13 +124,28 @@ pub(super) fn write_checkpoint(
     transform: &Transform,
     eye_height: f32,
 ) -> SaveResult<PathBuf> {
+    publish(dir, active, world, party, time, transform, eye_height, None)
+}
+
+fn publish(
+    dir: &Path,
+    active: &ActiveSave,
+    world: &WorldState,
+    party: &Party,
+    time: &GameTime,
+    transform: &Transform,
+    eye_height: f32,
+    destination: Option<&slots::Destination>,
+) -> SaveResult<PathBuf> {
     let mut snapshot = active.clone();
     let mut feet = *transform;
     feet.translation.y -= eye_height;
     snapshot.update_from_transform(&feet);
     snapshot.update_map(&world.map.name);
     let stamp = chrono::Local::now();
-    snapshot.header.save_name = stamp.format("OMM %m/%d %H:%M:%S").to_string();
+    snapshot.header.save_name = destination
+        .map(|slot| slot.name.clone())
+        .unwrap_or_else(|| stamp.format("OMM %m/%d %H:%M:%S").to_string());
     let vars = &world.game_vars;
     let data = &mut snapshot.party;
     data.set_ticks(time.ticks());
@@ -171,9 +202,11 @@ pub(super) fn write_checkpoint(
         chunks.push(("npcdata.bin", bytes));
     }
     fs::create_dir_all(dir)?;
-    let name = stamp.format("openmm-%Y%m%d-%H%M%S-%f");
+    let name = destination
+        .map(slots::Destination::stem)
+        .unwrap_or_else(|| stamp.format("openmm-%Y%m%d-%H%M%S-%f").to_string());
     let file = dir.join(format!("{name}.mm6"));
-    let pending = dir.join(format!(".{name}.tmp"));
+    let pending = dir.join(format!(".{name}-{}.tmp", stamp.timestamp_micros()));
     // The data writer creates the staging file exclusively. Only clean up a file we own.
     let mut maps = std::collections::BTreeMap::<&str, openmm_data::save::actors::MapUpdates>::new();
     if !session.fresh_maps {
@@ -195,7 +228,17 @@ pub(super) fn write_checkpoint(
             return Err("checkpoint validation failed".into());
         }
         fs::File::open(&pending)?.sync_all()?;
-        fs::hard_link(&pending, &file)?;
+        // Exclusive publication protects empty slots if another writer races us.
+        // Confirmed replacement is atomic and never uses an imported archive path.
+        if destination.is_some_and(|slot| slot.overwrite) && file.exists() {
+            if fs::symlink_metadata(&file)?.file_type().is_symlink() {
+                return Err("refusing to overwrite a linked save".into());
+            }
+            SaveFile::open(&file)?;
+            fs::rename(&pending, &file)?;
+        } else {
+            fs::hard_link(&pending, &file)?;
+        }
         Ok(())
     })();
     let _ = fs::remove_file(pending);
@@ -233,6 +276,7 @@ fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::Scr
 }
 
 pub(crate) fn checkpoint(
+    In(destination): In<slots::Destination>,
     doors: Option<Res<crate::game::map::indoor::BlvDoors>>,
     mut commands: Commands,
     mut save: ResMut<ActiveSave>,
@@ -250,7 +294,7 @@ pub(crate) fn checkpoint(
     if let Some(doors) = doors {
         save.record_doors(&current.0, &doors);
     }
-    let text = match write_checkpoint(
+    let text = match publish(
         &slots::local_saves_dir(),
         &save,
         &world,
@@ -258,6 +302,7 @@ pub(crate) fn checkpoint(
         &clock,
         &player,
         settings.eye_height,
+        Some(&destination),
     ) {
         Ok(path) => {
             info!("Saved {}", path.display());
