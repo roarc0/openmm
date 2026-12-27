@@ -4,6 +4,15 @@ set -eu
 
 cd "${OPENMM_PATH_MM6:-data/mm6}"
 test -f MM6.exe || { echo "MM6.exe missing in $PWD" >&2; exit 1; }
+# Quick Start can replace data/new.lod even when Saves is private.
+if [ "${1:-}" = --isolated ]; then
+    shift
+    isolated=$(mktemp -d "${TMPDIR:-/tmp}/openmm-original.XXXXXXXX")
+    echo "Keeping comparison copy in $isolated" >&2
+    command cp -RL . "$isolated/"
+    cd "$isolated"
+    export OPENMM_PATH_MM6="$PWD"
+fi
 export GDK_BACKEND=x11
 wine=${WINE:-wine}
 

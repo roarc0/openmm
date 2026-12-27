@@ -4,6 +4,8 @@ One Rust engine for Might and Magic VI, VII and VIII. VI is active. Preserve ori
 
 When changing a compatibility claim, update [status](docs/status.md) and its [verification record](docs/mm6/checks.md) together. Record durable design choices in [decisions](docs/decisions.md).
 
+Use `scripts/run_og.sh --isolated` for live comparisons. MM6 Quick Start can overwrite `data/new.lod`. Never link the installation into a writable comparison copy.
+
 ## Build
 
 ```
