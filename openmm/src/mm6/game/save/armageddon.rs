@@ -9,6 +9,10 @@ pub(super) struct Armageddon {
 }
 
 impl ActiveSave {
+    pub(crate) fn armageddon_remaining(&self) -> Option<Duration> {
+        self.session.armageddon.as_ref().map(|blast| blast.remaining)
+    }
+
     pub(crate) fn begin_armageddon(&mut self, caster: usize, limit: u8, damage: i16) -> bool {
         // 429A31 checks daily uses and the shared timer before charging.
         if self.session.armageddon.is_some() || !self.party.characters[caster].use_armageddon(limit) {

@@ -103,6 +103,12 @@ impl Plugin for UiPlugin {
                 PostUpdate,
                 rendering::viewport::match_hud_target.run_if(in_state(crate::mm6::GameState::Game)),
             )
+            .add_systems(
+                Update,
+                rendering::armageddon::update
+                    .after(events::casting::handle)
+                    .run_if(in_state(crate::mm6::GameState::Game)),
+            )
             // Viewport clipping — keeps the 3D camera inside the HUD frame.
             .add_systems(
                 Update,

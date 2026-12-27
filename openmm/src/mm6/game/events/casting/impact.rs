@@ -3,6 +3,7 @@ use super::*;
 use crate::mm6::game::actors::projectile::{self, Arrival, Payload};
 use crate::mm6::game::{
     actors::damage::{CombatProfile, wound},
+    map::collision::{BuildingColliders, TerrainHeightMap},
     player::Player,
 };
 use bevy::ecs::system::SystemParam;
@@ -30,6 +31,8 @@ pub(crate) struct Impact<'w, 's> {
     pub(super) targets: ParamSet<'w, 's, (CombatTargets<'w, 's>, Victims<'w, 's>)>,
     sounds: Option<MessageWriter<'w, crate::mm6::game::sound::effects::PlayOnceSoundEvent>>,
     pub(super) commands: Commands<'w, 's>,
+    terrain: Option<Res<'w, TerrainHeightMap>>,
+    buildings: Option<Res<'w, BuildingColliders>>,
     pub(super) player: Query<'w, 's, &'static Transform, With<Player>>,
     pub(super) kills: MessageWriter<'w, KillActorEvent>,
 }
@@ -43,6 +46,17 @@ pub(crate) struct Shot {
 }
 
 impl Impact<'_, '_> {
+    pub(super) fn raise_rocks(&mut self) {
+        if let Ok(player) = self.player.single() {
+            projectile::raise_rocks(
+                &mut self.commands,
+                player.translation,
+                self.terrain.as_deref(),
+                self.buildings.as_deref(),
+            );
+        }
+    }
+
     pub fn apply(
         &mut self,
         attack: Attack,

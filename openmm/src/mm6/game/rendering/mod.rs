@@ -1,4 +1,5 @@
 pub(super) mod actor_light;
+pub(super) mod armageddon;
 pub(crate) mod flame;
 pub(crate) mod lighting;
 pub(crate) mod sky;

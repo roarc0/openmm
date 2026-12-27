@@ -402,7 +402,11 @@ MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at sp
 
 ## Armageddon countdown
 
-0x4299E1–0x429A73 checks location, a mastery limit of one to three daily casts per caster and one shared countdown of 256 ticks. 0x401857–0x4019B9 resolves Magic damage on expiry, skipping petrified and paralyzed actors. Run `armageddon_is_shared_persistent_and_map_local` and `armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds`. The session stores pending damage. Camera shake, visual flash and live turn timing remain unverified.
+0x4299E1–0x429A73 checks location, a mastery limit of one to three daily casts per caster and one shared countdown of 256 ticks. 0x401857–0x4019B9 resolves Magic damage on expiry, skipping petrified and paralyzed actors. Run `armageddon_is_shared_persistent_and_map_local` and `armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds`. The session stores pending damage.
+
+MM6.exe rolls yaw and pitch offsets from −8 to +7 at 0x4017EC–0x401830 and selects alternate palettes at 0x46B760 and 0x46B8F0. OpenMM shifts the projection so saved facing stays stable and approximates the palette with a red viewport overlay. At 0x429A89–0x429B1C the game launches 50 copies of object 4070 from 16 units above the ground at speeds of 500–999. Spell 98 selects sound 18090 (9armageddon02) at file offset 0xC29A4.
+
+The installed casting test checks the sound event and archive load, rock frames and count, paused projection and cleanup at impact. Compare tint, motion, audible timing and turn-based play in a paired live run.
 
 ## Shrinking Ray visuals
 

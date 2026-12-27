@@ -249,6 +249,7 @@ pub(crate) fn handle(
                     status(Label::SpellFailed);
                     continue;
                 }
+                effects.p0().raise_rocks();
             }
             Effect::Travel { id, level, rank } | Effect::Item { id, level, rank } => {
                 let done = if matches!(effect, Effect::Item { .. }) {
@@ -680,14 +681,61 @@ fn inspect_scroll_uses_no_mana_and_consumes_only_on_success() {
 #[test]
 #[ignore = "installed MM6 Armageddon spellbook"]
 fn armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds() {
-    use crate::mm6::game::ui::UiMode;
+    use crate::mm6::{
+        game::{
+            actors::projectile::Flight,
+            player::{Player, PlayerCamera},
+            rendering::armageddon,
+            sound::SoundManager,
+            ui::UiMode,
+        },
+        screens::ui_assets::UiAssets,
+    };
     let mut app = learned_spell(20, 397, 98, 300);
+    app.init_resource::<UiAssets>()
+        .add_systems(Update, armageddon::update.after(handle));
     let w = app.world_mut();
+    w.spawn((Player, Transform::default()));
+    w.spawn((Window::default(), bevy::window::PrimaryWindow));
+    let camera = w
+        .spawn((
+            PlayerCamera,
+            Camera3d::default(),
+            Camera {
+                viewport: Some(bevy::camera::Viewport {
+                    physical_size: UVec2::new(468, 344),
+                    ..default()
+                }),
+                ..default()
+            },
+        ))
+        .id();
+    let view = |app: &App| app.world().get::<Camera>(camera).unwrap().sub_camera_view;
     w.resource_mut::<Party>().members[0].hp = 200;
     w.resource_mut::<ActiveSave>().party.characters[0].hp = 200;
     w.write_message(Command::Begin { caster: 0, id: 98 });
     app.update();
     assert_eq!(app.world().resource::<Party>().members[0].sp, 150);
+    let w = app.world_mut();
+    assert_eq!(
+        w.resource_mut::<Messages<PlayUiSoundEvent>>()
+            .drain()
+            .map(|s| s.sound_id)
+            .collect::<Vec<_>>(),
+        [18090]
+    );
+    let assets = w.resource::<GameAssets>();
+    let mut sounds = SoundManager::from_game_assets(assets).unwrap();
+    sounds.load_sound(18090, &mut Assets::default()).unwrap();
+    let data = assets.data();
+    assert!(!data.projectiles.get(4070).unwrap().frames(&data.dsft).is_empty());
+    assert_eq!(w.query::<&Flight>().iter(w).filter(|f| !f.combat()).count(), 50);
+    let tint = w
+        .query_filtered::<Entity, With<armageddon::RedSky>>()
+        .single(w)
+        .unwrap();
+    let quake = view(&app).unwrap();
+    assert_eq!(quake.size, UVec2::new(468, 344));
     let hp = |app: &App| app.world().resource::<Party>().members[0].hp;
     assert_eq!(hp(&app), 200);
     app.world_mut()
@@ -695,10 +743,13 @@ fn armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds() {
         .advance_by(std::time::Duration::from_secs(1));
     app.world_mut().resource_mut::<UiState>().mode = UiMode::Building;
     app.update();
+    assert_eq!(view(&app), Some(quake));
     app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
     app.update();
     assert_eq!(hp(&app), 200);
     app.update();
+    assert_eq!(view(&app), None);
+    assert!(app.world().get_entity(tint).is_err());
     let after = hp(&app);
     assert!(after < 200);
     app.update();

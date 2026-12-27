@@ -219,6 +219,33 @@ pub(crate) fn launch(commands: &mut Commands, data: &GameData, id: i16, from: Ve
     );
 }
 
+/// MM6 0x429A89–0x429B1C. Object flights bounce without targeting actors
+/// or the party. Only the countdown deals damage.
+pub(crate) fn raise_rocks(
+    commands: &mut Commands,
+    party: Vec3,
+    terrain: Option<&TerrainHeightMap>,
+    buildings: Option<&BuildingColliders>,
+) {
+    let mut rng = crate::mm6::game::player::party::creation::SplitMix64::seeded();
+    for _ in 0..50 {
+        let x = party.x + rng.index(4096) as f32 - 2048.;
+        let z = party.z - rng.index(4096) as f32 + 2048.;
+        let floor = terrain.map_or(party.y, |map| {
+            crate::shared::collision::probe_ground_height(&map.heights, buildings, x, z)
+        });
+        let velocity = Vec3::Y * (500. + rng.index(500) as f32);
+        spawn_flight(
+            commands,
+            4070,
+            Vec3::new(x, floor + 16., z),
+            velocity,
+            f32::INFINITY,
+            Payload::Object,
+        );
+    }
+}
+
 fn spawn_flight(commands: &mut Commands, id: i16, from: Vec3, velocity: Vec3, remaining: f32, payload: Payload) {
     commands.spawn((
         InGame,
