@@ -154,3 +154,23 @@ fn book_buttons_use_native_zoom_limits_without_affecting_the_hud() {
     assert_eq!(page.level, 1);
     assert_eq!(page.pan, Vec2::ZERO);
 }
+
+#[test]
+#[ignore = "requires installed MM6"]
+fn hud_upload_keeps_pixels_for_later_book_discovery() {
+    use crate::{assets::GameAssets, system::config::GameConfig};
+    use bevy::asset::RenderAssetUsages;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut images = Assets::default();
+    let handle = super::ui_assets::load_map_overview("oute3", &assets, &mut images, &GameConfig::default()).unwrap();
+    let image = images.get(&handle).unwrap();
+    assert!(
+        image
+            .asset_usage
+            .contains(RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD)
+    );
+    assert_eq!(
+        image.data.as_ref().unwrap().len(),
+        image.size().element_product() as usize * 4
+    );
+}

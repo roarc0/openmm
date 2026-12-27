@@ -433,7 +433,7 @@ On a host with PipeWire running and an installed but inactive ALSA PipeWire conf
 
 ## Original game under Wine
 
-With no system Wine, scripts/run_og.sh can use Steam Flatpak's Proton Experimental and matching i386 runtime. Set OPENMM_PATH_MM6 to a copy of the game root and WINEPREFIX to an isolated directory. Run `scripts/run_og.sh -nomovie` to skip startup. The supplied 32-bit PulseAudio client needs its private pulseaudio library directory. Avoid applications holding the output device directly. An earlier failed DirectSound reopen (8889000f) ended in MSS32+0x130b.
+With no system Wine, scripts/run_og.sh can use Steam Flatpak's Proton Experimental and matching i386 runtime. Set OPENMM_PATH_MM6 to the game root and WINEPREFIX to an isolated directory. Run `scripts/run_og.sh --isolated -nomovie` to skip startup and keep a private copy under TMPDIR. Quick Start can replace data/new.lod even if Saves is separate. The launcher prints the directory to retain for follow-up checks or remove after exiting. The supplied 32-bit PulseAudio client needs its private pulseaudio library directory. Avoid applications holding the output device directly. An earlier failed DirectSound reopen (8889000f) ended in MSS32+0x130b.
 
 With intact GOG DLLs and two live PipeWire streams, loaded Warlord's Fortress and entered turn mode. A fresh prefix using the launcher also loaded New Sorpigal save004. In both, S fired Toxic Cloud down an empty sightline. Music and effects were routed to the desktop HDMI sink. This checks live playback and the free shot, without establishing exact audio balance or combat parity.
 
@@ -586,4 +586,12 @@ MM6 initializes the class and face roster at 0x485fd7–0x4861ac and starts with
 
 ## Council through Hive regression
 
-`just gameplay campaign` includes `council_to_hive_keeps_one_party_across_dungeon_and_story_events`. A prepared party has awards 2–7 and items 567 and 492. It follows the evidence chain, installs four crystals, opens the Pyramid chests, exchanges the Third Eye, obtains the ritual and reaches victory after the Reactor and Queen events. Reloads check persistent awards, bits and item consumption. The route dispatches map visits, NPC topics and death events directly. Continuous travel, combat and earning the prerequisites from a clean start remain open.
+`just gameplay campaign` runs `quick_start_to_victory` from a fresh Quick Start party. Sulman’s letter, the six Council awards, stable visits, enemy drops and temple keys are earned through events. The same party gathers the evidence, installs the four crystals, opens the Pyramid chests, exchanges the Third Eye, obtains the ritual and reaches victory after the Reactor and Queen events. There were 71 checkpoint reloads on the installed data. The test checks ending screen requests, four names and populated story, elapsed time and score fields. It scripts map visits, interactions, deaths and movie completion. Walking, aiming, combat, playback and comparison of the actual score with MM6 remain open.
+
+## Classic party panels and map
+
+Compared Wine and Classic Quick Start frames at 640×480 with `just visual`, region 8,8,460,344 and tolerance 8. Changed pixels fell from 31.37% to 13.01% on Stats and from 19.93% to 6.63% on Skills. These are individual captures including equipment and focus differences. Active portrait selection opens Stats. I still opens Inventory. Check that the selected tab stays lit after a second click and that both Awards arrows scroll.
+
+The calendar uses the 28-day phase table at 0x4bc1dc read by 0x40eda8 and time labels from 0x40c540 and 0x40f04c. The outdoor book uses the six controls at 0x40d7f4–0x40da82, 512-unit pan and zoom limits from 0x438890–0x438a22. Discovery uses the two radii from 0x46e500 and a checkerboard fringe per 0x438775. The engine reads native outdoor discovery and persists it in checkpoints. Indoor exploration remains open.
+
+Open the book after the HUD has rendered. The map image must retain CPU pixels for masking after GPU upload. On the New Sorpigal Quick Start frame the 265×264 map area at (97,49) differed by 3.08% at tolerance 8. This region includes black, undiscovered terrain. The fringe pattern and terrain sampling still differ.

@@ -3,7 +3,7 @@ use image::{DynamicImage, GenericImageView};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::assets::{self, GameAssets};
+use crate::assets::GameAssets;
 use crate::game::sprites::loading::AlphaMask;
 use crate::system::config::GameConfig;
 
@@ -182,7 +182,8 @@ pub fn load_map_overview(
     cfg: &GameConfig,
 ) -> Option<Handle<Image>> {
     let img = game_assets.lod().icon(map_name)?;
-    let mut bevy_img = assets::dynamic_to_bevy_image(img);
+    // The map book masks a CPU copy after the HUD texture reaches the GPU.
+    let mut bevy_img = Image::from_dynamic(img, true, bevy::asset::RenderAssetUsages::default());
     bevy_img.sampler = hud_sampler(cfg);
     Some(images.add(bevy_img))
 }

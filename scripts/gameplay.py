@@ -42,6 +42,9 @@ ROUTES = {
     ],
     "world": [
         "calendar_tracks_date_daylight_and_phase",
+        "hud_upload_keeps_pixels_for_later_book_discovery",
+        "outdoor_book_frames_the_center_then_zooms_and_pans_inside_it",
+        "book_buttons_use_native_zoom_limits_without_affecting_the_hud",
         "active_character_tabs_use_highlight_art_and_award_arrows_scroll",
         "character_sheet_groups_follow_learned_order_and_fit_the_frame",
         "dungeon_transition_waits_for_confirmation",
