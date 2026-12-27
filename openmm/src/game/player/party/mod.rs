@@ -82,11 +82,20 @@ impl Party {
 
 impl Default for Party {
     fn default() -> Self {
-        // Randomized starting party for character creation screen.
-        let seeds = creation::random_unique_party_creation_seeds();
+        Self::for_creation(&Default::default())
+    }
+}
+
+impl Party {
+    pub(crate) fn for_creation(text: &openmm_data::assets::global_text::GlobalText) -> Self {
+        let roster = openmm_data::save::inventory::starting::creation_roster();
+        let fallback = ["Roderick", "Alexis", "Serena", "Zoltan"];
         let members = std::array::from_fn(|i| {
-            let mut m = PartyMember::new(seeds[i].name, seeds[i].class, seeds[i].portrait, 1);
-            m.base_attrs = seeds[i].base_attrs;
+            let (label, class, face) = roster[i];
+            let class = member::Class::from_id(class).expect("valid default class");
+            let portrait = portrait::PortraitId::ALL[usize::from(face)];
+            let mut m = PartyMember::new(text.get(label).unwrap_or(fallback[i]), class, portrait, 1);
+            m.base_attrs = creation::class_base_attrs(class);
             m
         });
 
