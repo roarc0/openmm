@@ -33,6 +33,12 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     world.game_vars.map_vars[17] = 2;
     world
         .game_vars
+        .exploration
+        .entry("oute3".into())
+        .or_default()
+        .visit(45, 70);
+    world
+        .game_vars
         .indoor_lights
         .entry("oracle".into())
         .or_default()
@@ -79,6 +85,10 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     super::load::populate_state_from_save(&restored, &mut world, &mut party, &mut time);
     assert_eq!(party.active, 2);
     assert_eq!(world.game_vars.map_vars[17], 2);
+    assert_eq!(
+        world.game_vars.exploration["oute3"].visibility(45, 70),
+        openmm_data::save::exploration::Visibility::Clear
+    );
     assert_eq!(world.game_vars.last_visit[&world.map.name.to_string()], time.ticks());
     assert!(!world.game_vars.indoor_lights["oracle"][&12]);
     assert!(world.game_vars.dead_actor_ids["oute3"].contains(&88));

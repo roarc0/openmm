@@ -8,6 +8,7 @@ pub mod buffs;
 pub mod character;
 pub mod clock;
 mod event_stats;
+pub mod exploration;
 pub mod file;
 pub mod header;
 pub mod inventory;

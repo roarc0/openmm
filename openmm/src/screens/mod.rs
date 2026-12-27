@@ -14,6 +14,7 @@ pub(crate) mod inspection;
 mod interaction;
 mod inventory;
 mod loader;
+pub(crate) mod map_book;
 mod options;
 mod portrait_meters;
 mod portrait_status;

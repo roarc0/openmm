@@ -147,6 +147,17 @@ impl ActiveSave {
             .map(|data| ron::de::from_bytes(&data))
             .transpose()?
             .unwrap_or_default();
+        if !session.fresh_maps {
+            for file in save_file.list_files() {
+                if let Some(stem) = file.to_ascii_lowercase().strip_suffix(".ddm")
+                    && !session.variables.exploration.contains_key(stem)
+                    && let Some(bytes) = save_file.get_file_ci(&file)
+                    && let Some(mask) = openmm_data::save::exploration::Exploration::from_delta(&bytes)
+                {
+                    session.variables.exploration.insert(stem.to_owned(), mask);
+                }
+            }
+        }
         if session.fresh_maps && !session.separate_indoor_rosters {
             session.actors.migrate_blv_slots();
             // The old generated indices must never suppress placed DLV actors.

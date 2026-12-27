@@ -20,6 +20,7 @@ pub struct WorldState {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct GameVariables {
+    pub(crate) exploration: std::collections::BTreeMap<String, openmm_data::save::exploration::Exploration>,
     pub(crate) last_visit: std::collections::HashMap<String, u64>,
     pub(crate) summons: std::collections::HashMap<String, Vec<openmm_data::assets::provider::monster::Summon>>,
     pub(crate) map_effects: std::collections::HashMap<String, crate::game::map::indoor::effects::Changes>,
@@ -147,6 +148,7 @@ impl Default for GameVariables {
     fn default() -> Self {
         Self {
             visited_locals: Default::default(),
+            exploration: Default::default(),
             map_vars: [0; 100],
             quest_bits: std::collections::HashSet::new(),
             bank_gold: 0,

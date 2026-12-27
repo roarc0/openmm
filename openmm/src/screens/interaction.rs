@@ -958,6 +958,7 @@ pub(super) fn process_pending_actions(
                         params.turns.write(command);
                     }
                 }
+                Action::MapBook(command) => commands.trigger(command),
                 Action::Spell(command) => {
                     params.spells.write(command);
                 }

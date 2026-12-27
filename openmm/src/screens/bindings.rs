@@ -13,6 +13,7 @@ use bevy::window::PrimaryWindow;
 
 use super::REF_H;
 use super::REF_W;
+use super::map_book::{self, Page as MapOverview};
 use super::ui_assets::UiAssets;
 use crate::assets::GameAssets;
 use crate::game::player::Player;
@@ -103,7 +104,14 @@ impl Plugin for BindingsPlugin {
     fn build(&self, app: &mut App) {
         use crate::GameState;
         app.init_resource::<super::indoor_map::MapCache>()
-            .init_resource::<MapZoom>();
+            .init_resource::<MapZoom>()
+            .add_observer(map_book::navigate)
+            .add_systems(
+                Update,
+                map_book::discover
+                    .before(minimap_scroll)
+                    .run_if(in_state(GameState::Game)),
+            );
         app.add_systems(
             Update,
             zoom_keys
@@ -147,9 +155,6 @@ pub(super) enum HouseArt {
     Panel,
     Portrait,
 }
-
-#[derive(Component)]
-pub(super) struct MapOverview;
 
 fn house_interior(
     mut commands: Commands,
@@ -361,7 +366,16 @@ type MarkerOnly = (Without<MinimapBinding>, Without<MapOverview>);
 #[derive(SystemParam)]
 struct MapNodes<'w, 's> {
     hud: Query<'w, 's, (&'static CroppedImage, &'static mut Node, &'static mut ImageNode), With<MinimapBinding>>,
-    overview: Query<'w, 's, (&'static mut ImageNode, &'static mut Visibility), OverviewOnly>,
+    overview: Query<
+        'w,
+        's,
+        (
+            &'static mut ImageNode,
+            &'static mut Visibility,
+            &'static mut MapOverview,
+        ),
+        OverviewOnly,
+    >,
     markers: Query<'w, 's, (&'static OverviewMarker, &'static mut Node, &'static mut Visibility), MarkerOnly>,
 }
 
@@ -403,14 +417,22 @@ fn minimap_scroll(
         &cfg,
     );
 
-    for (mut node, mut visibility) in &mut nodes.overview {
-        if let Some(handle) = map.overview.as_ref() {
-            if node.image != *handle {
-                node.image = handle.clone();
-            }
+    let mut marker_location = None;
+    for (mut node, mut visibility, mut page) in &mut nodes.overview {
+        *visibility = Visibility::Hidden;
+        if let Some(handle) = map.overview.as_ref()
+            && let Some(world) = world_state.as_deref()
+            && let Ok(player) = player_q.single()
+            && let Some(size) = images.get(handle).map(|image| image.size().as_vec2())
+        {
+            let location = map.projection.locate(player.translation);
+            let viewport = page.view(location, indoor.is_some());
+            node.image = page.texture(handle, world, &mut images);
+            node.rect = Some(Rect::from_corners(viewport.min * size, viewport.max * size));
             *visibility = Visibility::Inherited;
-        } else {
-            *visibility = Visibility::Hidden;
+            if viewport.contains(location) {
+                marker_location = Some((location - viewport.min) / viewport.size());
+            }
         }
     }
 
@@ -422,12 +444,10 @@ fn minimap_scroll(
         .find(|img| img.bindings.get("source").is_some_and(|s| s == "map.overview"));
     for (marker, mut node, mut vis) in &mut nodes.markers {
         *vis = Visibility::Hidden;
-        if map.overview.is_some()
+        if let Some(location) = marker_location
             && let Some(layout) = overview_layout
-            && let Ok(player) = player_q.single()
         {
-            let pos = Vec2::from(layout.position)
-                + map_marker(map.projection.locate(player.translation), layout.size.into(), marker.0);
+            let pos = Vec2::from(layout.position) + map_marker(location, layout.size.into(), marker.0);
             node.left = Val::Percent(pos.x / REF_W * 100.);
             node.top = Val::Percent(pos.y / REF_H * 100.);
             *vis = Visibility::Inherited;
@@ -521,7 +541,7 @@ impl HudTextures<'_> {
 /// mapdir assets: 1=NE, 2=N, 3=NW, 4=W, 5=SW, 6=S, 7=SE, 8=E (counterclockwise)
 fn arrow_update(
     player_q: Query<&Transform, With<Player>>,
-    mut query: Query<&mut ImageNode, With<ArrowBinding>>,
+    mut query: Query<(&mut ImageNode, Has<OverviewMarker>), With<ArrowBinding>>,
     arrow_handles: Option<Res<ArrowHandles>>,
     mut textures: HudTextures,
     mut commands: Commands,
@@ -550,7 +570,10 @@ fn arrow_update(
     let idx = (9 - sector) % 8;
 
     let target = &arrows.0[idx];
-    for mut img in &mut query {
+    for (mut img, book) in &mut query {
+        if book && img.color != Color::srgb(1., 0., 0.) {
+            img.color = Color::srgb(1., 0., 0.);
+        }
         if img.image != *target {
             img.image = target.clone();
         }
