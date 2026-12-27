@@ -52,18 +52,20 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     smooth_edges = sprite_globals.smooth_edges != 0u;
     if smooth_edges {
         // Average four quadrants of a screen pixel only when the sprite shrinks.
-        let dx = dpdx(in.uv);
-        let dy = dpdy(in.uv);
+        // Match the standard material and shadow pass for trimmed frames.
+        let uv = (material.uv_transform * vec3<f32>(in.uv, 1.0)).xy;
+        let dx = dpdx(uv);
+        let dy = dpdy(uv);
         let size = vec2<f32>(textureDimensions(base_color_texture));
         distant = smoothstep(1.0, 2.0, max(length(dx * size), length(dy * size)));
         if distant > 0.0 {
             let a = (dx + dy) * 0.25;
             let b = (dx - dy) * 0.25;
             let filtered = 0.25 * (
-                textureSampleLevel(base_color_texture, base_color_sampler, in.uv + a, 0.0) +
-                textureSampleLevel(base_color_texture, base_color_sampler, in.uv - a, 0.0) +
-                textureSampleLevel(base_color_texture, base_color_sampler, in.uv + b, 0.0) +
-                textureSampleLevel(base_color_texture, base_color_sampler, in.uv - b, 0.0));
+                textureSampleLevel(base_color_texture, base_color_sampler, uv + a, 0.0) +
+                textureSampleLevel(base_color_texture, base_color_sampler, uv - a, 0.0) +
+                textureSampleLevel(base_color_texture, base_color_sampler, uv + b, 0.0) +
+                textureSampleLevel(base_color_texture, base_color_sampler, uv - b, 0.0));
             pbr_input.material.base_color = mix(pbr_input.material.base_color, filtered * material.base_color, distant);
         }
     }

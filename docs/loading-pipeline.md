@@ -42,11 +42,18 @@ changing Open world to rebuild the scene.
 
 Startup reads the outdoor sources together to stitch their borders, then
 builds only the starting map and its visible neighbors, including diagonals.
-For oute3 that means four maps. After entering gameplay, up to two worker
-tasks at a time build the remaining eleven, prioritizing proximity to the
-current map. Workers prepare terrain, filtered textures, encounter rosters
-and sprite frames in private asset stores. The main thread uploads up to
-32 sprite materials per frame and uses the normal budgeted spawn queue.
+For oute3 that means four maps. After entering gameplay, one worker prepares the next map
+while the previous one uploads. Jobs prioritize proximity to the current map.
+Workers check a snapshot of resident actor groups before decoding. The main
+thread checks again when a job finishes because a concurrent upload can
+publish another group in the meantime. Only new handles need translation
+from the worker's private asset stores.
+
+Each background frame uploads up to 32 sprite materials and 16 pairs of
+model textures. Buildings are installed in whole models targeting 96
+submeshes per frame. An oversized model gets its own batch. The original
+ODM indices still identify faces for scripted texture changes. The normal
+sprite spawn queue runs after the buildings are installed.
 
 Partial scenes stay hidden. Each spawn batch parks only its own entities
 and restores the active map resources and their change ticks before
@@ -107,7 +114,15 @@ Leaving early restores the previous pause state.
 
 **`PreparedWorld`** (outdoor maps): contains `Odm`, terrain/water meshes and textures, models, decorations, actors, resolved monsters, start_points, sprite_cache, billboard_cache, water_cells, terrain_lookup, music_track.
 
-**`PreparedIndoorWorld`** (indoor maps): contains models, start_points, collision geometry (walls/floors/ceilings), door definitions, door face meshes, clickable_faces, touch_trigger_faces, map_base string for EVT loading, actors from DLV.
+Indoor and outdoor surfaces that use the same bitmap share a decoded image
+during map preparation. Rendering still selects the native or filtered version
+and uses the door sampler where required.
+
+`PreparedIndoorWorld` holds spawn points, collision geometry, door definitions,
+clickable faces, touch triggers, the EVT map name and actors from the DLV.
+On entering the map, the spawner moves static and animated meshes into Bevy
+and gives each door entity its base vertices, UVs and movement flags. The
+prepared map keeps the separate collision and interaction data for later use.
 
 ## Touch Trigger Faces
 

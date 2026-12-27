@@ -99,7 +99,7 @@ pub struct PreparedDoorFace {
     pub door_index: usize,
     pub mesh: Mesh,
     pub material: StandardMaterial,
-    pub texture: Option<Image>,
+    pub texture: Option<std::sync::Arc<Image>>,
     /// Per triangle-vertex: whether it moves with the door.
     pub is_moving_vertex: Vec<bool>,
     /// Base vertex positions (Bevy coords) at door distance=0 (open/retracted state).

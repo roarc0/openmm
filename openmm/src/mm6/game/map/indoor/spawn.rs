@@ -36,7 +36,7 @@ pub(crate) fn spawn_indoor_world(
     save: Res<crate::mm6::game::save::ActiveSave>,
     current: Res<crate::mm6::game::map::CurrentMap>,
     world: Res<crate::mm6::game::state::WorldState>,
-    prepared: Res<PreparedIndoorWorld>,
+    mut prepared: ResMut<PreparedIndoorWorld>,
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -48,7 +48,7 @@ pub(crate) fn spawn_indoor_world(
     let mut textures = ModelTextures::new(&cfg);
     spawn_static_meshes(
         &mut textures,
-        &prepared,
+        &mut prepared,
         &mut commands,
         &mut images,
         &mut meshes,
@@ -57,7 +57,7 @@ pub(crate) fn spawn_indoor_world(
     );
     spawn_door_faces(
         &mut textures,
-        &prepared,
+        &mut prepared,
         &mut commands,
         &mut images,
         &mut meshes,
@@ -104,24 +104,20 @@ pub(crate) fn spawn_indoor_world(
 /// Spawn all static face meshes (grouped by texture).
 fn spawn_static_meshes(
     textures: &mut ModelTextures,
-    prepared: &PreparedIndoorWorld,
+    prepared: &mut PreparedIndoorWorld,
     commands: &mut Commands,
     images: &mut Assets<Image>,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     cfg: &crate::system::config::GameConfig,
 ) {
-    for model in &prepared.models {
-        for sub in &model.sub_meshes {
-            let mut mat = sub.material.clone();
+    for model in std::mem::take(&mut prepared.models) {
+        for sub in model.sub_meshes {
+            let mut mat = sub.material;
             if let Some(ref tex) = sub.texture {
                 mat.base_color_texture = Some(textures.get(images, &sub.texture_name, tex, cfg, false));
             }
-            let mut entity = commands.spawn((
-                Mesh3d(meshes.add(sub.mesh.clone())),
-                MeshMaterial3d(materials.add(mat)),
-                InGame,
-            ));
+            let mut entity = commands.spawn((Mesh3d(meshes.add(sub.mesh)), MeshMaterial3d(materials.add(mat)), InGame));
             if let &[id] = sub.face_indices.as_slice() {
                 entity.insert(super::effects::Facet(id as usize));
             }
@@ -132,28 +128,28 @@ fn spawn_static_meshes(
 /// Spawn door face entities individually (for animation).
 fn spawn_door_faces(
     textures: &mut ModelTextures,
-    prepared: &PreparedIndoorWorld,
+    prepared: &mut PreparedIndoorWorld,
     commands: &mut Commands,
     images: &mut Assets<Image>,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     cfg: &crate::system::config::GameConfig,
 ) {
-    for df in &prepared.door_face_meshes {
-        let mut mat = df.material.clone();
+    for df in std::mem::take(&mut prepared.door_face_meshes) {
+        let mut mat = df.material;
         if let Some(ref tex) = df.texture {
             mat.base_color_texture = Some(textures.get(images, &df.texture_name, tex, cfg, true));
         }
         commands.spawn((
-            Mesh3d(meshes.add(df.mesh.clone())),
+            Mesh3d(meshes.add(df.mesh)),
             MeshMaterial3d(materials.add(mat)),
             super::effects::Facet(df.face_index),
             DoorFace {
                 door_index: df.door_index,
-                is_moving_vertex: df.is_moving_vertex.clone(),
-                base_positions: df.base_positions.clone(),
+                is_moving_vertex: df.is_moving_vertex,
+                base_positions: df.base_positions,
                 uv_rate: df.uv_rate,
-                base_uvs: df.base_uvs.clone(),
+                base_uvs: df.base_uvs,
                 moves_by_door: df.moves_by_door,
             },
             InGame,

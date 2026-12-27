@@ -19,21 +19,21 @@ pub fn spawn_bsp_models(
     commands: &mut Commands,
     terrain_entity_id: Entity,
     prepared: &mut PreparedWorld,
+    textures: &mut crate::shared::model_textures::ModelTextures,
+    limit: usize,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     mut bsp_water_materials: Option<&mut Assets<BspWaterMaterial>>,
     images: &mut Assets<Image>,
     cfg: &crate::system::config::GameConfig,
 ) {
-    let mut textures = if let Some(mut batch) = prepared.textures.take() {
-        batch.upload(images, cfg, usize::MAX);
-        batch.uploaded
-    } else {
-        crate::shared::model_textures::ModelTextures::new(cfg)
-    };
     let model_sampler = crate::mm6::assets::sampler_for_filtering(&cfg.models_filtering);
+    // Whole models preserve face bindings. Match the original ODM indices
+    // even after earlier batches have drained the front of the queue.
+    let first = prepared.map.bsp_models.len() - prepared.models.len();
+    let count = batch_size(prepared.models.iter().map(|m| m.sub_meshes.len()), limit);
     commands.entity(terrain_entity_id).with_children(|parent| {
-        for (model_index, model) in std::mem::take(&mut prepared.models).into_iter().enumerate() {
+        for (offset, model) in prepared.models.drain(..count).enumerate() {
             let mut model_entity = parent.spawn((
                 Name::new(format!("model_{}", model.name)),
                 Transform::default(),
@@ -45,7 +45,7 @@ pub fn spawn_bsp_models(
                     let mut mat = sub.material;
                     if let Some(tex) = sub.texture {
                         mat.base_color_texture = Some(if is_bsp_water_texture(&sub.texture_name) {
-                            let mut img = tex;
+                            let mut img = std::sync::Arc::unwrap_or_clone(tex);
                             img.sampler = model_sampler.clone();
                             images.add(img)
                         } else {
@@ -55,7 +55,7 @@ pub fn spawn_bsp_models(
                     let mesh_handle = meshes.add(sub.mesh);
                     let sub_marker = BspSubMesh {
                         root: terrain_entity_id,
-                        model_index: model_index as u32,
+                        model_index: (first + offset) as u32,
                         face_indices: sub.face_indices,
                         texture_name: sub.texture_name.clone(),
                     };
@@ -74,7 +74,6 @@ pub fn spawn_bsp_models(
             });
         }
     });
-    commands.insert_resource(textures);
 }
 
 /// Build outdoor clickable + occluder faces from BSP model geometry.
@@ -118,4 +117,51 @@ pub fn spawn_bsp_clickable_faces(commands: &mut Commands, prepared: &PreparedWor
     if !outdoor_occluders.is_empty() {
         commands.insert_resource(crate::mm6::game::map::indoor::OccluderFaces::new(outdoor_occluders));
     }
+}
+
+pub(super) const BACKGROUND_MESHES: usize = 96;
+
+fn batch_size(counts: impl Iterator<Item = usize>, mut remaining: usize) -> usize {
+    let mut count = 0;
+    for n in counts {
+        if count > 0 && n > remaining {
+            break;
+        }
+        count += 1;
+        remaining = remaining.saturating_sub(n);
+    }
+    count
+}
+
+pub(super) fn resume_models(
+    mut commands: Commands,
+    root: Res<super::continent::Root>,
+    mut prepared: ResMut<PreparedWorld>,
+    mut textures: ResMut<crate::shared::model_textures::ModelTextures>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut water: Option<ResMut<Assets<BspWaterMaterial>>>,
+    mut images: ResMut<Assets<Image>>,
+    cfg: Res<crate::system::config::GameConfig>,
+) {
+    spawn_bsp_models(
+        &mut commands,
+        root.0,
+        &mut prepared,
+        &mut textures,
+        BACKGROUND_MESHES,
+        &mut meshes,
+        &mut materials,
+        water.as_deref_mut(),
+        &mut images,
+        &cfg,
+    );
+}
+
+#[test]
+fn batches_keep_models_whole_and_always_progress() {
+    assert_eq!(batch_size([4, 3, 5].into_iter(), 7), 2);
+    assert_eq!(batch_size([9, 3].into_iter(), 7), 1);
+    assert_eq!(batch_size([0, 3].into_iter(), 7), 2);
+    assert_eq!(batch_size([].into_iter(), 7), 0);
 }

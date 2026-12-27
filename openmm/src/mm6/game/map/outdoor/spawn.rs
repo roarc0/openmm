@@ -46,17 +46,27 @@ pub(super) fn spawn_world(
         extension,
     );
 
-    bsp::spawn_bsp_models(
-        &mut commands,
-        terrain_entity_id,
-        prepared,
-        &mut meshes,
-        &mut materials,
-        bsp_water_materials.as_deref_mut(),
-        &mut images,
-        &cfg,
-    );
-
+    let mut textures = if let Some(mut batch) = prepared.textures.take() {
+        batch.upload(&mut images, &cfg, usize::MAX);
+        batch.uploaded
+    } else {
+        crate::shared::model_textures::ModelTextures::new(&cfg)
+    };
+    if !staging.as_ref().is_some_and(|s| s.background) {
+        bsp::spawn_bsp_models(
+            &mut commands,
+            terrain_entity_id,
+            prepared,
+            &mut textures,
+            usize::MAX,
+            &mut meshes,
+            &mut materials,
+            bsp_water_materials.as_deref_mut(),
+            &mut images,
+            &cfg,
+        );
+    }
+    commands.insert_resource(textures);
     let player_spawn = active_save.spawn_position;
     let mut orders = compute_all_sprites_spawns(prepared, player_spawn);
     if cfg.streaming()

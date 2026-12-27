@@ -8,6 +8,7 @@ use bevy::{
 };
 use openmm_data::{bsp_model::BSPModel, odm::OdmData};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 pub struct PreparedModel {
     /// Sub-meshes, one per unique texture in the BSP model.
@@ -19,7 +20,7 @@ pub struct PreparedModel {
 pub struct PreparedSubMesh {
     pub mesh: Mesh,
     pub material: StandardMaterial,
-    pub texture: Option<Image>,
+    pub texture: Option<Arc<Image>>,
     /// Texture name used by this sub-mesh.
     pub texture_name: String,
     /// Original face indices (into BSPModel::faces) that contributed to this sub-mesh.
@@ -56,7 +57,7 @@ pub(crate) fn model_texture_names(models: &[BSPModel]) -> impl Iterator<Item = &
 pub(crate) fn load_model_textures<'a>(
     names: impl IntoIterator<Item = &'a str>,
     mut decode: impl FnMut(&str) -> Option<image::DynamicImage>,
-) -> HashMap<String, Image> {
+) -> HashMap<String, Arc<Image>> {
     let mut seen = HashSet::new();
     names
         .into_iter()
@@ -64,21 +65,26 @@ pub(crate) fn load_model_textures<'a>(
         .filter_map(|name| {
             let mut image = dynamic_to_bevy_image(decode(name)?);
             image.sampler = repeat_sampler();
-            Some((name.to_owned(), image))
+            Some((name.to_owned(), Arc::new(image)))
         })
         .collect()
 }
 
-pub(crate) fn texture_sizes(textures: &HashMap<String, Image>) -> HashMap<String, (u32, u32)> {
+pub(crate) fn texture_sizes<T: std::borrow::Borrow<Image>>(
+    textures: &HashMap<String, T>,
+) -> HashMap<String, (u32, u32)> {
     textures
         .iter()
-        .map(|(key, img)| (key.clone(), (img.width(), img.height())))
+        .map(|(key, img)| {
+            let img = img.borrow();
+            (key.clone(), (img.width(), img.height()))
+        })
         .collect()
 }
 
 pub(crate) fn prepare_models(
     models: &[BSPModel],
-    textures: &HashMap<String, Image>,
+    textures: &HashMap<String, Arc<Image>>,
     material: impl Fn(&str) -> StandardMaterial,
 ) -> Vec<PreparedModel> {
     let sizes = texture_sizes(textures);
