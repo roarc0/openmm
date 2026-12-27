@@ -5,7 +5,7 @@ use crate::assets::progression::Growth;
 #[test]
 #[ignore = "uses installed MM6 items and executable"]
 fn physical_attack_depends_on_actual_equipment() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let growth = a.data().growth.as_ref().unwrap();
     let items = a.data().items_table.as_ref().unwrap();
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
@@ -294,7 +294,7 @@ fn slaying_doubles_only_the_matching_weapon() {
 #[test]
 #[ignore = "uses installed MM6 items and growth tables"]
 fn dagger_mastery_rolls_per_hand_and_arrows_keep_their_enchantment() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let growth = a.data().growth.as_ref().unwrap();
     let items = a.data().items_table.as_ref().unwrap();
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
@@ -337,7 +337,7 @@ fn dagger_mastery_rolls_per_hand_and_arrows_keep_their_enchantment() {
 #[test]
 #[ignore = "uses installed MM6 blasters and recovery table"]
 fn blaster_replaces_bow_at_every_range_until_broken() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let growth = a.data().growth.as_ref().unwrap();
     let items = a.data().items_table.as_ref().unwrap();
     for (id, low, high, bonus) in [(64u8, 11, 23, 8), (65, 17, 37, 12)] {

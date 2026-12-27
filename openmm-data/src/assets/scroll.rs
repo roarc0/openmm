@@ -143,7 +143,7 @@ fn quoted_scroll_fields_preserve_line_breaks_and_windows_punctuation() {
 #[test]
 #[ignore = "uses the installed MM6 scrolls and items"]
 fn goblinwatch_code_is_a_complete_message() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let table = a.data().scroll_table.as_ref().unwrap();
     let items = a.data().items_table.as_ref().unwrap();
     let row = table.get(543).unwrap();

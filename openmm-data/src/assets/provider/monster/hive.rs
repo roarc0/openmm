@@ -40,7 +40,7 @@ pub const EXIT_DIRECTION: i32 = 512;
 #[test]
 #[ignore = "uses the installed Hive map, door and monster data"]
 fn hive_reactor_targets_resolve() {
-    let assets = crate::test_lod().unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let map = "hive.blv";
     let blv = crate::blv::Blv::load(&assets, map).unwrap();
     let dlv = crate::dlv::Dlv::new(&assets, map, blv.door_count, blv.doors_data_size).unwrap();

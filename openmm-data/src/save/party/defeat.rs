@@ -57,7 +57,7 @@ fn guardian_keeps_half_gold_and_uses_mastery_once() {
 #[test]
 #[ignore = "uses the installed LOSEGAME movie and reaction tables"]
 fn movie_and_return_reaction() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let mut movie = crate::assets::SmkDecoder::new(a.get_smk("losegame").unwrap()).unwrap();
     assert!(movie.next_frame().is_some());
     assert_eq!(a.data().interface.reaction(CHEATED_DEATH, 0), (Some(18), Some(37)));

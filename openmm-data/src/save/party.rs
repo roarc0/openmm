@@ -335,7 +335,7 @@ mod tests {
 #[test]
 #[ignore = "uses the installed Awards.txt"]
 fn counted_awards_use_the_current_party_totals() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let awards = a.data().awards_table.as_ref().unwrap();
     let mut p = SaveParty::parse(&[0; PARTY_BIN_SIZE]);
     p.deaths = 4;

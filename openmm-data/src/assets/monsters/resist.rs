@@ -4,7 +4,9 @@ use super::{MonsterStats, combat::Combat};
 #[test]
 #[ignore = "uses installed monsters.txt"]
 fn immunity_and_partial_resistance() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let db = &assets.data().monsters;
     let eye = db.get("Beholder", 1).unwrap().combat();
     assert_eq!(eye.resist(Damage::Cold, 75, || 0), 0);

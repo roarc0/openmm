@@ -761,7 +761,7 @@ fn face_expression(params: &[u8]) -> Option<GameEvent> {
 #[test]
 #[ignore = "uses the installed dungeon event files"]
 fn dungeon_traps_read_packed_bytes_before_signed_coordinates() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let cd1 = EvtFile::parse(&a, "cd1").unwrap();
     assert!(cd1.events[&70].iter().any(|e| matches!(
         e.event,

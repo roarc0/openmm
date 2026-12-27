@@ -309,7 +309,7 @@ impl GlobalDecorations {
 #[test]
 #[ignore = "requires installed MM6 archives and executable"]
 fn original_decoration_rolls_select_global_scripts() {
-    let assets = crate::test_lod().unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let table = &assets.data().decoration_events;
     let global = crate::EvtFile::parse(&assets, "global").unwrap();
     let mut ids = Vec::new();
@@ -335,7 +335,7 @@ fn original_decoration_rolls_select_global_scripts() {
 #[test]
 #[ignore = "requires installed MM6 archives"]
 fn original_sprite_replacements_resolve() {
-    let assets = crate::test_lod().unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let lod = assets.lod();
     let mut total = 0;
     for file in assets.files_in("games").unwrap() {
@@ -473,7 +473,7 @@ fn campaign_set_sprite_targets() {
         evt::{EvtFile, GameEvent},
         odm::Odm,
     };
-    let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let mut count = 0;
     let mut missing = Vec::new();
     for file in assets.files_in("games").unwrap() {

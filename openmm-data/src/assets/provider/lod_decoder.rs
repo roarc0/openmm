@@ -333,7 +333,7 @@ fn equipment_keeps_detail_but_masks_palette_zero() {
 #[test]
 #[ignore = "requires installed MM6 icons.lod"]
 fn native_jewelry_masks_keep_the_black_checkerboard() {
-    let assets = crate::test_lod().unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let lod = assets.lod();
     let glass = lod.item_icon("magnif-b").unwrap().into_rgba8();
     assert_eq!(glass.dimensions(), (33, 51));

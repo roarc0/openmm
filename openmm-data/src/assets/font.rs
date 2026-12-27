@@ -319,7 +319,7 @@ mod tests {
 #[test]
 #[ignore = "requires installed MM6 NPCText and Arrus"]
 fn npc_reply_374_uses_one_windows_dash_glyph() {
-    let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let table = crate::npctext::NpcTextTable::load(&assets).unwrap();
     let text = &table.get(374).unwrap().text;
     assert!(text.contains("you– your experiences"));

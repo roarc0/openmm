@@ -5,7 +5,7 @@ use super::{attack::Attack, boon::Boon, casting::CastingTable};
 #[test]
 #[ignore = "uses the installed spell and object tables"]
 fn map_traps_have_their_own_spell_and_rank_mapping() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let data = a.data();
     let cast = |id, rank, level| data.casting.event_spell(id, rank, level);
     for spell in [2, 35, 45] {

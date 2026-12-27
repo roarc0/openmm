@@ -13,7 +13,9 @@ mod tests {
     #[test]
     #[ignore = "requires installed MM6"]
     fn native_starters() {
-        let assets = crate::assets::test_lod().unwrap();
+        let Some(assets) = crate::assets::test_lod() else {
+            return;
+        };
         for quick in [true, false] {
             let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
             party.characters[0].skills[12] = 1;

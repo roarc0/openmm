@@ -20,7 +20,7 @@ fn wounds_wake_sleepers_and_preserve_unrelated_conditions() {
 #[test]
 #[ignore = "uses installed equipment and attribute effects"]
 fn armor_only_works_while_intact() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let items = a.data().items_table.as_ref().unwrap();
     let growth = a.data().growth.as_ref().unwrap();
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);

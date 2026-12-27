@@ -4,7 +4,9 @@ use crate::Assets;
 #[test]
 #[ignore = "requires MM6.exe and icons.lod"]
 fn installed_reactions_and_spell_layout() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let ui = &assets.data().interface;
     assert_eq!(ui.reaction(3, 0), (Some(9), Some(25)));
     assert_eq!(ui.reaction(5, 0), (Some(12), Some(41)));

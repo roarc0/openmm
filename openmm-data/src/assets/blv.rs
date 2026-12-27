@@ -935,7 +935,7 @@ mod tests {
 #[ignore = "uses the installed MM6 BLV and EVT archives"]
 fn indoor_light_operands_use_native_indices() {
     use crate::evt::{EvtFile, GameEvent};
-    let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let mut total = 0;
     for map in ["oracle", "pyramid", "sci-fi", "sewer", "t4"] {
         let blv = Blv::load(&assets, &format!("{map}.blv")).unwrap();
@@ -957,7 +957,7 @@ fn indoor_light_operands_use_native_indices() {
 #[test]
 #[ignore = "requires installed MM6 Goblinwatch geometry and door data"]
 fn goblinwatch_door_art_moves_but_trim_stays_fixed() {
-    let assets = Assets::new(crate::get_data_path()).unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let blv = Blv::load(&assets, "d01.blv").unwrap();
     let dlv = crate::dlv::Dlv::new(&assets, "d01.blv", blv.door_count, blv.doors_data_size).unwrap();
     let meshes = blv.door_face_meshes(&dlv.doors, &Default::default());

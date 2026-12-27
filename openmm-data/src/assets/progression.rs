@@ -4,7 +4,9 @@ use crate::{save::character::SaveCharacter, skills::Skill};
 #[test]
 #[ignore = "requires installed MM6.exe"]
 fn class_and_endurance_change_maxima() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let growth = assets.data().growth.as_ref().unwrap();
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
     c.level = 1;
@@ -171,7 +173,7 @@ pub fn advance_skill(skill: u8, points: i32) -> Result<(u8, i32), SkillLimit> {
 #[test]
 #[ignore = "installed MM6 condition and stat tables"]
 fn rest_insanity_changes_base_attributes_before_bonuses_and_clears_at_cure() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let g = a.data().growth.as_ref().unwrap();
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
     c.base_stats = [20; 7];

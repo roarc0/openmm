@@ -54,7 +54,9 @@ impl MonsterSpell {
 #[test]
 #[ignore = "uses the installed spell, missile and monster tables"]
 fn native_monster_casts() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let data = assets.data();
     let mut count = 0;
     for stats in data.monsters.entries.values().filter(|s| s.spell != "0") {

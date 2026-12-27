@@ -75,7 +75,7 @@ mod tests {
     #[test]
     #[ignore = "installed MM6 class, item and attribute effect tables"]
     fn enchanted_gear_changes_vitals_armor_and_spell_resistance() {
-        let a = crate::assets::test_lod().unwrap();
+        let Some(a) = crate::assets::test_lod() else { return };
         let growth = a.data().growth.as_ref().unwrap();
         let items = a.data().items_table.as_ref().unwrap();
         let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);

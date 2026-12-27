@@ -335,7 +335,9 @@ mod movie_tests {
     #[test]
     #[ignore = "requires installed MM6.exe and Anims archives"]
     fn original_buildings_use_their_own_movies() {
-        let assets = crate::assets::test_lod().unwrap();
+        let Some(assets) = crate::assets::test_lod() else {
+            return;
+        };
         let db = TwoDEvents::parse(&assets).unwrap();
         let tavern = &db.movies[&db.houses[&92].picture_id];
         assert_eq!((&*tavern.name, tavern.panel, tavern.portrait), ("tavrich", 15, 530));

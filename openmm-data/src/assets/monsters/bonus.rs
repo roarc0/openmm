@@ -128,7 +128,9 @@ impl Effect {
 #[test]
 #[ignore = "uses the installed monster list and attribute table"]
 fn cobra_bonus_checks_level_multiplier_then_poison_resistance() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let data = assets.data();
     let cobra = data.monsters.get("Cobra", 1).unwrap().combat();
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);

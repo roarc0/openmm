@@ -9,7 +9,7 @@ use crate::{
 #[test]
 #[ignore = "installed MM6 shop tables"]
 fn refill_is_atomic_persistent_and_independent() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
     let mut extra = 0;
     let day = MINS_PER_DAY * TICKS_PER_MINUTE;

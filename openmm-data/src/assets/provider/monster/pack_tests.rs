@@ -5,7 +5,7 @@ use crate::test_lod;
 #[test]
 #[ignore = "installed MapStats, DMONLIST, monster stats and DSFT"]
 fn native_pack_tiers_use_their_own_stats_and_art() {
-    let a = test_lod().unwrap();
+    let Some(a) = test_lod() else { return };
     let data = a.data();
     for (map, pool, first, levels, health, palette) in [
         ("oute3.odm", 1, 76, [4, 6, 10], [13, 21, 40], 225),
@@ -39,7 +39,7 @@ fn native_pack_tiers_use_their_own_stats_and_art() {
 #[test]
 #[ignore = "installed MM6 maps and sprite archives"]
 fn native_pack_maps_resolve_every_tier() {
-    let a = test_lod().unwrap();
+    let Some(a) = test_lod() else { return };
     let data = a.data();
     let mut maps = 0;
     let mut totals = [0; 3];
@@ -139,7 +139,7 @@ fn native_pack_maps_resolve_every_tier() {
 #[test]
 #[ignore = "installed New Sorpigal spawn groups"]
 fn native_pack_capacity_rejects_whole_group_before_rolling_members() {
-    let a = test_lod().unwrap();
+    let Some(a) = test_lod() else { return };
     let point = |index| SpawnPointRef {
         position: [1; 3],
         radius: 32,
@@ -170,7 +170,7 @@ fn native_pack_capacity_rejects_whole_group_before_rolling_members() {
 #[test]
 #[ignore = "installed MM6 maps and actor tables"]
 fn native_pack_legacy_earth_slots_keep_following_draws() {
-    let a = test_lod().unwrap();
+    let Some(a) = test_lod() else { return };
     let point = |monster_index| SpawnPointRef {
         position: [0; 3],
         radius: 64,

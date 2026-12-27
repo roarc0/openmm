@@ -57,6 +57,10 @@ and [reader](https://raw.githubusercontent.com/OpenEnroth/OpenEnroth/master/src/
 MM7 and MM8 coverage currently uses synthetic containers. Payload interpretation
 and typed saves remain MM6-specific.
 
+Installed-data tests return early when the installation is absent, including
+when explicitly enabled with `--include-ignored`. Rust reports those early
+returns as passing tests. Missing data therefore provides no compatibility evidence.
+
 Run `cargo test -p openmm-data --lib` without game files. Optional archive
 checks use `OPENMM_PATH_MM6`, `OPENMM_PATH_MM7` and `OPENMM_PATH_MM8`.
 Run `cargo run -p openmm-data --example lod_roundtrip -- /path/to/Data`
