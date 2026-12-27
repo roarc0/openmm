@@ -37,6 +37,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # Picking (Pickable::IGNORE on HUD root)
     "bevy_picking",
 ] }
+# Explicit render order above the existing title screen on the same camera.
+bevy_egui = { version = "0.43.2", default-features = false, features = ["bevy_ui"] }
 bevy-inspector-egui = "0.38.0"
 bevy_framepace = "0.23.0"
 serde = { version = "1.0.230", features = ["derive"] }

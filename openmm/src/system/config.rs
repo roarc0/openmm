@@ -431,7 +431,7 @@ pub struct GameConfig {
     pub motion_blur: bool,
     /// Exposure compensation
     pub exposure: f32,
-    /// Load `EguiPlugin` + `WorldInspectorPlugin` on startup. Off by default
+    /// Load `WorldInspectorPlugin` on startup. Off by default
     /// because egui's render node interacts badly with `Fxaa` (blanks the
     /// scene) and walking every entity each frame is expensive.
     pub world_inspector: bool,
@@ -714,33 +714,32 @@ impl GameConfig {
         resolved
     }
 
+    pub(crate) fn controlled_by_profile(key: &str) -> bool {
+        matches!(
+            key,
+            "lighting" | "visible_sun" | "fixed_sun" | "flicker" | "shadows" | "bloom" | "weather"
+        )
+    }
+
     /// Save only deliberate welcome-screen edits, never unrelated launch overrides.
     pub(crate) fn save_choices(&self, draft: &Self) -> Result<(), String> {
-        // Only copy fields owned by Advanced. CLI overrides and unrelated keys
-        // (including comments in TOML) must survive saving another preference.
-        let mut changes = Vec::new();
-        macro_rules! changed {
-            ($($field:ident),*)=>{$(
-                if self.$field!=draft.$field{
-                    changes.push((stringify!($field),toml::Value::try_from(draft.$field).map_err(|e|e.to_string())?));
-                }
-            )*};
+        let before = toml::Table::try_from(self).map_err(|e| e.to_string())?;
+        let mut changes = toml::Table::try_from(draft).map_err(|e| e.to_string())?;
+        // Custom no longer supplies the previous preset's values on the next launch.
+        let leaving_preset = self.profile != Profile::Custom && draft.profile == Profile::Custom;
+        changes.retain(|key, value| {
+            before.get(key) != Some(value) || (leaving_preset && Self::controlled_by_profile(key))
+        });
+        // TOML values widen f32 to f64. Keep the original precision in both files.
+        for (key, value) in &mut changes {
+            if key != "game_tick_rate"
+                && let toml::Value::Float(n) = value
+            {
+                *n = (*n as f32).to_string().parse::<f64>().map_err(|e| e.to_string())?;
+            }
         }
-        changed!(
-            profile,
-            open_world,
-            console,
-            reflective_water,
-            debug,
-            debug_play_area,
-            mouse_look,
-            always_run,
-            always_strafe,
-            crosshair,
-            mouse_sensitivity_x,
-            mouse_sensitivity_y
-        );
-        if changes.is_empty() {
+        let clear_map = self.map.is_some() && draft.map.is_none();
+        if changes.is_empty() && !clear_map {
             return Ok(());
         }
         let path = &self.config_path;
@@ -748,22 +747,29 @@ impl GameConfig {
         Self::decode(path, &input)?;
         let output = if Self::yaml(path) {
             let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&input).map_err(|e| e.to_string())?;
+            if clear_map && let Some(map) = doc.as_mapping_mut() {
+                map.remove("map");
+            }
             for (key, value) in changes {
                 if key == "open_world"
                     && let Some(map) = doc.as_mapping_mut()
                 {
                     map.remove("preload_outdoors");
                 }
-                doc[key] = serde_yaml_ng::to_value(value).map_err(|e| e.to_string())?;
+                doc[&key] = serde_yaml_ng::to_value(value).map_err(|e| e.to_string())?;
             }
             serde_yaml_ng::to_string(&doc).map_err(|e| e.to_string())?
         } else {
             let mut doc = input.parse::<toml_edit::DocumentMut>().map_err(|e| e.to_string())?;
+            if clear_map {
+                doc.remove("map");
+            }
             for (key, value) in changes {
                 if key == "open_world" {
                     doc.remove("preload_outdoors");
                 }
-                doc[key] = match value {
+                doc[&key] = match value {
+                    toml::Value::Integer(v) => toml_edit::value(v),
                     toml::Value::Boolean(v) => toml_edit::value(v),
                     toml::Value::Float(v) => toml_edit::value(v),
                     toml::Value::String(v) => toml_edit::value(v),
@@ -934,6 +940,32 @@ fn welcome_only_precedes_normal_startup_and_can_be_reopened() {
 }
 
 #[test]
+fn customizing_one_modern_setting_preserves_the_rest_after_restart() {
+    let path = std::env::temp_dir().join(format!("openmm-custom-{}.yaml", std::process::id()));
+    let input = "profile: modern\nmap: d01\n";
+    std::fs::write(&path, input).unwrap();
+    let load = |text| {
+        GameConfig::resolve(
+            Cli::try_parse_from(["openmm"]).unwrap(),
+            GameConfig::decode(&path, text).unwrap(),
+            path.clone(),
+        )
+    };
+    let cfg = load(input);
+    let mut draft = cfg.clone();
+    draft.profile = Profile::Custom;
+    draft.shadows = false;
+    draft.map = None;
+    cfg.save_choices(&draft).unwrap();
+    let restored = load(&std::fs::read_to_string(&path).unwrap());
+    assert_eq!(restored.profile, Profile::Custom);
+    assert!(!restored.shadows && restored.visible_sun);
+    assert_eq!(restored.weather, Weather::Auto);
+    assert_eq!(restored.map, None);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn welcome_saves_only_chosen_preferences_in_both_formats() {
     for (ext, input) in [
         ("toml", "# keep this comment\nfps_cap = 90\nextra = 'keep'\n"),
@@ -949,6 +981,9 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
         draft.console = false;
         draft.reflective_water = true;
         draft.mouse_look = false;
+        draft.width = 1366;
+        draft.sfx_volume = 0.3;
+        draft.window_mode = "windowed".into();
         draft.mouse_sensitivity_y = -1.5;
         draft.always_run = false;
         draft.crosshair = false;
@@ -963,6 +998,10 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
         assert_eq!(file.open_world, Some(true));
         assert_eq!(file.debug, None);
         assert_eq!(file.mouse_look, Some(false));
+        assert_eq!(file.width, Some(1366));
+        assert_eq!(file.sfx_volume, Some(0.3));
+        assert!(!contents.contains("0.3000000"));
+        assert_eq!(file.window_mode.as_deref(), Some("windowed"));
         assert_eq!(file.mouse_sensitivity_y, Some(-1.5));
         assert_eq!(file.crosshair, Some(false));
         assert_eq!(file.always_run, Some(false));

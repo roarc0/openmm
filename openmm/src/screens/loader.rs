@@ -161,6 +161,9 @@ pub fn load_texture_with_transparency(
     images: &mut Assets<Image>,
     cfg: &GameConfig,
 ) -> Option<Handle<Image>> {
+    if tex_name.starts_with("advanced/") {
+        return ui_assets.get_or_load(tex_name, game_assets, images, cfg);
+    }
     // Handle save file screenshots.
     if let Some(slot_name) = tex_name.strip_prefix("saveslot:preview:") {
         return ui_assets.get_or_load_screenshot(slot_name, images, cfg);

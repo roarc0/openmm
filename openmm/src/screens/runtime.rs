@@ -31,7 +31,8 @@ impl Plugin for ScreenRuntimePlugin {
 
         let screen_states = in_state(GameState::Menu)
             .or_else(in_state(GameState::Game))
-            .or_else(in_state(GameState::Loading));
+            .or_else(in_state(GameState::Loading))
+            .and_then(not(super::welcome::is_open));
 
         super::welcome::register(app);
         super::reveal::register(app);
