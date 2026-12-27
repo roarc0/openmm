@@ -68,7 +68,7 @@ fn retract(w: &mut World, landing: Vec3, ray: Vec3, corridor: Vec3, id: u16) {
     assert_eq!(pick(w, landing, ray), None, "retracted door still catches clicks");
 }
 
-fn button(w: &mut World, eye: Vec3, event: u16) {
+pub(super) fn button(w: &mut World, eye: Vec3, event: u16) {
     // Aim at the tilted keypad's original BLV polygon, then let the same
     // reach, occlusion and nearest-polygon checks as a world click decide.
     let center = w
@@ -83,7 +83,10 @@ fn button(w: &mut World, eye: Vec3, event: u16) {
     local(w, hit.unwrap());
 }
 
-pub(super) fn enter(w: &mut World) {
+const JUNCTION: Vec2 = Vec2::new(601., -4864.);
+const KEYPAD: Vec2 = Vec2::new(1970., -4864.);
+
+fn arrive(w: &mut World) -> (Walker, Vec3) {
     prepare(w);
     let save = w.resource::<ActiveSave>();
     let spawn = save.spawn_position;
@@ -91,7 +94,12 @@ pub(super) fn enter(w: &mut World) {
     assert_eq!(bevy_to_mm6_direction(save.spawn_yaw), 1400);
     let eye = w.resource::<PlayerSettings>().eye_height;
     let start = spawn + Vec3::Y * eye;
-    let mut walker = Walker::new(w, start);
+    (Walker::new(w, start), start)
+}
+
+pub(super) fn enter(w: &mut World) {
+    let (mut walker, start) = arrive(w);
+    let eye = w.resource::<PlayerSettings>().eye_height;
     assert_eq!(pick(w, start, Vec3::Z), None, "door out of reach from entrance");
     let landing = walker.towards(w, Vec2::new(601., -6200.));
     assert!((landing.y - eye).abs() < 1., "failed to descend stairs at {landing:?}");
@@ -99,17 +107,31 @@ pub(super) fn enter(w: &mut World) {
     retract(w, landing, Vec3::Z, corridor, 1);
     let through = walker.towards(w, corridor.xz());
     assert!(through.distance(corridor) < 16.);
-    let junction = Vec2::new(601., -4864.);
-    walker.towards(w, junction);
+    walker.towards(w, JUNCTION);
     let approach = walker.towards(w, Vec2::new(900., -4864.));
     retract(w, approach, Vec3::X, Vec3::new(1300., eye, -4864.), 17);
-    let keypad = walker.towards(w, Vec2::new(1970., -4864.));
+    let keypad = walker.towards(w, KEYPAD);
     button(w, keypad, 20);
-    walker.towards(w, junction);
+    walker.towards(w, JUNCTION);
     let back = walker.towards(w, start.xz());
     assert!(back.distance(start) < 24., "did not climb entrance stairs: {back:?}");
     assert_eq!(pick(w, back, Vec3::NEG_Z), Some(51));
     walker.finish(w);
     let feet = Transform::from_translation(back - Vec3::Y * eye).looking_to(Vec3::NEG_Z, Vec3::Y);
     w.resource_mut::<ActiveSave>().update_from_transform(&feet);
+}
+
+/// Walk back to the keypad after reloading the campaign. Both passages
+/// must have stayed open, including their collision and interaction geometry.
+pub(super) fn panel(w: &mut World) -> Vec3 {
+    let (mut walker, _) = arrive(w);
+    assert_eq!(pose(w, 1), DoorState::Closed);
+    assert_eq!(pose(w, 17), DoorState::Closed);
+    let landing = walker.towards(w, Vec2::new(601., -6200.));
+    assert_eq!(pick(w, landing, Vec3::Z), None);
+    walker.towards(w, JUNCTION);
+    let approach = walker.towards(w, Vec2::new(900., -4864.));
+    assert_eq!(pick(w, approach, Vec3::X), None);
+    walker.towards(w, KEYPAD);
+    walker.finish(w)
 }
