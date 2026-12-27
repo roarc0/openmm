@@ -341,6 +341,7 @@ pub(super) fn spawn_image_element(
                 match binding {
                     Some("prologue") => {
                         inner.insert(super::prologue::Prologue {
+                            narration: img.bindings.get("narration").cloned(),
                             height: h,
                             elapsed: default(),
                         });

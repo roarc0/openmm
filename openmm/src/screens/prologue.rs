@@ -23,7 +23,7 @@ pub(super) fn compose(game: &GameAssets, background: &mut DynamicImage) {
         let y = row as i64 * (i64::from(font.height) - 3);
         let (w, h, mut pixels) = font.render_text(line, [239, 231, 156, 255]);
         let x = (i64::from(width) - i64::from(w)) / 2;
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             if pixel[3] != 0 {
                 pixel[3] = 255;
             }
@@ -38,6 +38,7 @@ pub(super) fn compose(game: &GameAssets, background: &mut DynamicImage) {
 
 #[derive(Component)]
 pub(super) struct Prologue {
+    pub narration: Option<String>,
     pub height: f32,
     pub elapsed: std::time::Duration,
 }
@@ -45,6 +46,29 @@ pub(super) struct Prologue {
 // MM6 0x452fba and 0x453217 hold for 29 seconds then advance one row every 50 ms.
 fn offset(elapsed: std::time::Duration, max: f32) -> f32 {
     ((elapsed.as_millis().saturating_sub(29_000) / 50) as f32).min(max.max(0.0))
+}
+
+/// Keep the voice on a child so leaving the story immediately stops playback.
+pub(super) fn narrate(
+    mut commands: Commands,
+    panels: Query<(Entity, &Prologue), Added<Prologue>>,
+    manager: Option<ResMut<crate::game::sound::SoundManager>>,
+    mut audio: ResMut<Assets<AudioSource>>,
+    cfg: Res<crate::system::config::GameConfig>,
+) {
+    let Some(mut manager) = manager else { return };
+    for (entity, panel) in &panels {
+        if let Some(name) = panel.narration.as_deref()
+            && let Some(id) = manager.dsounds.get_by_name(name).map(|s| s.sound_id)
+            && let Some(handle) = manager.load_sound(id, &mut audio)
+        {
+            commands.spawn((
+                ChildOf(entity),
+                AudioPlayer(handle),
+                PlaybackSettings::DESPAWN.with_volume(bevy::audio::Volume::Linear(cfg.sfx_volume)),
+            ));
+        }
+    }
 }
 
 pub(super) fn scroll(time: Res<Time<Real>>, mut panels: Query<(&mut Node, &CroppedImage, &mut Prologue)>) {

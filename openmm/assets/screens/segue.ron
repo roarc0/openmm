@@ -30,7 +30,7 @@
             crop_h: 320.0,
             z: 2,
             states: {"default": (texture: "icons/Seg_scrl.pcx")},
-            bindings: {"source": "prologue"},
+            bindings: {"source": "prologue", "narration": "intro"},
         )),
         Image((
             id: "create_party",
