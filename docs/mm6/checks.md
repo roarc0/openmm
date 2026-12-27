@@ -567,3 +567,23 @@ changing the save and spawning in D02. Event 101 checks the Goblinwatch
 key before showing the panel. D01 event 51 asks to leave. OUTE3 event 104
 remains immediate. The `map_loading_captures_only_the_visible_panel_when_leaving_game`
 test covers startup, save restoration and travel.
+
+## Live menu comparison
+
+Captured the installed GOG executable with Proton in a private 640×480 desktop and OpenMM on the same display. A private PipeWire sink allowed the original to start after an MSS32+0x130b crash. Use a copy of the game directory, a disposable Wine prefix, and an isolated working directory for OpenMM. A local data/Saves/autosave.mm6 shadows the original one even when OPENMM_PATH_MM6 points to a different copy.
+
+Run `just visual original.png candidate.png --out report --tolerance 8` with Pillow and a new output directory. For a live pair use two unobstructed client rectangles such as `screen:0,0,640,480 screen:640,0,640,480` on a desktop that permits capture. Add `--region X,Y,W,H` to isolate a widget and `--max-changed PERCENT` to enforce a budget. A pixel differs when any RGB channel exceeds tolerance. Keep copyrighted data and capture files outside Git.
+
+| Screen | Before | After |
+| --- | ---: | ---: |
+| Load (L) | 5.21% | 0.88% |
+| New Game (N) | 53.30% | 4.01% |
+| Create Party (N then C) | 18.85% | 6.86% |
+
+These are single frame pairs. Controller focus, animation phase, first-run settings, palette conversion and text rendering can affect the result. The baseline Load frame had no selected preview. The final pair used the same Warlord’s Fortress autosave. The original highlights Autosave in yellow. The date appears below the weekday and time. On Create Party the original shows empty skills in cyan. Increasing Might turns the label and number green. Choosing Dagger makes the learned skill green and the available entry cyan.
+
+MM6 initializes the class and face roster at 0x485fd7–0x4861ac and starts with 50 points at 0x4848d8. See `installed_party_creation_defaults` for the six stat and skill rows at 0x4c2668 and 0x4c2694. The new game panel at 0x452c46–0x45321a uses the installed intro text and a 512×320 crop. The narration is scoped to the panel. Audio synchronization and the full scroll still need live comparison.
+
+## Council through Hive regression
+
+`just gameplay campaign` includes `council_to_hive_keeps_one_party_across_dungeon_and_story_events`. A prepared party has awards 2–7 and items 567 and 492. It follows the evidence chain, installs four crystals, opens the Pyramid chests, exchanges the Third Eye, obtains the ritual and reaches victory after the Reactor and Queen events. Reloads check persistent awards, bits and item consumption. The route dispatches map visits, NPC topics and death events directly. Continuous travel, combat and earning the prerequisites from a clean start remain open.

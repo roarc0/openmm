@@ -879,3 +879,42 @@ fn dungeon_transition_buttons_match_keyboard_and_map_loading_skips_the_intro() {
         Some("icons/bardata")
     );
 }
+
+#[test]
+fn creation_stat_columns_and_load_calendar_stay_separate() {
+    let all = screens();
+    let text = |screen: &str, id: &str| {
+        all[screen]
+            .elements
+            .iter()
+            .filter_map(|element| element.as_text())
+            .find(|element| element.id == id)
+            .unwrap_or_else(|| panic!("{screen}/{id}"))
+    };
+    for column in 0..4 {
+        for (row, stat) in [
+            "might",
+            "intellect",
+            "personality",
+            "endurance",
+            "accuracy",
+            "speed",
+            "luck",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let label = text("makeme", &format!("{stat}_{column}"));
+            let value = text("makeme", &format!("{stat}_{column}_value"));
+            assert_eq!(label.position.1, 160. + row as f32 * 16.);
+            assert_eq!(label.position.1, value.position.1);
+            assert!(label.position.0 + label.size.0 <= value.position.0);
+            assert_eq!(value.align, "right");
+        }
+    }
+    let time = text("menu_load", "game_time");
+    let date = text("menu_load", "game_date");
+    assert_eq!(time.value, "$saveslot.time");
+    assert_eq!(date.value, "$saveslot.date");
+    assert!(date.position.1 > time.position.1);
+}

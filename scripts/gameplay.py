@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # Use unique test names so moving a test between Rust modules is harmless.
 ROUTES = {
     "campaign": [
+        "installed_party_creation_defaults",
+        "creation_stat_columns_and_load_calendar_stay_separate",
+        "load_preview_uses_two_calendar_lines",
+        "prologue_waits_then_stops_at_the_last_row",
         "letter_quest_survives_two_checkpoint_loads",
         "missing_letter_blocks_both_rewards",
         "goblinwatch_round_trip",

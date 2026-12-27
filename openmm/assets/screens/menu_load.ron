@@ -221,7 +221,7 @@
         )),
         Text((
             id: "save_area",
-            position: (363.0, 200.0),
+            position: (362.0, 200.0),
             size: (154.0, 14.0),
             z: 73,
             source: "",
@@ -233,7 +233,7 @@
         )),
         Text((
             id: "game_time",
-            position: (363.0, 334.0),
+            position: (362.0, 334.0),
             size: (154.0, 12.0),
             z: 73,
             source: "",
@@ -245,7 +245,7 @@
         )),
         Text((
             id: "game_date",
-            position: (363.0, 345.0),
+            position: (362.0, 345.0),
             size: (154.0, 12.0),
             z: 73,
             source: "",
