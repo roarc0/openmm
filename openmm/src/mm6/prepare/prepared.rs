@@ -1,5 +1,6 @@
 //! Prepared-world data structures shared by the outdoor and indoor loading pipelines.
 
+pub use crate::shared::world::{PreparedModel, PreparedSubMesh};
 use bevy::prelude::*;
 
 /// Detect self-illuminated MM6 textures by well-known name patterns so they
@@ -128,23 +129,6 @@ pub struct TouchTriggerFaceData {
     pub center: Vec3,
     /// Trigger radius — half the bounding box diagonal for floor faces.
     pub radius: f32,
-}
-
-pub struct PreparedModel {
-    /// Sub-meshes, one per unique texture in the BSP model.
-    pub sub_meshes: Vec<PreparedSubMesh>,
-    /// BSP model name (e.g. "TavFrntW", "ArmoryW", "GenStorE").
-    pub name: String,
-}
-
-pub struct PreparedSubMesh {
-    pub mesh: Mesh,
-    pub material: StandardMaterial,
-    pub texture: Option<Image>,
-    /// Texture name used by this sub-mesh.
-    pub texture_name: String,
-    /// Original face indices (into BSPModel::faces) that contributed to this sub-mesh.
-    pub face_indices: Vec<u32>,
 }
 
 /// A named start/teleport point extracted from map decorations.

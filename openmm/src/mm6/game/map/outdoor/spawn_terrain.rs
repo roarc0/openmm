@@ -100,7 +100,7 @@ pub(super) fn prepare_terrain_textures(
             .textures
             .as_mut()
             .and_then(|t| t.mips.take())
-            .unwrap_or_else(|| super::terrain_mips::build(&terrain_texture)),
+            .unwrap_or_else(|| crate::shared::terrain_mips::build(&terrain_texture)),
     );
     let terrain_tex_handle = images.add(terrain_texture);
 
@@ -111,7 +111,7 @@ pub(super) fn prepare_terrain_textures(
             let width = m.width() as usize;
             if let Some(data) = &mut m.data {
                 use openmm_data::image::{ATLAS_TILE_PAD, ATLAS_TILE_SIZE};
-                feather_shore(data, width, (ATLAS_TILE_SIZE + 2 * ATLAS_TILE_PAD) as usize);
+                crate::shared::water::feather_shore(data, width, (ATLAS_TILE_SIZE + 2 * ATLAS_TILE_PAD) as usize);
             }
         }
         m.sampler = crate::mm6::assets::nearest_sampler();
@@ -142,48 +142,4 @@ pub(super) fn prepare_terrain_textures(
             terrain_mips,
         },
     )
-}
-
-/// Keep dry pixels at 0 and water above the original 0.5 cutoff. Encode
-/// distance to the dry edge in the remaining bits of the same R8 mask.
-/// Sweep each padded slot separately so adjacent atlas tiles never leak in.
-pub(crate) fn feather_shore(mask: &mut [u8], width: usize, slot: usize) {
-    for strip in mask.chunks_exact_mut(width * slot) {
-        for left in (0..width).step_by(slot) {
-            if !strip
-                .chunks_exact(width)
-                .any(|row| row[left..left + slot].contains(&255))
-            {
-                continue;
-            }
-            for reverse in [false, true] {
-                let mut previous = vec![255u8; slot];
-                for y in 0..slot {
-                    let row = if reverse { slot - 1 - y } else { y };
-                    let start = row * width + left;
-                    let mut side = 255u8;
-                    for x in 0..slot {
-                        let col = if reverse { slot - 1 - x } else { x };
-                        let pixel = &mut strip[start + col];
-                        if *pixel != 0 {
-                            *pixel = (*pixel).min(side.min(previous[col]).saturating_add(12));
-                        }
-                        side = (*pixel).max(128);
-                        previous[col] = side;
-                    }
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn shoreline_fades_inside_each_tile_without_changing_coverage() {
-    let mut mask = vec![255; 8 * 4];
-    mask[3] = 0;
-    feather_shore(&mut mask, 8, 4);
-    assert_eq!(&mask[..5], &[164, 152, 140, 0, 255]);
-    assert_eq!(mask[11], 140);
-    assert_eq!(mask[27], 164);
-    assert!(mask.iter().enumerate().all(|(i, &v)| (v > 127) == (i != 3)));
 }

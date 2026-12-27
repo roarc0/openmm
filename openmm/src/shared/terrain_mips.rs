@@ -94,7 +94,7 @@ fn distant_tiles_average_in_linear_light_without_sampling_padding_or_neighbors()
             [0, 0, 0, 255]
         })
     });
-    let image = build(&crate::mm6::assets::rgba8_to_bevy_image(atlas));
+    let image = build(&crate::shared::textures::rgba8_to_bevy_image(atlas));
     assert_eq!(image.texture_descriptor.size.depth_or_array_layers, 2);
     assert_eq!(image.texture_descriptor.mip_level_count, 7);
     let bytes = image.data.unwrap();

@@ -1,4 +1,5 @@
 //! Indoor (BLV) model building — meshes, doors, collision, clickable faces, spawn points.
+use crate::shared::world;
 use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
 use openmm_data::{blv::Blv, utils::OdmName};
 
@@ -26,7 +27,9 @@ pub(super) fn step_build_models_indoor(
     let map_key = load_request.map_name.to_string();
     let snapshot = world_state.and_then(|ws| active_save.legacy_deaths(&load_request.map_name, ws));
 
-    let texture_sizes = helpers::collect_texture_sizes(&blv.texture_names, game_assets);
+    let lod = game_assets.lod();
+    let textures = world::load_model_textures(blv.texture_names.iter().map(String::as_str), |name| lod.bitmap(name));
+    let texture_sizes = world::texture_sizes(&textures);
     let dlv_result = openmm_data::dlv::Dlv::new(game_assets.assets(), &map_key, blv.door_count, blv.doors_data_size);
     // A native save contains both fixed actors and rolled encounters. The
     // installation DLV contains only the fixed slots alongside BLV encounters.
@@ -91,11 +94,7 @@ pub(super) fn step_build_models_indoor(
             mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, dfm.uvs);
             // Skip generate_tangents — door vertices are animated and
             // tangents would become stale. Not needed for flat surfaces.
-            let texture = game_assets.lod().bitmap(&dfm.texture_name).map(|img| {
-                let mut image = crate::mm6::assets::dynamic_to_bevy_image(img);
-                image.sampler = crate::mm6::assets::repeat_sampler();
-                image
-            });
+            let texture = textures.get(&dfm.texture_name).cloned();
             PreparedDoorFace {
                 face_index: dfm.face_index,
                 door_index: dfm.door_index,
@@ -242,12 +241,8 @@ pub(super) fn step_build_models_indoor(
         sub_meshes: textured
             .into_iter()
             .map(|tm| {
-                let mesh = helpers::build_textured_mesh(tm.positions, tm.normals, tm.uvs);
-                let texture = game_assets.lod().bitmap(&tm.texture_name).map(|img| {
-                    let mut image = crate::mm6::assets::dynamic_to_bevy_image(img);
-                    image.sampler = crate::mm6::assets::repeat_sampler();
-                    image
-                });
+                let mesh = world::lit_mesh(tm.positions, tm.normals, tm.uvs);
+                let texture = textures.get(&tm.texture_name).cloned();
                 PreparedSubMesh {
                     mesh,
                     material: helpers::indoor_material(&tm.texture_name),

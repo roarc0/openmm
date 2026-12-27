@@ -31,6 +31,8 @@ The Cargo workspace contains three crates.
 - **`openmm`** — Bevy 0.20 game engine application
   - `lib.rs` selects one runtime. Keep gameplay in `mm6/`, `mm7/` or `mm8/`. VII and VIII currently install the outdoor preview only.
   - `shared/` holds engine setup, image sampling, sky geometry and the outdoor preview. Keep it independent of game modules.
+  - `shared/world.rs` prepares terrain and textured meshes. Keep actor spawning, event bindings and collision rules in the game runtime.
+  - `openmm-data/src/games/mm6/tables/` owns VI startup tables. The shared map catalog reads only common fields from each edition's table archive.
   - `mm6/screens/`, `mm6/prepare/` and `mm6/editor/` own VI UI, loading and editing. VI save payloads live in `openmm-data/src/games/mm6/save/`.
   - `mm6/game/map/` — indoor (BLV), outdoor (ODM), collision, coords, spatial index
   - `mm6/game/state/` — WorldState, GameVariables, GameTime
@@ -146,7 +148,7 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 - `openmm_data::odm::mm6_to_bevy(x, y, z)` — converts i32 MM6 coords to `[f32; 3]` Bevy coords (no height scaling)
 - Height values from the heightmap are scaled by `ODM_HEIGHT_SCALE` (32.0) separately
 
-### Shared image/sampler helpers (assets/mod.rs)
+### Shared image/sampler helpers (shared/textures.rs)
 
 - `dynamic_to_bevy_image(img)` — converts `image::DynamicImage` to Bevy `Image`
 - `repeat_linear_sampler()` — repeating UV with linear filtering (sky, water in spawn_world)

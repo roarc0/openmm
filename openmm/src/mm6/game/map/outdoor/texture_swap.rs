@@ -32,7 +32,7 @@ pub(super) fn apply_texture_outdoors(
     mut query: Query<(&mut BspSubMesh, &mut MeshMaterial3d<StandardMaterial>)>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut cache: ResMut<super::super::model_textures::ModelTextures>,
+    mut cache: ResMut<crate::shared::model_textures::ModelTextures>,
     game_assets: Res<GameAssets>,
     cfg: Res<crate::system::config::GameConfig>,
 ) {

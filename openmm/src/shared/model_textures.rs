@@ -1,5 +1,5 @@
 //! Map-local bitmap sharing for BSP faces, dungeons, doors and EVT replacements.
-pub(crate) use crate::shared::textures::filtered_image;
+use crate::shared::textures::filtered_image;
 use crate::system::config::GameConfig;
 use bevy::{platform::collections::HashMap, prelude::*};
 
@@ -27,7 +27,7 @@ impl ModelTextures {
         mut native: Image,
         filtered: Image,
     ) {
-        native.sampler = crate::mm6::assets::sampler_for_filtering(&cfg.models_filtering);
+        native.sampler = crate::shared::textures::sampler_for_filtering(&cfg.models_filtering);
         self.images
             .insert((name, false), [images.add(native), images.add(filtered)]);
     }
@@ -43,9 +43,9 @@ impl ModelTextures {
         let pair = self.images.entry((name.to_ascii_lowercase(), door)).or_insert_with(|| {
             let mut native = source.clone();
             native.sampler = if door {
-                crate::mm6::assets::repeat_sampler()
+                crate::shared::textures::repeat_sampler()
             } else {
-                crate::mm6::assets::sampler_for_filtering(&cfg.models_filtering)
+                crate::shared::textures::sampler_for_filtering(&cfg.models_filtering)
             };
             let filtered = filtered_image(native.clone());
             [images.add(native), images.add(filtered)]
@@ -94,7 +94,7 @@ fn repeated_faces_share_images_and_switch_back_to_the_native_handle() {
     };
     let mut textures = ModelTextures::new(&cfg);
     let mut images = Assets::default();
-    let source = crate::mm6::assets::rgba8_to_bevy_image(image::RgbaImage::new(4, 4));
+    let source = crate::shared::textures::rgba8_to_bevy_image(image::RgbaImage::new(4, 4));
     let native = textures.get(&mut images, "Wall", &source, &cfg, false);
     assert_eq!(native, textures.get(&mut images, "wall", &source, &cfg, false));
     assert_eq!(images.len(), 2);

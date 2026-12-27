@@ -24,7 +24,6 @@ pub(crate) mod lazy_spawn;
 mod spawn;
 mod spawn_actors;
 pub mod spawn_terrain;
-pub(crate) mod terrain_mips;
 mod texture_swap;
 
 pub use boundary::PLAY_WIDTH;

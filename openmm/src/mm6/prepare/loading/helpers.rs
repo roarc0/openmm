@@ -1,34 +1,6 @@
-//! Shared mesh and material builders used by both indoor and outdoor loading.
-use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
-
+//! VI material choices for indoor and outdoor loading.
 use super::texture_emissive;
-
-/// Build a render-only triangle mesh from positions, normals, and UVs.
-pub(super) fn build_textured_mesh(positions: Vec<[f32; 3]>, normals: Vec<[f32; 3]>, uvs: Vec<[f32; 2]>) -> Mesh {
-    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
-    _ = mesh.generate_tangents();
-    mesh
-}
-
-/// Iterate a list of texture names and collect their (width, height) from the LOD.
-pub(super) fn collect_texture_sizes<'a>(
-    names: impl IntoIterator<Item = &'a String>,
-    game_assets: &crate::mm6::assets::GameAssets,
-) -> std::collections::HashMap<String, (u32, u32)> {
-    let mut texture_sizes = std::collections::HashMap::new();
-    for name in names {
-        if name.is_empty() || texture_sizes.contains_key(name) {
-            continue;
-        }
-        if let Some(img) = game_assets.lod().bitmap(name) {
-            texture_sizes.insert(name.clone(), (img.width(), img.height()));
-        }
-    }
-    texture_sizes
-}
+use bevy::prelude::*;
 
 /// Standard material for indoor BLV surfaces — matte stone/brick, no sun boost.
 pub(crate) fn indoor_material(texture_name: &str) -> StandardMaterial {

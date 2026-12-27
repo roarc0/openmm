@@ -406,10 +406,10 @@ Type `help` in-game for the current full list.
 ## Project Structure
 
 - **`openmm-archive/`** - [Native archive readers and writers](docs/openmm-data-crate.md) for tools and the game
-- **`openmm-data/`** - Game-specific maps, sprites, tables and MM6 save data
+- **`openmm-data/`** - Shared map geometry and sprites, with MM6 tables and saves under `src/games/mm6/`
 - **`openmm/src/mm6/`** - VI gameplay, screens, loading and editor
 - **`openmm/src/mm7/`** and **`openmm/src/mm8/`** - Separate launch paths for the VII and VIII outdoor previews
-- **`openmm/src/shared/`** and **`openmm/src/system/`** - Bevy setup, rendering helpers, outdoor preview, configuration and logging
+- **`openmm/src/shared/`** and **`openmm/src/system/`** - Bevy setup, world meshes, texture filtering, outdoor preview, configuration and logging
 - **`docs/`** - Technical documentation
 - **`assets/`** - Asset metadata and configuration files
 

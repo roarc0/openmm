@@ -11,7 +11,6 @@ use crate::mm6::{
             CurrentMap,
             collision::{BuildingColliders, TerrainHeightMap, WaterMap},
             indoor::{OccluderFaces, effects},
-            model_textures::ModelTextures,
         },
         player::Player,
         save::{ActiveSave, actors::snapshot_outgoing},
@@ -22,6 +21,7 @@ use crate::mm6::{
     prepare::loading::{LoadRequest, PreparedWorld},
     system::config::GameConfig,
 };
+use crate::shared::model_textures::ModelTextures;
 use bevy::{
     ecs::{entity_disabling::Disabled, system::RunSystemOnce},
     prelude::*,

@@ -1,12 +1,12 @@
 //! Outdoor (ODM) loading steps — terrain, atlas, BSP models, billboards, and finalization.
-use bevy::{
-    asset::RenderAssetUsages,
-    mesh::{Indices, PrimitiveTopology},
-    prelude::*,
+use crate::shared::{
+    water::{water_mask_image, water_mips},
+    world::{self, terrain_mesh},
 };
+use bevy::prelude::*;
 use openmm_data::odm::OdmData;
 
-use super::{LoadRequest, LoadingProgress, PreparedModel, PreparedSubMesh, PreparedWorld, StartPoint, helpers};
+use super::{LoadRequest, LoadingProgress, PreparedWorld, StartPoint, helpers};
 use crate::mm6::{GameState, assets::GameAssets, game::map::CurrentMap, game::map::coords::mm6_position_to_bevy};
 
 pub(super) fn step_build_terrain(progress: &mut LoadingProgress) {
@@ -14,35 +14,6 @@ pub(super) fn step_build_terrain(progress: &mut LoadingProgress) {
         progress.terrain_mesh = Some(terrain_mesh(OdmData::new(odm, tile_table)));
         progress.step = progress.step.next();
     }
-}
-
-pub(super) fn terrain_mesh(odm_data: OdmData) -> Mesh {
-    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
-    mesh.insert_indices(Indices::U32(odm_data.indices));
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, odm_data.positions);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, odm_data.normals);
-    mesh.duplicate_vertices();
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, odm_data.uvs);
-    _ = mesh.generate_tangents();
-
-    mesh
-}
-
-fn water_mask_image(mask: image::DynamicImage) -> Image {
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    // Image::from_dynamic expands grayscale to RGBA. Both water passes only sample red.
-    let mask = mask.into_luma8();
-    Image::new(
-        Extent3d {
-            width: mask.width(),
-            height: mask.height(),
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        mask.into_raw(),
-        TextureFormat::R8Unorm,
-        RenderAssetUsages::RENDER_WORLD,
-    )
 }
 
 pub(super) fn step_build_atlas(progress: &mut LoadingProgress, game_assets: &GameAssets) {
@@ -68,40 +39,13 @@ pub(super) fn step_build_atlas(progress: &mut LoadingProgress, game_assets: &Gam
 /// Build outdoor (ODM) BSP model meshes from the parsed ODM data.
 pub(super) fn step_build_models_outdoor(progress: &mut LoadingProgress, game_assets: &GameAssets) {
     let odm = progress.odm.as_ref().unwrap();
-    // Collect texture sizes for UV normalization
-    let names = odm.bsp_models.iter().flat_map(|b| &b.texture_names);
-    let texture_sizes = helpers::collect_texture_sizes(names, game_assets);
-
-    let models = odm
-        .bsp_models
-        .iter()
-        .map(|b| {
-            let textured = b.textured_meshes(&texture_sizes);
-            let sub_meshes = textured
-                .into_iter()
-                .map(|tm| {
-                    let mesh = helpers::build_textured_mesh(tm.positions, tm.normals, tm.uvs);
-                    let texture = game_assets.lod().bitmap(&tm.texture_name).map(|img| {
-                        let mut image = crate::mm6::assets::dynamic_to_bevy_image(img);
-                        image.sampler = crate::mm6::assets::repeat_sampler();
-                        image
-                    });
-                    PreparedSubMesh {
-                        mesh,
-                        material: helpers::outdoor_material(&tm.texture_name),
-                        texture,
-                        texture_name: tm.texture_name.clone(),
-                        face_indices: tm.face_indices.clone(),
-                    }
-                })
-                .collect();
-            PreparedModel {
-                sub_meshes,
-                name: b.header.name.clone(),
-            }
-        })
-        .collect();
-    progress.models = Some(models);
+    let lod = game_assets.lod();
+    let textures = world::load_model_textures(world::model_texture_names(&odm.bsp_models), |name| lod.bitmap(name));
+    progress.models = Some(world::prepare_models(
+        &odm.bsp_models,
+        &textures,
+        helpers::outdoor_material,
+    ));
     progress.step = progress.step.next();
 }
 
@@ -218,45 +162,4 @@ pub(super) fn install(
         });
         commands.insert_resource(CurrentMap(load_request.map_name.clone()));
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn terrain_mask_keeps_one_byte_per_pixel() {
-        let mask = image::GrayImage::from_raw(2, 1, vec![0, 255]).unwrap();
-        let texture = water_mask_image(image::DynamicImage::ImageLuma8(mask));
-        assert_eq!(
-            texture.texture_descriptor.format,
-            bevy::render::render_resource::TextureFormat::R8Unorm
-        );
-        assert_eq!(texture.data.unwrap(), [0, 255]);
-    }
-}
-
-/// Keep the original tile at level zero. Downsample only this repeating
-/// texture, never the atlas where adjacent tiles would bleed together.
-fn water_mips(source: image::DynamicImage) -> Image {
-    let mut tile = source.into_rgba8();
-    let mut water = crate::mm6::assets::rgba8_to_bevy_image(tile.clone());
-    if let Some(data) = water.data.as_mut() {
-        while tile.width() > 1 || tile.height() > 1 {
-            tile = image::imageops::thumbnail(&tile, (tile.width() / 2).max(1), (tile.height() / 2).max(1));
-            data.extend_from_slice(tile.as_raw());
-            water.texture_descriptor.mip_level_count += 1;
-        }
-    }
-    water
-}
-
-#[test]
-fn water_keeps_native_tile_and_complete_mip_chain() {
-    let tile = image::RgbaImage::from_pixel(8, 4, image::Rgba([4, 8, 16, 255]));
-    let water = water_mips(tile.clone().into());
-    assert_eq!(water.texture_descriptor.mip_level_count, 4);
-    let bytes = water.data.unwrap();
-    assert_eq!(&bytes[..tile.len()], tile.as_raw());
-    assert_eq!(bytes.len(), (32 + 8 + 2 + 1) * 4);
 }

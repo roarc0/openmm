@@ -62,7 +62,7 @@ pub(super) fn apply(
     cfg: Res<crate::system::config::GameConfig>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut cache: ResMut<super::super::model_textures::ModelTextures>,
+    mut cache: ResMut<crate::shared::model_textures::ModelTextures>,
 ) {
     commands.remove_resource::<Refresh>();
     let Some(state) = world.game_vars.map_effects.get(&world.map.name.to_string()) else {

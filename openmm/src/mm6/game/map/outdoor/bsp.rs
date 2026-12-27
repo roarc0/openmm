@@ -25,7 +25,7 @@ pub fn spawn_bsp_models(
     images: &mut Assets<Image>,
     cfg: &crate::system::config::GameConfig,
 ) {
-    let mut textures = super::super::model_textures::ModelTextures::new(cfg);
+    let mut textures = crate::shared::model_textures::ModelTextures::new(cfg);
     if let Some(batch) = prepared.textures.take() {
         for (name, (native, filtered)) in batch.models {
             textures.warm(images, cfg, name, native, filtered);

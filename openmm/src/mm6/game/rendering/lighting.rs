@@ -76,10 +76,10 @@ impl Plugin for LightingPlugin {
                     .after(bevy::camera::visibility::VisibilitySystems::CheckVisibility)
                     .run_if(in_state(GameState::Game)),
             )
-            .init_resource::<crate::mm6::game::map::model_textures::ModelTextures>()
+            .init_resource::<crate::shared::model_textures::ModelTextures>()
             .add_systems(
                 PostUpdate,
-                crate::mm6::game::map::model_textures::switch.run_if(resource_changed::<GameConfig>),
+                crate::shared::model_textures::switch.run_if(resource_changed::<GameConfig>),
             )
             .add_systems(
                 Update,

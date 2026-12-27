@@ -7,7 +7,6 @@ use openmm_data::utils::MapName;
 pub mod collision;
 pub mod coords;
 pub(crate) mod indoor;
-pub(crate) mod model_textures;
 pub(crate) mod outdoor;
 pub(crate) mod spatial_index;
 

@@ -1,10 +1,11 @@
 //! Read-only outdoor inspection. No MM6 save, simulation, or screen systems run here.
-use super::{engine::EngineConfigPlugin, textures::*};
+use super::{engine::EngineConfigPlugin, textures::*, world};
 use crate::system::config::GameConfig;
-use bevy::{asset::RenderAssetUsages, input::mouse::AccumulatedMouseMotion, mesh::PrimitiveTopology, prelude::*};
+use bevy::{input::mouse::AccumulatedMouseMotion, prelude::*};
 use openmm_data::{
     games::{Installation, outdoor::Outdoor},
-    odm::{ODM_HEIGHT_SCALE, ODM_SIZE, ODM_TILE_SCALE},
+    odm::ODM_SIZE,
+    terrain::{Diagonal, vertex},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -45,16 +46,7 @@ impl Scene {
         let terrain: HashSet<_> = map.tiles.iter().map(|&id| map.textures[id as usize].as_str()).collect();
         let mut names = terrain.clone();
         names.insert("sky01");
-        for model in &map.models {
-            names.extend(
-                model
-                    .texture_names
-                    .iter()
-                    .zip(&model.faces)
-                    .filter(|(name, face)| !name.is_empty() && face.vertices_count >= 3 && !face.is_invisible())
-                    .map(|(name, _)| name.as_str()),
-            );
-        }
+        names.extend(world::model_texture_names(&map.models));
         let mut textures = HashMap::new();
         let mut missing = Vec::new();
         let bitmap = |name: &str| {
@@ -101,20 +93,14 @@ struct Batch {
 }
 
 fn terrain(map: &Outdoor, batches: &mut HashMap<String, Batch>) {
-    let vertex = |x: usize, y: usize| {
-        Vec3::new(
-            (x as f32 - 64.) * ODM_TILE_SCALE,
-            map.heights[y * ODM_SIZE + x] as f32 * ODM_HEIGHT_SCALE,
-            (y as f32 - 64.) * ODM_TILE_SCALE,
-        )
-    };
+    let point = |x: usize, y: usize| Vec3::from_array(vertex(&map.heights, x as i32, y as i32));
     for y in 0..ODM_SIZE - 1 {
         for x in 0..ODM_SIZE - 1 {
             let name = &map.textures[map.tiles[y * ODM_SIZE + x] as usize];
             let batch = batches.entry(name.clone()).or_default();
-            let corners = [vertex(x, y), vertex(x + 1, y), vertex(x, y + 1), vertex(x + 1, y + 1)];
+            let corners = [point(x, y), point(x + 1, y), point(x, y + 1), point(x + 1, y + 1)];
             let coords = [[0., 0.], [1., 0.], [0., 1.], [1., 1.]];
-            for [a, b, c] in [[0, 2, 3], [0, 3, 1]] {
+            for [a, b, c] in Diagonal::TopLeft.triangles() {
                 let normal = (corners[b] - corners[a]).cross(corners[c] - corners[a]).normalize();
                 for i in [a, b, c] {
                     batch.positions.push(corners[i].to_array());
@@ -153,10 +139,7 @@ fn setup(
     for mut window in &mut windows {
         window.title = format!("OpenMM • {title}");
     }
-    let sizes = textures
-        .iter()
-        .map(|(key, img)| (key.clone(), (img.width(), img.height())))
-        .collect();
+    let sizes = world::texture_sizes(&textures);
     let mut batches = HashMap::<String, Batch>::new();
     terrain(&map, &mut batches);
     for model in &map.models {
@@ -180,11 +163,8 @@ fn setup(
                 [i, i, i, 1.0]
             })
             .collect::<Vec<_>>();
-        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, batch.positions)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, batch.uvs)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, batch.normals);
+        let mesh = world::build_textured_mesh(batch.positions, batch.normals, batch.uvs)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors);
         let Some(image) = textures.remove(&name) else {
             continue;
         };

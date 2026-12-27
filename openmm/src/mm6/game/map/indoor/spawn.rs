@@ -2,7 +2,6 @@
 
 use bevy::prelude::*;
 
-use super::super::model_textures::ModelTextures;
 use crate::mm6::game::InGame;
 use crate::mm6::game::map::coords::mm6_position_to_bevy;
 use crate::mm6::game::spawn::SpawnCtx;
@@ -10,6 +9,7 @@ use crate::mm6::game::spawn::actor::{ActorKind, ActorSpawnParams, spawn_actor};
 use crate::mm6::game::sprites::loading as sprites;
 use crate::mm6::game::sprites::material::SpriteMaterial;
 use crate::mm6::prepare::loading::PreparedIndoorWorld;
+use crate::shared::model_textures::ModelTextures;
 
 use super::types::{
     BlvDoors, DoorColliders, DoorCollisionFace, DoorFace, DoorRuntime, TouchTriggerFaces, TouchTriggerInfo,

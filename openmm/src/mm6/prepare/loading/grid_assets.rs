@@ -1,13 +1,10 @@
 //! Decode into private asset stores. Never expose their indices to the renderer.
 use super::*;
 use crate::mm6::game::{
-    map::{
-        model_textures,
-        outdoor::{spawn_terrain, terrain_mips},
-    },
     spawn::decoration,
     sprites::{loading as sprites, material::SpriteMaterial},
 };
+use crate::shared::{terrain_mips, textures, water};
 use std::collections::HashMap;
 
 pub(crate) struct Textures {
@@ -24,7 +21,7 @@ impl Textures {
             use openmm_data::image::{ATLAS_TILE_PAD, ATLAS_TILE_SIZE};
             let width = mask.width() as usize;
             if let Some(data) = &mut mask.data {
-                spawn_terrain::feather_shore(data, width, (ATLAS_TILE_SIZE + 2 * ATLAS_TILE_PAD) as usize);
+                water::feather_shore(data, width, (ATLAS_TILE_SIZE + 2 * ATLAS_TILE_PAD) as usize);
             }
         }
         let mut models = HashMap::new();
@@ -33,7 +30,7 @@ impl Textures {
                 models.entry(sub.texture_name.to_ascii_lowercase()).or_insert_with(|| {
                     let mut image = tex.clone();
                     image.sampler = crate::mm6::assets::sampler_for_filtering(&cfg.models_filtering);
-                    (image.clone(), model_textures::filtered_image(image))
+                    (image.clone(), textures::filtered_image(image))
                 });
             }
         }

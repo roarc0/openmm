@@ -52,6 +52,12 @@ These are project policies and design targets. Implementation progress belongs i
 
 Keep Bevy setup, texture filtering, sky geometry and preview controls in `shared/`. Keep archive formats in `openmm-archive`. Put game-specific payloads in `openmm-data/src/games/<game>/`. Existing callers can still use `openmm_data::save` for the VI codec. Share additional rules only after checking how the games use them.
 
+## D10 · Share geometry and keep map behavior local
+
+**Adopted.** Read terrain grids and BSP models once through the common [outdoor reader](openmm-data-crate.md#tables-and-outdoor-maps). The edition selects the table archive, grid offset and normals layout. VI continues at the first billboard after the models.
+
+`openmm/src/shared/world.rs` builds meshes and collects bitmap dimensions from decoded images. VI keeps its atlas, height-based diagonal choice, animated doors and per-face interaction IDs. VII and VIII use fixed diagonals and batch by texture for their previews. The shared renderer owns texture filtering and water mask preparation. Each game chooses its materials and supplies gameplay systems.
+
 ## New decision template
 
 Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

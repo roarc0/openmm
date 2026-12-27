@@ -175,7 +175,7 @@ impl GridLoad {
         let map_name = MapName::Outdoor(key.clone());
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let tiles = map.tile_table(assets.assets()).map_err(|e| e.to_string())?;
-            let mesh = outdoor::terrain_mesh(OdmData::connected(&map, &tiles, &name));
+            let mesh = crate::shared::world::terrain_mesh(OdmData::connected(&map, &tiles, &name));
             let mut p = LoadingProgress {
                 step: LoadingStep::BuildAtlas,
                 terrain_mesh: Some(mesh),
