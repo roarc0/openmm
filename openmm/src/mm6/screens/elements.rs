@@ -14,7 +14,7 @@ use super::{
     ImageElement, REF_H, REF_W, ScreenElement, TextElement, load_texture_with_transparency, resolve_image_size,
 };
 use crate::mm6::assets::GameAssets;
-use crate::mm6::game::ui::UiState;
+use crate::mm6::game::{sound::music::MusicVolume, ui::UiState};
 use crate::mm6::screens::ui_assets::UiAssets;
 use crate::system::config::GameConfig;
 
@@ -1073,6 +1073,7 @@ pub(super) fn spawn_screen_music(
     let handle = audio_sources.add(AudioSource { bytes: bytes.into() });
     commands.spawn((
         AudioPlayer(handle),
+        MusicVolume,
         PlaybackSettings {
             mode: if looping {
                 bevy::audio::PlaybackMode::Loop
@@ -1095,6 +1096,50 @@ pub(super) fn spawn_screen_music(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires installed MM6 menu music"]
+    fn menu_music_follows_live_volume_without_affecting_effects() {
+        use crate::mm6::game::sound::music::{MapMusic, sync_music_volume};
+        use bevy::audio::Volume;
+
+        let mut app = App::new();
+        app.init_resource::<GameConfig>().add_systems(Update, sync_music_volume);
+        let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+        let menu = crate::mm6::screens::load_screen("menu").unwrap();
+        let mut sources = Assets::default();
+        spawn_screen_music(
+            &mut app.world_mut().commands(),
+            &mut sources,
+            &menu.sound,
+            &menu.id,
+            &GameConfig::default(),
+            &assets,
+        );
+        let world = app.world_mut();
+        world.flush();
+        let menu = world
+            .query_filtered::<Entity, With<AudioPlayer>>()
+            .single(world)
+            .unwrap();
+        let sink = || AudioSink::new(rodio::Player::new().0);
+        let map = world.spawn((MapMusic, sink())).id();
+        let effect = world.spawn(sink()).id();
+        // Bevy can attach the device sink after the last settings change.
+        app.world_mut().resource_mut::<GameConfig>().music_volume = 0.;
+        app.update();
+        app.world_mut().entity_mut(menu).insert(sink());
+        for volume in [0., 0.6, 0., 0.25] {
+            if app.world().resource::<GameConfig>().music_volume != volume {
+                app.world_mut().resource_mut::<GameConfig>().music_volume = volume;
+            }
+            app.update();
+            let level = |entity| app.world().get::<AudioSink>(entity).unwrap().volume();
+            assert_eq!(level(menu), Volume::Linear(volume));
+            assert_eq!(level(map), Volume::Linear(volume));
+            assert_eq!(level(effect), Volume::Linear(1.));
+        }
+    }
 
     #[test]
     fn hud_images_fill_their_bounds_even_when_the_texture_changes() {

@@ -27,8 +27,13 @@ impl Decodable for Track {
     }
 }
 
-/// Marker for the map music entity, so we can despawn it on map change.
+/// Menu and map players share volume control but have different lifetimes.
+#[derive(Component, Default)]
+pub(crate) struct MusicVolume;
+
+/// Only map music is replaced by a map transition.
 #[derive(Component)]
+#[require(MusicVolume)]
 pub struct MapMusic;
 
 /// Message to request music playback. Sent by odm.rs or blv.rs when a map loads.
@@ -93,16 +98,15 @@ fn handle_play_music(
     }
 }
 
-/// Sync music volume with config changes (from console commands).
-fn sync_music_volume(
+/// Bevy can attach the sink after the most recent volume change.
+pub(crate) fn sync_music_volume(
     cfg: Res<crate::system::config::GameConfig>,
-    mut music_sinks: Query<&mut AudioSink, With<MapMusic>>,
+    mut music_sinks: Query<&mut AudioSink, With<MusicVolume>>,
 ) {
-    if !cfg.is_changed() {
-        return;
-    }
-    for mut sink in music_sinks.iter_mut() {
-        sink.set_volume(bevy::audio::Volume::Linear(cfg.music_volume));
+    for mut sink in &mut music_sinks {
+        if cfg.is_changed() || sink.is_added() {
+            sink.set_volume(bevy::audio::Volume::Linear(cfg.music_volume));
+        }
     }
 }
 
