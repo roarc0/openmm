@@ -132,9 +132,21 @@ impl Actor {
         feet_delta(pos, self.sprite_half_height, player, eye_height)
     }
 
+    fn reach_radius(&self) -> f32 {
+        (self.attack_range - openmm_data::assets::monsters::behavior::MELEE).max(0.)
+    }
+
     pub(crate) fn party_distance(&self, pos: Vec3, player: Vec3, eye: f32) -> f32 {
-        let radius = (self.attack_range - openmm_data::assets::monsters::behavior::MELEE).max(0.);
-        (self.party_delta(pos, player, eye).length().floor() - radius).max(0.)
+        (self.party_delta(pos, player, eye).length().floor() - self.reach_radius()).max(0.)
+    }
+
+    /// 0x4074be–0x407515 uses integer foot coordinates and 0x445360 during
+    /// turn movement. The check for a clear attack at 0x4078ef still uses sqrt.
+    pub(super) fn turn_movement_distance(&self, pos: Vec3, player: Vec3, eye: f32) -> f32 {
+        let actor_feet = (pos - Vec3::Y * self.sprite_half_height).as_ivec3();
+        let party_feet = (player - Vec3::Y * eye).as_ivec3();
+        let delta = (actor_feet - party_feet).abs().as_uvec3().to_array();
+        (openmm_data::utils::approximate_distance(delta) as f32 - self.reach_radius()).max(0.)
     }
 
     /// Construct an [`Actor`] from [`ActorParams`].
