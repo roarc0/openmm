@@ -481,6 +481,29 @@ impl Combat {
             Choice::Spell => None,
         }
     }
+    /// The decision to swing and the damage roll are separate. At release
+    /// 0x401F93 (real time) and 0x406CBF (turns) call 0x421C50 again.
+    /// The queued hit stays melee even if it draws the other weapon's dice.
+    pub fn melee_impact(self, can_cast: bool, next: impl FnMut() -> u64) -> Option<Attack> {
+        let choice = self.choose(can_cast, next);
+        if choice != Choice::Spell {
+            return Some(Attack::Melee(self.weapon(choice)?.hit()));
+        }
+        let spell = self.spell?;
+        // 0x446C3D–0x446C87 dispatches on spell ID. The default die
+        // size is the queued attack index (2). No spell object is fired.
+        let count = match spell.id {
+            2 | 4 | 6 | 9 | 11 | 18 | 26 | 28 | 37 | 65 | 70 | 76 | 90 => 1,
+            _ => (spell.level as u8) & 63,
+        };
+        let mut hit = self.primary?.hit();
+        hit.dice.count = count;
+        hit.dice.sides = std::num::NonZeroU8::new(2).unwrap();
+        // 0x431D9B passes damage kind 2 for a spell drawn on impact.
+        hit.resistance = Some(0);
+        Some(Attack::Melee(hit))
+    }
+
     pub fn windup(self, choice: Choice) -> f32 {
         let missile = !matches!(self.weapon(choice), Some(Attack::Melee(_)));
         let ticks = match self.animation_ticks[usize::from(missile)] {
@@ -545,4 +568,30 @@ fn secondary_missile_uses_primary_flat_bonus() {
         panic!("expected fire arrow")
     };
     assert_eq!(shot.hit.dice.bounds(false), (5, 20)); // 3d6 + primary 2
+}
+
+#[test]
+#[ignore = "uses the installed MM6 monster table"]
+fn queued_melee_draws_again_without_launching_a_projectile() {
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
+    let db = &assets.data().monsters;
+    let cobra = db.get("Cobra", 1).unwrap().combat();
+    assert_eq!(cobra.choose(true, || 99), Choice::Primary);
+    let Some(Attack::Melee(hit)) = cobra.melee_impact(true, || 0) else {
+        panic!("secondary melee")
+    };
+    assert_eq!(hit.dice.bounds(false), (8, 18));
+    assert_eq!(hit.resistance, Some(3));
+    let medusa = db.get("Medusa", 1).unwrap().combat();
+    let Some(Attack::Melee(hit)) = medusa.melee_impact(true, || 0) else {
+        panic!("spell on impact")
+    };
+    assert_eq!(hit.dice.bounds(false), (9, 10));
+    assert_eq!(hit.resistance, Some(0));
+    let Some(Attack::Melee(hit)) = medusa.melee_impact(false, || 0) else {
+        panic!("primary melee")
+    };
+    assert_eq!(hit.dice.bounds(false), (12, 24));
 }

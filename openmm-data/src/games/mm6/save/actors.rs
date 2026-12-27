@@ -1,5 +1,6 @@
 //! Native MM6 map deltas. Never infer a writable offset from a name scan.
 use super::{file::SaveFile, inventory::chest::Chest};
+use crate::assets::monsters::combat::Choice;
 use crate::assets::{
     actor_enums::{AIState, ActorAnimation},
     ddm::{ACTOR_SIZE_MM6, Ddm},
@@ -8,6 +9,57 @@ use crate::assets::{
 };
 use std::{error::Error, path::Path};
 
+#[derive(Default)]
+pub struct ActionUpdate {
+    pub recovery: u32,
+    pub winding: Option<Choice>,
+    pub remaining: u16,
+    pub recoil: u16,
+}
+
+impl ActionUpdate {
+    fn apply(&self, row: &mut [u8]) {
+        let recovery = self.recovery.min(i32::MAX as u32);
+        row[0x6c..0x70].copy_from_slice(&recovery.to_le_bytes());
+        let old = AIState::from_u16(u16::from_le_bytes([row[0xa0], row[0xa1]]));
+        let (state, animation, remaining) = match self.winding {
+            Some(Choice::Spell) => (AIState::AttackingRanged3, ActorAnimation::AtkRanged, self.remaining),
+            Some(Choice::Primary) if row[0x46] != 0 => {
+                (AIState::AttackingRanged1, ActorAnimation::AtkRanged, self.remaining)
+            }
+            Some(Choice::Secondary) if row[0x4c] != 0 => {
+                (AIState::AttackingRanged2, ActorAnimation::AtkRanged, self.remaining)
+            }
+            Some(_) => (AIState::AttackingMelee, ActorAnimation::AtkMelee, self.remaining),
+            None if self.recoil > 0 => (AIState::Stunned, ActorAnimation::GotHit, self.recoil),
+            // Do not replay an attack from the source archive after it landed.
+            None if matches!(
+                old,
+                Some(
+                    AIState::AttackingMelee
+                        | AIState::AttackingRanged1
+                        | AIState::AttackingRanged2
+                        | AIState::AttackingRanged3
+                        | AIState::Stunned
+                )
+            ) =>
+            {
+                (AIState::Standing, ActorAnimation::Standing, 0)
+            }
+            None => return,
+        };
+        let duration = if old == Some(state) {
+            u16::from_le_bytes([row[0x90], row[0x91]]).max(remaining)
+        } else {
+            remaining
+        };
+        row[0x90..0x92].copy_from_slice(&duration.to_le_bytes());
+        row[0xa8..0xac].copy_from_slice(&u32::from(duration - remaining).to_le_bytes());
+        row[0xa0..0xa2].copy_from_slice(&(state as u16).to_le_bytes());
+        row[0xa2..0xa4].copy_from_slice(&(animation as u16).to_le_bytes());
+    }
+}
+
 pub struct ActorUpdate {
     pub slot: usize,
     pub hp: i16,
@@ -15,6 +67,7 @@ pub struct ActorUpdate {
     pub position: [i16; 3],
     pub alerted: bool,
     pub removed: bool,
+    pub action: ActionUpdate,
 }
 
 /// One decompression and one archive replacement per map, even if a fight
@@ -109,6 +162,8 @@ fn apply_updates(records: &mut [u8], updates: &[ActorUpdate]) -> Option<()> {
             };
             row[0xa0..0xa2].copy_from_slice(&(state as u16).to_le_bytes());
             row[0xa2..0xa4].copy_from_slice(&(ActorAnimation::Dead as u16).to_le_bytes());
+        } else {
+            update.action.apply(row);
         }
     }
     Some(())
@@ -127,6 +182,7 @@ fn indoor_slot_update_rejects_truncation_and_preserves_tail() {
         hp: 0,
         position: [1, -2, 3],
         removed: true,
+        action: ActionUpdate::default(),
         alerted: false,
     };
     let changes = std::slice::from_ref(&update);
@@ -142,4 +198,39 @@ fn indoor_slot_update_rejects_truncation_and_preserves_tail() {
         AIState::Removed as u16
     );
     assert!(patch(&bytes, true, &[ActorUpdate { slot: 1, ..update }], &[], None).is_none());
+}
+
+#[test]
+fn native_cast_round_trip_counts_down_and_clears_after_release() {
+    use crate::assets::provider::actors::SavedAction;
+    let offset = Dlv::ACTOR_COUNT_OFFSET;
+    let mut bytes = vec![0; offset + 4 + ACTOR_SIZE_MM6];
+    bytes[offset] = 1;
+    let row = &mut bytes[offset + 4..];
+    row[0xa0] = 13;
+    row[0x90] = 96;
+    let action = ActionUpdate {
+        winding: Some(Choice::Spell),
+        remaining: 21,
+        recovery: 234,
+        recoil: 0,
+    };
+    action.apply(row);
+    let read = |b: &[u8]| SavedAction::read(&Dlv::parse_actors(b).unwrap()[0]).unwrap();
+    let saved = read(&bytes);
+    assert_eq!(
+        (saved.state, saved.remaining, saved.recovery),
+        (AIState::AttackingRanged3, 21, 234)
+    );
+    assert_eq!(bytes[offset + 4 + 0xa8], 75);
+    ActionUpdate {
+        recovery: 213,
+        ..Default::default()
+    }
+    .apply(&mut bytes[offset + 4..]);
+    let saved = read(&bytes);
+    assert_eq!(
+        (saved.state, saved.remaining, saved.recovery),
+        (AIState::Standing, 0, 213)
+    );
 }

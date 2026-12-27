@@ -280,7 +280,7 @@ fn turn_encounter_stops_for_input_and_resumes_after_pass() {
 
 #[test]
 #[ignore = "uses the installed MM6 attack groups and party"]
-fn leaving_melee_reach_before_release_avoids_the_blow() {
+fn leaving_queued_impact_radius_before_release_avoids_the_blow() {
     let mut w = setup();
     let goblin = add(&mut w, "Goblin", 150.);
     w.run_schedule(FixedUpdate);
@@ -293,7 +293,7 @@ fn leaving_melee_reach_before_release_avoids_the_blow() {
         .single_mut(&mut w)
         .unwrap()
         .translation
-        .x = -1800.;
+        .x = -5400.;
     for tick in 1..=(duration * 32.).ceil() as u32 + 4 {
         w.resource_mut::<GameTickConfig>().tick = tick;
         w.run_schedule(FixedUpdate);
@@ -792,4 +792,39 @@ fn goblin_melee_uses_native_diagonal_rounding() {
     w.run_schedule(FixedUpdate);
     assert!(w.get::<Actor>(near).unwrap().attack_timer > 0.);
     assert_eq!(w.get::<Actor>(far).unwrap().attack_timer, 0.);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 monster profiles"]
+fn native_spell_resumes_remaining_windup_and_releases_once() {
+    use openmm_data::assets::{AIState, monsters::combat::Choice, provider::actors::SavedAction};
+    let mut w = setup();
+    let mage = add(&mut w, "Medusa", 800.);
+    let profile = w.get::<damage::CombatProfile>(mage).unwrap().0;
+    let mut mode = MonsterAiMode::Wander;
+    let mut actor = w.get_mut::<Actor>(mage).unwrap();
+    actor.resume_native_action(
+        SavedAction {
+            state: AIState::AttackingRanged3,
+            remaining: 21,
+            recovery: 234,
+        },
+        profile,
+        &mut mode,
+    );
+    assert_eq!(mode, MonsterAiMode::Aggro);
+    assert_eq!(actor.winding, Some(Choice::Spell));
+    w.entity_mut(mage).insert((mode, AnimationState::Attacking));
+    for _ in 0..5 {
+        w.run_schedule(FixedUpdate);
+    }
+    let actor = w.get::<Actor>(mage).unwrap();
+    assert_eq!(actor.attack_anim_remaining, 1. / 128.);
+    assert_eq!(actor.attack_timer, 214. / 128.);
+    assert_eq!(w.query::<&projectile::Flight>().iter(&w).count(), 0);
+    for _ in 0..2 {
+        w.run_schedule(FixedUpdate);
+    }
+    assert!(w.get::<Actor>(mage).unwrap().winding.is_none());
+    assert_eq!(w.query::<&projectile::Flight>().iter(&w).count(), 1);
 }

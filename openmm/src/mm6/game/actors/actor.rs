@@ -226,3 +226,49 @@ mod tests {
         assert_eq!(collision_radius_from_sprite_width(20.0), MIN_ACTOR_COLLISION_RADIUS);
     }
 }
+
+impl Actor {
+    /// Resume the outstanding part of an imported attack, without a second
+    /// start cue or resetting recovery. OpenMM snapshots take precedence.
+    pub(crate) fn resume_native_action(
+        &mut self,
+        action: openmm_data::assets::provider::actors::SavedAction,
+        combat: openmm_data::assets::monsters::combat::Combat,
+        mode: &mut super::MonsterAiMode,
+    ) {
+        use openmm_data::{
+            assets::{
+                AIState,
+                monsters::combat::{Attack, Choice},
+            },
+            save::character::RECOVERY_PER_SECOND,
+        };
+        if self.hp <= 0 || !self.hostile {
+            return;
+        }
+        let remaining = f32::from(action.remaining) / RECOVERY_PER_SECOND;
+        self.attack_timer = action.recovery as f32 / RECOVERY_PER_SECOND;
+        let missile = |choice| matches!(combat.weapon(choice), Some(Attack::Projectile(_)));
+        self.winding = match action.state {
+            AIState::AttackingMelee => [Choice::Primary, Choice::Secondary]
+                .into_iter()
+                .find(|&choice| matches!(combat.weapon(choice), Some(Attack::Melee(_)))),
+            AIState::AttackingRanged1 if missile(Choice::Primary) => Some(Choice::Primary),
+            AIState::AttackingRanged2 if missile(Choice::Secondary) => Some(Choice::Secondary),
+            AIState::AttackingRanged3 if combat.spell.is_some() => Some(Choice::Spell),
+            AIState::Stunned => {
+                self.hit_remaining = remaining;
+                None
+            }
+            AIState::Pursuing => {
+                *mode = super::MonsterAiMode::Aggro;
+                None
+            }
+            _ => None,
+        };
+        if self.winding.is_some() {
+            self.attack_anim_remaining = remaining;
+            *mode = super::MonsterAiMode::Aggro;
+        }
+    }
+}
