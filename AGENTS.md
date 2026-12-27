@@ -1,10 +1,16 @@
 # OpenMM
 
-Read [CLAUDE.md](CLAUDE.md) for shared project rules, architecture and the documentation index.
+Use this workflow for all agents. Read [implementation rules](CLAUDE.md#rules), [architecture](CLAUDE.md#architecture) and the [documentation index](CLAUDE.md#documentation-index) for the code you touch.
+
+## Choose work
+
+Start with [the VI task guide](docs/mm6/README.md#pick-the-next-task) for a player-facing issue or [engineering tasks](docs/todo.md#engine-structure) for maintenance. Prefer the smallest change that removes a reproduced failure or demonstrated duplication. Keep broader refactors separate.
 
 Commit coherent, tested milestones periodically during long tasks. Keep the two project guides aligned as you learn better ways to implement and verify the game. Prefer concise, evidence-based guidance and keep game-specific findings in the feature docs.
 
 When changing a compatibility claim, update [status](docs/status.md) and its [verification record](docs/mm6/checks.md) together. Record durable design choices in [decisions](docs/decisions.md).
+
+## Investigate safely
 
 Use `scripts/run_og.sh --isolated` for live comparisons. MM6 Quick Start can overwrite `data/new.lod`. Never link the installation into a writable comparison copy.
 
@@ -17,6 +23,8 @@ Before suggesting VI work, run `just mm6-progress` and check the [delivery ledge
 Choose one [investigation](docs/mm6/investigations.md) and state the player action, expected change and negative control. Check the current revision and open edits. Start with the first divergent input, tick or saved field. Preserve a minimal failing regression before changing a rule.
 
 For installed runs, set `OPENMM_PATH_MM6` to the absolute installation root. Run `just mm6-preflight` (add `--campaign` for movies) and verify test-specific fixtures. Early returns provide no evidence. Follow the [comparison procedure](docs/mm6/validation.md). Use `just mm6-save-diff ORIGINAL OPENMM` for selected party fields.
+
+## Verify and hand off
 
 Run `just dev-check` after changing investigation tools or ledgers. Report the case ID, revision, commands run, staged steps, first mismatch and remaining uncertainty. Keep private captures and saves outside Git. Recheck overlapping edits before committing.
 

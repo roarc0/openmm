@@ -26,7 +26,7 @@ Use the IDs below to find the acceptance criteria. Investigate before changing a
 
 See [production review](production.md) for the current workflow and acceptance checks.
 
-- [ ] Reproduce the disabled lint and test jobs in a clean, data-free checkout. Separate synthetic checks from installed tests. Enable passing checks for proposed changes and verify a deliberate failure blocks the build.
+- [ ] Reproduce the disabled lint and test jobs in a clean, data-free checkout. Separate synthetic checks from installed tests. Enable passing checks for proposed changes and verify a deliberate failure blocks the build. Update [the local CI runner](../scripts/test_ci.sh) so skipped jobs cannot be reported as passed and installation of dependencies is explicit.
 - [ ] Build locked release candidates once per target. Validate contents, launch outside the checkout and publish only after every target passes. Test a failed target without publishing.
 - [ ] Test upgrades and fallback using disposable older saves. Keep a digest manifest, support matrix and recovery instructions with each candidate.
 
@@ -62,6 +62,8 @@ These [open cases](mm6/progress.md) describe code paths to reproduce. The linked
 
 Use a regression or profile to choose the next refactor. Keep [simulation and presentation boundaries](decisions.md) intact.
 
+- [ ] **Placed outdoor actors.** [spawn_npc_actors](../openmm/src/mm6/game/map/outdoor/spawn_actors.rs) handles both NPCs and monsters. Rename it to `spawn_placed_actors` when combining the duplicated ground probe, spawn parameters and batch counting. Keep street NPC registration conditional and generated ODM encounters separate. Pair an NPC and a monster on a BSP floor and check factions and saved origin on revisit.
+- [ ] **Actor hover.** [hint.rs](../openmm/src/mm6/game/interaction/hint.rs) repeats the masked billboard calculation for NPCs and monsters. Share the distance, display bounds, mask and occlusion test. Preserve NPC precedence on the same entity and nearest-hit selection across entities. Test overlapping sprites, a transparent pixel and a wall alongside `billboard_hit_transparent_pixel_misses`.
 - [ ] **One coordinate conversion.** [The save loader](../openmm/src/mm6/game/save/mod.rs) repeats the X, Z, −Y transform in [shared coordinates](../openmm/src/shared/coords.rs). Route `mm6_to_bevy_position` through `map_position` and construct the vector from the result. Test negative coordinates and round-trip feet before removing duplicate arithmetic. Keep eye height at the camera boundary.
 - [ ] **Shorter module paths.** Use the existing `events::MapEvents` and `state::WorldState` re-exports where callers currently reach through `events::events` or `state::state`. Consider re-exporting `GameVariables` from [state](../openmm/src/mm6/game/state/mod.rs). Check all consumers before making inner modules private. Avoid renaming files just to shorten imports.
 - [ ] **Separate building artwork from map loading.** [events/events.rs](../openmm/src/mm6/game/events/events.rs) loads map events and chooses building panels and backgrounds. Move the panel and image lookup together beside the house UI when next changing that mapping. Keep the event loader responsible for map data. Run `building_variants_share_the_live_panel` and `native_services_use_the_live_world_and_existing_transition_queue`.

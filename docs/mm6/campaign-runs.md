@@ -19,7 +19,7 @@ Compare creation → first control → reloaded party in each engine before comp
 
 **C8, QUEST-03 and QUEST-07.** Try D01 before accepting the key. Then accept, enter, move a door and cross it after turning back. Take damage, loot a body, leave a wounded enemy and save. Restart, check collision and actor state, complete the keypad and vault, return and repeat the hand-in. Use [the opening regression](checks.md#c15) to localize any failure.
 
-Continue to D02 with the same party. Keep random packs active. Rest, take the actual bend, fight the Queen and obtain item 481. Record Q130, corpse and pack state before leaving. Save outside, return to Buford, repeat after restart and revisit the dungeon. Compare the [temple route](checks.md#abandoned-temple-route) with [its re-save](checks.md#temple-readback). A successful re-save does not show that the quest was independently earned.
+With the same party, [visit Buford](../../openmm/src/mm6/game/save/goblinwatch/buford.rs) in house 470. Accept G308 from NPC 207 and check Q130. Try G309 without item 481, restart and enter D02. Keep random packs active. Rest, take the actual bend, fight the Queen and obtain item 481. Record Q130, corpse and pack state before leaving. Save outside and return to Buford. Compare the local G309 predictions of 1,000 gold, 3,000 XP per portrait, award 42 and removal of Q130 and item 481. Repeat after restart and revisit the dungeon. Compare the [temple route](checks.md#abandoned-temple-route) with [its re-save](checks.md#temple-readback). A successful re-save does not show that the quest was independently earned.
 
 ## Promotions and Council
 
