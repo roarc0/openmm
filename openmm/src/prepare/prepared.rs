@@ -155,6 +155,7 @@ pub struct StartPoint {
 /// Resource containing everything needed to spawn the world after loading.
 #[derive(Resource)]
 pub struct PreparedWorld {
+    pub(crate) textures: Option<super::loading::prefetch::Textures>,
     pub map: std::sync::Arc<openmm_data::odm::Odm>,
     pub terrain_mesh: Mesh,
     pub terrain_texture: Image,

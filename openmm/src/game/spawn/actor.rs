@@ -95,7 +95,7 @@ pub fn spawn_actor(
         return None;
     }
 
-    let dsft_scale = ctx.game_assets.lod().dsft_scale_for_group(params.standing_sprite);
+    let dsft_scale = ctx.sprite_cache.scale(ctx.game_assets.assets(), params.standing_sprite);
     let (sw, sh) = (raw_w * dsft_scale, raw_h * dsft_scale);
     let mut pos = params.ground_pos + Vec3::new(0.0, sh / 2.0, 0.0);
     let state_count = states.len();

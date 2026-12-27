@@ -69,18 +69,38 @@ impl AlphaMask {
 
 type Directions = [Handle<SpriteMaterial>; 5];
 type Masks = [Arc<AlphaMask>; 5];
-type SpriteFrames = (Vec<Directions>, Vec<Masks>, f32, f32);
+pub(crate) type SpriteFrames = (Vec<Directions>, Vec<Masks>, f32, f32);
 type DecorationFrame = (Directions, Masks, f32, f32);
 
 /// Cache complete groups so repeated frames and groups longer than six
 /// frames survive preloading with their original material and hit masks.
 #[derive(Resource, Default, Clone)]
 pub struct SpriteCache {
+    hit_roots: HashMap<u16, Option<String>>,
+    scales: HashMap<String, f32>,
     groups: HashMap<(String, bool), SpriteFrames>,
     decorations: HashMap<(String, bool), DecorationFrame>,
+    pub(crate) animations: HashMap<(String, u16, bool), SpriteFrames>,
 }
 
 impl SpriteCache {
+    pub(crate) fn scale(&mut self, assets: &DataAssets, root: &str) -> f32 {
+        *self
+            .scales
+            .entry(root.to_owned())
+            .or_insert_with(|| assets.lod().dsft_scale_for_group(root))
+    }
+
+    /// Worker-local asset indices are only valid in the scratch stores.
+    pub(crate) fn remap_materials(&mut self, mut remap: impl FnMut(&mut Handle<SpriteMaterial>)) {
+        for (frames, ..) in self.groups.values_mut().chain(self.animations.values_mut()) {
+            frames.iter_mut().flatten().for_each(&mut remap);
+        }
+        for (directions, ..) in self.decorations.values_mut() {
+            directions.iter_mut().for_each(&mut remap);
+        }
+    }
+
     /// Pre-decode a list of (sprite_root, variant) pairs into the cache.
     /// Call during loading screen to avoid decoding during gameplay.
     pub fn preload(
@@ -285,11 +305,17 @@ pub fn load_entity_sprites(
     // Keep indexes stable even when a monster lacks one of these actions.
     let mut states = vec![standing, walking, attacking, dying];
     let mut state_masks = vec![standing_masks, walking_masks, attacking_masks, dying_masks];
-    if let Some(id) = monster_id.checked_sub(1)
-        && let Some(desc) = assets.data().monlist.get(usize::from(id))
-        && let Some((root, _)) =
-            openmm_data::provider::monster::resolve_sprite_group(&desc.sprite_names[4], &assets.data().dsft, assets)
-    {
+    let resolve_hit = || {
+        let id = monster_id.checked_sub(1)?;
+        let desc = assets.data().monlist.get(usize::from(id))?;
+        openmm_data::provider::monster::resolve_sprite_group(&desc.sprite_names[4], &assets.data().dsft, assets)
+            .map(|(root, _)| root)
+    };
+    let root = match cache.as_mut() {
+        Some(cache) => cache.hit_roots.entry(monster_id).or_insert_with(resolve_hit).clone(),
+        None => resolve_hit(),
+    };
+    if let Some(root) = root {
         let (hit, masks, _, _) = load_sprite_frames(
             &root, assets, images, materials, cache, variant, qw as u32, qh as u32, palette_id, selflit,
         );
@@ -343,7 +369,11 @@ pub fn load_sprite_frames(
         }
         try_root = &try_root[..try_root.len() - 1];
     }
-    (Vec::new(), Vec::new(), 0.0, 0.0)
+    let missing = (Vec::new(), Vec::new(), 0.0, 0.0);
+    if let Some(cache) = cache.as_mut() {
+        cache.groups.insert(key, missing.clone());
+    }
+    missing
 }
 
 /// Convert an RGBA sprite image into a billboard material and alpha mask.

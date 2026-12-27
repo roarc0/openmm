@@ -20,7 +20,7 @@ pub(super) fn spawn_world(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    state: Res<State<crate::GameState>>,
+    staging: Option<Res<super::continent::Staging>>,
     current: Res<crate::game::map::CurrentMap>,
     mut terrain_materials: Option<ResMut<Assets<spawn_terrain::TerrainMaterial>>>,
     mut bsp_water_materials: Option<ResMut<Assets<super::bsp_water::BspWaterMaterial>>>,
@@ -69,7 +69,7 @@ pub(super) fn spawn_world(
     }
 
     commands.insert_resource(super::continent::Root(terrain_entity_id));
-    if *state.get() == crate::GameState::Game {
+    if staging.is_none() {
         music_events.try_write(crate::game::sound::music::PlayMusicEvent {
             track: prepared.music_track,
             volume: cfg.music_volume,

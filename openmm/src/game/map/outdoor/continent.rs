@@ -30,6 +30,16 @@ use openmm_data::utils::MapName;
 use std::collections::BTreeMap;
 
 #[derive(Resource)]
+pub(super) struct Staging;
+
+pub(crate) struct PartialScene {
+    scene: Scene,
+    key: OdmName,
+    pending: lazy_spawn::PendingSpawns,
+    progress: lazy_spawn::SpawnProgress,
+}
+
+#[derive(Resource)]
 pub(crate) struct Root(pub Entity);
 
 #[derive(Resource, Default)]
@@ -67,13 +77,18 @@ struct Scenery(Entity);
 pub(super) fn prepare_scenery(world: &mut World) {
     use crate::game::sprites::{Billboard, material::SpriteMaterial};
     let root = world.resource::<Root>().0;
-    if world.get::<Scenery>(root).is_some() {
-        return;
-    }
-    let group = world
-        .spawn((ChildOf(root), Transform::default(), Visibility::Hidden))
-        .id();
-    world.entity_mut(root).insert(Scenery(group));
+    let group = if let Some(&Scenery(group)) = world.get::<Scenery>(root) {
+        if !world.contains_resource::<Staging>() {
+            return;
+        }
+        group
+    } else {
+        let group = world
+            .spawn((ChildOf(root), Transform::default(), Visibility::Hidden))
+            .id();
+        world.entity_mut(root).insert(Scenery(group));
+        group
+    };
     let objects: Vec<_> = world
         .query::<(
             &ChildOf,
@@ -114,9 +129,11 @@ fn show_scenery(world: &mut World, visible: bool) {
 impl Scene {
     fn park(world: &mut World) -> Self {
         show_scenery(world, true);
+        let root = world.resource::<Root>().0;
         let mut sprites: Vec<_> = world
-            .query_filtered::<Entity, With<WorldEntity>>()
+            .query_filtered::<(Entity, &ChildOf), With<WorldEntity>>()
             .iter(world)
+            .filter_map(|(id, parent)| (parent.parent() == root).then_some(id))
             .collect();
         let lights: Vec<_> = sprites
             .iter()
@@ -150,8 +167,8 @@ impl Scene {
         }
     }
 
-    fn activate(self, world: &mut World) {
-        for (id, mesh) in self.sprites {
+    fn activate(mut self, world: &mut World) {
+        for (id, mesh) in std::mem::take(&mut self.sprites) {
             if let Ok(mut e) = world.get_entity_mut(id) {
                 e.remove::<Disabled>();
                 if let Some(mesh) = mesh {
@@ -162,8 +179,13 @@ impl Scene {
                 }
             }
         }
-        world.insert_resource(self.root);
+        self.restore(world);
         show_scenery(world, false);
+        world.insert_resource(effects::Refresh);
+    }
+
+    fn restore(self, world: &mut World) {
+        world.insert_resource(self.root);
         world.insert_resource(self.prepared);
         world.insert_resource(self.ground);
         world.insert_resource(self.buildings);
@@ -172,7 +194,23 @@ impl Scene {
         world.insert_resource(self.occluders);
         world.insert_resource(self.textures);
         world.insert_resource(self.events);
-        world.insert_resource(effects::Refresh);
+    }
+}
+
+// Removing and reinserting resources normally signals a map change. Preserve
+// the active ticks too, so background batches cannot re-trigger EVT skins.
+fn suspend<R: Resource<Mutability = bevy::ecs::component::Mutable>>(
+    world: &mut World,
+) -> impl FnOnce(&mut World) + use<R> {
+    let ticks = world.get_resource_ref::<R>().map(|r| (r.added(), r.last_changed()));
+    let value = world.remove_resource::<R>();
+    move |world| {
+        if let (Some(value), Some((added, changed))) = (value, ticks) {
+            world.insert_resource(value);
+            let mut r = world.resource_mut::<R>();
+            r.set_last_added(added);
+            r.set_last_changed(changed);
+        }
     }
 }
 
@@ -181,17 +219,86 @@ impl Continent {
         self.0.contains_key(key)
     }
 
-    pub(crate) fn stage(world: &mut World, key: OdmName, home: &OdmName) {
-        world.run_system_once(spawn::spawn_world).unwrap();
+    pub(crate) fn stage(world: &mut World, key: OdmName, install: impl FnOnce(&mut Commands)) -> Option<PartialScene> {
+        Self::batch(world, key, Vec::new(), |world| {
+            install(&mut world.commands());
+            world.flush();
+            world.run_system_once(spawn::spawn_world).unwrap();
+        })
+    }
+
+    pub(crate) fn resume(world: &mut World, mut part: PartialScene) -> Option<PartialScene> {
+        let sprites = std::mem::take(&mut part.scene.sprites);
+        Self::batch(world, part.key, sprites, move |world| {
+            part.scene.restore(world);
+            world.insert_resource(part.progress);
+            world.insert_resource(part.pending);
+        })
+    }
+
+    // Only the incoming root's children are parked. Restore active resources
+    // before leaving this exclusive system, including between spawn batches.
+    fn batch(
+        world: &mut World,
+        key: OdmName,
+        mut sprites: Vec<(Entity, Option<Mesh3d>)>,
+        setup: impl FnOnce(&mut World),
+    ) -> Option<PartialScene> {
+        let background = world.contains_resource::<CurrentMap>();
+        let restore_current_map = suspend::<CurrentMap>(world);
+        let restore_map_events = suspend::<MapEvents>(world);
+        let restore_root = suspend::<Root>(world);
+        let restore_prepared_world = suspend::<PreparedWorld>(world);
+        let restore_terrain_height_map = suspend::<TerrainHeightMap>(world);
+        let restore_building_colliders = suspend::<BuildingColliders>(world);
+        let restore_water_map = suspend::<WaterMap>(world);
+        let restore_faces = suspend::<Faces>(world);
+        let restore_occluder_faces = suspend::<OccluderFaces>(world);
+        let restore_model_textures = suspend::<ModelTextures>(world);
+        let restore_spawn_progress = suspend::<lazy_spawn::SpawnProgress>(world);
+        world.insert_resource(Staging);
+        setup(world);
+        world.insert_resource(CurrentMap(MapName::Outdoor(key.clone())));
+        if background {
+            world.resource_mut::<lazy_spawn::PendingSpawns>().frames_elapsed = lazy_spawn::EAGER_SPAWN_FRAMES;
+        }
         world.run_system_once(lazy_spawn::lazy_spawn).unwrap();
+        prepare_scenery(world);
         world.remove_resource::<CurrentMap>();
         let mut scene = Scene::park(world);
-        position(world, scene.root.0, &key, home);
-        // Mesh and texture handles are owned by the render entities now.
+        sprites.append(&mut scene.sprites);
+        scene.sprites = sprites;
+        world.remove_resource::<Staging>();
+        let done = world.remove_resource::<lazy_spawn::SpawnProgress>().unwrap();
+        restore_current_map(world);
+        restore_map_events(world);
+        restore_root(world);
+        restore_prepared_world(world);
+        restore_terrain_height_map(world);
+        restore_building_colliders(world);
+        restore_water_map(world);
+        restore_faces(world);
+        restore_occluder_faces(world);
+        restore_model_textures(world);
+        restore_spawn_progress(world);
         scene.prepared.models = Vec::new();
+        if let Some(pending) = world.remove_resource::<lazy_spawn::PendingSpawns>() {
+            *world.get_mut::<Visibility>(scene.root.0).unwrap() = Visibility::Hidden;
+            return Some(PartialScene {
+                scene,
+                key,
+                pending,
+                progress: done,
+            });
+        }
+        let MapName::Outdoor(center) = world.resource::<WorldState>().map.name.clone() else {
+            unreachable!()
+        };
+        position(world, scene.root.0, &key, &center);
         info!("Outdoor staged {key}: {} sprites", scene.sprites.len());
         world.init_resource::<Self>();
         world.resource_mut::<Self>().0.insert(key, scene);
+        None
     }
 
     pub(super) fn cross(world: &mut World, key: OdmName, next: Vec3, yaw: f32) {

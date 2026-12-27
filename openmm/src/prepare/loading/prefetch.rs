@@ -1,4 +1,4 @@
-//! Build the outdoor grid during the first load. No script runs and no live
+//! Stage the visible neighborhood, then stream the rest. No script runs and no live
 //! campaign state is modified while preparing inactive maps.
 use super::*;
 use crate::game::{
@@ -83,19 +83,43 @@ fn grounded_scenery_follows_the_seam_without_moving_elevated_props() {
     assert_eq!(ground_shift(&before, &after, 0, north, 500), 0);
 }
 
-type Job = Task<Result<LoadingProgress, String>>;
+#[path = "grid_assets.rs"]
+mod grid_assets;
+use crate::game::map::outdoor::{continent::PartialScene, lazy_spawn::PendingSpawns};
+use crate::game::sprites::material::SpriteMaterial;
+use grid_assets::Sprites;
+pub(crate) use grid_assets::Textures;
+
+type Job = Task<Result<(LoadingProgress, Sprites), String>>;
+struct Work {
+    map: Odm,
+    snapshot: Option<openmm_data::assets::provider::actors::MapStateSnapshot>,
+}
+
+fn distance(a: &OdmName, b: &OdmName) -> u32 {
+    (a.x as u32).abs_diff(b.x as u32).max((a.y as u32).abs_diff(b.y as u32))
+}
+
 #[derive(Resource)]
 pub(crate) struct GridLoad {
+    uploading: Option<(OdmName, LoadingProgress, Sprites)>,
+    building: Option<PartialScene>,
     jobs: VecDeque<(OdmName, Job)>,
-    current: Option<OdmName>,
+    pending: BTreeMap<OdmName, Work>,
     home: OdmName,
+    save: Arc<ActiveSave>,
     total: usize,
-    cache: Option<crate::game::sprites::loading::SpriteCache>,
 }
 
 impl GridLoad {
-    pub(super) fn start(home: &OdmName, assets: &GameAssets, save: &ActiveSave, world: &WorldState) -> Self {
-        Self::from_keys(home, assets, save, world, OdmName::all())
+    pub(super) fn start(
+        home: &OdmName,
+        assets: &GameAssets,
+        save: &ActiveSave,
+        world: &WorldState,
+        cfg: &GameConfig,
+    ) -> Self {
+        Self::from_keys(home, assets, save, world, cfg, OdmName::all())
     }
 
     fn from_keys(
@@ -103,6 +127,7 @@ impl GridLoad {
         assets: &GameAssets,
         save: &ActiveSave,
         world: &WorldState,
+        cfg: &GameConfig,
         keys: impl Iterator<Item = OdmName>,
     ) -> Self {
         let mut maps = Maps::new();
@@ -115,105 +140,115 @@ impl GridLoad {
             }
         }
         stitch(&mut maps, assets);
-        let mut jobs = VecDeque::new();
-        let save = Arc::new(save.clone());
+        let mut grid = Self {
+            home: home.clone(),
+            uploading: None,
+            building: None,
+            jobs: default(),
+            pending: default(),
+            save: Arc::new(save.clone()),
+            total: 0,
+        };
         for (key, map) in maps {
-            let assets = assets.clone();
-            let save = save.clone();
-            let name = key.clone();
-            let map_name = MapName::Outdoor(key.clone());
-            let snapshot = save.legacy_deaths(&map_name, world);
-            let task = AsyncComputeTaskPool::get().spawn(async move {
-                let tiles = map.tile_table(assets.assets()).map_err(|e| e.to_string())?;
-                let mesh = outdoor::terrain_mesh(OdmData::connected(&map, &tiles, &name));
-                let mut p = LoadingProgress {
-                    step: LoadingStep::BuildAtlas,
-                    terrain_mesh: Some(mesh),
-                    tile_table: Some(Arc::new(tiles)),
-                    odm: Some(Arc::new(map)),
-                    ..default()
-                };
-                water_data(&mut p, &assets);
-                outdoor::step_build_atlas(&mut p, &assets);
-                if p.terrain_texture.is_none() {
-                    return Err(format!("Missing atlas for {name}"));
-                }
-                outdoor::step_build_models_outdoor(&mut p, &assets);
-                outdoor::step_build_billboards(&mut p, &assets);
-                let request = LoadRequest {
-                    map_name,
-                    spawn_position: None,
-                    spawn_yaw: None,
-                };
-                build_preload_queue(&mut p, &assets, &request, snapshot, &save);
-                if p.music_track != 0 {
-                    assets.preload_music(&p.music_track.to_string());
-                }
-                Ok(p)
-            });
-            if key == *home {
-                jobs.push_back((key, task));
+            let snapshot = save.legacy_deaths(&MapName::Outdoor(key.clone()), world);
+            let work = Work { map, snapshot };
+            if distance(&key, home) <= 1 {
+                grid.submit(key, work, assets, cfg);
             } else {
-                jobs.push_front((key, task));
+                grid.pending.insert(key, work);
             }
         }
-        Self {
-            total: jobs.len(),
-            cache: None,
-            jobs,
-            current: None,
-            home: home.clone(),
-        }
+        grid.total = grid.jobs.len();
+        info!(
+            "Outdoor startup: {} nearby maps, {} deferred",
+            grid.total,
+            grid.pending.len()
+        );
+        grid
     }
 
-    pub(crate) fn recycle(&mut self, sprites: crate::game::sprites::loading::SpriteCache) {
-        self.cache = Some(sprites);
+    fn submit(&mut self, key: OdmName, Work { map, snapshot }: Work, assets: &GameAssets, cfg: &GameConfig) {
+        let assets = assets.clone();
+        let save = self.save.clone();
+        let cfg = cfg.clone();
+        let name = key.clone();
+        let map_name = MapName::Outdoor(key.clone());
+        let task = AsyncComputeTaskPool::get().spawn(async move {
+            let tiles = map.tile_table(assets.assets()).map_err(|e| e.to_string())?;
+            let mesh = outdoor::terrain_mesh(OdmData::connected(&map, &tiles, &name));
+            let mut p = LoadingProgress {
+                step: LoadingStep::BuildAtlas,
+                terrain_mesh: Some(mesh),
+                tile_table: Some(Arc::new(tiles)),
+                odm: Some(Arc::new(map)),
+                ..default()
+            };
+            water_data(&mut p, &assets);
+            outdoor::step_build_atlas(&mut p, &assets);
+            if p.terrain_texture.is_none() {
+                return Err(format!("Missing atlas for {name}"));
+            }
+            outdoor::step_build_models_outdoor(&mut p, &assets);
+            outdoor::step_build_billboards(&mut p, &assets);
+            let request = LoadRequest {
+                map_name,
+                spawn_position: None,
+                spawn_yaw: None,
+            };
+            build_preload_queue(&mut p, &assets, &request, snapshot, &save);
+            if p.music_track != 0 {
+                assets.preload_music(&p.music_track.to_string());
+            }
+            p.textures = Some(Textures::build(&mut p, &cfg));
+            let sprites = Sprites::decode(&p, &assets);
+            p.preload_queue = None;
+            p.step = LoadingStep::Done;
+            Ok((p, sprites))
+        });
+        if key == self.home {
+            self.jobs.push_back((key, task));
+        } else {
+            self.jobs.push_front((key, task));
+        }
     }
 
     pub(super) fn advance(
         &mut self,
         progress: &mut LoadingProgress,
-        assets: &GameAssets,
         commands: &mut Commands,
         state: &mut NextState<GameState>,
+        images: &mut Assets<Image>,
+        materials: &mut Assets<SpriteMaterial>,
+        meshes: &mut Assets<Mesh>,
     ) -> bool {
-        if let Some(key) = &self.current {
-            if progress.step != LoadingStep::Done || key == &self.home {
-                return true;
-            }
-            let key = self.current.take().unwrap();
-            let request = LoadRequest {
-                map_name: MapName::Outdoor(key.clone()),
-                spawn_position: None,
-                spawn_yaw: None,
-            };
-            outdoor::install(progress, assets, &request, commands);
-            let home = self.home.clone();
-            commands.queue(move |world: &mut World| {
-                Continent::stage(world, key, &home);
-            });
-            *progress = LoadingProgress {
-                grid: Some((self.total - self.jobs.len(), self.total)),
-                ..default()
-            };
-            return false;
+        if progress.step == LoadingStep::Done {
+            return true;
         }
-        let Some((_, task)) = self.jobs.front() else {
+        if self.jobs.is_empty() {
             commands.remove_resource::<GridLoad>();
             commands.remove_resource::<LoadRequest>();
             state.set(GameState::Menu);
             return false;
-        };
-        if !task.is_finished() {
-            return false;
         }
-        let (key, task) = self.jobs.pop_front().unwrap();
+        // Home installs through the ordinary reveal path after all neighbors.
+        let Some(i) = self
+            .jobs
+            .iter()
+            .position(|(key, j)| (key != &self.home || self.jobs.len() == 1) && j.is_finished())
+        else {
+            return false;
+        };
+        let (key, task) = self.jobs.remove(i).unwrap();
         match block_on(task) {
-            Ok(mut p) => {
-                p.grid = Some((self.total - self.jobs.len() - 1, self.total));
-                p.sprite_cache = self.cache.take();
-                *progress = p;
-                self.current = Some(key);
+            Ok((mut p, mut sprites)) => {
+                sprites.upload(images, materials, usize::MAX);
+                sprites.publish(&mut p, meshes);
+                if key == self.home {
+                    *progress = p;
+                    return true;
+                }
+                progress.grid = Some((self.total - self.jobs.len(), self.total));
+                commands.queue(move |world: &mut World| assert!(stage(world, key, p).is_none()));
             }
             Err(e) => warn!("Could not prepare {key}: {e}"),
         }
@@ -221,6 +256,71 @@ impl GridLoad {
     }
 }
 
+fn stage(world: &mut World, key: OdmName, mut p: LoadingProgress) -> Option<PartialScene> {
+    let assets = world.resource::<GameAssets>().clone();
+    let request = LoadRequest {
+        map_name: MapName::Outdoor(key.clone()),
+        spawn_position: None,
+        spawn_yaw: None,
+    };
+    Continent::stage(world, key, move |commands| {
+        outdoor::install(&mut p, &assets, &request, commands)
+    })
+}
+
+pub(super) fn background(world: &mut World) {
+    if !world.resource::<GameConfig>().streaming()
+        || world.contains_resource::<PendingSpawns>()
+        || world.contains_resource::<LoadRequest>()
+    {
+        return;
+    }
+    let MapName::Outdoor(center) = world.resource::<CurrentMap>().0.clone() else {
+        return;
+    };
+    let mut grid = world.remove_resource::<GridLoad>().unwrap();
+    let assets = world.resource::<GameAssets>();
+    let cfg = world.resource::<GameConfig>();
+    while grid.jobs.len() < 2 {
+        let Some(key) = grid
+            .pending
+            .keys()
+            .min_by_key(|k| {
+                (
+                    distance(k, &center),
+                    (k.x as u32).abs_diff(center.x as u32) + (k.y as u32).abs_diff(center.y as u32),
+                )
+            })
+            .cloned()
+        else {
+            break;
+        };
+        let work = grid.pending.remove(&key).unwrap();
+        grid.submit(key, work, assets, cfg);
+    }
+    if let Some(part) = grid.building.take() {
+        grid.building = Continent::resume(world, part);
+    } else if let Some((key, mut p, mut sprites)) = grid.uploading.take() {
+        let done = world.resource_scope(|world, mut images: Mut<Assets<Image>>| {
+            sprites.upload(&mut images, &mut world.resource_mut::<Assets<SpriteMaterial>>(), 32)
+        });
+        if done {
+            sprites.publish(&mut p, &mut world.resource_mut::<Assets<Mesh>>());
+            grid.building = stage(world, key, p);
+        } else {
+            grid.uploading = Some((key, p, sprites));
+        }
+    } else if let Some(i) = grid.jobs.iter().position(|(_, job)| job.is_finished()) {
+        let (key, task) = grid.jobs.remove(i).unwrap();
+        match block_on(task) {
+            Ok((p, sprites)) => grid.uploading = Some((key, p, sprites)),
+            Err(e) => warn!("Could not prepare {key}: {e}"),
+        }
+    }
+    if grid.building.is_some() || grid.uploading.is_some() || !grid.pending.is_empty() || !grid.jobs.is_empty() {
+        world.insert_resource(grid);
+    }
+}
 #[cfg(test)]
 #[path = "crossing_tests.rs"]
 mod crossing_tests;

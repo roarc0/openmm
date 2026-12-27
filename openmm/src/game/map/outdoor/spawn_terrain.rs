@@ -87,7 +87,7 @@ pub fn spawn_terrain(
 
 /// Builds clone'd terrain/water/water-mask images with the right samplers and uploads them.
 pub(super) fn prepare_terrain_textures(
-    prepared: &PreparedWorld,
+    prepared: &mut PreparedWorld,
     images: &mut Assets<Image>,
     cfg: &crate::system::config::GameConfig,
 ) -> (Handle<Image>, WaterExtension) {
@@ -95,13 +95,19 @@ pub(super) fn prepare_terrain_textures(
     // Cyan markers have been replaced with neutral color by extract_water_mask(),
     // so the atlas can safely use linear filtering without cyan bleed.
     terrain_texture.sampler = crate::assets::sampler_for_filtering(&cfg.terrain_filtering);
-    let terrain_mips = images.add(super::terrain_mips::build(&terrain_texture));
+    let terrain_mips = images.add(
+        prepared
+            .textures
+            .as_mut()
+            .and_then(|t| t.mips.take())
+            .unwrap_or_else(|| super::terrain_mips::build(&terrain_texture)),
+    );
     let terrain_tex_handle = images.add(terrain_texture);
 
     // Water mask: R8 texture with nearest filtering for sharp water boundaries
     let water_mask_handle = if let Some(ref mask) = prepared.water_mask {
         let mut m = mask.clone();
-        if cfg.reflective_water {
+        if cfg.reflective_water && prepared.textures.is_none() {
             let width = m.width() as usize;
             if let Some(data) = &mut m.data {
                 use openmm_data::image::{ATLAS_TILE_PAD, ATLAS_TILE_SIZE};
@@ -141,7 +147,7 @@ pub(super) fn prepare_terrain_textures(
 /// Keep dry pixels at 0 and water above the original 0.5 cutoff. Encode
 /// distance to the dry edge in the remaining bits of the same R8 mask.
 /// Sweep each padded slot separately so adjacent atlas tiles never leak in.
-fn feather_shore(mask: &mut [u8], width: usize, slot: usize) {
+pub(crate) fn feather_shore(mask: &mut [u8], width: usize, slot: usize) {
     for strip in mask.chunks_exact_mut(width * slot) {
         for left in (0..width).step_by(slot) {
             if !strip

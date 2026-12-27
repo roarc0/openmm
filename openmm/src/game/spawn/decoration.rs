@@ -103,17 +103,19 @@ fn spawn_directional(
     Some(ent)
 }
 
-/// Animated decoration (campfires, braziers, flame torches).
-fn spawn_animated(
-    commands: &mut Commands,
-    ctx: &mut SpawnCtx,
+pub(crate) fn animation(
     dec: &DecorationEntry,
-    dec_pos: Vec3,
-    parent: Option<Entity>,
-) -> Option<Entity> {
+    assets: &crate::assets::GameAssets,
+    cache: &mut sprites::SpriteCache,
+    images: &mut Assets<Image>,
+    materials: &mut Assets<SpriteMaterial>,
+) -> Option<sprites::SpriteFrames> {
     let key = &dec.sprite_name;
-    let lod = ctx.game_assets.lod();
-
+    let id = (key.clone(), dec.declist_id, dec.light_radius > 0);
+    if let Some(frames) = cache.animations.get(&id) {
+        return Some(frames.clone());
+    }
+    let lod = assets.lod();
     let frame_sprites = lod.billboard_animation_frames(key, dec.declist_id);
     if frame_sprites.is_empty() {
         return None;
@@ -127,16 +129,32 @@ fn spawn_animated(
     let first = &frame_sprites[0];
     let is_selflit = dec.light_radius > 0 || (first.d_sft_frame.is_luminous() && first.d_sft_frame.light_radius > 0);
 
-    let pos = dec_pos + Vec3::new(0.0, h / 2.0, 0.0);
     let mut frame_mats = vec![];
     let mut frame_masks = vec![];
     for sprite in &frame_sprites {
         let rgba = sprite.image.to_rgba8();
-        let (mat, msk) = sprites::sprite_to_material_with_mask(rgba, ctx.images, ctx.sprite_materials, is_selflit);
+        let (mat, msk) = sprites::sprite_to_material_with_mask(rgba, images, materials, is_selflit);
         frame_mats.push(std::array::from_fn(|_| mat.clone()));
         frame_masks.push(std::array::from_fn(|_| msk.clone()));
     }
 
+    let frames = (frame_mats, frame_masks, w, h);
+    cache.animations.insert(id, frames.clone());
+    Some(frames)
+}
+
+/// Animated decoration (campfires, braziers, flame torches).
+fn spawn_animated(
+    commands: &mut Commands,
+    ctx: &mut SpawnCtx,
+    dec: &DecorationEntry,
+    dec_pos: Vec3,
+    parent: Option<Entity>,
+) -> Option<Entity> {
+    let key = &dec.sprite_name;
+    let (frame_mats, frame_masks, w, h) =
+        animation(dec, ctx.game_assets, ctx.sprite_cache, ctx.images, ctx.sprite_materials)?;
+    let pos = dec_pos + Vec3::new(0.0, h / 2.0, 0.0);
     let mut sheet = SpriteSheet::new(vec![frame_mats], vec![(w, h)], vec![frame_masks]);
     sheet.frame_duration = dec.frame_duration;
 
@@ -169,7 +187,7 @@ fn spawn_animated(
 
     // DSFT-luminous animated decorations (campfires) carry light radius in the DSFT frame.
     if dec.light_radius == 0 {
-        let dsft_lr = lod.billboard_luminous_light_radius(dec.declist_id);
+        let dsft_lr = ctx.game_assets.lod().billboard_luminous_light_radius(dec.declist_id);
         if dsft_lr > 0 {
             attach_light(commands, ent, dec, DecorationLight::AnimatedDsft(dsft_lr));
         }

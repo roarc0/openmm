@@ -18,11 +18,11 @@ pub(crate) mod continent;
 pub(crate) use continent::Continent;
 mod bsp;
 pub mod bsp_water;
-mod lazy_spawn;
+pub(crate) mod lazy_spawn;
 mod spawn;
 mod spawn_actors;
 pub mod spawn_terrain;
-mod terrain_mips;
+pub(crate) mod terrain_mips;
 mod texture_swap;
 
 pub use boundary::PLAY_WIDTH;
