@@ -163,7 +163,8 @@ pub(super) fn inspect_actor(
     let mut nearest = None;
     for (actor, at, sprite, npc) in &actors {
         let center = at.translation();
-        if actor.hp <= 0 || (center - origin).dot(dir) <= 0. {
+        // MM6.exe 0x411683 inspects the picked actor even when the sprite is a corpse.
+        if (center - origin).dot(dir) <= 0. {
             continue;
         }
         let Some((center, w, h)) = sprite.display_bounds(center) else {
@@ -342,11 +343,12 @@ mod tests {
         let first = frame(&mut app, Some(10)).unwrap();
         assert_eq!(frame(&mut app, Some(10)), Some(first));
         assert_ne!(frame(&mut app, Some(3)).unwrap(), first);
+        assert!(frame(&mut app, Some(0)).is_some());
         assert!(frame(&mut app, None).is_none());
     }
 
     #[test]
-    fn inspection_picks_the_nearest_live_civilian_until_release_or_occlusion() {
+    fn inspection_picks_a_visible_corpse_until_removed_then_the_nearest_civilian() {
         use crate::mm6::game::{
             actors::{ActorParams, MonsterAiType},
             map::indoor::OccluderFaceInfo,
@@ -369,9 +371,9 @@ mod tests {
             },
         ));
         world.spawn((Camera::default(), PlayerCamera, GlobalTransform::IDENTITY));
-        for (z, hp) in [(-1200., 20), (-900., 9), (-200., 0)] {
+        let [_, _, corpse] = [(-1200., 20), (-900., 9), (-200., 10)].map(|(z, hp)| {
             let position = Vec3::new(0., 0., z);
-            world.spawn((
+            let entity = world.spawn((
                 Actor::new(ActorParams {
                     name: "Goblin".into(),
                     hp,
@@ -397,7 +399,9 @@ mod tests {
                 },
                 SpriteSheet::new(vec![], vec![(40., 60.)], vec![]),
             ));
-        }
+            entity.id()
+        });
+        world.get_mut::<Actor>(corpse).unwrap().hp = 0;
         let pick = |app: &mut App| {
             app.update();
             app.world_mut()
@@ -408,7 +412,20 @@ mod tests {
         };
         world
             .resource_mut::<ButtonInput<MouseButton>>()
-            .press(MouseButton::Right);
+            .press(MouseButton::Left);
+        assert!(pick(&mut app).is_none());
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.release(MouseButton::Left);
+        mouse.press(MouseButton::Right);
+        assert!(matches!(
+            pick(&mut app),
+            Some(Subject::Actor {
+                hp: 0,
+                exact: false,
+                ..
+            })
+        ));
+        app.world_mut().despawn(corpse);
         assert!(matches!(pick(&mut app), Some(Subject::Actor { hp: 9, .. })));
         app.insert_resource(OccluderFaces::new(vec![OccluderFaceInfo {
             normal: Vec3::Z,
