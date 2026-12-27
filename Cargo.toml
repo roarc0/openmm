@@ -8,11 +8,14 @@ version = "0.0.2"
 authors = ["Alessandro Rosetti <alessandro.rosetti@gmail.com>"]
 edition = "2024"
 
-# [profile.dev]
-# opt-level = 1
+# Tests inherit dev. Keep file and line numbers for workspace backtraces.
+[profile.dev]
+debug = "line-tables-only"
 
+# Full Bevy debug data gets linked into every test and example.
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
 
 [profile.release]
 opt-level = 3
