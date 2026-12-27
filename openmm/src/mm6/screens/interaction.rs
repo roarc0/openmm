@@ -323,7 +323,7 @@ pub(super) fn screen_click(
             // Portraits remain accessible when a modal supports changing members.
             if rt_elem.screen_id == "ingame"
                 && layers.top_modal_id().is_some_and(|id| {
-                    matches!(id, "spellbook" | "chdetails" | "turnbattle" | "npc_speak")
+                    matches!(id, "spellbook" | "chdetails" | "turnbattle" | "npc_speak" | "chest")
                         || building.as_ref().is_some_and(|b| b.0 == id)
                 })
             {

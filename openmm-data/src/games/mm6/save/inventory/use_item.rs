@@ -237,6 +237,26 @@ impl SaveParty {
     ) -> Option<InspectedItem> {
         let c = self.characters.get(member)?;
         let item = c.inspect_item(loc)?;
+        let after = self.appraise(member, item, items, npcs)?;
+        let flags = after.bytes[FLAGS];
+        if flags != item.bytes[FLAGS] {
+            let record = match loc {
+                Location::Pack(i) => c.pack_item(i)?.record,
+                Location::Worn(slot) => c.link(slot)?,
+            };
+            self.characters[member].raw[ITEMS + record * ITEM_SIZE + FLAGS] = flags;
+        }
+        Some(after)
+    }
+
+    pub(super) fn appraise(
+        &self,
+        member: usize,
+        mut item: InspectedItem,
+        items: &crate::assets::items::ItemsTable,
+        npcs: &[SavedNpc],
+    ) -> Option<InspectedItem> {
+        let c = self.characters.get(member)?;
         let info = items.get(item.id)?;
         let threshold = u16::from(info.id_rep_st);
         let can_id = || strength(c.skills[Skill::IdentifyItem as usize]) >= threshold || self.has_profession(npcs, 4);
@@ -269,14 +289,8 @@ impl SaveParty {
         if item.broken() && can_repair() {
             flags = (flags | 1) & !2;
         }
-        if flags != item.bytes[FLAGS] {
-            let record = match loc {
-                Location::Pack(i) => c.pack_item(i)?.record,
-                Location::Worn(slot) => c.link(slot)?,
-            };
-            self.characters[member].raw[ITEMS + record * ITEM_SIZE + FLAGS] = flags;
-        }
-        self.characters[member].inspect_item(loc)
+        item.bytes[FLAGS] = flags;
+        Some(item)
     }
 }
 
