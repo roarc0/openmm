@@ -111,3 +111,37 @@ fn beacon_restores_camera_through_both_event_paths() {
         world.despawn(entity);
     }
 }
+
+#[test]
+#[ignore = "installed MM6 campaign and Town Portal records"]
+fn master_town_portal_routes_all_six_choices_through_map_events() {
+    use crate::mm6::prepare::loading::LoadRequest;
+    use openmm_data::utils::MapName;
+
+    let mut app = campaign();
+    app.init_resource::<crate::system::config::GameConfig>();
+    app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
+    // In picker order, independently of the arrival table's row order.
+    let destinations = [
+        ("oute3.odm", [-9705, -6858, 161], 1536),
+        ("oute2.odm", [3489, -14582, 257], 0),
+        ("outd1.odm", [13146, -9194, 1], 0),
+        ("outc2.odm", [6991, 13438, 97], 0),
+        ("outb2.odm", [-15079, 12878, 161], 1536),
+        ("outc1.odm", [-9138, 14518, 97], 0),
+    ];
+    for (slot, (map, position, facing)) in destinations.into_iter().enumerate() {
+        app.world_mut()
+            .resource_mut::<ActiveSave>()
+            .update_map(&MapName::try_from("d01.blv").unwrap());
+        cast(&mut app, TOWN, slot);
+        app.update();
+        let request = app.world_mut().remove_resource::<LoadRequest>().unwrap();
+        assert_eq!(request.map_name, MapName::try_from(map).unwrap());
+        assert_eq!(bevy_to_mm6_position(request.spawn_position.unwrap().into()), position);
+        assert_eq!(bevy_to_mm6_direction(request.spawn_yaw.unwrap()), facing);
+        let save = app.world().resource::<ActiveSave>();
+        assert_eq!(save.map_name, request.map_name);
+        assert_eq!(bevy_to_mm6_position(save.spawn_position), position);
+    }
+}

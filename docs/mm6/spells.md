@@ -4,7 +4,7 @@
 
 Rows join Spells.txt with 14-byte SpellInfo entries at file offset 0xBDD70 + 14 × ID. Triples use Normal, Expert, Master. SP columns show both archive and executable values. Delay is the raw executable value. The last column names an implementation test, not a validated formula. Consult the local spell descriptions for each mastery. See [combat and magic](combat.md).
 
-Run `cargo test -p openmm-data --lib all_spellbooks_match_native_mastery_costs_recovery_and_sounds -- --ignored` with the installed data. It learns all 99 books individually, round-trips each character, compares all 297 mastery prices and adjusted delays plus 99 sound IDs against the executable, checks damage dispatch using the byte selectors at 0x47f604 and jump table at 0x47f56c and compares the level-five Master version with scroll preparation. Targets, damage and visuals need separate runtime checks.
+Run `cargo test -p openmm-data --lib all_spellbooks_match_native_mastery_costs_recovery_and_sounds -- --ignored` with the installed data. It learns all 99 books individually, round-trips each character, compares all 297 mastery prices and adjusted delays plus 99 sound IDs against the executable, checks damage dispatch using the byte selectors at 0x47f604 and jump table at 0x47f56c and compares the level-five Master version with scroll preparation. The [effect inventory](spell-coverage.md) tracks separate assertions for all 99 spells and the remaining runtime comparisons.
 
 ## Player casting
 

@@ -105,7 +105,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 - [Map exercises and staged visits](mm6/map-coverage.md)
 - [Journal objective regressions](mm6/quest-coverage.md)
-- [Spell effect assertions](mm6/spell-coverage.md) and [impact and portrait checks](mm6/checks.md#spell-impacts-and-portrait-effects)
+- [Effect assertions for all 99 spells](mm6/spell-coverage.md) and [impact and portrait checks](mm6/checks.md#spell-impacts-and-portrait-effects)
 - [All 67 maps and their script workloads](mm6/maps.md)
 - [Quest log and bit cross-reference](mm6/quest-index.md)
 - [Creation, class growth and training data](mm6/progression-tables.md)

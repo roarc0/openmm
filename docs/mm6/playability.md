@@ -16,13 +16,13 @@
 
 ## Where the evidence is weakest
 
-Snapshot at `1e684b5`. Refresh with `just mm6-progress --gaps`. These counts describe links in the repository. No new installed-data run is implied.
+Snapshot at `1e684b5` with the spell inventory refreshed separately. Refresh with `just mm6-progress --gaps`. These counts describe links in the repository. No new installed-data run is implied.
 
 | Surface | Evidence at review | What remains uncertain |
 | --- | --- | --- |
 | [Playability v1](acceptance.md) | 94 of 128 linked. The 34 gaps consist of 18 focused checks and all 16 integrated runs. | Can a player connect the proven actions without supplying state, including failure and restart? |
 | [Journal](quest-coverage.md) | 37 of 52 objectives linked | Fifteen have no dedicated regression. Rescue, timed or multi-location objectives expose dependencies that single hand-ins miss. |
-| [Spells](spell-coverage.md) | 36 of 99 effects linked | Sixty-three lack a dedicated effect assertion. Even a linked spell may only have formula coverage. All-book cost validation cannot answer whether a player can cast it. |
+| [Spells](spell-coverage.md) | 99 of 99 effects linked | Some checks cover only formulas. L7 and L8 still require failure cases, all masteries and the full UI through rest and reload. |
 | [Maps](map-coverage.md) | 26 of 67 records linked | Forty-one lack a linked exercise. Some records may be unused. Classify their entrances before estimating work. A map load leaves exit, revisit and refill untested. |
 | [Victory](checks.md#council-through-hive-regression) | The staged party reaches results and the movie decoder runs. | Late travel, close-range carriers, the Reactor approach and reinforcements leave gaps in the route a player must survive. |
 | [Save exchange](checks.md#paired-route-comparison) | Re-saves exercise native records, including item locations. | The historical sample contained no charged or enchanted examples. Dynamic CD2 drops still need native export. |

@@ -177,3 +177,27 @@ impl ActorEffects {
         }
     }
 }
+
+#[test]
+fn control_spells_keep_distinct_statuses_until_their_expiry_tick() {
+    let enemy = crate::assets::monsters::combat::Combat::default();
+    for (id, slot, durations) in [
+        (42, STONED, [20, 40, 80]),
+        (52, FEAR, [15; 3]),
+        (61, CHARM, [12, 24, 48]),
+        (62, FEAR, [12; 3]),
+        (63, FEEBLEMIND, [20; 3]),
+        (81, SLOW, [12; 3]),
+        (86, PARALYZE, [12; 3]),
+        (91, CURSE, [8, 12, 16]),
+    ] {
+        for (rank, minutes) in durations.into_iter().enumerate() {
+            let mut effects = ActorEffects::default();
+            effects.control(id, 4, rank, 123, enemy, || 0);
+            let end = 123 + minutes * 256u64;
+            assert_eq!(effects.0.len(), 1);
+            assert!(effects.active(slot, end - 1), "spell {id}, rank {rank}");
+            assert!(!effects.active(slot, end), "spell {id}, rank {rank}");
+        }
+    }
+}

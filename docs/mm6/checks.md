@@ -18,6 +18,12 @@ cargo test --locked --workspace --lib --no-fail-fast -- --include-ignored
 
 At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 named regressions below. The goblin spawn test now uses explicit input states. These totals count Rust tests, including installed-data fixtures. They do not measure campaign coverage.
 
+## Spell effect inventory
+
+Each [spell row](spell-coverage.md) names a test with an observable result. The data tests check damage bounds, status slots and buff strength or expiry. The [casting tests](../../openmm/src/mm6/game/events/casting/effect_tests.rs) learn books and submit commands, including portrait choice for cures. They stage the target modal. L7 and L8 remain open for broader mastery, failure and UI coverage.
+
+The [Town Portal regression](../../openmm/src/mm6/game/events/travel/tests.rs) stages each Master choice on an indoor map and compares the resulting load request and active save with the [six arrival records](travel.md#town-portal). G6 still needs visit history, lower ranks and actual picker input.
+
 ## C01
 
 **Verified · START · initial resources.** At `0x485F59..0x485FA2` the party receives 0x21C00 ticks at +0x98 with a zero high word, 200 gold at +0xE0, zero bank gold at +0xE4 and 7 food at +0xBC. At 256 ticks per game minute this is 09:00.

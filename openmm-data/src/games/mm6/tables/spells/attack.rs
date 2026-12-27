@@ -217,3 +217,29 @@ fn outdoor_rays_switch_at_dawn_and_nightfall() {
         assert!(!moon.allowed(true, hour));
     }
 }
+
+#[test]
+fn direct_spell_damage_bounds_at_each_mastery() {
+    // Skill four, before monster resistance. Include the fixed-dice beginner attacks.
+    for (id, sides, low, high) in [
+        (11, 15, 19, 75),
+        (13, 5, 2, 6),
+        (18, 8, 4, 32),
+        (20, 10, 14, 50),
+        (28, 7, 4, 28),
+        (35, 6, 3, 8),
+        (37, 3, 9, 17),
+        (41, 8, 4, 32),
+        (45, 6, 1, 6),
+        (58, 2, 9, 13),
+        (65, 12, 16, 60),
+        (70, 2, 12, 16),
+        (87, 20, 24, 100),
+    ] {
+        for rank in 0..3 {
+            let attack = Attack::new(id, 4, rank).unwrap();
+            let bounds = (attack.roll(100, &mut || 0), attack.roll(100, &mut || sides - 1));
+            assert_eq!(bounds, (low, high), "spell {id}, rank {rank}");
+        }
+    }
+}
