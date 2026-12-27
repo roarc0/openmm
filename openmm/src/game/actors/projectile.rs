@@ -40,8 +40,10 @@ fn sweep_handles_fast_crossing_and_dodging() {
 
 #[cfg(test)]
 pub(crate) fn party_flights(app: &mut App) {
-    app.add_message::<Arrival>()
-        .add_systems(Update, (advance, strike::landed).chain());
+    app.add_message::<Arrival>().add_systems(
+        Update,
+        (advance, damage::landed, super::trap::landed, strike::landed).chain(),
+    );
 }
 
 pub(super) struct ProjectilePlugin;
