@@ -86,6 +86,10 @@ pub(super) fn spawn(
         cfg,
     };
     for animation in &assets.data().interface.hud {
+        // These flashes are anchored to the original panel, not the compact counters.
+        if art.ui.modern_hud && matches!(animation.source, Source::Food | Source::Gold) {
+            continue;
+        }
         let frames = animation
             .art()
             .map(|a| art.load(animation, a))

@@ -135,7 +135,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Crate boundaries, runtime conventions and data debugging](engine.md)
 - [Actor/NPC/monster sprite system, DSFT resolution, variants, caching, wander AI, interaction](actors-and-sprites.md)
 - [WorldState, GameVariables, Party, MapEvents, save system](game-state.md)
-- [HUD camera, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
+- [HUD camera, compact layout, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
 - [LoadRequest, pipeline steps, PreparedWorld, spawn priorities](loading-pipeline.md)
 - [Full openmm-data crate module listing](openmm-data-crate.md)
 - [PlayerSettings, camera, movement defaults, input, gravity, collision, slopes, doors, drowning](player-physics.md)

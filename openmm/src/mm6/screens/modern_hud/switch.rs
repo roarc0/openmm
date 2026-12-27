@@ -54,7 +54,10 @@ pub(crate) fn refresh(
 #[test]
 #[ignore = "requires installed MM6 archives"]
 fn live_toggle_restores_classic_without_replacing_camera_or_modal() {
-    use crate::{mm6::screens::runtime::ScreenCrosshair, system::config::Profile};
+    use crate::{
+        mm6::screens::{hud_effects::Flash, runtime::ScreenCrosshair},
+        system::config::Profile,
+    };
     let mut app = App::new();
     let mut cfg = GameConfig::default();
     cfg.apply_profile(Profile::Modern);
@@ -79,6 +82,8 @@ fn live_toggle_restores_classic_without_replacing_camera_or_modal() {
         let world = app.world_mut();
         assert!(world.get_entity(camera).is_ok() && world.get_entity(modal).is_ok());
         assert_eq!(world.query::<&ScreenCrosshair>().iter(world).count(), 1);
+        let flashes = world.query::<&Flash>().iter(world).count();
+        assert_eq!(flashes, if enabled { 0 } else { 2 }, "compact HUD enabled = {enabled}");
         let layers = world.resource::<ScreenLayers>();
         assert_eq!(layers.order, ids);
         assert_eq!(layers.top_modal_id(), Some("ingame_menu_options"));

@@ -94,7 +94,9 @@ The camera fills the letterboxed play area. Click the time for the calendar or
 the round minimap for the map book. The map uses the original terrain and indoor
 outlines, heading arrow, zoom controls and Wizard Eye markers. The lower left
 holds Quick Reference, Auto Notes, Quests, Cast Spell and Options. The lower
-right holds Rest beside separate food and gold rows. Both meters sit to the
+right holds Rest beside separate food and gold rows. The compact layout skips
+the fixed-position food and gold sparkles. Switching back restores both
+animations without flashing the current balances. Both meters sit to the
 right of each portrait. Vertical oval lights use the same recovery and threat
 rules as Classic. Hover hints and timed messages share the footer above the
 party. The shaded backing disappears with the message. The footer and resource
