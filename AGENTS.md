@@ -7,6 +7,7 @@ Edit this file directly. `CLAUDE.md` is a relative symlink.
 ## Hard rules
 
 - Work on a dedicated branch. Never commit or push directly to `main`.
+- Create worktrees under `../openmm_dev/worktrees/` relative to the main checkout. Once a branch is done, preserve local data and remove its clean worktree with `git worktree remove`.
 - Never commit, attach or ship original files, extracts, saves, captures, dumps or disassembly.
   Keep personal paths and private material out of logs, fixtures and CI artifacts.
 - Treat installations and original saves as read-only. Compare on disposable copies.
