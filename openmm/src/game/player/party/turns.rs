@@ -308,7 +308,7 @@ pub(crate) fn update(
                 actions.write(ScreenActions {
                     actions: vec![
                         r#"ShowScreen("chdetails")"#.into(),
-                        r#"ShowScreen("chdetails_inventory")"#.into(),
+                        r#"ShowScreen("chdetails_stats")"#.into(),
                     ],
                 });
                 continue;

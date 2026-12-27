@@ -41,6 +41,9 @@ ROUTES = {
         "druid_promotions_retire_each_altar_topic",
     ],
     "world": [
+        "calendar_tracks_date_daylight_and_phase",
+        "active_character_tabs_use_highlight_art_and_award_arrows_scroll",
+        "character_sheet_groups_follow_learned_order_and_fit_the_frame",
         "dungeon_transition_waits_for_confirmation",
         "dungeon_transition_respects_gate_and_exit",
         "dungeon_transition_does_not_intercept_unmarked_transfers",

@@ -62,6 +62,13 @@ pub(super) fn update(
     assets: Res<GameAssets>,
     mut registry: ResMut<PropertyRegistry>,
 ) {
+    if layers.top_modal_id() == Some("ingame_menu_calendar") {
+        if layers.is_changed() || clock.is_changed() {
+            let minutes = clock.total_minutes();
+            registry.register(Box::new(assets.data().text.calendar(minutes)));
+        }
+        return;
+    }
     if !matches!(layers.top_modal_id(), Some("quickref" | "reputation")) {
         return;
     }
@@ -89,12 +96,15 @@ pub(super) fn update(
         if let (Some(db), Some(growth)) = (&data.items_table, &data.growth) {
             col[5] = c.armor_class(db, growth).to_string();
             for (row, ranged) in [(6, false), (8, true)] {
+                col[row] = format!("{:+}", c.attack_bonus(db, growth, ranged));
                 if let Some((lo, hi)) = c.damage_range(db, growth, ranged) {
-                    col[row] = format!("{:+}", c.attack_bonus(db, growth, ranged));
-                    col[row + 1] = if lo == hi { lo.to_string() } else { format!("{lo}-{hi}") };
+                    col[row + 1] = if lo == hi {
+                        lo.to_string()
+                    } else {
+                        format!("{lo} - {hi}")
+                    };
                 } else {
-                    col[row] = "-".into();
-                    col[row + 1] = "-".into();
+                    col[row + 1] = "N/A".into();
                 }
             }
         }
@@ -108,4 +118,65 @@ pub(super) fn update(
             .map_or_else(|| text.reference_label(16).to_owned(), |s| s.short_name.clone());
     }
     registry.register(Box::new(panel));
+}
+
+impl PropertySource for openmm_data::assets::global_text::CalendarPage {
+    fn source_name(&self) -> &str {
+        "calendar"
+    }
+
+    fn resolve(&self, key: &str) -> Option<String> {
+        let value: &str = match key {
+            "icon" => self.icon,
+            "title" => &self.title,
+            "time_label" => &self.time_label,
+            "day_label" => &self.day_label,
+            "month_label" => &self.month_label,
+            "year_label" => &self.year_label,
+            "moon_label" => &self.moon_label,
+            "location_label" => &self.location_label,
+            "time" => &self.time,
+            "day" => &self.day,
+            "month" => &self.month,
+            "year" => &self.year,
+            "moon" => &self.moon,
+            _ => return None,
+        };
+        Some(value.to_owned())
+    }
+}
+
+#[test]
+#[ignore = "uses the installed calendar strings and moon icons"]
+fn calendar_tracks_date_daylight_and_phase() {
+    use openmm_data::utils::time::*;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let calendar = |day, hour| assets.data().text.calendar(day * MINS_PER_DAY + hour * 60u64);
+    let morning = calendar(0u64, 9u64);
+    assert_eq!(morning.title, "Time in Enroth");
+    assert_eq!(morning.time, "9:00 am - Day");
+    assert_eq!(morning.day, "1 - Monday");
+    assert_eq!(morning.month, "1 - January");
+    assert_eq!(morning.moon, "New");
+    for (hour, period) in [
+        (4u64, "Night"),
+        (5, "Dawn"),
+        (6, "Day"),
+        (19, "Day"),
+        (20, "Dusk"),
+        (21, "Night"),
+    ] {
+        assert!(calendar(1u64, hour).time.ends_with(period));
+    }
+    for (day, phase) in [
+        (3u64, "Quarter"),
+        (7, "Half"),
+        (10, "Three Quarter"),
+        (14, "Full"),
+        (28, "New"),
+    ] {
+        let page = calendar(day, 0u64);
+        assert_eq!(page.moon, phase);
+        assert!(assets.lod().icon(page.icon).is_some());
+    }
 }

@@ -230,6 +230,7 @@ impl PropertySource for GameTime {
             "hour" => Some(hour24.to_string()),
             "minute" => Some(minute.to_string()),
             "rest_sky" => Some(format!("{:03}", openmm_data::save::rest::sky_frame(hour24, minute))),
+            "rest_clock" => Some(format!("{hour12}:{minute:02} {ampm}")),
             "hour_ampm" => Some(format!("{}:{:02}{}", hour12, minute, ampm)),
             _ => None,
         }

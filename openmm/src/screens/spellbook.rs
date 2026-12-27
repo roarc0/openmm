@@ -200,7 +200,6 @@ pub(super) fn update(
     let school = member.spell_page();
     let layout = school.and_then(|i| data.interface.schools.get(i));
     let mut labels = Labels::default();
-    labels.names[0] = member.name.clone();
     for (art, mut image, mut node, mut vis) in &mut nodes {
         *vis = Visibility::Hidden;
         let (name, x, y) = match *art {

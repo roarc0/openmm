@@ -308,3 +308,61 @@ fn last_skill_rows() {
         [Some("Thievery"), Some("Disarm Trap"), Some("Learning")]
     );
 }
+
+pub struct CalendarPage {
+    pub title: String,
+    pub time_label: String,
+    pub day_label: String,
+    pub month_label: String,
+    pub year_label: String,
+    pub moon_label: String,
+    pub location_label: String,
+    pub time: String,
+    pub day: String,
+    pub month: String,
+    pub year: String,
+    pub moon: String,
+    pub icon: &'static str,
+}
+
+impl GlobalText {
+    /// Calendar labels and descriptions used by the book at MM6 0x40ee27.
+    pub fn calendar(&self, minutes: u64) -> CalendarPage {
+        use crate::utils::time::*;
+        let get = |id| self.0.get(&id).map_or("", String::as_str);
+        let (year, month, day) = date(minutes);
+        let hour = hour(minutes);
+        let period = get(match hour {
+            5 => 55,
+            6..=19 => 56,
+            20 => 566,
+            _ => 567,
+        });
+        let (h, suffix) = to_12_hour(hour);
+        let weekday = get([145, 230, 243, 227, 91, 188, 222][day_of_week(minutes) as usize]);
+        let month_name = get(414 + month as u16);
+        // MM6 loads moon_2 for both the half and three-quarter images.
+        let (phase, icon) = [
+            (150, "moon_new"),
+            (171, "moon_4"),
+            (102, "moon_2"),
+            (169, "moon_2"),
+            (92, "moon_ful"),
+        ][moon_phase(minutes)];
+        CalendarPage {
+            title: get(525).into(),
+            time_label: get(526).into(),
+            day_label: get(56).into(),
+            month_label: get(146).into(),
+            year_label: get(245).into(),
+            moon_label: get(530).into(),
+            location_label: get(531).into(),
+            time: format!("{h}:{:02} {suffix} - {period}", minute(minutes)),
+            day: format!("{day} - {weekday}"),
+            month: format!("{month} - {month_name}"),
+            year: year.to_string(),
+            moon: get(phase).into(),
+            icon,
+        }
+    }
+}

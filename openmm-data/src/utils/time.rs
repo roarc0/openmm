@@ -254,3 +254,26 @@ fn installed_classic_sky_colors() {
     assert_eq!(colors.at(0.5), [[40, 60, 118], [82, 117, 183]]);
     assert_eq!(SkyColors::read(&exe[..0x58031]), None);
 }
+
+/// 0x40eda8 indexes the 28 days of the month at 0x4bc1dc.
+/// The rising and falling halves share the same five labels and textures.
+pub fn moon_phase(minutes: u64) -> usize {
+    const PHASE: [usize; 28] = [
+        0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 2, 2, 2, 1, 1, 1, 1,
+    ];
+    PHASE[(date(minutes).2 - 1) as usize]
+}
+
+#[test]
+#[ignore = "requires installed MM6 executable"]
+fn installed_calendar_moon_cycle() {
+    let path = std::path::PathBuf::from(crate::get_data_path());
+    let exe = crate::utils::find_path_case_insensitive(path.parent().unwrap(), "MM6.exe").unwrap();
+    let data = std::fs::read(exe).unwrap();
+    for day in 0..56 {
+        assert_eq!(
+            moon_phase(day * MINS_PER_DAY),
+            usize::from(data[0xbc1dc + day as usize % 28])
+        );
+    }
+}
