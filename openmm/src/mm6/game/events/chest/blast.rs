@@ -96,6 +96,14 @@ pub(crate) fn advance(
                 if !SaveCharacter::can_receive_healing(party.members[i].conditions) {
                     continue;
                 }
+                let perception = party.members[i].skills[openmm_data::skills::Skill::Perception as usize];
+                if openmm_data::save::inventory::equipment::disarm::avoids_blast(perception, || rng.next_u64()) {
+                    reactions.write(Reaction {
+                        member: i,
+                        kind: Kind::Animation(6),
+                    });
+                    continue;
+                }
                 let damage = save
                     .party
                     .resist_spell(i, now, data.growth.as_ref(), element, blast.raw, || rng.next_u64());

@@ -306,8 +306,8 @@ pub(super) fn handle_speak_npc(
         ..
     }: &mut EventOutput,
     feedback: &EventFeedback,
-    world_state: &WorldState,
-    speaker: &crate::mm6::game::player::party::member::PartyMember,
+    world_state: &mut WorldState,
+    party: &crate::mm6::game::player::party::Party,
     save: &mut crate::mm6::game::save::ActiveSave,
     random: &mut crate::mm6::game::player::party::creation::SplitMix64,
 ) {
@@ -326,10 +326,13 @@ pub(super) fn handle_speak_npc(
         dow,
         hour,
         &world_state.game_vars.npc_greetings,
-        speaker,
+        &party.members[party.active],
     ) {
         if let Some(events) = map_events {
             profile.refresh_topics(events, game_assets, &world_state.game_vars);
+            if let Some(resident) = events.generated_npcs.get(&npc_id) {
+                profile.meet(resident, game_assets, save, world_state, party);
+            }
         }
         if profile.tells_news
             && let Some(table) = game_assets.data().news_table.as_ref()

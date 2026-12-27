@@ -165,3 +165,21 @@ fn npc_news_roundtrips_full_slot_without_touching_topics() {
     assert_eq!(restored[0].news_slot, 275);
     assert_eq!(restored[0].topics, topics);
 }
+
+#[test]
+fn professions_add_combat_and_diplomacy_ranks_once() {
+    use crate::save::party::{PARTY_BIN_SIZE, SaveParty};
+    let mut party = SaveParty::parse(&[0; PARTY_BIN_SIZE]);
+    for (a, b, weapon, armor, diplomacy) in [
+        (15, 16, 5, 0, 12),
+        (46, 46, 2, 2, 12),
+        (23, 24, 0, 0, 48),
+        (49, 49, 0, 0, 24),
+    ] {
+        party.raw[0x5b34 + PROFESSION] = a;
+        party.raw[0x5b34 + RECORD_SIZE + PROFESSION] = b;
+        let skills = party.combat_skills(&[]);
+        assert_eq!((skills.weapon, skills.armor), (weapon, armor));
+        assert_eq!(party.diplomacy(0x44, &[]), diplomacy);
+    }
+}

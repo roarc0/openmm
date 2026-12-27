@@ -88,7 +88,7 @@ mod tests {
         wear(c, Slot::Ring4, 120, 10, 9, 0);
         wear(c, Slot::Ring5, 120, 11, 10, 0);
         assert_eq!(growth.maxima(c), Some((61, 0)));
-        assert_eq!(c.armor_class(items, growth), 9);
+        assert_eq!(c.armor_class(items, growth, Default::default()), 9);
         c.class = 3;
         assert_eq!(growth.maxima(c), Some((39, 36)));
         assert_eq!(party.resist_spell(0, 0, Some(growth), "Fire", 32, || 30), 2);

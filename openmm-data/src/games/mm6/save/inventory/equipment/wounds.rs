@@ -30,31 +30,35 @@ fn armor_only_works_while_intact() {
     bytes[0] = 66;
     c.insert_item(&bytes, (1, 1)).unwrap();
     c.equip(c.pack_item(0).unwrap(), items, None).unwrap();
-    assert_eq!(c.armor_class(items, growth), 5);
+    assert_eq!(c.armor_class(items, growth, Default::default()), 5);
     c.hp = 1;
     c.wound(11, &mut 0, 10);
-    assert_eq!(c.armor_class(items, growth), 0);
+    assert_eq!(c.armor_class(items, growth, Default::default()), 0);
     assert!(c.place(Location::Worn(Slot::Armor), 0, (1, 1)));
     assert!(c.pack_item(0).unwrap().broken());
 }
 
 impl SaveCharacter {
     /// 0x482700 combines the Speed effect, saved AC bonus and worn gear.
-    pub fn armor_class(&self, items: &ItemsTable, growth: &Growth) -> u16 {
+    pub fn armor_class(&self, items: &ItemsTable, growth: &Growth, skills: CombatSkills) -> u16 {
         let mut ac = growth.effect(self, 4)
             + i32::from(self.gear_bonuses().armor)
             + i32::from(i16::from_le_bytes([self.raw[0x30], self.raw[0x31]]));
         for slot in Slot::ALL {
-            if let Some(item) = self.intact(slot, items)
-                && let Ok(base) = item.mod1.parse::<u8>()
-            {
+            let Some(item) = self.intact(slot, items) else { continue };
+            if let Ok(base) = item.mod1.parse::<u8>() {
                 ac = ac.saturating_add(i32::from(base)).saturating_add(item.mod2);
-                if matches!(slot, Slot::Armor | Slot::OffHand)
-                    && let Some(i) = item.gear_skill()
-                {
-                    ac += i32::from(self.skills[i] & 63);
-                }
             }
+            // 0x483c66 scans intact equipment, including weapons with dice.
+            let Some(index) = item.gear_skill() else { continue };
+            let skill = self.skills[index];
+            let rank = i32::from(skill & 63) + skills.armor;
+            ac += match index {
+                0 | 4 if skill & 0xc0 != 0 => rank,      // Expert Staff or Spear
+                8 => rank * (1 + i32::from(skill >> 6)), // Shield
+                9..=11 => rank,
+                _ => 0,
+            };
         }
         ac.clamp(0, u16::MAX.into()) as u16
     }

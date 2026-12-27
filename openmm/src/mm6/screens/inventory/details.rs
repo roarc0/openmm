@@ -233,20 +233,21 @@ pub(crate) fn update(
             .unwrap_or(age);
         stat(Age, format!("{actual} / {age}"));
         if let (Some(items), Some(growth)) = (&data.items_table, &data.growth) {
+            let skills = save.party.combat_skills(&save.npcs);
             let combat = c.empowered(now);
             stat(
                 ArmorClass,
                 format!(
                     "{} / {}",
-                    combat.armor_class(items, growth),
-                    c.armor_class(items, growth)
+                    combat.armor_class(items, growth, skills),
+                    c.armor_class(items, growth, Default::default())
                 ),
             );
             for (key, ranged) in [(Attack, false), (Shoot, true)] {
-                stat(key, format!("{:+}", combat.attack_bonus(items, growth, ranged)));
+                stat(key, format!("{:+}", combat.attack_bonus(items, growth, skills, ranged)));
                 stat(
                     Damage,
-                    match combat.damage_range(items, growth, ranged) {
+                    match combat.damage_range(items, growth, skills, ranged) {
                         None => "N/A".into(),
                         Some((lo, hi)) if lo == hi => lo.to_string(),
                         Some((lo, hi)) => format!("{lo} - {hi}"),

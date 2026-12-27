@@ -196,6 +196,9 @@ pub(crate) fn handle(
             if let Some(person) = npc.as_deref_mut() {
                 let speaker = &party.members[i];
                 person.select_speaker(&speaker.name, speaker.portrait.is_male());
+                if person.refused() {
+                    person.street_reply(&assets, &save, &state, &party);
+                }
             }
             let Some(topic) = npc.as_ref().and_then(|n| n.offer) else {
                 continue;

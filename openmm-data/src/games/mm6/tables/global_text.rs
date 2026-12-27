@@ -22,6 +22,9 @@ pub enum Label {
     FoundGold = 467,
     FoundItem = 471,
     PackFull = 563,
+    Beg = 27,
+    Bribe = 31,
+    Threat = 226,
     Join = 122,
     Hire = 406,
     MoreInformation = 407,
@@ -183,6 +186,10 @@ impl GlobalText {
             .unwrap_or("%s %s")
             .replacen("%s", name, 1)
             .replacen("%s", profession, 1)
+    }
+
+    pub fn street_word(&self, row: u16) -> &str {
+        self.0.get(&row).map_or("", String::as_str)
     }
 
     pub fn get(&self, key: Label) -> Option<&str> {

@@ -20,6 +20,8 @@ pub struct GeneratedNpc {
     pub portrait: u32,
     /// Profession ID from npcprof.txt (e.g. 56 = Farmer). 0 if unknown.
     pub profession_id: u32,
+    pub reputation: i32,
+    pub female: bool,
 }
 
 impl GeneratedNpc {
@@ -76,6 +78,14 @@ impl GeneratedNpc {
             name,
             portrait,
             profession_id,
+            female,
+            reputation: match draw("reputation", 100) {
+                0..=58 => 0,
+                59..=88 => 200,
+                89..=93 => -300,
+                94..=96 => 400,
+                _ => -600,
+            },
         }
     }
 }

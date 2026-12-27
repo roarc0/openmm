@@ -1,3 +1,4 @@
+mod street;
 use bevy::prelude::*;
 
 use crate::mm6::assets::GameAssets;
@@ -14,6 +15,7 @@ pub struct NpcPortrait {
 #[derive(Resource, Default)]
 pub struct NpcProfile {
     pub id: i32,
+    pub(crate) street: Option<street::Street>,
     pub(crate) original_greeting: Option<String>,
     pub(crate) lines: Option<DialogueLines>,
     pub(crate) recruit: Option<openmm_data::save::party::hire::Hireling>,
@@ -171,6 +173,9 @@ impl PropertySource for NpcProfile {
     }
 
     fn resolve(&self, path: &str) -> Option<String> {
+        if self.refused() && (path.starts_with("topic_") || matches!(path, "day_topic" | "news_topic" | "invitation")) {
+            return self.street.as_ref()?.choice(path);
+        }
         if path == "news_topic" {
             return (self.offer.is_none() && !self.recruiting && self.follower.is_none())
                 .then(|| self.news.as_ref().map(|n| n.0.clone()))

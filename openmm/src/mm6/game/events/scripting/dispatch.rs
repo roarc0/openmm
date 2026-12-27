@@ -761,8 +761,8 @@ pub(crate) fn process_events(
                     &sources,
                     &mut output,
                     &feedback,
-                    &world_state,
-                    &party.members[party.active],
+                    &mut world_state,
+                    &party,
                     &mut transition.active_save,
                     random,
                 );

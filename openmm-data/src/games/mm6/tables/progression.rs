@@ -16,6 +16,19 @@ fn class_and_endurance_change_maxima() {
     assert_eq!(growth.maxima(&c), Some((38, 0)));
     c.class = 3;
     assert_eq!(growth.maxima(&c), Some((24, 13)));
+    for mastery in 0..3 {
+        let rank = 4 | (mastery << 6);
+        c.skills[Skill::Bodybuilding as usize] = rank;
+        c.skills[Skill::Meditation as usize] = rank;
+        let points = 4 * (1 + i16::from(mastery));
+        assert_eq!(
+            growth.maxima(&c),
+            Some((
+                24 + points * i16::from(growth.hp_factor[3]),
+                13 + points * i16::from(growth.sp_factor[3])
+            ))
+        );
+    }
     c.class = 255;
     assert_eq!(growth.maxima(&c), None);
 }

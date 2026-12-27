@@ -19,6 +19,23 @@ pub fn passes(score: u16, lock: u8, roll: u64) -> bool {
     score != 0 && score + ((roll % 10) as u16) > 5 * u16::from(lock)
 }
 
+/// MM6.exe 0x47fdc0 uses the packed Perception byte, including mastery.
+/// Untrained characters consume no roll. This check is separate from disarm.
+pub fn avoids_blast(perception: u8, mut next: impl FnMut() -> u64) -> bool {
+    perception != 0 && next() % (20 + u64::from(perception)) > 20
+}
+
+#[test]
+fn perception_roll_uses_packed_skill_and_strict_threshold() {
+    assert!(!avoids_blast(0, || panic!("untrained")));
+    assert!(!avoids_blast(1, || 21));
+    assert!(!avoids_blast(2, || 20));
+    assert!(avoids_blast(2, || 21));
+    assert!(!avoids_blast(2, || 22));
+    assert!(avoids_blast(0x44, || 48));
+    assert!(avoids_blast(0x84, || 88));
+}
+
 impl SaveParty {
     pub fn disarm_score(&self, member: usize, npcs: &[SavedNpc]) -> u16 {
         let c = &self.characters[member];

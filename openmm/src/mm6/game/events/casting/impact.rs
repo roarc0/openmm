@@ -71,7 +71,8 @@ impl Impact<'_, '_> {
     ) -> Option<String> {
         let caster = party.active;
         let c = save.party.characters[caster].empowered(clock.total_minutes());
-        let bonus = c.attack_bonus(data.items_table.as_ref()?, data.growth.as_ref()?, true);
+        let skills = save.party.combat_skills(&save.npcs);
+        let bonus = c.attack_bonus(data.items_table.as_ref()?, data.growth.as_ref()?, skills, true);
         let player = self.player.single().ok()?;
         let origin = player.translation;
         let shot = Shot {

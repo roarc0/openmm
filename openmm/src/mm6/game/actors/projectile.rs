@@ -1158,3 +1158,29 @@ fn turn_archer_circles_and_advances_initiative_during_flight() {
     w.run_schedule(FixedUpdate);
     assert_eq!(delay(&w), 0);
 }
+
+#[test]
+#[ignore = "installed bow and projectile tables"]
+fn master_bow_fires_two_arrows_for_one_recovery() {
+    use crate::mm6::game::{player::party::turns::Command, save::ActiveSave, state::WorldState};
+    use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
+    let mut w = super::encounter_tests::setup();
+    w.init_resource::<WorldState>();
+    w.init_resource::<Messages<Arrival>>();
+    let assets = w.resource::<GameAssets>();
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    c.base_stats.fill(13);
+    c.skills[5] = 0x88;
+    assert!(c.receive_item(assets.assets(), 42));
+    c.equip(
+        c.pack_item(0).unwrap(),
+        assets.data().items_table.as_ref().unwrap(),
+        None,
+    )
+    .unwrap();
+    w.resource_mut::<ActiveSave>().party.characters[0] = c;
+    w.write_message(Command::Attack(None));
+    w.run_schedule(Update);
+    assert_eq!(w.query::<&Flight>().iter(&w).count(), 2);
+    assert_eq!(w.resource::<ActiveSave>().party.characters[0].recovery_delay, 92);
+}

@@ -33,6 +33,7 @@ pub(crate) enum Command {
     Info,
     UseAbility,
     Follower(usize),
+    Persuade(usize),
 }
 
 /// At 0x4881C4–0x488230, the new day for NPC abilities begins at 03:00.
@@ -125,6 +126,13 @@ pub(crate) fn handle(
             continue;
         };
         if npc.offer.is_some() {
+            continue;
+        }
+        if let Command::Persuade(index) = request {
+            npc.persuade(index, &assets, &mut save, &mut world, &party);
+            continue;
+        }
+        if npc.refused() {
             continue;
         }
         if request == Command::UseAbility {
