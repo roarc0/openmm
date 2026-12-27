@@ -288,6 +288,7 @@ pub(crate) fn advance_with_rest(
     minutes: u32,
 ) {
     clock.advance_rested(minutes);
+    clock.finish_sleep();
     save.party.reset_hire_actions();
     restore(party, save, clock.total_minutes(), assets.data().growth.as_ref());
 }
@@ -465,6 +466,7 @@ pub(crate) fn handle(
             }
             if session.sleeping {
                 close = true;
+                clock.finish_sleep();
                 session.sleeping = false;
             }
         }

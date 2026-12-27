@@ -76,6 +76,18 @@ Each family occupies three adjacent class IDs. Advancement in class comes from q
 - [ ] Distinguish elapsed time from severity. Test partial cures, cure windows, temple services, natural recovery, magical aging, permanent changes, birthday transitions, rejuvenation and revived characters.
 - [ ] Gate action, spellcasting, training, resting and XP separately. Test whether HP healing wakes a character, when negative HP kills, and when party defeat takes control. Persist delayed recovery and spell effects.
 
+## Inspecting loot
+
+Click a portrait in the chest screen to select the character. Hold the right
+mouse button over an item to inspect it in place. Each press gives the selected
+character one attempt and one reaction. Unidentified items keep their generic
+name until identified. Picking up an item preserves the updated flags.
+
+MM6.exe (0x41C556–0x41C764) checks identification before repair. Repair also
+identifies the item. MM6R in_game.cpp corroborates inspecting chest items and
+limiting feedback to one reaction per press. For combined failures we follow
+the executable's repair feedback.
+
 ## Worn effects and Wizard Eye
 
 Windows VI b804fda03f56 runs a five-minute pass at 0x4879f0. Intact gear

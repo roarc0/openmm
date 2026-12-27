@@ -1062,3 +1062,50 @@ fn advanced_is_a_small_lower_left_menu_control() {
     assert!(button.size.0 <= 90. && button.size.1 <= 24.);
     assert_eq!(button.on_click, ["Advanced()"]);
 }
+
+#[test]
+fn chest_allows_portrait_clicks_but_blocks_other_hud_actions() {
+    use super::{
+        ScreenButton, gamepad, interaction,
+        runtime::{RuntimeElement, ScreenActions},
+    };
+    use bevy::prelude::*;
+    let all = screens();
+    let mut app = App::new();
+    app.init_resource::<gamepad::Focus>()
+        .init_resource::<ScreenLayers>()
+        .add_message::<ScreenActions>()
+        .add_systems(
+            Update,
+            (interaction::resolve_buttons, interaction::screen_click).chain(),
+        );
+    let mut layers = app.world_mut().resource_mut::<ScreenLayers>();
+    for screen in ["ingame", "chest"] {
+        layers.order.push(screen.into());
+        layers.screens.insert(screen.into(), all[screen].clone());
+    }
+    let elements = &all["ingame"].elements;
+    let other = elements
+        .iter()
+        .find(|e| !e.on_click().is_empty() && !e.id().starts_with("member"))
+        .unwrap();
+    for name in ["member1", other.id()] {
+        app.world_mut().spawn((
+            ScreenButton,
+            bevy::ui::DeprecatedInteraction::Pressed,
+            RuntimeElement {
+                screen_id: "ingame".into(),
+                index: elements.iter().position(|e| e.id() == name).unwrap(),
+                element_id: name.into(),
+            },
+        ));
+    }
+    app.update();
+    let actions = app
+        .world_mut()
+        .resource_mut::<Messages<ScreenActions>>()
+        .drain()
+        .flat_map(|m| m.actions)
+        .collect::<Vec<_>>();
+    assert_eq!(actions, [r#"Portrait("1")"#]);
+}

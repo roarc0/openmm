@@ -1,5 +1,6 @@
 //! Commands for native house services. Scripted dialogue still uses GLOBAL.EVT.
 pub(crate) mod audio;
+pub(crate) mod towns;
 use super::reactions::{Cue, Reaction};
 use crate::mm6::game::{
     events::EventQueue,
@@ -136,6 +137,7 @@ fn oracle_exit<'a>(
 
 pub(crate) fn handle(
     mut commands: MessageReader<HouseAction>,
+    mut town: towns::Town,
     mut reactions: MessageWriter<Reaction>,
     mut party: ResMut<Party>,
     mut clock: ResMut<GameTime>,
@@ -215,6 +217,29 @@ pub(crate) fn handle(
             }
         };
         if ui.mode == UiMode::NpcDialogue {
+            if let HouseAction::Offer(id) = action
+                && let Some(npc) = npc.as_deref_mut()
+                && npc.topics.iter().any(|(topic, _)| *topic == id)
+                && npc.native_topic(id)
+            {
+                if town.visit(
+                    id,
+                    npc,
+                    profile.as_deref(),
+                    &mut state,
+                    &mut save,
+                    &party,
+                    &assets,
+                    &clock,
+                ) {
+                    close_house(&mut ui, &mut teardown);
+                    teardown.remove_resource::<crate::mm6::game::actors::npc_dialogue::NpcProfile>();
+                    teardown.remove_resource::<crate::mm6::game::actors::npc_dialogue::NpcPortrait>();
+                    break;
+                }
+                settle(state.game_vars.gold, &mut sfx);
+                continue;
+            }
             if let Some(npc) = npc.as_deref_mut()
                 && let Some(reaction) = super::guild::dialogue(
                     action,
@@ -1075,5 +1100,6 @@ mod service_tests;
 fn rest_at_inn(party: &mut Party, save: &mut ActiveSave, clock: &mut GameTime, assets: &GameAssets) {
     let until_dawn = openmm_data::save::rest::until_dawn(clock.hour(), clock.minute());
     clock.advance_rested(until_dawn + 4 * 60);
+    clock.finish_sleep();
     super::rest::restore(party, save, clock.total_minutes(), assets.data().growth.as_ref());
 }

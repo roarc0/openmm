@@ -28,6 +28,7 @@ pub struct GameTime {
     start_minute: u64,
     /// Explicit pause flag — set by console `time stop` / `time start`.
     paused: bool,
+    slept: bool,
     /// First unprocessed 03:00 crossing. Loading a clock never replays previous days.
     pending_check: Option<u64>,
     worn_steps: u64,
@@ -44,6 +45,12 @@ impl GameTime {
         self.paused
     }
 
+    pub(crate) fn finish_sleep(&mut self) {
+        self.slept = true;
+    }
+    pub(crate) fn take_sleep(&mut self) -> bool {
+        std::mem::take(&mut self.slept)
+    }
     pub(crate) fn advance_minutes(&mut self, minutes: u32) {
         self.advance_seconds(f64::from(minutes) * SECS_PER_GAME_MINUTE);
     }
@@ -136,6 +143,7 @@ impl GameTime {
             start_minute: ticks / time::TICKS_PER_MINUTE,
             elapsed_secs: (ticks % time::TICKS_PER_MINUTE) as f64 * SECS_PER_GAME_MINUTE
                 / time::TICKS_PER_MINUTE as f64,
+            slept: false,
             paused: false,
             pending_check: None,
             worn_steps: 0,
@@ -203,6 +211,7 @@ impl GameTime {
         Self {
             start_minute: total_minutes,
             elapsed_secs: 0.0,
+            slept: false,
             paused: false,
             pending_check: None,
             worn_steps: 0,
@@ -259,6 +268,7 @@ impl Default for GameTime {
         Self {
             elapsed_secs: 0.0,
             start_minute: 9 * time::MINS_PER_HOUR, // 9:00am
+            slept: false,
             paused: false,
             pending_check: None,
             worn_steps: 0,
@@ -413,6 +423,15 @@ mod tests {
         );
     }
 
+    #[test]
+    fn waiting_does_not_dispatch_sleep_events() {
+        let mut clock = GameTime::default();
+        clock.advance_minutes(5);
+        assert!(!clock.take_sleep());
+        clock.finish_sleep();
+        assert!(clock.take_sleep());
+        assert!(!clock.take_sleep());
+    }
     #[test]
     fn from_calendar_default_matches() {
         // existing Default starts at 9:00am Jan 1 Year 1165

@@ -90,7 +90,7 @@ pub(crate) struct EventFeedback<'w> {
     pub ui_sound: Option<bevy::ecs::message::MessageWriter<'w, PlayUiSoundEvent>>,
     pub texture_outdoors: bevy::ecs::message::MessageWriter<'w, ApplyTextureOutdoors>,
     pub sound_manager: Option<Res<'w, SoundManager>>,
-    pub game_time: Option<Res<'w, crate::mm6::game::state::GameTime>>,
+    pub game_time: Option<ResMut<'w, crate::mm6::game::state::GameTime>>,
     pub house: Option<ResMut<'w, crate::mm6::game::ui::HouseProfile>>,
     pub npc: Option<ResMut<'w, crate::mm6::game::actors::npc_dialogue::NpcProfile>>,
     pub registry: Option<Res<'w, crate::mm6::screens::PropertyRegistry>>,
@@ -221,6 +221,15 @@ pub(crate) fn process_events(
     } else {
         let dialogue = event_queue.take_dialogue();
         if output.ui.mode == crate::mm6::game::ui::UiMode::World {
+            // 0x410808. Run installed G20 once, only on returning to the world.
+            if let Some(clock) = feedback.game_time.as_deref_mut()
+                && clock.take_sleep()
+                && world_state.game_vars.has_qbit(90)
+                && transition.active_save.npcs.iter().any(|npc| npc.id == 13 && npc.hired)
+                && let Some(global) = map_events.as_ref().and_then(|m| m.global.as_ref())
+            {
+                event_queue.push_all(20, global);
+            }
             event_queue.pop()
         } else {
             dialogue
@@ -448,11 +457,11 @@ pub(crate) fn process_events(
             }
             GameEvent::SpeakInHouse { house_id } => {
                 event_handlers::handle_speak_in_house(
-                    &transition.active_save,
+                    &mut transition.active_save,
                     *house_id,
                     &party,
                     &mut feedback,
-                    &world_state.game_vars,
+                    &mut world_state.game_vars,
                     &sources,
                     &mut output,
                 );

@@ -356,6 +356,7 @@ pub(crate) fn monster_die_system(
             && actor.hostile
             && first_death
         {
+            save.party.credit_bounty(enemy.0.monster_id);
             reward(enemy, &mut party, &mut save);
         }
         actor.winding = None;

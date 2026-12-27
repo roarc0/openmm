@@ -179,7 +179,7 @@ impl MonsterStatsTable {
 
     /// DMONLIST indexes are zero-based, MONSTERS.TXT IDs are one-based.
     /// The two resources disagree on spelling for Peasantf1C and zDemonQueen.
-    pub(crate) fn by_monlist_id(&self, index: u8) -> Option<&MonsterStats> {
+    pub fn by_monlist_id(&self, index: u8) -> Option<&MonsterStats> {
         let id = u16::from(index) + 1;
         self.entries.values().find(|row| row.id == id)
     }
