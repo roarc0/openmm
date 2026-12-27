@@ -32,6 +32,8 @@ Use [the keyboard record](checks.md#keyboard-shortcuts) and [house feedback](che
 
 ## Frame time and reliability
 
+For P7 startup measurements, time from `GameAssets::new` through the first game update after the loading cover is removed. Compare OUTE3, OUTC3 and D01 with the same profile and open-world setting. Record archive initialization, map preparation, animation wait, spawning and renderer readiness separately. Neighbor jobs overlap. Report their individual durations separately from wall time. The development profile optimizes `openmm-data` for palette conversion and sprite masks. Compare release builds separately.
+
 **P7 and P8.** Use the [frame time example](../../openmm/examples/frame_times.rs) with a fixed map and heading. Compare Classic and Modern one setting at a time. Record resolution, GPU, driver, frame cap, VSync, warmup, sample count, median, p95, p99 and distance travelled. Keep the first map load separate.
 
 ```bash

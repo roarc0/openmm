@@ -388,6 +388,12 @@ pub fn tint_variant(image: &mut DynamicImage, variant: u8) {
     }
 }
 
+/// Match the opaque pixel threshold used by sprite picking.
+#[inline(never)]
+pub fn sprite_alpha_mask(bytes: &[u8]) -> Vec<bool> {
+    bytes.chunks_exact(4).map(|p| p[3] > 127).collect()
+}
+
 #[cfg(test)]
 mod test {
     use super::{ATLAS_TILE_PAD, get_atlas, sprite_palette_id};

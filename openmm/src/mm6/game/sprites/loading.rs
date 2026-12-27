@@ -24,9 +24,11 @@ fn pad_sprite_image(rgba: image::RgbaImage, target_w: u32, target_h: u32) -> ima
     let mut padded = image::RgbaImage::new(target_w, target_h);
     let x_off = (target_w - rgba.width()) / 2;
     let y_off = target_h - rgba.height();
-    for py in 0..rgba.height() {
-        for px in 0..rgba.width() {
-            padded.put_pixel(px + x_off, py + y_off, *rgba.get_pixel(px, py));
+    let src_stride = rgba.width() as usize * 4;
+    if src_stride != 0 {
+        for (i, row) in rgba.as_raw().chunks_exact(src_stride).enumerate() {
+            let at = ((y_off as usize + i) * target_w as usize + x_off as usize) * 4;
+            padded.as_mut()[at..at + src_stride].copy_from_slice(row);
         }
     }
     padded
@@ -44,7 +46,7 @@ pub struct AlphaMask {
 impl AlphaMask {
     /// Build a mask from a padded RGBA sprite image. Pixels with alpha > 127 are opaque.
     pub fn from_image(img: &image::RgbaImage) -> Self {
-        let data = img.pixels().map(|p| p[3] > 127).collect();
+        let data = openmm_data::image::sprite_alpha_mask(img.as_raw());
         Self {
             width: img.width(),
             height: img.height(),
@@ -950,6 +952,23 @@ mod tests {
         let mask = make_mask(2, 2, &[(0, 0), (1, 0), (0, 1), (1, 1)]);
         assert!(mask.test(-0.5, -0.5)); // clamps to (0,0)
         assert!(mask.test(1.5, 1.5)); // clamps to (1,1)
+    }
+
+    #[test]
+    fn padded_sprite_keeps_rows_feet_and_alpha_cutoff() {
+        let src = image::RgbaImage::from_fn(2, 2, |x, y| image::Rgba([1, x as u8, y as u8, 127 + x as u8]));
+        let padded = pad_sprite_image(src.clone(), 5, 3);
+        for (x, y, pixel) in padded.enumerate_pixels() {
+            if (1..3).contains(&x) && y > 0 {
+                assert_eq!(pixel, src.get_pixel(x - 1, y - 1));
+            } else {
+                assert_eq!(pixel.0, [0; 4]);
+            }
+        }
+        let mask = AlphaMask::from_image(&padded);
+        for (i, &opaque) in mask.data.iter().enumerate() {
+            assert_eq!(opaque, i == 7 || i == 12);
+        }
     }
 
     #[test]
