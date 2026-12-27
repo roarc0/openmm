@@ -57,7 +57,14 @@ impl Site<'_, '_> {
     }
 }
 
-pub(super) fn interrupt(camp: Ambush, party: &mut Party, save: &mut ActiveSave, clock: &mut GameTime, map: String) {
+pub(super) fn interrupt(
+    camp: Ambush,
+    party: &mut Party,
+    save: &mut ActiveSave,
+    clock: &mut GameTime,
+    map: String,
+    sounds: &mut crate::game::sound::effects::Feedback,
+) {
     let mut rng = SplitMix64::seeded();
     let awake = rng.index(4);
     for (i, (member, c)) in party.members.iter_mut().zip(&mut save.party.characters).enumerate() {
@@ -71,12 +78,18 @@ pub(super) fn interrupt(camp: Ambush, party: &mut Party, save: &mut ActiveSave, 
     party.active = awake;
     clock.advance_minutes(60 + rng.index(6) as u32);
     save.add_camp(map, camp);
+    sounds.play(crate::screens::FeedbackSound::RestAmbush);
 }
 
 #[test]
 #[ignore = "uses the installed New Sorpigal encounter table and campaign"]
 fn interrupted_camp_wakes_one_member_and_replays_its_group() {
-    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    use crate::game::sound::{SoundManager, effects::PlayUiSoundEvent};
+    use bevy::{audio::Decodable, ecs::system::SystemState};
+
+    let mut app = rest_app();
+    app.add_message::<PlayUiSoundEvent>();
+    let assets = app.world().resource::<GameAssets>();
     let map = "oute3.odm";
     let info = assets.data().mapstats.get(map).unwrap();
     let roll = |a, b| {
@@ -90,7 +103,8 @@ fn interrupted_camp_wakes_one_member_and_replays_its_group() {
     assert_eq!(roll(0, 50), Some(2));
     let msg = assets.data().text.get(Label::RestAmbush).unwrap();
     assert_eq!(msg, "Encounter!");
-    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    let mut save = ActiveSave::new_campaign(assets).unwrap();
+    let mut manager = SoundManager::from_game_assets(assets).unwrap();
     let mut party = Party::default();
     let mut time = GameTime::default();
     let before = time.total_minutes();
@@ -101,7 +115,27 @@ fn interrupted_camp_wakes_one_member_and_replays_its_group() {
         center: [-13480, -20192, 0],
         seed: 224,
     };
-    interrupt(camp, &mut party, &mut save, &mut time, map.into());
+    let world = app.world_mut();
+    let mut state = SystemState::<crate::game::sound::effects::Feedback>::new(world);
+    interrupt(
+        camp,
+        &mut party,
+        &mut save,
+        &mut time,
+        map.into(),
+        &mut state.get_mut(world).unwrap(),
+    );
+    // 0x42C831 plays encounter (0xE3) once, after advancing the clock.
+    let ids: Vec<_> = world
+        .resource_mut::<Messages<PlayUiSoundEvent>>()
+        .drain()
+        .map(|event| event.sound_id)
+        .collect();
+    assert_eq!(ids, [227]);
+    let mut clips = Assets::<AudioSource>::default();
+    let handle = manager.load_sound(ids[0], &mut clips).unwrap();
+    assert!(clips.get(&handle).unwrap().decoder().any(|sample| sample.abs() > 0.001));
+    let assets = world.resource::<GameAssets>();
     assert_eq!(save.party.food, food);
     assert_eq!(party.members[0].hp, 1);
     assert!((60..=65).contains(&(time.total_minutes() - before)));

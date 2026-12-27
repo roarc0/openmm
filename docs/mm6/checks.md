@@ -320,6 +320,8 @@ Run the library tests with installed data and filters `fatigue`, `rest`, `paused
 
 ## Interrupted camps
 
+After a successful ambush, MM6.exe posts Encounter! at 0x42C814 and plays DSounds ID 227 (0xE3, encounter) at 0x42C831. The rest panel binds RestAmbush to that name. Run `interrupted_camp_wakes_one_member_and_replays_its_group` with installed data and ignored tests enabled to verify one UI sound event and non-silent decoded samples from Audio.snd. The test injects an encounter and does not require an audio device.
+
 MM6.exe 0x42C71F–0x42C83B and 0x454BD0 guide the encounter rolls, placement and wake-up. The New Sorpigal regression checks one awake member and group replay. Interrupted rest advances 60–65 minutes without healing or spending food. Placement uses engine collision and terrain checks. Exact sector matching and live parity remain unverified.
 
 ## Stun impulse
