@@ -1,5 +1,15 @@
 # Loading Pipeline
 
+## Startup and travel
+
+Starting or restoring a session uses the full `loading` screen. When play
+ends with a pending `LoadRequest`, the screen system keeps a still copy of
+visible HUD and passage image nodes. The `map_loading` screen puts the
+compact `bardata` frame and a 113-pixel progress strip over those images.
+The strip follows the pipeline step. The previous world, input targets and
+movie decoder can be released before the destination is ready. Both loading
+screens share the renderer readiness check.
+
 ## Triggering a Load
 
 On startup, a map override such as `--map d01` keeps the saved position and

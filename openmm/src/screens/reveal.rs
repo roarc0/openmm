@@ -52,7 +52,7 @@ pub(super) fn hold(
     entities: Query<(Entity, &ScreenLayer, Option<&ZIndex>)>,
 ) {
     for (entity, layer, z) in &entities {
-        if layer.0 == "loading"
+        if matches!(layer.0.as_str(), "loading" | "map_loading")
             && let Some(z) = z
         {
             commands.entity(entity).insert((Cover, GlobalZIndex(1000 + z.0)));

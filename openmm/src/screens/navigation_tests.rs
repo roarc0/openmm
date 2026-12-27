@@ -85,7 +85,16 @@ fn overlay_modes_have_real_screens() {
     for id in ["chdetails", "ingame_menu_rest", "ingame_menu_map"] {
         assert!(all.contains_key(id), "{id}");
     }
-    for mode in [World, Building, NpcDialogue, Chest, EventPrompt, TurnBattle, Defeat] {
+    for mode in [
+        World,
+        Building,
+        NpcDialogue,
+        Chest,
+        EventPrompt,
+        Transition,
+        TurnBattle,
+        Defeat,
+    ] {
         assert!(all.contains_key(screen_for_mode(mode)), "{mode:?}");
     }
 }
@@ -769,4 +778,25 @@ fn held_combat_keys_repeat_only_in_uninterrupted_real_time() {
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
         }
     }
+}
+
+#[test]
+fn dungeon_transition_buttons_match_keyboard_and_map_loading_skips_the_intro() {
+    let all = screens();
+    let panel = &all["transition"];
+    assert_eq!(panel.kind, ScreenKind::Modal);
+    for (id, key, action) in [
+        ("enter", "Enter", Action::ConfirmTransition),
+        ("cancel", "Escape", Action::CloseWindow),
+    ] {
+        let button = panel.elements.iter().find(|e| e.id() == id).unwrap();
+        assert_eq!(button.on_click(), panel.keys[key]);
+        assert_eq!(parse_action(&panel.keys[key][0]), action);
+    }
+    let small = &all["map_loading"];
+    assert!(small.elements.iter().all(|e| e.as_image().unwrap().progress.is_none()));
+    assert_eq!(
+        small.elements[0].as_image().unwrap().texture_for_state("default"),
+        Some("icons/bardata")
+    );
 }

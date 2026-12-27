@@ -1,0 +1,43 @@
+(
+    id: "transition",
+    kind: Modal,
+    keys: {
+        "Enter": ["ConfirmTransition()"],
+        "Escape": ["CloseWindow()"],
+    },
+    elements: [
+        Image((
+            id: "interior", position: (8.0, 8.0), size: (460.0, 344.0), z: 30,
+            states: {"default": (texture: "icons/leather")},
+            bindings: {"source": "house.interior"},
+        )),
+        Image((
+            id: "panel", position: (481.0, 0.0), size: (152.0, 353.0), z: 30,
+            states: {"default": (texture: "icons/EVPAN004")},
+            bindings: {"source": "house.panel"},
+        )),
+        Image((
+            id: "passage", position: (527.0, 26.0), size: (63.0, 73.0), z: 31,
+            states: {"default": (texture: "icons/Dungeon")},
+            bindings: {"source": "house.portrait"},
+        )),
+        Text((
+            id: "destination", position: (493.0, 3.0), size: (126.0, 21.0), z: 32,
+            source: "house.name", font: "arrus", align: "center", fit_width: true,
+        )),
+        Text((
+            id: "description", position: (483.0, 101.0), size: (148.0, 207.0), z: 32,
+            source: "house.notice", font: "arrus", align: "center",
+        )),
+        Image((
+            id: "enter", position: (486.0, 308.0), size: (61.0, 28.0), z: 33,
+            states: {"default": (texture: "icons/BUTTYES1"), "clicked": (texture: "icons/BUTTYES2")},
+            transparent_color: "cyan", on_click: ["ConfirmTransition()"],
+        )),
+        Image((
+            id: "cancel", position: (566.0, 308.0), size: (61.0, 28.0), z: 33,
+            states: {"default": (texture: "icons/BUTTESC1"), "clicked": (texture: "icons/BUTTESC2")},
+            transparent_color: "cyan", on_click: ["CloseWindow()"],
+        )),
+    ],
+)

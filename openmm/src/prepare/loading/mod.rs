@@ -302,7 +302,7 @@ impl LoadingTimeline {
 }
 
 impl LoadingProgress {
-    fn fraction(&self) -> f32 {
+    pub(crate) fn fraction(&self) -> f32 {
         let stages = LoadingStep::Done.index() as f32;
         let mut completed = self.step.index() as f32;
         if self.step == LoadingStep::PreloadSprites

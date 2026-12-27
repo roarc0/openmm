@@ -152,6 +152,14 @@ fn topic(w: &mut World, id: u16, message: u16) {
 }
 
 fn cross(w: &mut World, filename: &str) {
+    use crate::game::ui::HouseProfile;
+    assert_eq!(w.resource::<UiState>().mode, UiMode::Transition);
+    assert!(!w.contains_resource::<LoadRequest>());
+    w.resource_mut::<HouseProfile>().passage.as_mut().unwrap().confirmed = true;
+    w.run_system_once(process_events).unwrap();
+    // Mirror overlay teardown before dispatching the destination reload event.
+    w.remove_resource::<HouseProfile>();
+    w.resource_mut::<UiState>().mode = UiMode::World;
     let destination = MapName::try_from(filename).unwrap();
     assert_eq!(w.resource::<LoadRequest>().map_name, destination);
     w.run_system_once(actors::snapshot_outgoing).unwrap();

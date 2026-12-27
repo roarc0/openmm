@@ -93,6 +93,12 @@ A screen may also use `Compose(base: "building", parts: ["shop_services", "armor
 
 Use `feedback_sounds: { GoldChanged: "gold01" }` to bind a gameplay outcome to a DSounds name. The HUD supplies defaults for `GoldChanged`, `ItemPickedUp`, `HouseEntered`, `HouseExited` and `TempleHealed`. Later parts override earlier bindings. At runtime the topmost mounted screen defining the cue wins. An empty name mutes it. Keep purchase feedback off the click handler so mouse and controller actions both wait for a successful trade.
 
+Scripted passages use [transition.ron](../openmm/assets/screens/transition.ron).
+The modal shares house movie playback, panel art and wrapped notice text.
+It has no shop services or residents. `ConfirmTransition()` releases one
+pending destination to EVT dispatch. `CloseWindow()` discards it and restores
+the world. Exits without a house show the current view behind the question.
+
 `SpeakInHouse` checks the current hour against the installed 2DEvents schedule. The closing hour is exclusive. Overnight service wraps through midnight. A closed door leaves the world active, displays GLOBAL.TXT 414 in the footer for two seconds and requests an available Closed voice line for the selected portrait. Hours stay out of the side panel.
 
 The data provider reads HouseMovies from the installed executable once. Picture IDs select the looping 460×344 SMK, EVPAN panel, owner portrait and greeting sound. LOD-only installations retain static fallbacks. The house remains mounted behind resident dialogue. `Resident` opens a conversation through SpeakNPC. `NpcTopic` dispatches the chosen GLOBAL.EVT sequence separately from the paused map queue. NPC text indices are full-width. Saved NPC locations and all three topic slots take precedence over NPCdata defaults. MoveNPC and SetNPCTopic can change them during play. A house with a sole resident and no service or proprietor queues SpeakNPC directly. Escape then exits to the world. Multiple occupants keep the picker.

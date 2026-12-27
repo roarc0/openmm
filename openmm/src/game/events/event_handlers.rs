@@ -128,6 +128,67 @@ pub(super) fn handle_speak_in_house(
     }
 }
 
+/// A MoveToMap with an entrance or icon pauses here after its EVT conditions.
+pub(crate) struct Passage {
+    pub confirmed: bool,
+    pub map_name: String,
+    pub position: [i32; 3],
+    pub direction: i32,
+}
+
+pub(super) fn show_passage(
+    passage: Passage,
+    house_id: u8,
+    icon: u8,
+    assets: &GameAssets,
+    current: &MapName,
+    output: &mut EventOutput,
+) {
+    use openmm_data::assets::{global_text::Label, trans::transition_icon};
+    let data = assets.data();
+    let house = data.houses.as_ref().and_then(|db| db.houses.get(&u32::from(house_id)));
+    let movie = house.and_then(|h| data.houses.as_ref()?.movies.get(&h.picture_id));
+    let current_name = current.filename();
+    let leaving = house_id == 0;
+    let map = if leaving || passage.map_name == "0" {
+        &current_name
+    } else {
+        &passage.map_name
+    };
+    let name = data
+        .mapstats
+        .get(map)
+        .map(|m| m.name.as_str())
+        .or_else(|| house.map(|h| h.name.as_str()))
+        .unwrap_or(map);
+    let notice = if leaving {
+        data.text
+            .get(Label::LeaveMapQuestion)
+            .unwrap_or("%s")
+            .replace("%s", name)
+    } else {
+        data.trans_table
+            .as_ref()
+            .and_then(|t| t.get(house_id.into()))
+            .map(|t| t.description.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| data.text.get(Label::EnterMap).unwrap_or("%s").replace("%s", name))
+    };
+    let profile = HouseProfile {
+        id: house_id.into(),
+        movie: movie.map(|m| m.name.clone()),
+        panel: movie.and_then(|m| assets.load_icon(&format!("EVPAN{:03}", m.panel), &mut output.images)),
+        portrait: transition_icon(icon).and_then(|name| assets.load_icon(name, &mut output.images)),
+        name: name.to_owned(),
+        notice,
+        passage: Some(passage),
+        ..default()
+    };
+    output.commands.insert_resource(profile);
+    output.ui.footer.dismiss_status();
+    ui::set_ui_mode(&mut output.ui, &mut output.cursor_query, UiMode::Transition);
+}
+
 pub(super) struct Destination<'a> {
     pub map_name: &'a str,
     pub position: [i32; 3],

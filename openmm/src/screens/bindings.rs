@@ -126,6 +126,14 @@ fn house_interior(
                     commands.entity(entity).insert(playback);
                     continue;
                 }
+                // Exits keep the current world visible behind the side panel.
+                if profile
+                    .as_ref()
+                    .is_some_and(|h| h.passage.is_some() && h.movie.is_none())
+                {
+                    *vis = Visibility::Hidden;
+                    continue;
+                }
                 fallback.as_ref().map(|img| img.image.clone())
             }
             HouseArt::Panel => profile.as_ref().and_then(|p| p.panel.clone()),
@@ -526,11 +534,11 @@ fn tap_update(
 /// Sample the RON tracks for the current load. Absolute reference positions
 /// avoid accumulating rounding errors across window resizes and map changes.
 fn loading_anim_update(
+    progress: Option<Res<crate::prepare::loading::LoadingProgress>>,
     timeline: Option<Res<crate::prepare::loading::LoadingTimeline>>,
     layers: Res<super::runtime::ScreenLayers>,
     mut images: Query<(&super::runtime::RuntimeElement, &mut Visibility, &mut Node)>,
 ) {
-    let Some(timeline) = timeline else { return };
     for (marker, mut visibility, mut node) in &mut images {
         let Some(img) = layers
             .screens
@@ -540,7 +548,14 @@ fn loading_anim_update(
         else {
             continue;
         };
-        let Some(track) = img.progress else { continue };
+        if img.bindings.get("source").is_some_and(|s| s == "loading.fraction") {
+            let fraction = progress.as_ref().map_or(1., |p| p.fraction());
+            node.width = Val::Percent(img.size.0 * fraction * 100. / REF_W);
+            continue;
+        }
+        let (Some(track), Some(timeline)) = (img.progress, timeline.as_ref()) else {
+            continue;
+        };
         if !track.includes(timeline.tick) {
             visibility.set_if_neq(Visibility::Hidden);
             continue;

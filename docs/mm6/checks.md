@@ -468,3 +468,24 @@ Space | 0x42B26C queues 0x194, dispatched at 0x42F382 to 0x45B8A0 | Search once 
 The original scans every other pixel in a strip extending 50 reference pixels either side of center, sorts packed hits by depth and calls 0x421670 for a dead actor at 0x45BC45. OpenMM approximates this with the center ray and projected candidate points in the strip, using occlusion, sprite masks and a 512-unit reach. Thin or partially hidden objects and depth ties still need paired checks. Mouse and E retain precise aiming.
 
 Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_allows_jump_takeoff_and_landing`. With installed data and ignored tests enabled, run `quick_spell_requires_a_readied_spell_and_enough_mana` and `space_searches_below_crosshair_once_without_enter_or_click_side_effects`.
+
+## Dungeon transitions
+
+MM6.exe checks the house and icon bytes of MoveToMap at 0x43DE11 and
+0x43DE1C. Either byte opens the passage dialog through 0x43A070. The
+picture selects the panel and movie (0x43A12D, 0x43A1E2). The icon is
+one-based in the table at 0x4BEFF8. The buttons appear at 0x43A39E and
+0x43A3B5. The notice uses TRANS.TXT by house or a GLOBAL.TXT question
+for leaving the current map (0x43A45A, 0x43A469).
+
+The loading branch at 0x438C46 distinguishes loading.pcx from bardata.
+The small frame starts at (80, 122) and its progress area at (174, 164)
+per 0x439004 and 0x4390F9. OpenMM uses DIVBAR for the fill and retains
+UI images during travel. It does not capture the outgoing 3D framebuffer.
+
+Run the installed-data campaign tests filtered by `dungeon_transition`
+with `--include-ignored`. OUTE3 event 102 waits for confirmation before
+changing the save and spawning in D02. Event 101 checks the Goblinwatch
+key before showing the panel. D01 event 51 asks to leave. OUTE3 event 104
+remains immediate. The `map_loading_captures_only_the_visible_panel_when_leaving_game`
+test covers startup, save restoration and travel.

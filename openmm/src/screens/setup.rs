@@ -106,8 +106,34 @@ pub(super) fn menu_screen_setup(
     );
 }
 
-/// Loading state: spawn Camera2d + load "loading" screen.
+/// Only carry pixels from the HUD and passage film across a map change.
+/// The new scene must not inherit clickable buttons or live video playback.
+#[derive(Resource)]
+pub(super) struct MapOverlay(Vec<(Node, ImageNode, ZIndex)>);
+
+pub(super) fn capture_map_overlay(
+    mut commands: Commands,
+    request: Option<Res<crate::prepare::loading::LoadRequest>>,
+    nodes: Query<(&ScreenLayer, &Node, &ImageNode, &ZIndex, &Visibility), Without<ChildOf>>,
+) {
+    if request.is_none() {
+        return; // Restoring a saved session uses the startup screen.
+    }
+    let frame = nodes
+        .iter()
+        .filter(|(layer, node, _, _, vis)| {
+            matches!(layer.0.as_str(), "ingame" | "transition")
+                && node.display != Display::None
+                && **vis != Visibility::Hidden
+        })
+        .map(|(_, node, image, z, _)| (node.clone(), image.clone(), *z))
+        .collect();
+    commands.insert_resource(MapOverlay(frame));
+}
+
+/// Loading from the menu uses the full animation. Travel has its own progress bar.
 pub(super) fn loading_screen_setup(
+    overlay: Option<ResMut<MapOverlay>>,
     mut commands: Commands,
     cfg: Res<GameConfig>,
     game_assets: Res<GameAssets>,
@@ -120,8 +146,17 @@ pub(super) fn loading_screen_setup(
 ) {
     commands.spawn((Camera2d, ScreenLayer("__camera__".into())));
 
+    let screen = if let Some(mut overlay) = overlay {
+        for (node, image, z) in overlay.0.drain(..) {
+            commands.spawn((node, image, z, ScreenLayer("map_loading".into())));
+        }
+        commands.remove_resource::<MapOverlay>();
+        "map_loading"
+    } else {
+        "loading"
+    };
     show_screen(
-        "loading",
+        screen,
         &mut commands,
         &mut layers,
         &mut ui_assets,
@@ -134,7 +169,7 @@ pub(super) fn loading_screen_setup(
     );
     if let Some(last) = layers
         .screens
-        .get("loading")
+        .get(screen)
         .into_iter()
         .flat_map(|screen| &screen.elements)
         .filter_map(|e| e.as_image()?.progress.map(|track| track.last))
@@ -423,4 +458,51 @@ pub(super) fn preload_next_screens(screen: &Screen, game_assets: &GameAssets) {
             }
         }
     }
+}
+
+#[test]
+fn map_loading_captures_only_the_visible_panel_when_leaving_game() {
+    use crate::GameState;
+    let mut app = App::new();
+    app.add_plugins(bevy::state::app::StatesPlugin)
+        .init_state::<GameState>()
+        .init_resource::<ScreenLayers>()
+        .add_systems(
+            OnExit(GameState::Game),
+            (
+                capture_map_overlay.run_if(in_state(GameState::Loading)),
+                screen_teardown,
+            )
+                .chain(),
+        );
+    let switch = |app: &mut App, state| {
+        app.world_mut().resource_mut::<NextState<GameState>>().set(state);
+        app.update();
+    };
+    switch(&mut app, GameState::Loading);
+    assert!(!app.world().contains_resource::<MapOverlay>());
+    switch(&mut app, GameState::Game);
+    switch(&mut app, GameState::Loading);
+    assert!(!app.world().contains_resource::<MapOverlay>());
+    switch(&mut app, GameState::Game);
+    app.insert_resource(crate::prepare::loading::LoadRequest {
+        map_name: openmm_data::utils::MapName::try_from("d02.blv").unwrap(),
+        spawn_position: None,
+        spawn_yaw: None,
+    });
+    for (layer, vis) in [
+        ("transition", Visibility::Inherited),
+        ("playing", Visibility::Inherited),
+        ("ingame", Visibility::Hidden),
+    ] {
+        app.world_mut().spawn((
+            ScreenLayer(layer.into()),
+            Node::default(),
+            ImageNode::default(),
+            ZIndex(30),
+            vis,
+        ));
+    }
+    switch(&mut app, GameState::Loading);
+    assert_eq!(app.world().resource::<MapOverlay>().0.len(), 1);
 }
