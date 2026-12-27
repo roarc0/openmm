@@ -681,15 +681,18 @@ fn dungeon_fireball_waits_for_contact_and_uses_no_party_resources() {
     use openmm_data::evt::GameEvent;
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::from_file(new_game_template()).unwrap();
+    // A template can include worn resistance bonuses. Use unprotected
+    // targets so this checks the full 3d6 hit, independent of saving rolls.
+    save.party = openmm_data::save::party::SaveParty::parse(&[0; openmm_data::save::party::PARTY_BIN_SIZE]);
     let mut party = Party::default();
     for (m, c) in party.members.iter_mut().zip(&mut save.party.characters) {
         m.hp = 50;
         m.conditions = 0;
         c.hp = 50;
-        c.resistances.fill(0);
-        c.resistance_bonuses.fill(0);
+        c.sp = 15;
+        c.recovery_delay = 8;
+        c.birth_year = 1140;
         c.base_stats.fill(13);
-        c.stat_bonuses.fill(0);
     }
     let before = save.party.characters.each_ref().map(|c| (c.sp, c.recovery_delay));
     let eye = Vec3::new(-52., 128., 0.);

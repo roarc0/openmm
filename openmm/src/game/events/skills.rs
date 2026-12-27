@@ -42,6 +42,7 @@ fn spending_respects_visible_order_and_updates_both_records() {
         .insert_resource(party)
         .insert_resource(Time::<()>::default())
         .init_resource::<UiState>()
+        .init_resource::<crate::game::state::GameTime>()
         .add_message::<Command>()
         .add_message::<Reaction>()
         .add_message::<PlayUiSoundEvent>()
@@ -79,6 +80,7 @@ pub(crate) fn handle(
     assets: Res<GameAssets>,
     mut ui: ResMut<UiState>,
     time: Res<Time>,
+    clock: Res<crate::game::state::GameTime>,
     mut reactions: MessageWriter<Reaction>,
     mut sfx: Option<MessageWriter<PlayUiSoundEvent>>,
 ) {
@@ -113,7 +115,7 @@ pub(crate) fn handle(
                 member.skill_points = remaining;
                 saved.skills[slot] = next;
                 saved.skill_points = remaining;
-                member.refresh_maxima(assets.data().growth.as_ref(), saved);
+                member.refresh_maxima(assets.data().growth.as_ref(), saved, clock.total_minutes());
                 ui.footer.dismiss_status();
                 reactions.write(Reaction::house(active, Cue::SkillUp));
                 if let Some(writer) = sfx.as_mut() {

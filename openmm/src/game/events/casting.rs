@@ -100,12 +100,13 @@ pub(crate) fn handle(
                 .into_iter()
                 .any(|kind| saved.personal(kind, now) != saved.personal(kind, previous))
             {
-                party.members[i].refresh_maxima(data.growth.as_ref(), &saved.empowered(now));
+                party.members[i].refresh_maxima(data.growth.as_ref(), saved, now);
             }
             if saved.expire_haste(now) {
                 let m = &mut party.members[i];
                 m.conditions |= 2;
                 saved.sync_conditions(m.conditions, now);
+                m.refresh_maxima(data.growth.as_ref(), saved, now);
             }
         }
     }
@@ -284,7 +285,7 @@ pub(crate) fn handle(
                     now,
                 );
                 for (m, c) in party.members.iter_mut().zip(&save.party.characters) {
-                    m.refresh_maxima(data.growth.as_ref(), &c.empowered(now));
+                    m.refresh_maxima(data.growth.as_ref(), c, now);
                 }
             }
             Effect::Food(days) => {
@@ -372,6 +373,9 @@ pub(crate) fn handle(
                                     saved.wake_from_unconsciousness(&mut member.conditions);
                                 }
                                 saved.sync_conditions(member.conditions, now);
+                            }
+                            if affected {
+                                member.refresh_maxima(data.growth.as_ref(), saved, now);
                             }
                         }
                         _ => unreachable!(),

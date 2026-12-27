@@ -40,6 +40,8 @@ ROUTES = {
         "armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds",
         "telekinesis_collects_only_the_nearest_visible_drop",
         "scripted_conditions_reapply_and_clear_on_the_target_only",
+        "severe_disease_changes_vital_limits_before_and_after_a_checkpoint",
+        "dungeon_fireball_waits_for_contact_and_uses_no_party_resources",
         "potion_blast_commits_once_with_sound_reaction_and_impact",
         "turn_detection_promotes_visible_monsters_at_the_integer_radius",
         "noon_waiver_precedes_the_mana_check_and_keeps_recovery",

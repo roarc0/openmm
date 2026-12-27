@@ -305,11 +305,6 @@ impl Incoming<'_, '_> {
                 self.sounds
                     .write(crate::game::sound::effects::PlayUiSoundEvent { sound_id });
             }
-            // A blow can break enchanted armor even without a secondary gear attack.
-            let after = &self.save.party.characters[i];
-            if after.gear_bonuses() != c.gear_bonuses() {
-                self.party.members[i].refresh_maxima(Some(growth), &after.empowered(now));
-            }
             if let Some(effect) = melee.and_then(|m| {
                 m.melee_bonus(
                     &c,
@@ -335,6 +330,8 @@ impl Incoming<'_, '_> {
                         .write(crate::game::sound::effects::PlayUiSoundEvent { sound_id });
                 }
             }
+            // Account for both broken enchantments and a new condition.
+            self.party.members[i].refresh_maxima(Some(growth), &self.save.party.characters[i], now);
         }
     }
 }

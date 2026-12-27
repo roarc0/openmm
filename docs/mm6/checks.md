@@ -391,6 +391,8 @@ Run `installed_classic_sky_colors` with ignored tests enabled, `classic_uses_who
 
 ## Rest and illness
 
+Use `severe_disease_changes_vital_limits_before_and_after_a_checkpoint` to check a condition applied by EVT, a refill to the reduced limit, reload, cure without free healing and another reload. Equipment, broken armor, training, timed effects and scripted changes use the same live calculation as restoring a save. Current HP and SP are preserved on a limit change.
+
 At 0x484D83 a completed rest clears the secondary modifier fields, including temporary attack, damage and HP/SP bonuses at character +0x1570 through +0x157B. At 0x484DC4 sleep, weakness, fear, drunkenness and unconsciousness clear before choosing the primary condition. Endurance is scaled at 0x484F16 and the spell point limit computed at 0x484FFB. Poison or disease then divides the resulting vitals by two, three or four. Check the same limits on reload and after temple treatment.
 
 Run sleep_removes_temporary_combat_modifiers_without_erasing_age_or_adjacent_fields and sleep_uses_remaining_illness_for_maxima_before_dividing_vitals with installed data. A level ten paladin aged 25 with base Endurance and Personality 20 wakes with severe disease, 7/28 HP and 7/28 SP.

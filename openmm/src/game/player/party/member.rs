@@ -51,12 +51,15 @@ pub struct PartyMember {
 }
 
 impl PartyMember {
+    /// Recalculate from the original record. live_maxima applies active
+    /// spells once, alongside age, current conditions and worn bonuses.
     pub fn refresh_maxima(
         &mut self,
         growth: Option<&openmm_data::assets::progression::Growth>,
         saved: &openmm_data::save::character::SaveCharacter,
+        now: u64,
     ) {
-        if let Some((hp, sp)) = growth.and_then(|table| table.maxima(saved)) {
+        if let Some((hp, sp)) = growth.and_then(|table| table.live_maxima(saved, self.conditions, now)) {
             self.max_hp = hp.max(self.hp);
             self.max_sp = sp.max(self.sp);
         }

@@ -341,10 +341,10 @@ pub(crate) fn handle(
                                 Drink::Bonus(index, amount) => {
                                     member.attr_bonuses[index] = member.attr_bonuses[index].wrapping_add(amount);
                                     saved.stat_bonuses[index] = member.attr_bonuses[index];
-                                    member.refresh_maxima(assets.data().growth.as_ref(), saved);
                                 }
                                 _ => {}
                             }
+                            member.refresh_maxima(assets.data().growth.as_ref(), saved, clock.total_minutes());
                             status(label(Label::Hiccup));
                             play(HouseCue::Food, &mut sfx);
                             reactions.write(Reaction::house(i, cue));
@@ -447,7 +447,7 @@ pub(crate) fn handle(
                                         now,
                                     );
                                     for (m, c) in party.members.iter_mut().zip(&save.party.characters) {
-                                        m.refresh_maxima(assets.data().growth.as_ref(), &c.empowered(now));
+                                        m.refresh_maxima(assets.data().growth.as_ref(), c, now);
                                     }
                                 }
                                 _ => continue,
@@ -512,7 +512,7 @@ pub(crate) fn handle(
                         );
                         let saved = &mut save.party.characters[i];
                         saved.level = i16::from(member.level);
-                        member.refresh_maxima(assets.data().growth.as_ref(), saved);
+                        member.refresh_maxima(assets.data().growth.as_ref(), saved, clock.total_minutes());
                         member.hp = member.hp.max(member.max_hp);
                         member.sp = member.sp.max(member.max_sp);
                         saved.skill_points = member.skill_points;

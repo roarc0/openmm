@@ -17,15 +17,7 @@ pub(crate) fn restore_session(
 ) {
     populate_state_from_save(save, world, party, clock);
     for (member, saved) in party.members.iter_mut().zip(&save.party.characters) {
-        if let Some((hp, sp)) = assets
-            .data()
-            .growth
-            .as_ref()
-            .and_then(|table| table.live_maxima(saved, member.conditions, clock.total_minutes()))
-        {
-            member.max_hp = hp.max(member.hp);
-            member.max_sp = sp.max(member.sp);
-        }
+        member.refresh_maxima(assets.data().growth.as_ref(), saved, clock.total_minutes());
     }
 }
 

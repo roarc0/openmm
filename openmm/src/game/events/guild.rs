@@ -115,7 +115,7 @@ fn teach(
     save.party.gold = vars.gold;
     saved.skills[lesson.skill] = next;
     member.skills[lesson.skill] = next;
-    member.refresh_maxima(assets.data().growth.as_ref(), saved);
+    member.refresh_maxima(assets.data().growth.as_ref(), saved, minutes);
     Ok(())
 }
 

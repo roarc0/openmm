@@ -61,3 +61,53 @@ fn mace_master_rechecks_might_at_payment_and_saves_only_one_lesson() {
     assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 1000);
     assert_eq!(app.world().resource::<Party>().members[0].skills[6], 0x88);
 }
+
+#[test]
+#[ignore = "installed MM6 class growth, event and save data"]
+fn severe_disease_changes_vital_limits_before_and_after_a_checkpoint() {
+    use openmm_data::{enums::EvtVariable as V, evt::GameEvent};
+    let mut app = campaign();
+    let m = &mut app.world_mut().resource_mut::<Party>().members[0];
+    m.hp = 1;
+    m.sp = 0;
+    m.base_attrs[3] = 20;
+    m.level = 10;
+    app.world_mut().resource_mut::<Party>().active = 0;
+    reload(&mut app);
+    let hp = |app: &App| app.world().resource::<Party>().members[0].max_hp;
+    let healthy = hp(&app);
+    let fire = |app: &mut App, event| {
+        app.world_mut().resource_mut::<EventQueue>().push_single(event);
+        app.update();
+    };
+    fire(
+        &mut app,
+        GameEvent::Add {
+            var: V::COND_DISEASED3,
+            value: 1,
+        },
+    );
+    let sick = hp(&app);
+    assert!(sick < healthy, "expected {sick} < {healthy}");
+    fire(
+        &mut app,
+        GameEvent::Add {
+            var: V::HAS_FULL_HP,
+            value: 0,
+        },
+    );
+    assert_eq!(app.world().resource::<Party>().members[0].hp, sick);
+    reload(&mut app);
+    assert_eq!(hp(&app), sick);
+    fire(
+        &mut app,
+        GameEvent::Subtract {
+            var: V::COND_DISEASED3,
+            value: 1,
+        },
+    );
+    assert_eq!(hp(&app), healthy);
+    assert_eq!(app.world().resource::<Party>().members[0].hp, sick);
+    reload(&mut app);
+    assert_eq!(hp(&app), healthy);
+}

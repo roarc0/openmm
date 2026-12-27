@@ -116,7 +116,8 @@ pub(crate) fn handle(
                             if matches!(from, Location::Worn(_)) {
                                 party.members[member].refresh_maxima(
                                     data.growth.as_ref(),
-                                    &save.party.characters[member].empowered(clock.total_minutes()),
+                                    &save.party.characters[member],
+                                    clock.total_minutes(),
                                 );
                             }
                             "Item repaired"
@@ -188,7 +189,8 @@ pub(crate) fn handle(
                         };
                         m.refresh_maxima(
                             data.growth.as_ref(),
-                            &save.party.characters[member].empowered(clock.total_minutes()),
+                            &save.party.characters[member],
+                            clock.total_minutes(),
                         );
                         mixing.explosion();
                         reactions.write(Reaction {
@@ -232,7 +234,7 @@ pub(crate) fn handle(
                     m.attr_bonuses = c.stat_bonuses;
                     m.resistance_bonuses = c.resistance_bonuses;
                     if matches!(id, 166 | 172 | 178 | 181..=188) {
-                        m.refresh_maxima(data.growth.as_ref(), &c.empowered(clock.total_minutes()));
+                        m.refresh_maxima(data.growth.as_ref(), c, clock.total_minutes());
                     }
                     save.party.characters[member].consume_pack(held);
                     world.game_vars.remove_item(id.into(), 1);
@@ -299,7 +301,8 @@ pub(crate) fn handle(
                 if matches!(from, Location::Worn(_)) || matches!(destination, Destination::Use(_)) && !book {
                     party.members[member].refresh_maxima(
                         data.growth.as_ref(),
-                        &save.party.characters[member].empowered(clock.total_minutes()),
+                        &save.party.characters[member],
+                        clock.total_minutes(),
                     );
                 }
                 ui.footer.dismiss_status();
@@ -468,6 +471,7 @@ fn potion_blast_commits_once_with_sound_reaction_and_impact() {
 fn equipping_and_stowing_arthur_refreshes_maximum_health_without_healing() {
     let mut app = inventory_app(&[409]);
     let c = &mut app.world_mut().resource_mut::<ActiveSave>().party.characters[0];
+    c.birth_year = 1140;
     c.level = 1;
     c.base_stats.fill(13);
     let mut party = app.world_mut().resource_mut::<Party>();

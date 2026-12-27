@@ -192,6 +192,10 @@ pub(super) fn change(
         return None;
     };
 
+    let now = time.map_or_else(
+        || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+        GameTime::total_minutes,
+    );
     let subtract = matches!(event, GameEvent::Subtract { .. });
     let set = matches!(event, GameEvent::Set { .. });
     if (V::DAYS_COUNTER1.0..=V::DAYS_COUNTER6.0).contains(&var.0) {
@@ -208,17 +212,13 @@ pub(super) fn change(
             for i in party.target_indices(party.active_target) {
                 let saved = &mut save.party.characters[i];
                 saved.apply_evt_bonus(event);
-                if var == V::LEVEL_BONUS {
-                    party.members[i].refresh_maxima(assets.data().growth.as_ref(), saved);
+                if matches!(var, V::LEVEL_BONUS | V::AGE_BONUS) {
+                    party.members[i].refresh_maxima(assets.data().growth.as_ref(), saved, now);
                 }
             }
             Some(false)
         }
         V::HP | V::SP | V::HAS_FULL_HP | V::HAS_FULL_SP => {
-            let now = time.map_or_else(
-                || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
-                GameTime::total_minutes,
-            );
             for i in party.target_indices(party.active_target) {
                 let saved = &mut save.party.characters[i];
                 let member = &mut party.members[i];
@@ -226,7 +226,7 @@ pub(super) fn change(
                     .data()
                     .growth
                     .as_ref()
-                    .and_then(|g| g.maxima(&saved.empowered(now)))
+                    .and_then(|g| g.live_maxima(saved, member.conditions, now))
                     .unwrap_or((member.max_hp, member.max_sp));
                 member.max_hp = max_hp;
                 member.max_sp = max_sp;
@@ -242,6 +242,7 @@ pub(super) fn change(
             let ticks = time.map_or_else(|| save.party.ticks(), GameTime::ticks);
             for i in party.target_indices(party.active_target) {
                 save.party.characters[i].apply_evt_condition(&mut party.members[i].conditions, v, subtract, ticks);
+                party.members[i].refresh_maxima(assets.data().growth.as_ref(), &save.party.characters[i], now);
             }
             Some(false)
         }
@@ -258,7 +259,7 @@ pub(super) fn change(
                 member.skills[slot] = next;
                 saved.skills[slot] = next;
                 if matches!(v, V::SKILL_BODY_BUILDING | V::SKILL_MEDITATION) {
-                    member.refresh_maxima(assets.data().growth.as_ref(), saved);
+                    member.refresh_maxima(assets.data().growth.as_ref(), saved, now);
                 }
             }
             Some(changed)
@@ -336,7 +337,7 @@ pub(super) fn change(
                             changed |= c.class != class.id();
                             c.class = class.id();
                             member.class = class;
-                            member.refresh_maxima(assets.data().growth.as_ref(), c);
+                            member.refresh_maxima(assets.data().growth.as_ref(), c, now);
                         }
                     }
                     _ => {
