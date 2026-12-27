@@ -121,10 +121,19 @@ fn expedition_pays_for_recovery_once() {
     let before = gold(&app);
     let minutes = app.world().resource::<GameTime>().total_minutes();
     app.world_mut().resource_scope(|w, mut party: Mut<Party>| {
-        crate::game::actors::damage::wound(&mut party, &mut w.resource_mut::<ActiveSave>(), 0, 1, minutes);
+        let mut save = w.resource_mut::<ActiveSave>();
+        crate::game::actors::damage::wound(&mut party, &mut save, 0, 1, minutes);
+        // Sleep heals the first portrait but poison on another needs the temple.
+        let poison = 1 << 6;
+        party.members[2].conditions = poison;
+        save.party.characters[2].sync_conditions(poison, minutes);
     });
-    assert!(injured(&app, 0));
+    assert!(injured(&app, 0) && injured(&app, 2));
     prepare(&mut app);
+    assert_eq!(
+        app.world().resource::<ActiveSave>().party.characters[2].condition_mask(),
+        0
+    );
     let paid = gold(&app);
     assert!(paid < before);
     assert!(app.world().resource::<GameTime>().total_minutes() > minutes);
