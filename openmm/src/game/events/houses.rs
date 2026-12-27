@@ -388,23 +388,22 @@ pub(crate) fn handle(
                             continue;
                         }
                         state.game_vars.gold -= price;
-                        // Cure before calculating the healing ceiling so a sick
-                        // character is not restricted to the old, reduced maximum.
+                        // 0x49E08A clears afflictions before deriving full HP and SP.
+                        saved.clear_conditions();
                         if let Some((hp, sp)) = assets
                             .data()
                             .growth
                             .as_ref()
                             .and_then(|table| table.live_maxima(saved, 0, clock.total_minutes()))
                         {
-                            member.max_hp = hp.max(member.hp);
-                            member.max_sp = sp.max(member.sp);
+                            member.max_hp = hp;
+                            member.max_sp = sp;
                         }
-                        member.hp = member.max_hp.max(member.hp);
-                        member.sp = member.max_sp.max(member.sp);
+                        member.hp = member.max_hp;
+                        member.sp = member.max_sp;
                         member.conditions = 0;
                         saved.hp = member.hp.into();
                         saved.sp = member.sp.into();
-                        saved.clear_conditions();
                         house.services[index].label.clear();
                         reactions.write(Reaction::house(i, Cue::Heal));
                         status(label(Label::Healed));
@@ -520,9 +519,10 @@ pub(crate) fn handle(
                         saved.sp = i32::from(member.sp);
                         if !house.trained {
                             let minutes = training_minutes(clock.hour(), clock.minute());
-                            clock.advance_minutes(minutes);
+                            clock.advance_rested(minutes);
                             // Training and transport call 0x496180, which resets both hireling records.
                             save.party.reset_hire_actions();
+                            save.party.reset_fatigue();
                             house.trained = true;
                         }
                         house.services[index].label = training_label(member, entry, limit, &assets, &save);
@@ -559,8 +559,9 @@ pub(crate) fn handle(
                         state.game_vars.gold -= price;
                         play(HouseCue::Departure, &mut sfx);
                         let days = save.party.transport_days(&save.npcs, house_id, destination.days);
-                        clock.advance_minutes(u32::from(days) * 24 * 60);
+                        clock.advance_rested(u32::from(days) * 24 * 60);
                         save.party.reset_hire_actions();
+                        save.party.reset_fatigue();
                         // MM6 0x49d92f chooses the travel reaction before advancing time.
                         let cue = if house_id < openmm_data::assets::house_services::FIRST_BOAT {
                             Cue::Coach
@@ -1024,6 +1025,6 @@ mod service_tests;
 
 fn rest_at_inn(party: &mut Party, save: &mut ActiveSave, clock: &mut GameTime, assets: &GameAssets) {
     let until_dawn = openmm_data::save::rest::until_dawn(clock.hour(), clock.minute());
-    clock.advance_minutes(until_dawn + 4 * 60);
+    clock.advance_rested(until_dawn + 4 * 60);
     super::rest::restore(party, save, clock.total_minutes(), assets.data().growth.as_ref());
 }

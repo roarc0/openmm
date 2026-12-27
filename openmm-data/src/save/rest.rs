@@ -1,4 +1,5 @@
 //! Native camp, wait and inn rules.
+pub mod fatigue;
 use super::{SaveParty, character::SaveCharacter};
 use crate::{assets::portraits::Threat, dtile::Tileset};
 
@@ -73,18 +74,11 @@ impl SaveParty {
     /// 0x484d40 clears both sets of 16 spell effects and the days-awake byte.
     pub fn end_rest_buffs(&mut self) {
         self.raw[0x1c4..0x2c4].fill(0);
-        self.raw[0xfc] = 0;
+        self.reset_fatigue();
         for c in &mut self.characters {
             // 0x484d83 calls 0x484520 before recalculating HP and SP.
-            c.stat_bonuses.fill(0);
-            c.resistance_bonuses.fill(0);
-            c.raw[0x30..0x32].fill(0);
-            c.raw[0x34..0x36].fill(0);
-            // 0x484546..0x4845e4 also resets the secondary modifier
-            // groups and the temporary attack, damage and vital pairs.
-            c.raw[0x38..0x5c].fill(0);
-            c.raw[0x1268..0x137c].fill(0);
-            c.raw[0x1570..0x157c].fill(0);
+            c.clear_temporary_bonuses();
+            c.raw[0x1268..0x1368].fill(0);
         }
     }
 }

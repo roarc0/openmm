@@ -136,6 +136,11 @@ impl super::party::SaveParty {
 }
 
 impl SaveCharacter {
+    pub(crate) fn conditioned_base(base: i32, index: usize, conditions: u32) -> i32 {
+        let primary = super::character::primary_condition(conditions);
+        base * i32::from(CONDITION_PERCENT[index][primary]) / 100
+    }
+
     /// Apply both percentages to the base only, truncating between steps.
     /// Temporary and worn bonuses do not modify the stored base.
     pub fn current_attributes(
@@ -149,12 +154,11 @@ impl SaveCharacter {
         let year = crate::utils::time::date(now).0 as i32;
         let age = self.evt_bonus(V::AGE_BONUS, year).unwrap_or_default();
         let band = [50, 100, 150, 65535].partition_point(|&limit| age >= limit);
-        let primary = super::character::primary_condition(conditions);
         let gear = self.gear_bonuses();
         std::array::from_fn(|i| {
             let age_factor = AGE_PERCENT[i].get(band).copied().unwrap_or(100);
             let aged = i32::from(base[i]) * i32::from(age_factor) / 100;
-            let adjusted = aged * i32::from(CONDITION_PERCENT[i][primary]) / 100;
+            let adjusted = Self::conditioned_base(aged, i, conditions);
             let spell = self.personal(super::buffs::Personal::STATS[i], now).unwrap_or_default();
             adjusted
                 + i32::from(bonus[i])

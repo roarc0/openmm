@@ -1,5 +1,6 @@
 //! One rest session, advanced in six-minute presentation steps like 0x41d330.
 mod ambush;
+pub(crate) mod fatigue;
 use super::reactions::{Cue, Reaction};
 use crate::{
     assets::GameAssets,
@@ -21,11 +22,14 @@ use crate::{
     },
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
-use openmm_data::{assets::global_text::Label, save::rest};
+use openmm_data::{
+    assets::global_text::Label,
+    save::{party::defeat::ASLEEP, rest},
+};
 
 #[test]
 #[ignore = "uses installed rest screen and party template"]
-fn waits_do_not_spend_food_and_rest_cannot_double_charge() {
+fn short_wait_is_free_sleep_charges_once_and_long_waits_cause_weakness() {
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let save = ActiveSave::from_file(crate::game::save::slots::new_game_template()).unwrap();
     let mut party = Party::default();
@@ -48,7 +52,7 @@ fn waits_do_not_spend_food_and_rest_cannot_double_charge() {
         .add_message::<Command>()
         .add_message::<Reaction>()
         .add_message::<ScreenActions>()
-        .add_systems(Update, handle);
+        .add_systems(Update, (handle, fatigue::update).chain());
     app.world_mut().spawn((
         Player,
         Transform::default(),
@@ -70,12 +74,41 @@ fn waits_do_not_spend_food_and_rest_cannot_double_charge() {
     app.world_mut().write_message(Command::Heal);
     app.world_mut().write_message(Command::Heal);
     app.update();
+    assert!(
+        app.world()
+            .resource::<Party>()
+            .members
+            .iter()
+            .all(|m| m.conditions & ASLEEP != 0)
+    );
     app.world_mut().write_message(Command::Exit);
     app.update();
+    assert!(
+        app.world()
+            .resource::<Party>()
+            .members
+            .iter()
+            .all(|m| m.conditions & ASLEEP == 0)
+    );
     assert_eq!(app.world().resource::<GameTime>().total_minutes(), before + 485);
     assert_eq!(app.world().resource::<WorldState>().game_vars.food, 3);
     let member = &app.world().resource::<Party>().members[1];
     assert_eq!(member.hp, member.max_hp);
+    // Waiting through two more mornings without sleep incurs the daily ration.
+    for _ in 0..2 {
+        app.world_mut().write_message(Command::Dawn);
+        app.update();
+        app.world_mut().write_message(Command::Exit);
+        app.update();
+    }
+    assert_eq!(app.world().resource::<WorldState>().game_vars.food, 2);
+    assert!(
+        app.world()
+            .resource::<Party>()
+            .members
+            .iter()
+            .all(|m| m.conditions & 2 != 0)
+    );
 }
 
 const PANEL: &str = "ingame_menu_rest";
@@ -101,7 +134,7 @@ fn sleep_is_bounded_by_duration_and_independent_of_fps() {
         for _ in 0..fps {
             total += s.step(1. / fps as f64, false);
         }
-        assert_eq!(total, 96);
+        assert_eq!(total, 360);
         for _ in 0..(fps * 5) {
             total += s.step(1. / fps as f64, false);
         }
@@ -113,16 +146,17 @@ fn sleep_is_bounded_by_duration_and_independent_of_fps() {
         ..default()
     };
     assert_eq!(s.step(0., false), 0);
-    assert_eq!(s.step(0.0625, false), 6);
-    assert_eq!(s.step(0.0625, false), 1);
-    assert_eq!(s.step(0.0625, false), 0);
+    assert_eq!(s.step(1. / 60., false), 6);
+    assert_eq!(s.step(1. / 60., false), 1);
+    assert_eq!(s.step(1. / 60., false), 0);
 }
 impl Session {
     fn step(&mut self, delta: f64, finish: bool) -> u32 {
         if self.remaining == 0 {
             return 0;
         }
-        self.frames += delta * 16.;
+        // 0x41DE79 steps once per draw. Use a fixed 60 Hz presentation clock.
+        self.frames += delta * 60.;
         let frames = (self.frames + 1e-8).floor() as u32;
         self.frames -= f64::from(frames);
         let minutes = if finish {
@@ -231,6 +265,17 @@ pub(super) fn restore(
     }
 }
 
+fn set_sleeping(party: &mut Party, save: &mut ActiveSave, now: u64, sleeping: bool) {
+    for (m, c) in party.members.iter_mut().zip(&mut save.party.characters) {
+        if sleeping {
+            m.conditions |= ASLEEP;
+        } else {
+            m.conditions &= !ASLEEP;
+        }
+        c.sync_conditions(m.conditions, now);
+    }
+}
+
 pub(crate) fn handle(
     mut commands: MessageReader<Command>,
     mut session: Local<Session>,
@@ -249,6 +294,9 @@ pub(crate) fn handle(
 ) {
     let visible = layers.input_screen(PANEL).is_some();
     if !visible {
+        if session.sleeping {
+            set_sleeping(&mut party, &mut save, clock.total_minutes(), false);
+        }
         *session = Session::default();
     }
     if commands.is_empty() && session.remaining == 0 {
@@ -335,6 +383,14 @@ pub(crate) fn handle(
                 }
                 world.game_vars.food -= cost;
                 save.party.food = world.game_vars.food;
+                // 0x42C864 restores the party before advancing the sleep clock.
+                restore(
+                    &mut party,
+                    &mut save,
+                    clock.total_minutes(),
+                    assets.data().growth.as_ref(),
+                );
+                set_sleeping(&mut party, &mut save, clock.total_minutes(), true);
                 session.sleeping = true;
                 rest::HEAL_MINUTES
             }
@@ -349,16 +405,12 @@ pub(crate) fn handle(
             clock.advance_minutes(minutes);
         }
         if session.remaining == 0 {
+            set_sleeping(&mut party, &mut save, clock.total_minutes(), false);
             for c in &mut save.party.characters {
                 c.recovery_delay = 0;
             }
             if session.sleeping {
-                restore(
-                    &mut party,
-                    &mut save,
-                    clock.total_minutes(),
-                    assets.data().growth.as_ref(),
-                );
+                close = true;
                 session.sleeping = false;
             }
         }

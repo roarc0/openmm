@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::GameState;
 use crate::screens::PropertySource;
-use openmm_data::utils::time;
+use openmm_data::{save::rest::fatigue::next_check, utils::time};
 
 // ── Time scale ────────────────────────────────────────────────────────────────
 
@@ -28,6 +28,8 @@ pub struct GameTime {
     start_minute: u64,
     /// Explicit pause flag — set by console `time stop` / `time start`.
     paused: bool,
+    /// First unprocessed 03:00 crossing. Loading a clock never replays previous days.
+    pending_check: Option<u64>,
 }
 
 impl GameTime {
@@ -42,7 +44,39 @@ impl GameTime {
     }
 
     pub(crate) fn advance_minutes(&mut self, minutes: u32) {
+        self.advance_seconds(f64::from(minutes) * SECS_PER_GAME_MINUTE);
+    }
+
+    /// Paid journeys, training and inn rooms include sleep.
+    pub(crate) fn advance_rested(&mut self, minutes: u32) {
         self.elapsed_secs += f64::from(minutes) * SECS_PER_GAME_MINUTE;
+        self.pending_check = None;
+    }
+
+    fn advance_seconds(&mut self, seconds: f64) {
+        let before = self.total_minutes();
+        self.elapsed_secs = (self.elapsed_secs + seconds).max(-(self.start_minute as f64) * SECS_PER_GAME_MINUTE);
+        let after = self.total_minutes();
+        if after < before {
+            self.pending_check = None;
+        } else if after > before {
+            let at = next_check(before);
+            if at <= after {
+                self.pending_check.get_or_insert(at);
+            }
+        }
+    }
+
+    pub(crate) fn fatigue_due(&self) -> bool {
+        self.pending_check.is_some()
+    }
+
+    pub(crate) fn take_fatigue_checks(&mut self) -> impl Iterator<Item = u64> + use<> {
+        let end = self.total_minutes();
+        self.pending_check
+            .take()
+            .into_iter()
+            .flat_map(move |first| (first..=end).step_by(time::MINS_PER_DAY as usize))
     }
 
     /// Move within the current calendar day without changing pause state.
@@ -62,14 +96,14 @@ impl GameTime {
         self.start_minute =
             self.total_minutes() / time::MINS_PER_DAY * time::MINS_PER_DAY + hour * time::MINS_PER_HOUR + minute;
         self.elapsed_secs = 0.0;
+        self.pending_check = None;
         true
     }
 
     /// Adjust by signed in-game hours (console `time add <hours>`), stopping at the epoch.
     pub fn advance_hours(&mut self, hours: f32) {
         if hours.is_finite() {
-            let next = self.elapsed_secs + hours as f64 * 60.0 * SECS_PER_GAME_MINUTE;
-            self.elapsed_secs = next.max(-(self.start_minute as f64) * SECS_PER_GAME_MINUTE);
+            self.advance_seconds(hours as f64 * 60.0 * SECS_PER_GAME_MINUTE);
         }
     }
 
@@ -88,6 +122,7 @@ impl GameTime {
             elapsed_secs: (ticks % time::TICKS_PER_MINUTE) as f64 * SECS_PER_GAME_MINUTE
                 / time::TICKS_PER_MINUTE as f64,
             paused: false,
+            pending_check: None,
         }
     }
 
@@ -153,6 +188,7 @@ impl GameTime {
             start_minute: total_minutes,
             elapsed_secs: 0.0,
             paused: false,
+            pending_check: None,
         }
     }
 
@@ -206,6 +242,7 @@ impl Default for GameTime {
             elapsed_secs: 0.0,
             start_minute: 9 * time::MINS_PER_HOUR, // 9:00am
             paused: false,
+            pending_check: None,
         }
     }
 }
@@ -222,7 +259,13 @@ impl Plugin for GameTimePlugin {
                 advance_game_time
                     .run_if(crate::game::player::party::turns::simulation)
                     .run_if(in_state(GameState::Game)),
+                crate::game::events::rest::fatigue::update
+                    .after(advance_game_time)
+                    .after(crate::game::events::rest::handle)
+                    .after(crate::game::events::houses::handle)
+                    .run_if(in_state(GameState::Game)),
                 update_time_registry
+                    .after(crate::game::events::rest::handle)
                     .after(advance_game_time)
                     .run_if(in_state(GameState::Game)),
             ),
@@ -250,13 +293,30 @@ fn update_time_registry(
 /// the clock is explicitly paused via `GameTime::set_paused`.
 pub(crate) fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>) {
     if !game_time.paused {
-        game_time.elapsed_secs += time.delta_secs_f64();
+        game_time.advance_seconds(time.delta_secs_f64());
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fatigue_follows_elapsed_time_once_and_never_replays_a_loaded_clock() {
+        let mut clock = GameTime::from_calendar(1165, 0, 0, 2, 59);
+        clock.advance_seconds(1.99);
+        assert!(!clock.fatigue_due());
+        clock.advance_seconds(0.02);
+        assert!(clock.fatigue_due());
+        assert!(!GameTime::from_ticks(clock.ticks()).fatigue_due());
+        clock.advance_hours(48.);
+        assert_eq!(clock.take_fatigue_checks().collect::<Vec<_>>(), [180, 1620, 3060]);
+        assert!(!clock.fatigue_due());
+        clock.advance_rested(7 * 1440);
+        assert!(!clock.fatigue_due());
+        clock.advance_hours(-6.);
+        assert!(!clock.fatigue_due());
+    }
 
     #[test]
     fn native_real_time_preserves_half_minutes_and_calendar_jumps() {

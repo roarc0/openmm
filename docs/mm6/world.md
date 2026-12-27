@@ -27,7 +27,7 @@ Dump lines 18964–19002 use a remainder of 28 days and 12 months. The reference
 
 - [ ] Support short wait, hour, dawn, full rest and paid rooms. Distinguish time-only actions from healing sleep. Check dangerous surroundings, indoor restrictions, food required, terrain, hireling discounts and encounter chance. Test a zero-food party.
 - [ ] An interrupted rest needs elapsed time, sleep status, partially consumed resources, generated enemies, blocked controls restored and the appropriate time mode. Verify death during sleep and exhaustion after extended wakefulness.
-- [ ] Trace hunger and days without rest around dump lines 19046–19084. Track illness, weakness, insanity and death paths separately. Verify conditions that a rest cannot cure.
+- [x] Trace [hunger, weakness, insanity, death and temple cures](checks.md#sleep-deprivation-and-temple-healing) through ordinary time and accelerated waits. The saved counter advances at 03:00.
 - [ ] Full defeat must stop battle, resolve buffs, money, relocation, recovered HP/SP, conditions, time and the loss screen. The death path near lines 123543–123627 increments deaths, adds 0x276000 ticks (seven days), touches carried gold and party effects, and exits turn mode. Compare Guardian Angel, temple visits and normal recovery. Check bank funds, hirelings, party position and map persistence independently.
 
 ## Outdoor world
