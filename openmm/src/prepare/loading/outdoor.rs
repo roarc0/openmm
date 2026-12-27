@@ -11,13 +11,12 @@ use crate::{GameState, assets::GameAssets, game::map::CurrentMap, game::map::coo
 
 pub(super) fn step_build_terrain(progress: &mut LoadingProgress) {
     if let (Some(odm), Some(tile_table)) = (&progress.odm, &progress.tile_table) {
-        progress.terrain_mesh = Some(terrain_mesh(odm, tile_table));
+        progress.terrain_mesh = Some(terrain_mesh(OdmData::new(odm, tile_table)));
         progress.step = progress.step.next();
     }
 }
 
-pub(super) fn terrain_mesh(odm: &super::Odm, tile_table: &super::TileTable) -> Mesh {
-    let odm_data = OdmData::new(odm, tile_table);
+pub(super) fn terrain_mesh(odm_data: OdmData) -> Mesh {
     let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
     mesh.insert_indices(Indices::U32(odm_data.indices));
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, odm_data.positions);
@@ -153,6 +152,18 @@ pub(super) fn step_done(
     commands: &mut Commands,
     game_state: &mut NextState<GameState>,
 ) {
+    install(progress, game_assets, load_request, commands);
+    commands.remove_resource::<LoadingProgress>();
+    commands.remove_resource::<LoadRequest>();
+    game_state.set(GameState::Game);
+}
+
+pub(super) fn install(
+    progress: &mut LoadingProgress,
+    game_assets: &GameAssets,
+    load_request: &LoadRequest,
+    commands: &mut Commands,
+) {
     // Move all prepared data into PreparedWorld resource
     let odm = progress.odm.take();
     let terrain_mesh = progress.terrain_mesh.take();
@@ -203,9 +214,6 @@ pub(super) fn step_done(
             music_track: progress.music_track,
         });
         commands.insert_resource(CurrentMap(load_request.map_name.clone()));
-        commands.remove_resource::<LoadingProgress>();
-        commands.remove_resource::<LoadRequest>();
-        game_state.set(GameState::Game);
     }
 }
 

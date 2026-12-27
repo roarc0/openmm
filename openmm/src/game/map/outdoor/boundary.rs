@@ -11,6 +11,8 @@ pub const PLAY_WIDTH: f32 = openmm_data::odm::ODM_TILE_SCALE * openmm_data::odm:
 
 pub(super) fn check_map_boundary(
     mut commands: Commands,
+    grid: Option<Res<super::Continent>>,
+    cfg: Res<crate::system::config::GameConfig>,
     mut world_state: ResMut<crate::game::state::WorldState>,
     mut active_save: ResMut<crate::game::save::ActiveSave>,
     mut game_state: ResMut<NextState<GameState>>,
@@ -56,6 +58,11 @@ pub(super) fn check_map_boundary(
 
     info!("Map transition: {} → {}", world_state.map.name, new_odm);
 
+    if cfg.streaming() && grid.is_some_and(|grid| grid.contains(&new_odm)) {
+        let next = Vec3::new(new_x, pos.y, new_z);
+        commands.queue(move |world: &mut World| super::Continent::cross(world, new_odm, next, yaw));
+        return;
+    }
     // Update world state and save data for the new map
     world_state.map.name = openmm_data::utils::MapName::Outdoor(new_odm.clone());
     world_state.map.map_x = new_odm.x;

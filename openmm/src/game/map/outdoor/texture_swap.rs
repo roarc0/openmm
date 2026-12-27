@@ -8,6 +8,7 @@ use crate::assets::GameAssets;
 /// Marker on each outdoor BSP model sub-mesh entity — tracks which model and faces it represents.
 #[derive(Component)]
 pub struct BspSubMesh {
+    pub root: Entity,
     /// Index of the BSP model this sub-mesh belongs to (index into `PreparedWorld::models`).
     pub model_index: u32,
     /// Face indices (into the BSPModel::faces array) that contributed to this sub-mesh.
@@ -26,6 +27,7 @@ pub struct ApplyTextureOutdoors {
 
 /// Handle `ApplyTextureOutdoors` messages — swap the material on the matching BSP sub-mesh entity.
 pub(super) fn apply_texture_outdoors(
+    root: Res<super::continent::Root>,
     mut events: MessageReader<ApplyTextureOutdoors>,
     mut query: Query<(&mut BspSubMesh, &mut MeshMaterial3d<StandardMaterial>)>,
     mut images: ResMut<Assets<Image>>,
@@ -37,7 +39,7 @@ pub(super) fn apply_texture_outdoors(
     for ev in events.read() {
         let Some((mut sub, mut mat_handle)) = query
             .iter_mut()
-            .find(|(sub, _)| sub.model_index == ev.model && sub.face_indices.contains(&ev.facet))
+            .find(|(sub, _)| sub.root == root.0 && sub.model_index == ev.model && sub.face_indices.contains(&ev.facet))
         else {
             warn!(
                 "SetTextureOutdoors: no sub-mesh found for model={} facet={}",

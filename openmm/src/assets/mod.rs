@@ -4,10 +4,10 @@ use bevy::prelude::*;
 use openmm_data::Assets;
 
 /// Wraps Assets Hub with global game data loaded once at startup.
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub struct GameAssets {
     assets: std::sync::Arc<Assets>,
-    media: std::sync::RwLock<openmm_data::assets::MediaCache>,
+    media: std::sync::Arc<std::sync::RwLock<openmm_data::assets::MediaCache>>,
 }
 
 impl GameAssets {
@@ -15,12 +15,8 @@ impl GameAssets {
         let assets = Assets::new(&*path.to_string_lossy())?;
         Ok(Self {
             assets: assets.into(),
-            media: std::sync::RwLock::new(openmm_data::assets::MediaCache::new()),
+            media: std::sync::RwLock::new(openmm_data::assets::MediaCache::new()).into(),
         })
-    }
-
-    pub(crate) fn shared_assets(&self) -> std::sync::Arc<Assets> {
-        self.assets.clone()
     }
 
     pub fn assets(&self) -> &Assets {

@@ -1,0 +1,263 @@
+//! Resident outdoor scenes. The active map owns the normal gameplay resources.
+//! Parked scenes keep their terrain and buildings, but no live gameplay queries.
+use super::{OdmName, PLAY_WIDTH, lazy_spawn, spawn};
+use crate::{
+    assets::GameAssets,
+    game::{
+        actors::projectile::{DropItem, Flight},
+        events::{MapEvents, scripting},
+        interaction::{DecorationInfo, clickable::Faces},
+        map::{
+            CurrentMap,
+            collision::{BuildingColliders, TerrainHeightMap, WaterMap},
+            indoor::{OccluderFaces, effects},
+            model_textures::ModelTextures,
+        },
+        player::Player,
+        save::{ActiveSave, actors::snapshot_outgoing},
+        sound::music::PlayMusicEvent,
+        sprites::WorldEntity,
+        state::{GameTime, WorldState},
+    },
+    prepare::loading::{LoadRequest, PreparedWorld},
+    system::config::GameConfig,
+};
+use bevy::{
+    ecs::{entity_disabling::Disabled, system::RunSystemOnce},
+    prelude::*,
+};
+use openmm_data::utils::MapName;
+use std::collections::BTreeMap;
+
+#[derive(Resource)]
+pub(crate) struct Root(pub Entity);
+
+#[derive(Resource, Default)]
+pub(crate) struct Continent(BTreeMap<OdmName, Scene>);
+
+struct Scene {
+    root: Root,
+    prepared: PreparedWorld,
+    ground: TerrainHeightMap,
+    buildings: BuildingColliders,
+    water: WaterMap,
+    faces: Faces,
+    occluders: OccluderFaces,
+    textures: ModelTextures,
+    events: MapEvents,
+    sprites: Vec<Entity>,
+}
+
+fn position(world: &mut World, root: Entity, map: &OdmName, center: &OdmName) {
+    let x = map.x as i32 - center.x as i32;
+    let z = map.y as i32 - center.y as i32;
+    world.get_mut::<Transform>(root).unwrap().translation = Vec3::new(x as f32, 0., z as f32) * PLAY_WIDTH;
+    *world.get_mut::<Visibility>(root).unwrap() = if x.abs().max(z.abs()) <= 1 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+}
+
+/// Keep trees and other scenery visible without adding dormant triggers,
+/// collision, lights or monster slots to the active ECS queries.
+#[derive(Component)]
+struct Scenery(Entity);
+
+pub(super) fn prepare_scenery(world: &mut World) {
+    use crate::game::sprites::{Billboard, material::SpriteMaterial};
+    let root = world.resource::<Root>().0;
+    if world.get::<Scenery>(root).is_some() {
+        return;
+    }
+    let group = world
+        .spawn((ChildOf(root), Transform::default(), Visibility::Hidden))
+        .id();
+    world.entity_mut(root).insert(Scenery(group));
+    let objects: Vec<_> = world
+        .query::<(
+            &ChildOf,
+            &DecorationInfo,
+            &Transform,
+            &Mesh3d,
+            &MeshMaterial3d<SpriteMaterial>,
+        )>()
+        .iter(world)
+        .filter(|(parent, info, ..)| parent.parent() == root && !info.hidden)
+        .map(|(_, _, tf, mesh, material)| {
+            (
+                ChildOf(group),
+                *tf,
+                mesh.clone(),
+                material.clone(),
+                Billboard,
+                bevy::light::NotShadowReceiver,
+            )
+        })
+        .collect();
+    for object in objects {
+        world.spawn(object);
+    }
+}
+
+fn show_scenery(world: &mut World, visible: bool) {
+    let root = world.resource::<Root>().0;
+    if let Some(&Scenery(group)) = world.get::<Scenery>(root) {
+        *world.get_mut::<Visibility>(group).unwrap() = if visible {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
+impl Scene {
+    fn park(world: &mut World) -> Self {
+        show_scenery(world, true);
+        let mut sprites: Vec<_> = world
+            .query_filtered::<Entity, With<WorldEntity>>()
+            .iter(world)
+            .collect();
+        let lights: Vec<_> = sprites
+            .iter()
+            .filter_map(|&id| world.get::<Children>(id))
+            .flat_map(|children| children.iter())
+            .collect();
+        sprites.extend(lights);
+        for &id in &sprites {
+            world.entity_mut(id).insert(Disabled);
+        }
+        Self {
+            sprites,
+            root: world.remove_resource().unwrap(),
+            prepared: world.remove_resource().unwrap(),
+            ground: world.remove_resource().unwrap(),
+            buildings: world.remove_resource().unwrap(),
+            water: world.remove_resource().unwrap(),
+            faces: world.remove_resource().unwrap(),
+            occluders: world.remove_resource().unwrap_or_default(),
+            textures: world.remove_resource().unwrap(),
+            events: world.remove_resource().unwrap(),
+        }
+    }
+
+    fn activate(self, world: &mut World) {
+        for id in self.sprites {
+            if let Ok(mut e) = world.get_entity_mut(id) {
+                e.remove::<Disabled>();
+                if e.contains::<DecorationInfo>() {
+                    e.insert(scripting::decorations::Refresh);
+                }
+            }
+        }
+        world.insert_resource(self.root);
+        show_scenery(world, false);
+        world.insert_resource(self.prepared);
+        world.insert_resource(self.ground);
+        world.insert_resource(self.buildings);
+        world.insert_resource(self.water);
+        world.insert_resource(self.faces);
+        world.insert_resource(self.occluders);
+        world.insert_resource(self.textures);
+        world.insert_resource(self.events);
+        world.insert_resource(effects::Refresh);
+    }
+}
+
+impl Continent {
+    pub(super) fn contains(&self, key: &OdmName) -> bool {
+        self.0.contains_key(key)
+    }
+
+    pub(crate) fn stage(world: &mut World, key: OdmName, home: &OdmName) {
+        world.run_system_once(spawn::spawn_world).unwrap();
+        world.run_system_once(lazy_spawn::lazy_spawn).unwrap();
+        world.remove_resource::<CurrentMap>();
+        let mut scene = Scene::park(world);
+        position(world, scene.root.0, &key, home);
+        // Mesh and texture handles are owned by the render entities now.
+        scene.prepared.models = Vec::new();
+        info!("Outdoor staged {key}: {} sprites", scene.sprites.len());
+        world.init_resource::<Self>();
+        world.resource_mut::<Self>().0.insert(key, scene);
+    }
+
+    pub(super) fn cross(world: &mut World, key: OdmName, next: Vec3, yaw: f32) {
+        let start = std::time::Instant::now();
+        let source = world.resource::<CurrentMap>().0.clone();
+        let MapName::Outdoor(old) = &source else { return };
+        let destination = MapName::Outdoor(key.clone());
+        let Some(mut grid) = world.remove_resource::<Self>() else {
+            return;
+        };
+        let scene = grid.0.remove(&key).unwrap();
+        world.insert_resource(LoadRequest {
+            map_name: destination.clone(),
+            spawn_position: None,
+            spawn_yaw: None,
+        });
+        world.run_system_once(snapshot_outgoing).unwrap();
+        world.remove_resource::<LoadRequest>();
+        scripting::leave_outdoor(world);
+
+        // Summons and camps are reconstructed from the map's saved groups.
+        let transient: Vec<_> = world
+            .query_filtered::<Entity, Or<(With<Flight>, With<DropItem>, (With<WorldEntity>, Without<ChildOf>))>>()
+            .iter(world)
+            .collect();
+        for id in transient {
+            world.despawn(id);
+        }
+        grid.0.insert(old.clone(), Scene::park(world));
+        for (map, parked) in &grid.0 {
+            position(world, parked.root.0, map, &key);
+        }
+        position(world, scene.root.0, &key, &key);
+        let count = scene.sprites.len();
+        scene.activate(world);
+        world.insert_resource(grid);
+
+        let now = world.resource::<GameTime>().total_minutes();
+        let info = world
+            .resource::<GameAssets>()
+            .data()
+            .mapstats
+            .get(&destination.filename())
+            .map(|m| (m.name.clone(), m.respawn_days));
+        let mut save = world.resource_mut::<ActiveSave>();
+        save.spawn_position = next;
+        save.spawn_yaw = yaw;
+        save.update_map(&destination);
+        let refill = info
+            .as_ref()
+            .is_some_and(|(_, days)| save.enter_encounter_map(&destination, now, *days, true));
+        let mut ws = world.resource_mut::<WorldState>();
+        let flying = ws.game_vars.flying;
+        ws.game_vars.cross_map(&source, &destination);
+        ws.game_vars.flying = flying;
+        ws.map.name = destination.clone();
+        ws.map.display_name = info.map(|(s, _)| s);
+        ws.map.map_x = key.x;
+        ws.map.map_y = key.y;
+        ws.player.position = next;
+        ws.player.yaw = yaw;
+        world.insert_resource(CurrentMap(destination));
+        world
+            .query_filtered::<&mut Transform, With<Player>>()
+            .single_mut(world)
+            .unwrap()
+            .translation = next;
+        if refill {
+            world.run_system_once(lazy_spawn::refill).unwrap();
+        }
+        scripting::enter_outdoor(world);
+        world.write_message(PlayMusicEvent {
+            track: world.resource::<PreparedWorld>().music_track,
+            volume: world.resource::<GameConfig>().music_volume,
+        });
+        info!(
+            "Outdoor handoff {source} -> {key}: {count} sprites in {:?}",
+            start.elapsed()
+        );
+    }
+}

@@ -518,6 +518,10 @@ macro_rules! resolve {
 }
 
 impl GameConfig {
+    pub(crate) fn streaming(&self) -> bool {
+        self.profile == Profile::Modern && self.preload_outdoors
+    }
+
     /// Load config from file, then apply CLI overrides.
     /// If the config file doesn't exist, writes a default one.
     fn resolve_config_path(explicit: Option<PathBuf>) -> PathBuf {
@@ -989,4 +993,14 @@ fn outdoor_preload_is_opt_in_and_cli_wins() {
         Some(true)
     );
     assert!(!GameConfig::default().preload_outdoors);
+}
+
+#[test]
+fn outdoor_streaming_requires_modern_even_after_a_profile_switch() {
+    let mut cfg = GameConfig::default();
+    cfg.preload_outdoors = true;
+    for profile in [Profile::Classic, Profile::Modern, Profile::Custom] {
+        cfg.apply_profile(profile);
+        assert_eq!(cfg.streaming(), profile == Profile::Modern);
+    }
 }

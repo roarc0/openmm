@@ -55,6 +55,7 @@ pub(super) fn apply(
     mut commands: Commands,
     world: Res<WorldState>,
     mut faces: Query<(&Facet, &mut MeshMaterial3d<StandardMaterial>)>,
+    root: Option<Res<super::super::outdoor::continent::Root>>,
     mut outdoor: Query<(&super::super::outdoor::BspSubMesh, &mut Visibility)>,
     prepared: Option<Res<PreparedIndoorWorld>>,
     game: Res<GameAssets>,
@@ -69,6 +70,9 @@ pub(super) fn apply(
     };
     if world.map.name.is_outdoor() {
         for (mesh, mut vis) in &mut outdoor {
+            if root.as_ref().is_some_and(|r| r.0 != mesh.root) {
+                continue;
+            }
             let model = mesh.model_index as i32;
             let bits = state.outdoor.get(&(model, -1)).or_else(|| {
                 mesh.face_indices

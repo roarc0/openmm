@@ -1,7 +1,8 @@
 //! Outdoor map (ODM) plugin: terrain, BSP buildings, decorations, NPCs and monsters.
 //!
 //! Submodules carve the work into single-responsibility files:
-//! - [`boundary`]: detect player crossing the play-area edge and queue the next map.
+//! - [`boundary`]: detect crossings and choose a resident handoff or a regular load.
+//! - [`continent`]: keep nearby terrain visible and isolate dormant gameplay.
 //! - [`spawn`]: one-shot world spawning at `OnEnter(Game)` (terrain + BSP + spawn queues).
 //! - [`lazy_spawn`]: per-frame, time-budgeted spawning of decorations / NPCs / monsters.
 //! - [`spawn_actors`]: NPC and monster entity spawning.
@@ -13,6 +14,8 @@ use crate::GameState;
 use crate::game::map::is_outdoor;
 
 mod boundary;
+pub(crate) mod continent;
+pub(crate) use continent::Continent;
 mod bsp;
 pub mod bsp_water;
 mod lazy_spawn;
@@ -36,17 +39,33 @@ impl Plugin for OdmPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SpawnProgress>()
             .add_message::<ApplyTextureOutdoors>()
+            .add_systems(
+                PreUpdate,
+                boundary::check_map_boundary
+                    .run_if(in_state(GameState::Game))
+                    .run_if(crate::game::ui::is_world_mode)
+                    .run_if(is_outdoor),
+            )
             .add_systems(OnEnter(GameState::Game), spawn::spawn_world.run_if(is_outdoor))
             .add_systems(
                 Update,
-                (
-                    lazy_spawn::lazy_spawn,
-                    boundary::check_map_boundary,
-                    texture_swap::apply_texture_outdoors,
-                )
+                (lazy_spawn::lazy_spawn, texture_swap::apply_texture_outdoors)
                     .run_if(in_state(GameState::Game))
                     .run_if(crate::game::ui::is_world_mode)
                     .run_if(is_outdoor),
             );
     }
+}
+
+#[cfg(test)]
+pub(crate) fn cross_for_test(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce;
+    world.run_system_once(boundary::check_map_boundary).unwrap();
+}
+
+#[cfg(test)]
+pub(crate) fn spawn_for_test(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce;
+    world.run_system_once(spawn::spawn_world).unwrap();
+    world.run_system_once(lazy_spawn::lazy_spawn).unwrap();
 }

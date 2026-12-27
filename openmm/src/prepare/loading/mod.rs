@@ -3,7 +3,7 @@ mod helpers;
 pub(crate) use helpers::indoor_material;
 mod indoor;
 mod outdoor;
-mod prefetch;
+pub(crate) mod prefetch;
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -26,30 +26,24 @@ pub struct LoadingPlugin;
 
 impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<prefetch::OutdoorCache>()
-            .add_systems(
-                Update,
-                prefetch::update
-                    .run_if(in_state(GameState::Game))
-                    .after(crate::game::player::PlayerInputSet),
+        app.add_systems(
+            OnEnter(GameState::Loading),
+            (
+                crate::game::save::actors::snapshot_outgoing,
+                despawn_all::<crate::game::InGame>,
+                loading_setup,
             )
-            .add_systems(
-                OnEnter(GameState::Loading),
-                (
-                    crate::game::save::actors::snapshot_outgoing,
-                    despawn_all::<crate::game::InGame>,
-                    loading_setup,
-                )
-                    .chain(),
-            )
-            .add_systems(Update, loading_step.run_if(in_state(GameState::Loading)))
-            .add_systems(OnExit(GameState::Loading), cleanup_loading_step);
+                .chain(),
+        )
+        .add_systems(Update, loading_step.run_if(in_state(GameState::Loading)))
+        .add_systems(OnExit(GameState::Loading), cleanup_loading_step);
     }
 }
 
 fn cleanup_loading_step(mut commands: Commands) {
     commands.remove_resource::<LoadingStep>();
     commands.remove_resource::<LoadingTimeline>();
+    commands.remove_resource::<prefetch::GridLoad>();
 }
 
 /// Requested map to load. Insert this resource before transitioning to Loading state.
@@ -64,8 +58,9 @@ pub struct LoadRequest {
 }
 
 /// Tracks which step of the loading pipeline we're on.
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub(crate) struct LoadingProgress {
+    grid: Option<(usize, usize)>,
     pub(crate) step: LoadingStep,
     pub(crate) odm: Option<Arc<Odm>>,
     pub(crate) tile_table: Option<Arc<TileTable>>,
@@ -172,7 +167,7 @@ fn loading_setup(
     load_request: Option<Res<LoadRequest>>,
     mut active_save: ResMut<crate::game::save::ActiveSave>,
     cfg: Res<GameConfig>,
-    mut cache: ResMut<prefetch::OutdoorCache>,
+
     mut world_state: ResMut<crate::game::state::WorldState>,
     mut party: ResMut<crate::game::player::party::Party>,
     mut game_time: ResMut<crate::game::state::GameTime>,
@@ -239,29 +234,14 @@ fn loading_setup(
         world_state.map.map_x = odm.x;
         world_state.map.map_y = odm.y;
     }
-    let (cached, terrain_mesh) = cache.destination(&cfg, &map_name);
-    commands.insert_resource(LoadingProgress {
-        step: LoadingStep::ParseMap,
-        odm: cached.as_ref().map(|c| c.map.clone()),
-        tile_table: cached.as_ref().map(|c| c.tiles.clone()),
-
-        terrain_mesh,
-        terrain_texture: None,
-        water_mask: None,
-        water_texture: None,
-        models: None,
-        decorations: None,
-        resolved_actors: None,
-        resolved_monsters: None,
-        start_points: None,
-        sprite_cache: None,
-        dec_sprite_cache: None,
-        water_cells: None,
-        terrain_lookup: None,
-        music_track: 0,
-        blv: None,
-        preload_queue: None,
-    });
+    commands.remove_resource::<prefetch::GridLoad>();
+    commands.remove_resource::<crate::game::map::outdoor::Continent>();
+    if cfg.streaming()
+        && let MapName::Outdoor(home) = &map_name
+    {
+        commands.insert_resource(prefetch::GridLoad::start(home, &assets, &active_save, &world_state));
+    }
+    commands.insert_resource(LoadingProgress::default());
 
     // Keep the load request around as context (preserve spawn position from MoveToMap)
     commands.insert_resource(LoadRequest {
@@ -323,11 +303,14 @@ impl LoadingProgress {
                 completed += (queue.sprite_idx + queue.billboard_idx) as f32 / total as f32;
             }
         }
-        completed / stages
+        let fraction = completed / stages;
+        self.grid
+            .map_or(fraction, |(done, total)| (done as f32 + fraction) / total as f32)
     }
 }
 
 pub(crate) fn loading_step(
+    mut grid: Option<ResMut<prefetch::GridLoad>>,
     time: Res<Time<Real>>,
     mut timeline: Option<ResMut<LoadingTimeline>>,
     mut progress: ResMut<LoadingProgress>,
@@ -348,6 +331,11 @@ pub(crate) fn loading_step(
         .as_mut()
         .is_none_or(|t| t.advance(progress.fraction(), time.delta_secs()));
 
+    if let Some(grid) = grid.as_deref_mut()
+        && !grid.advance(&mut progress, &game_assets, &mut commands, &mut game_state)
+    {
+        return;
+    }
     match progress.step {
         LoadingStep::ParseMap => {
             step_parse_map(
@@ -435,31 +423,32 @@ fn step_parse_map(
         }
         return;
     }
-    if progress.odm.is_none() {
-        match prefetch::MapData::load(game_assets.assets(), &map_name) {
-            Ok(data) => {
-                progress.odm = Some(data.map);
-                progress.tile_table = Some(data.tiles);
-            }
-            Err(e) => {
-                error!("Failed to load {map_name}: {e}");
-                commands.remove_resource::<LoadRequest>();
-                game_state.set(GameState::Menu);
-                return;
-            }
+    match Odm::load(game_assets.assets(), &map_name).and_then(|map| {
+        let tiles = map.tile_table(game_assets.assets())?;
+        Ok((map, tiles))
+    }) {
+        Ok((map, tiles)) => {
+            progress.odm = Some(Arc::new(map));
+            progress.tile_table = Some(Arc::new(tiles));
+        }
+        Err(e) => {
+            error!("Failed to load {map_name}: {e}");
+            commands.remove_resource::<LoadRequest>();
+            game_state.set(GameState::Menu);
+            return;
         }
     }
+    water_data(progress, game_assets);
+    progress.step = LoadingStep::BuildTerrain;
+}
+
+fn water_data(progress: &mut LoadingProgress, game_assets: &GameAssets) {
     if let Some(odm) = &progress.odm
         && let Ok(dtile) = Dtile::load(game_assets.assets())
     {
         progress.water_cells = Some(odm.tile_map.iter().map(|&idx| dtile.is_deep_water_tile(idx)).collect());
         progress.terrain_lookup = Some(openmm_data::terrain::TerrainLookup::new(&dtile, odm.tile_data));
     }
-    progress.step = if progress.terrain_mesh.is_some() {
-        LoadingStep::BuildAtlas
-    } else {
-        LoadingStep::BuildTerrain
-    };
 }
 
 fn step_build_models(
@@ -496,7 +485,13 @@ fn step_preload_sprites(
 
     // First frame: build the preload queue from map-specific data
     if progress.preload_queue.is_none() {
-        build_preload_queue(progress, game_assets, load_request, world_state, active_save);
+        build_preload_queue(
+            progress,
+            game_assets,
+            load_request,
+            world_state.and_then(|ws| active_save.legacy_deaths(&load_request.map_name, ws)),
+            active_save,
+        );
     }
 
     // Resolve music track (cheap, do once)
@@ -608,14 +603,13 @@ fn build_preload_queue(
     progress: &mut LoadingProgress,
     game_assets: &GameAssets,
     load_request: &LoadRequest,
-    world_state: Option<&crate::game::state::WorldState>,
+    snapshot: Option<openmm_data::assets::provider::actors::MapStateSnapshot>,
     active_save: &crate::game::save::ActiveSave,
 ) {
     let mut sprite_roots: Vec<(String, u8, u16)> = Vec::new();
     let mut seen = std::collections::HashSet::new();
 
     let map_key = load_request.map_name.to_string();
-    let snapshot = world_state.and_then(|ws| active_save.legacy_deaths(&load_request.map_name, ws));
 
     // Try loading DDM/DLV from save file first (preserves killed monster state),
     // fall back to LOD archives for maps not yet visited.
