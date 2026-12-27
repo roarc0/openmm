@@ -225,8 +225,9 @@ pub(crate) struct Site<'w, 's> {
     buildings: Option<Res<'w, BuildingColliders>>,
     settings: Res<'w, PlayerSettings>,
     player: Query<'w, 's, (&'static Transform, &'static PlayerPhysics), With<Player>>,
-    sounds: Option<MessageWriter<'w, crate::game::sound::effects::PlayUiSoundEvent>>,
+    sounds: crate::game::sound::effects::Feedback<'w>,
     enemies: CampActors<'w, 's>,
+    occupied: Query<'w, 's, (), With<Actor>>,
 }
 impl Site<'_, '_> {
     fn cost(&self, flying: bool) -> Result<i32, Label> {
@@ -402,10 +403,14 @@ pub(crate) fn handle(
                     continue;
                 }
                 if let Some(camp) = site.roll_camp(&assets, &world, &clock) {
-                    ambush::interrupt(camp, &mut party, &mut save, &mut clock, world.map.name.filename());
-                    if let Some(out) = site.sounds.as_mut() {
-                        out.write(crate::game::sound::effects::PlayUiSoundEvent { sound_id: 227 });
-                    }
+                    ambush::interrupt(
+                        camp,
+                        &mut party,
+                        &mut save,
+                        &mut clock,
+                        world.map.name.filename(),
+                        &mut site.sounds,
+                    );
                     ui.footer
                         .set_status(text(Label::RestAmbush), 2., time.elapsed_secs_f64());
                     actions.write(ScreenActions {

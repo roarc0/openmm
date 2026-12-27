@@ -1,5 +1,7 @@
 //! Monster sprite resolution — maps DSFT group names to sprite file roots.
 pub mod hive;
+#[cfg(test)]
+mod pack_tests;
 mod rolls;
 
 use crate::Assets;
@@ -78,6 +80,28 @@ pub struct Monsters {
     entries: Vec<Monster>,
 }
 
+/// 0x455B24 rejects the entire group at 500, including placed actors.
+pub fn pack_fits(occupied: usize, count: usize) -> bool {
+    occupied.saturating_add(count) < 500
+}
+
+/// Inputs for one map generation. Existing snapshots address monsters by slot.
+#[derive(Clone, Copy, Default)]
+pub struct SpawnPlan {
+    pub seed: Option<u32>,
+    pub placed: usize,
+    pub legacy_slots: bool,
+}
+
+impl From<Option<u32>> for SpawnPlan {
+    fn from(seed: Option<u32>) -> Self {
+        Self {
+            seed,
+            ..Default::default()
+        }
+    }
+}
+
 /// Minimal spawn-point interface shared by ODM and BLV.
 pub struct SpawnPointRef {
     pub position: [i32; 3],
@@ -100,7 +124,7 @@ impl Monsters {
         assets: &Assets,
         map_name: &str,
         game_data: &GameData,
-        seed: Option<u32>,
+        plan: impl Into<SpawnPlan>,
     ) -> Result<Self, Box<dyn Error>> {
         let odm = crate::assets::odm::Odm::load(assets, map_name)?;
         let spawn_points: Vec<SpawnPointRef> = odm
@@ -113,7 +137,7 @@ impl Monsters {
                 monster_index: sp.monster_index,
             })
             .collect();
-        Self::from_spawn_points(&spawn_points, map_name, game_data, assets, seed)
+        Self::from_spawn_points(&spawn_points, map_name, game_data, assets, plan)
     }
 
     /// Resolve monster spawns for an indoor (BLV) map from its spawn points.
@@ -131,7 +155,7 @@ impl Monsters {
         map_name: &str,
         game_data: &GameData,
         assets: &Assets,
-        seed: Option<u32>,
+        plan: impl Into<SpawnPlan>,
     ) -> Result<Self, Box<dyn Error>> {
         let spawn_points: Vec<SpawnPointRef> = blv_spawn_points
             .iter()
@@ -142,7 +166,7 @@ impl Monsters {
                 monster_index: sp.monster_index,
             })
             .collect();
-        Self::from_spawn_points(&spawn_points, map_name, game_data, assets, seed)
+        Self::from_spawn_points(&spawn_points, map_name, game_data, assets, plan)
     }
 
     fn from_spawn_points(
@@ -150,7 +174,7 @@ impl Monsters {
         map_name: &str,
         game_data: &GameData,
         assets: &Assets,
-        seed: Option<u32>,
+        plan: impl Into<SpawnPlan>,
     ) -> Result<Self, Box<dyn Error>> {
         let map_name_lower = map_name.to_lowercase();
         let cfg = game_data
@@ -158,12 +182,17 @@ impl Monsters {
             .get(&map_name_lower)
             .ok_or("map not found in mapstats")?;
 
-        let mut entries = Vec::new();
-        let mut stream = seed.map(rolls::Rolls);
-        let radius = if map_name_lower.ends_with(".blv") { 64 } else { 128 };
+        let plan = plan.into();
+        let mut entries: Vec<Monster> = Vec::new();
+        // Reuse the first resolved member of each pool and tier. DSFT and
+        // monster statistics are identical for the rest of that tier.
+        let mut templates = [[None::<usize>; 3]; 3];
+        let mut stream = plan.seed.map(rolls::Rolls);
+        let indoor = map_name_lower.ends_with(".blv");
+        let radius = if indoor { 64 } else { 128 };
         for sp in spawn_points {
-            // Skip item/treasure spawns (spawn_type=2); only process monsters (spawn_type=3).
-            if sp.spawn_type != 3 {
+            // 0x455487 (BLV) and 0x469E98 (ODM) use different item markers.
+            if (indoor && sp.spawn_type != 3) || (!indoor && sp.spawn_type == 0) {
                 continue;
             }
 
@@ -186,6 +215,10 @@ impl Monsters {
                     |rng| rng.count(min, max),
                 )
             };
+            // 0x455B24 rejects the entire pack before drawing variants or angles.
+            if !plan.legacy_slots && !pack_fits(plan.placed.saturating_add(entries.len()), group_size) {
+                continue;
+            }
             for g in 0..group_size {
                 let variant = if forced_variant != 0 {
                     forced_variant
@@ -194,78 +227,66 @@ impl Monsters {
                         || (legacy.wrapping_add((g as u32).wrapping_mul(2654435761)) % 100) as u8,
                         rolls::Rolls::percent,
                     );
-                    if stream.is_some() {
+                    if stream.is_some() || !plan.legacy_slots {
                         cfg.spawn_variant(slot, roll)
                     } else {
                         cfg.variant_from_roll(slot, roll)
                     }
                 };
-                let Some(desc) = game_data.monlist.find_by_name(mon_name, variant) else {
+                // Older saves rolled a tier but skipped the angle and actor
+                // for unresolved earth sprites. Preserve later slots until refill.
+                if plan.legacy_slots && mon_name.eq_ignore_ascii_case("ElemEarth") {
+                    continue;
+                }
+                let template = &mut templates[slot][usize::from(variant - 1)];
+                if let Some(i) = *template {
+                    entries.push(Monster {
+                        spawn_position: sp.position,
+                        spawn_radius: if stream.is_some() { radius } else { sp.radius },
+                        spawn_angle: stream.as_mut().map(rolls::Rolls::angle),
+                        group_index: g,
+                        radius: sp.radius.max(300),
+                        ..entries[i].clone()
+                    });
+                    continue;
+                }
+                let Some((id, desc)) = game_data.monlist.indexed_by_name(mon_name, variant) else {
                     continue;
                 };
 
-                // Per-variant name from monsters.txt takes priority over the mapstats base name.
-                // e.g. PeasantM2 A="Apprentice Mage", B="Journeyman Mage", C="Mage".
-                let display_name = game_data
-                    .monsters
-                    .display_name(mon_name, variant)
-                    .unwrap_or(mapstats_display);
-
-                let st_group = &desc.sprite_names[0];
-                let wa_group = &desc.sprite_names[1];
-                let at_group = &desc.sprite_names[2];
-                let Some((st_root, palette_id)) = resolve_sprite_group(st_group, &game_data.dsft, assets) else {
-                    log::warn!(
-                        "Monster '{}' standing sprite '{}' not found in DSFT — skipping",
-                        mon_name,
-                        st_group
-                    );
+                // MM6 0x455C79 joins DMONLIST to MONSTERS.TXT by row.
+                // Some names differ between tables (DragonCaveA and DragonCave A).
+                let Some(entry) = resolve_entry(id, game_data, assets) else {
                     continue;
                 };
-                let wa_root = resolve_sprite_group(wa_group, &game_data.dsft, assets)
-                    .map(|(n, _)| n)
-                    .unwrap_or_else(|| st_root.clone());
-                // sprite_names[2] and [5] are DSFT group name, not sprite file roots.
-                // Must resolve through DSFT to get the actual LOD file root.
-                let at_root = resolve_sprite_group(at_group, &game_data.dsft, assets)
-                    .map(|(n, _)| n)
-                    .unwrap_or_else(|| at_group.to_lowercase());
-                let dy_group = &desc.sprite_names[5];
-                let dying_root = resolve_sprite_group(dy_group, &game_data.dsft, assets)
-                    .map(|(n, _)| n)
-                    .unwrap_or_else(|| dy_group.to_lowercase());
-                let stats = game_data.monsters.get(mon_name, variant);
-                let hp = stats.map(|s| s.hp).unwrap_or(1);
-                let aggro_range = stats.map(|s| s.aggro_range()).unwrap_or(2560.0);
-                let recovery_secs = stats.map(|s| s.recovery_secs()).unwrap_or(2.0);
-                let can_fly = stats.map(|s| s.can_fly).unwrap_or(false);
-                let ai_type = stats.map(|s| s.ai_type.clone()).unwrap_or_default();
-
+                let stats = game_data.monsters.by_monlist_id(id);
+                let display_name = stats.map_or(mapstats_display, |s| s.display_name.as_str());
+                *template = Some(entries.len());
                 entries.push(Monster {
                     name: display_name.to_string(),
                     spawn_position: sp.position,
                     spawn_radius: if stream.is_some() { radius } else { sp.radius },
                     spawn_angle: stream.as_mut().map(rolls::Rolls::angle),
                     group_index: g,
-                    standing_sprite: st_root,
-                    walking_sprite: wa_root,
-                    attacking_sprite: at_root,
-                    dying_sprite: dying_root,
-                    palette_id: palette_id as u16,
+                    standing_sprite: entry.standing_sprite,
+                    walking_sprite: entry.walking_sprite,
+                    attacking_sprite: entry.attacking_sprite,
+                    dying_sprite: entry.dying_sprite,
+                    palette_id: entry.palette_id,
                     variant,
                     height: desc.height,
                     move_speed: stats.map_or(desc.move_speed, |s| s.speed),
-                    combat: stats.map(|s| s.combat()).unwrap_or_default(),
+                    combat: entry.combat,
                     hostile: stats.is_some_and(|s| s.hostile_type != 0),
                     radius: sp.radius.max(300),
                     body_radius: desc.radius,
                     sound_ids: desc.sound_ids,
                     to_hit_radius: desc.to_hit_radius,
-                    hp,
-                    can_fly,
-                    ai_type,
-                    aggro_range,
-                    recovery_secs,
+                    hp: entry.max_hp.unwrap_or(1),
+                    can_fly: entry.can_fly,
+                    ai_type: entry.ai_type,
+                    aggro_range: entry.aggro_range,
+                    recovery_secs: entry.recovery_secs,
                 });
             }
         }
@@ -372,6 +393,10 @@ pub fn resolve_sprite_group(
                     || assets.get_bytes(&test).is_ok()
                 {
                     return Some((root.to_lowercase(), frame.palette_id));
+                }
+                // A single directional frame has no animation letter (ertST0..4).
+                if assets.lod_contains("sprites", &format!("{}0", sprite_name.to_ascii_lowercase())) {
+                    return Some((sprite_name.to_ascii_lowercase(), frame.palette_id));
                 }
                 // Single-frame sprite: the DSFT sprite_name IS the file name with no
                 // frame/direction suffix (e.g. "arc1diq"). Test it directly.

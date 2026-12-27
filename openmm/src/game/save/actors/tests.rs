@@ -89,7 +89,7 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     restored.aggro_range = 1024.;
     let mut pos = Vec3::ZERO;
     let mut mode = MonsterAiMode::Wander;
-    snapshots[&Origin::Placed(5)].restore(&mut restored, &mut pos, &mut mode);
+    snapshots[&Origin::Placed(5)].restore(&mut restored, &mut pos, &mut mode, 0);
     assert_eq!((restored.hp, restored.max_hp, restored.group_id), (31, 1000, 6));
     assert!(restored.at_full_hostility());
     assert_ne!(restored.attributes & STAND_GROUND, 0);
@@ -148,12 +148,19 @@ fn encounter_refills_use_elapsed_days_and_preserve_quest_slots() {
             .map(|id| (id, row.clone()))
             .collect(),
     );
+    assert!(!save.spawn_plan(&map, 0).legacy_slots);
+    // Previous checkpoints have generated slots but no complete_packs field.
+    save.session
+        .refills
+        .insert(map.filename(), ron::from_str("(day:1,generation:0)").unwrap());
+    assert!(save.spawn_plan(&map, 0).legacy_slots);
     assert!(!save.enter_encounter_map(&map, deadline - 1, interval, true));
     save.session = ron::from_str(&ron::to_string(&save.session).unwrap()).unwrap();
     assert!(!save.enter_encounter_map(&map, deadline, interval, false));
     assert_eq!(seed, save.spawn_seed(&map));
     assert!(save.enter_encounter_map(&map, deadline, interval, true));
     assert_ne!(seed, save.spawn_seed(&map));
+    assert!(!save.spawn_plan(&map, 0).legacy_slots);
     assert!(!save.enter_encounter_map(&map, deadline + 1, interval, true));
     let slots = save.actors_on(&map).unwrap();
     assert!(!slots.contains_key(&Origin::Generated(0)));
@@ -267,4 +274,20 @@ fn imported_chest_and_actor_share_one_native_delta() {
     expected.sort_unstable();
     assert_eq!(found, expected);
     assert!(std::fs::read(path).unwrap() == original);
+}
+
+#[test]
+fn native_pack_old_lizard_snapshots_keep_deaths_and_real_damage() {
+    for (hp, max, expected) in [(1, 1, 280), (0, 1, 0), (1, 280, 1)] {
+        let mut old = monster();
+        old.hp = hp;
+        old.max_hp = max;
+        let row = Snapshot::capture(&old, Vec3::ZERO, MonsterAiMode::Wander);
+        let mut actual = monster();
+        actual.max_hp = 280;
+        let mut pos = Vec3::ZERO;
+        let mut mode = MonsterAiMode::Wander;
+        row.restore(&mut actual, &mut pos, &mut mode, 31);
+        assert_eq!((actual.hp, actual.max_hp), (expected, 280));
+    }
 }

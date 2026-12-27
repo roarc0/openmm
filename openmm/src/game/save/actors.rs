@@ -50,9 +50,22 @@ pub(super) type LiveActors<'w, 's> = Query<
 pub(super) struct Refill {
     day: u64,
     pub(super) generation: u32,
+    #[serde(default)]
+    complete_packs: bool,
 }
 
 impl ActiveSave {
+    pub(crate) fn spawn_plan(&self, map: &MapName, placed: usize) -> openmm_data::provider::monster::SpawnPlan {
+        let key = map.filename();
+        let legacy_slots = !self.session.refills.get(&key).is_some_and(|r| r.complete_packs)
+            && self.session.actors.has_generated(&key);
+        openmm_data::provider::monster::SpawnPlan {
+            seed: self.spawn_seed(map),
+            placed,
+            legacy_slots,
+        }
+    }
+
     pub(crate) fn camps(&self, map: &str) -> &[openmm_data::assets::provider::monster::Ambush] {
         self.session.ambushes.get(map).map_or(&[], Vec::as_slice)
     }
@@ -62,21 +75,20 @@ impl ActiveSave {
     /// 0x48BEBE and 0x46DAC1 compare elapsed whole days with the
     /// MapStats interval. Ordinary visits do not move the deadline.
     pub(crate) fn enter_encounter_map(&mut self, map: &MapName, minutes: u64, interval: u16, crossing: bool) -> bool {
-        if !self.session.fresh_maps {
-            return false;
-        }
         let key = map.filename();
         let day = minutes / 1440 + 1;
         let refill = self.session.refills.entry(key.clone()).or_default();
         if refill.day == 0 {
+            refill.complete_packs = !self.session.actors.has_generated(&key);
             refill.day = day;
             return false;
         }
-        if !crossing || day.saturating_sub(refill.day) < u64::from(interval) {
+        if !self.session.fresh_maps || !crossing || day.saturating_sub(refill.day) < u64::from(interval) {
             return false;
         }
         refill.day = day;
         self.session.ambushes.remove(&key);
+        refill.complete_packs = true;
         refill.generation = refill.generation.wrapping_add(1);
         // Keep placed quest actors, EVT summons, doors and quest progress.
         if let Some(rows) = self.session.actors.0.get_mut(&key) {
@@ -120,6 +132,12 @@ impl ActiveSave {
 }
 
 impl History {
+    fn has_generated(&self, key: &str) -> bool {
+        self.0
+            .get(key)
+            .is_some_and(|rows| rows.keys().any(|id| matches!(id, Origin::Generated(_))))
+    }
+
     /// Earlier fresh campaigns recorded BLV encounters as Placed, before
     /// DLV actors occupied those slots. Native saves already use DLV slots.
     pub(super) fn migrate_blv_slots(&mut self) {
@@ -265,7 +283,7 @@ impl Snapshot {
         }
     }
 
-    pub(crate) fn restore(&self, actor: &mut Actor, pos: &mut Vec3, mode: &mut MonsterAiMode) {
+    pub(crate) fn restore(&self, actor: &mut Actor, pos: &mut Vec3, mode: &mut MonsterAiMode, monster_id: u16) {
         let Self {
             removed: _,
             pending_loot,
@@ -304,10 +322,15 @@ impl Snapshot {
             return;
         }
         *pos = Vec3::from_array(*position);
-        actor.hp = *hp;
+        // Older generated cave lizards used a passive, one-HP fallback.
+        // Keep corpses dead and preserve damage on valid snapshots.
+        let missing_profile = matches!(monster_id, 31..=33) && *max_hp == 1 && actor.max_hp > 1;
+        if !missing_profile {
+            actor.max_hp = *max_hp;
+        }
+        actor.hp = if missing_profile && *hp > 0 { actor.max_hp } else { *hp };
         actor.pending_loot = *pending_loot;
         actor.credited = *credited || *hp == 0;
-        actor.max_hp = *max_hp;
         actor.initial_position = Vec3::from_array(*home);
         actor.guarding_position = Vec3::from_array(*guard);
         actor.wander_target = Vec3::from_array(*target);
@@ -316,7 +339,9 @@ impl Snapshot {
         if *stand_ground {
             actor.attributes |= STAND_GROUND;
         }
-        if *alerted && *hostile {
+        if missing_profile {
+            actor.set_hostile(true);
+        } else if *alerted && *hostile {
             actor.alert();
         } else {
             actor.set_hostile(*hostile);

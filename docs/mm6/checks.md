@@ -218,6 +218,16 @@ At 0x440FC4 and 0x441DC3 the game stamps individual conditions with the current 
 
 **Oracle.** `oracle_crystals_and_cube_reward_survive_reordering_and_reload` runs the installed panel scripts in two orders, leaves for OUTC2 mid-puzzle, checks the restored lights and socket flags, then completes G76 and checks G77/78. Four installations and the Control Cube pay a combined 900,000 XP per member. The test supplies the items and light entities. Dungeon acquisition and a visual comparison are separate checks.
 
+## Monster packs
+
+MM6.exe 0x455487 sends type 3 indoor points to 0x455910. The outdoor loop at 0x469E98 selects nonzero types. Indices 1–3 roll an inclusive group size for the corresponding MapStats slot. Indices 4–12 select one fixed A, B or C member unless an event supplies a count. At 0x455B24 the game skips an entire group that would reach 500 actors, before rolling its members. Existing placed actors count toward this threshold. Camp and event checks use loaded actors and include pending summons from the same script. Exact timing of the limit during streaming remains unverified.
+
+New Sorpigal has 22 random goblin groups of 3–5 plus eight fixed Kings, or 74–118 generated goblins. The difficulty-one row at 0x4C0388 gives each random member 90% Goblin (green, level 4, 13 HP), 8% Goblin Shaman (blue, level 6, 21 HP), and 2% Goblin King (red, level 10, 40 HP). Goblinwatch has 16 random goblin points on difficulty two, with 70/20/10 odds. Other families use the same draws with their own map slots.
+
+The lookup at 0x455C47–0x455C84 uses the DMONLIST row. MONSTERS.TXT spells DragonCaveA as DragonCave A. Rows 31–33 give Fire, Lightning and Thunder Lizards 280, 400 and 540 HP. Earth elemental rows 52–54 use directional standing images ertST0 through ertST4. Older checkpoints retain their generated indices until refill. Living lizards with the former one-HP maximum regain their proper profile. Dead ones stay dead.
+
+Run both library suites with filter `native_pack` and `-- --include-ignored`. With synthetic state 224 restarted on each of 67 installed maps, 342 placed records and 2,615 monster points yield 8,391 generated actors including non-hostile groups. The audit checks group size, forced tiers, identity, stats, and standing sprite lookup. The renderer test compares all five directions against the archive palettes for nine variants. The totals describe this test stream. A matching live MM6 clock seed and global draw order have not been established.
+
 ## Monster decisions and initiative
 
 These are static MM6.exe checks and OpenMM regressions. A paired run with matching random state is still pending.
@@ -336,6 +346,8 @@ Sleep clears weakness, sleep, fear, drunkenness and unconsciousness. Poison and 
 Run the library tests with installed data and filters `fatigue`, `rest`, `paused_physical_attack` and `temple_treats` using `-- --include-ignored`. In a windowed New Sorpigal check, waiting from 02:50 through the second check made all four members weak and consumed one ration. A subsequent camp showed the sleeping portraits and returned to the world at 13:00. Original wall-clock timing and random sequences have not been compared side by side.
 
 ## Interrupted camps
+
+After a successful ambush, MM6.exe posts Encounter! at 0x42C814 and plays DSounds ID 227 (0xE3, encounter) at 0x42C831. The rest panel binds RestAmbush to that name. Run `interrupted_camp_wakes_one_member_and_replays_its_group` with installed data and ignored tests enabled to verify one UI sound event and non-silent decoded samples from Audio.snd. The test injects an encounter and does not require an audio device.
 
 MM6.exe 0x42C71F–0x42C83B and 0x454BD0 guide the encounter rolls, placement and wake-up. The New Sorpigal regression checks one awake member and group replay. Interrupted rest advances 60–65 minutes without healing or spending food. Placement uses engine collision and terrain checks. Exact sector matching and live parity remain unverified.
 

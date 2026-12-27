@@ -74,8 +74,8 @@ fn goblin_a_resolves_standing_sprite() {
         return;
     };
     let gd = game_data(&assets);
-    let entry = resolve_entry(0, &gd, &assets);
-    assert!(entry.is_some(), "GoblinA (monlist_id=0) should resolve");
+    let entry = resolve_entry(75, &gd, &assets);
+    assert!(entry.is_some(), "GoblinA (monlist_id=75) should resolve");
     let entry = entry.unwrap();
     assert!(!entry.standing_sprite.is_empty(), "standing sprite should not be empty");
     assert!(!entry.walking_sprite.is_empty(), "walking sprite should not be empty");

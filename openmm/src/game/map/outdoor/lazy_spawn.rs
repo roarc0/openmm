@@ -221,16 +221,18 @@ pub(super) fn refill(
     actors: Query<(Entity, &crate::game::save::actors::Origin)>,
     mut progress: ResMut<SpawnProgress>,
 ) {
+    use crate::game::save::actors::Origin;
+    let placed = actors.iter().filter(|(_, o)| matches!(o, Origin::Placed(_))).count();
     let Ok(monsters) = openmm_data::assets::Monsters::load_seeded(
         game.assets(),
         &current.0.to_string(),
         game.data(),
-        save.spawn_seed(&current.0),
+        save.spawn_plan(&current.0, placed),
     ) else {
         return;
     };
     for (id, origin) in &actors {
-        if matches!(origin, crate::game::save::actors::Origin::Generated(_)) {
+        if matches!(origin, Origin::Generated(_)) {
             commands.entity(id).despawn();
         }
     }
