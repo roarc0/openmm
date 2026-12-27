@@ -102,8 +102,8 @@ impl Attack {
         match self.id {
             9 | 22 | 43 => !indoor,
             10 | 84 => indoor,
-            87 => !indoor && (6..20).contains(&hour),
-            96 => !indoor && !(5..21).contains(&hour),
+            // 0x42333a and 0x4297b7 test the same hour interval in opposite directions.
+            87 | 96 => !indoor && ((5..21).contains(&hour) == (self.id == 87)),
             _ => true,
         }
     }
@@ -195,5 +195,18 @@ impl Attack {
         } else {
             0
         }
+    }
+}
+
+#[test]
+fn outdoor_rays_switch_at_dawn_and_nightfall() {
+    let sun = Attack::new(87, 5, 0).unwrap();
+    let moon = Attack::new(96, 5, 0).unwrap();
+    for hour in 0..24 {
+        let day = (5..=20).contains(&hour);
+        assert_eq!(sun.allowed(false, hour), day);
+        assert_eq!(moon.allowed(false, hour), !day);
+        assert!(!sun.allowed(true, hour));
+        assert!(!moon.allowed(true, hour));
     }
 }
