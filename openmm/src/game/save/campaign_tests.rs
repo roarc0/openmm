@@ -29,6 +29,10 @@ fn visit(app: &mut App, filename: &str) {
     let world = &mut *app.world_mut().resource_mut::<WorldState>();
     world.game_vars.cross_map(&world.map.name, &destination);
     world.map.name = destination;
+    arrive(app, filename);
+}
+
+fn arrive(app: &mut App, filename: &str) {
     reload(app);
     app.world_mut().resource_scope(|w, assets: Mut<GameAssets>| {
         load_map_events(&mut w.commands(), &assets, filename.split_once('.').unwrap().0);

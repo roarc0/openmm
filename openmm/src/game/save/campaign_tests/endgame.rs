@@ -1,5 +1,5 @@
-//! Keep one party from Quick Start through victory. Map travel and boss defeat are
-//! injected at the event boundary. The installed scripts own quest progress.
+//! Keep one party from Quick Start through victory. Later map visits and
+//! carrier deaths are scripted. The party fights both bosses at close range.
 use super::super::{
     actors::{LiveActors, Origin},
     goblinwatch::take_from_chest,
@@ -7,7 +7,7 @@ use super::super::{
 use super::*;
 use crate::game::{
     actors::{KillActorEvent, combat::monster_die_system, loot::Corpses},
-    events::{chest, hive::Boss},
+    events::chest,
     map::indoor::{IndoorLight, monster_params},
     spawn::{SpawnCtx, actor::spawn_actor},
     ui::Ending,
@@ -242,12 +242,9 @@ fn finish_campaign(mut app: App) {
     awards::earn(&mut app);
     recover_evidence(&mut app);
     restore_oracle(&mut app);
+    ancient_weapons(&mut app);
     obtain_ritual(&mut app);
-    let mut app = hive::enter(app);
-    for boss in [Boss::Reactor, Boss::Queen] {
-        hive::kill(&mut app, boss);
-        reload(&mut app);
-    }
+    let mut app = hive::battle(app);
     map_event(&mut app, 60);
     assert_eq!(
         app.world().resource::<UiState>().mode,
@@ -270,6 +267,66 @@ fn finish_campaign(mut app: App) {
     println!(
         "Victory after {} checkpoint reloads",
         app.world().resource::<Checkpoints>().0.len()
+    );
+}
+
+fn ancient_weapons(app: &mut App) {
+    use crate::game::events::{casting, gear};
+    use crate::screens::runtime::ScreenActions;
+    use crate::{
+        game::{
+            events::houses::{self, HouseAction},
+            ui::HouseProfile,
+        },
+        prepare::loading::LoadRequest,
+    };
+    use openmm_data::save::inventory::equipment::{Location, Slot};
+    let source = app.world().resource::<WorldState>().map.name.clone();
+    assert_eq!(source.filename(), "oracle.blv");
+    app.world_mut().remove_resource::<NpcProfile>();
+    map_event(app, 3);
+    assert_eq!(app.world().resource::<HouseProfile>().id, 170);
+    app.add_message::<HouseAction>();
+    let w = app.world_mut();
+    w.write_message(HouseAction::Choose(0));
+    w.run_system_once(houses::handle).unwrap();
+    w.run_system_once(process_events).unwrap();
+    let destination = w.remove_resource::<LoadRequest>().expect("Oracle exit").map_name;
+    assert_eq!(destination.filename(), "sci-fi.blv");
+    assert_eq!(
+        w.resource::<ActiveSave>().spawn_position,
+        Vec3::new(-9280., 196., -4160.)
+    );
+    w.resource_mut::<WorldState>()
+        .game_vars
+        .cross_map(&source, &destination);
+    arrive(app, &destination.filename());
+    map_event(app, 61);
+    reload(app);
+    assert!(app.world().resource::<WorldState>().game_vars.has_qbit(276));
+    app.add_message::<gear::Command>()
+        .add_message::<casting::Command>()
+        .add_message::<ScreenActions>();
+    let w = app.world_mut();
+    let member = 3;
+    w.resource_mut::<Party>().active = member;
+    take_from_chest(w, 31, 2, 64);
+    let character = &w.resource::<ActiveSave>().party.characters[member];
+    assert!(character.skills[7] > 0);
+    let cell = (0..openmm_data::save::character::SaveCharacter::PACK_CELLS)
+        .find(|&cell| character.pack_item(cell).is_some_and(|item| item.id == 64))
+        .unwrap();
+    w.write_message(gear::Command {
+        member,
+        from: Location::Pack(cell),
+        id: 64,
+        destination: gear::Destination::Use(Some(Slot::MainHand)),
+    });
+    w.run_system_once(gear::handle).unwrap();
+    reload(app);
+    assert_eq!(
+        app.world().resource::<ActiveSave>().party.characters[member].equipped(Slot::MainHand),
+        Some(64)
     );
 }
 

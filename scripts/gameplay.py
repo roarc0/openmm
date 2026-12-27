@@ -65,6 +65,10 @@ ROUTES = {
     ],
     "combat": [
         "goblinwatch_ambush_survives_combat_and_checkpoint",
+        "pursuit_waits_for_head_clearance_under_lifting_doors",
+        "paused_physical_attack_respects_recovery_and_processes_lethal_hit",
+        "outdoor_ridge_stops_targeting_and_blasts_at_the_projectile_surface",
+        "blast_range_includes_party_extent_but_stops_at_cover",
         "casting_validates_mana_recovery_and_target_before_charging",
         "moon_ray_rolls_once_for_visible_monsters_and_healing",
         "surplus_food_spends_mana_and_recovery_with_failure_feedback",
@@ -81,6 +85,7 @@ ROUTES = {
     ],
     "town": [
         "native_services_use_the_live_world_and_existing_transition_queue",
+        "oracle_exit_requires_the_live_cube_quest_and_uses_the_control_center_spawn",
         "changing_pupil_refreshes_an_open_lesson_before_acceptance",
         "guild_hides_known_and_forbidden_skills_and_rechecks_after_payment",
         "shop_rejections_leave_backpack_and_gold_unchanged",

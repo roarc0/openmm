@@ -11,9 +11,13 @@ use crate::game::{
 use openmm_data::{blv::Blv, dlv::Dlv};
 
 pub(super) fn enter(mut app: App) -> App {
-    visit(&mut app, "hive.blv");
     app.add_message::<KillActorEvent>()
         .add_systems(PostUpdate, monster_die_system);
+    spawn_bosses(app)
+}
+
+fn spawn_bosses(mut app: App) -> App {
+    visit(&mut app, "hive.blv");
     let game = app.world().resource::<GameAssets>();
     let blv = Blv::load(game.assets(), "hive.blv").unwrap();
     let dlv = Dlv::new(game.assets(), "hive.blv", blv.door_count, blv.doors_data_size).unwrap();
@@ -138,4 +142,74 @@ fn hive_missing_ritual_loses_at_reactor_or_exit() {
         let v = &app.world().resource::<WorldState>().game_vars;
         assert!(!v.has_qbit(180) && !v.has_qbit(237));
     }
+}
+
+/// Stage the party within striking distance. Use the normal attack, recovery,
+/// death and reward systems. The focused tests above inject duplicate deaths
+/// to check idempotence separately.
+pub(super) fn battle(app: App) -> App {
+    use crate::game::{
+        actors::{Actor, combat::ActorCombatPlugin},
+        player::party::turns::{self, Round},
+        save::actors::LiveActors,
+    };
+    use crate::screens::runtime::{ScreenActions, ScreenLayers};
+    use bevy::ecs::system::RunSystemOnce;
+
+    let mut app = spawn_bosses(app);
+    crate::game::actors::projectile::party_flights(&mut app);
+    app.add_plugins(ActorCombatPlugin)
+        .insert_resource(State::new(GameState::Game))
+        .init_resource::<crate::system::config::GameConfig>()
+        .init_resource::<Round>()
+        .add_message::<turns::Command>()
+        .add_message::<ScreenActions>()
+        .add_systems(Update, turns::update);
+    let w = app.world_mut();
+    w.insert_resource(ScreenLayers::default());
+    w.resource_mut::<UiState>().mode = UiMode::World;
+    let player = w.spawn((Player, Transform::default())).id();
+    for (pos, mut global) in w
+        .query_filtered::<(&Transform, &mut GlobalTransform), With<Actor>>()
+        .iter_mut(w)
+    {
+        *global = GlobalTransform::from(*pos);
+    }
+    for boss in [Boss::Reactor, Boss::Queen] {
+        let w = app.world_mut();
+        let (target, _, pos) = w
+            .query::<(Entity, &Boss, &Transform)>()
+            .iter(w)
+            .find(|(_, b, _)| **b == boss)
+            .unwrap();
+        let at = pos.translation;
+        let height = w.resource::<PlayerSettings>().eye_height;
+        let actor = w.get::<Actor>(target).unwrap();
+        let eye = at + Vec3::new(0., height - actor.sprite_half_height, actor.collision_radius + 80.);
+        *w.get_mut::<Transform>(player).unwrap() = Transform::from_translation(eye).looking_at(at, Vec3::Y);
+        let before = w.resource::<Party>().members.each_ref().map(|m| m.experience);
+        for _ in 0..10000 {
+            let w = app.world_mut();
+            if w.get::<Actor>(target).unwrap().hp == 0 {
+                break;
+            }
+            w.resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_millis(250));
+            w.write_message(turns::Command::Attack(Some(target)));
+            app.update();
+        }
+        let w = app.world_mut();
+        assert_eq!(w.get::<Actor>(target).unwrap().hp, 0, "boss survived");
+        w.run_system_once(
+            |mut save: ResMut<ActiveSave>, world: Res<WorldState>, actors: LiveActors| {
+                save.session.actors.record(&world.map.name, &actors);
+            },
+        )
+        .unwrap();
+        reload(&mut app);
+        let party = app.world().resource::<Party>();
+        assert!(party.members.iter().zip(before).any(|(m, xp)| m.experience > xp));
+    }
+    app.world_mut().remove_resource::<State<GameState>>();
+    app
 }

@@ -440,7 +440,12 @@ pub(super) fn take_from_chest(w: &mut World, event: u16, chest_id: u8, expected:
         item,
     });
     w.run_system_once(chest::handle).unwrap();
-    assert!(owns(w, expected));
+    assert!(
+        owns(w, expected),
+        "failed to take {expected} from chest {chest_id} on {} ({:?})",
+        w.resource::<WorldState>().map.name.filename(),
+        w.resource::<UiState>().mode
+    );
 }
 
 fn coach(w: &mut World, event: u16, destination: &str) -> i32 {
