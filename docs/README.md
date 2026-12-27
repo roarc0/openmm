@@ -119,7 +119,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### VI mechanics
 
-- [Quest state, campaign and endings](mm6/campaign.md)
+- [Quest state, campaign and endings](mm6/campaign.md) · [Native services and story triggers](mm6/campaign.md#native-services-and-story-triggers)
 - [Combat, monster AI and spellcasting](mm6/combat.md)
 - [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair)
 - [Event execution and compatibility defects](mm6/events.md)

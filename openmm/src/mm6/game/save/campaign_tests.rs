@@ -938,3 +938,76 @@ fn fountain_sparkles_only_on_the_drinker() {
     assert_eq!(app.world().resource::<UiState>().footer.text(), "Refreshing!");
     assert!(app.world().resource::<Messages<PortraitEffect>>().is_empty());
 }
+
+#[test]
+#[ignore = "uses installed MM6 global events"]
+fn sleep_dispatches_nicolai_departure_once() {
+    let mut app = campaign();
+    let w = app.world_mut();
+    w.resource_mut::<UiState>().mode = UiMode::World;
+    w.resource_mut::<ActiveSave>()
+        .npcs
+        .iter_mut()
+        .find(|npc| npc.id == 13)
+        .unwrap()
+        .hired = true;
+    w.resource_mut::<WorldState>().game_vars.set_qbit(90);
+    w.resource_mut::<GameTime>().advance_minutes(5);
+    app.update();
+    assert!(app.world().resource::<WorldState>().game_vars.has_qbit(90));
+    app.world_mut().resource_mut::<GameTime>().finish_sleep();
+    app.update();
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert!(!vars.has_qbit(90) && vars.has_qbit(95));
+    assert!(
+        !app.world()
+            .resource::<ActiveSave>()
+            .npcs
+            .iter()
+            .find(|npc| npc.id == 13)
+            .unwrap()
+            .hired
+    );
+    app.world_mut().resource_mut::<WorldState>().game_vars.clear_qbit(95);
+    app.update();
+    assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(95));
+}
+
+#[test]
+#[ignore = "uses installed MM6 house records"]
+fn throne_entry_serves_a_sentence_at_the_reputation_boundary() {
+    use crate::mm6::game::ui::HouseProfile;
+    let mut app = campaign();
+    let w = app.world_mut();
+    let now = w.resource::<GameTime>().total_minutes();
+    let hour = w.resource::<GameTime>().hour();
+    let id = *w
+        .resource::<MapEvents>()
+        .houses
+        .as_ref()
+        .unwrap()
+        .houses
+        .iter()
+        .find(|(_, h)| (18..=23).contains(&h.picture_id) && h.open_at(hour))
+        .unwrap()
+        .0;
+    for (rep, destination) in [(-999, id), (-1000, 167)] {
+        let w = app.world_mut();
+        w.resource_mut::<UiState>().mode = UiMode::World;
+        w.resource_mut::<WorldState>().game_vars.reputation = rep;
+        w.resource_mut::<EventQueue>()
+            .push_single(openmm_data::evt::GameEvent::SpeakInHouse { house_id: id });
+        app.update();
+        assert_eq!(app.world().resource::<HouseProfile>().id, destination);
+    }
+    assert_eq!(app.world().resource::<GameTime>().total_minutes() - now, 336 * 1440);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.reputation, 0);
+    assert!(
+        app.world()
+            .resource::<ActiveSave>()
+            .party
+            .characters
+            .iter()
+            .all(|c| c.has_award(83))
+    );
+}
