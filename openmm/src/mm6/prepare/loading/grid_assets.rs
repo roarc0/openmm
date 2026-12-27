@@ -4,12 +4,14 @@ use crate::mm6::game::{
     spawn::decoration,
     sprites::{loading as sprites, material::SpriteMaterial},
 };
+use crate::shared::model_textures::ModelTextures;
 use crate::shared::{terrain_mips, textures, water};
 use std::collections::HashMap;
 
 pub(crate) struct Textures {
     pub mips: Option<Image>,
-    pub models: HashMap<String, (Image, Image)>,
+    models: Vec<(String, (Image, Image))>,
+    pub uploaded: ModelTextures,
 }
 
 impl Textures {
@@ -34,12 +36,29 @@ impl Textures {
                 });
             }
         }
-        Self { mips, models }
+        Self {
+            mips,
+            models: models.into_iter().collect(),
+            uploaded: ModelTextures::new(cfg),
+        }
+    }
+
+    // Each bitmap has a native and a filtered version. Spread background
+    // uploads across frames instead of sending a whole town with its meshes.
+    pub(crate) fn upload(&mut self, images: &mut Assets<Image>, cfg: &GameConfig, limit: usize) -> bool {
+        for _ in 0..limit {
+            let Some((name, (native, filtered))) = self.models.pop() else {
+                break;
+            };
+            self.uploaded.warm(images, cfg, name, native, filtered);
+        }
+        self.models.is_empty()
     }
 }
 
 #[derive(Default)]
 pub(super) struct Sprites {
+    reused: sprites::SpriteGroups,
     remaining: Vec<AssetId<SpriteMaterial>>,
     handles: HashMap<AssetId<SpriteMaterial>, Handle<SpriteMaterial>>,
     images: Assets<Image>,
@@ -131,6 +150,19 @@ impl Sprites {
         s
     }
 
+    // A worker's handles can have the same indices as live assets. Keep reused
+    // groups separate until every worker-local handle has been translated.
+    pub(super) fn reuse(&mut self, shared: &sprites::SpriteGroups) {
+        let mut skip = std::collections::HashSet::new();
+        self.cache.groups.retain(|key, (frames, ..)| {
+            let Some(group) = shared.get(key) else { return true };
+            skip.extend(frames.iter().flatten().map(Handle::id));
+            self.reused.insert(key.clone(), group.clone());
+            false
+        });
+        self.remaining.retain(|id| !skip.contains(id));
+    }
+
     pub(super) fn upload(
         &mut self,
         images: &mut Assets<Image>,
@@ -149,7 +181,12 @@ impl Sprites {
         self.remaining.is_empty()
     }
 
-    pub(super) fn publish(mut self, p: &mut LoadingProgress, meshes: &mut Assets<Mesh>) {
+    pub(super) fn publish(
+        mut self,
+        p: &mut LoadingProgress,
+        meshes: &mut Assets<Mesh>,
+        shared: &mut sprites::SpriteGroups,
+    ) {
         let mut remap = |h: &mut Handle<SpriteMaterial>| {
             if *h != Handle::default() {
                 *h = self.handles[&h.id()].clone();
@@ -160,7 +197,72 @@ impl Sprites {
             remap(mat);
             *mesh = meshes.add(self.meshes.remove(mesh.id()).unwrap());
         }
+        shared.extend(self.cache.groups.clone());
+        self.cache.groups.extend(self.reused);
         p.sprite_cache = Some(self.cache);
         p.dec_sprite_cache = Some(self.statics);
     }
+}
+
+#[test]
+fn shared_groups_preserve_live_handles_and_distinct_lighting() {
+    fn worker(lights: &[bool]) -> Sprites {
+        let mut s = Sprites::default();
+        for &lit in lights {
+            let (material, mask) = sprites::sprite_to_material_with_mask(
+                image::RgbaImage::new(1, 1),
+                &mut s.images,
+                &mut s.materials,
+                lit,
+            );
+            s.cache.groups.insert(
+                ("actor".into(), lit),
+                (
+                    vec![std::array::from_fn(|_| material.clone())],
+                    vec![std::array::from_fn(|_| mask.clone())],
+                    1.,
+                    1.,
+                ),
+            );
+        }
+        s.remaining = s.materials.ids().collect();
+        s
+    }
+    let mut shared = sprites::SpriteGroups::default();
+    let mut images = Assets::default();
+    let mut materials = Assets::default();
+    let mut meshes = Assets::default();
+    let mut progress = LoadingProgress::default();
+    let mut first = worker(&[false]);
+    assert!(first.upload(&mut images, &mut materials, 1));
+    first.publish(&mut progress, &mut meshes, &mut shared);
+    let key = ("actor".into(), false);
+    let original = shared[&key].0[0][0].clone();
+    let mut next = worker(&[false, true]);
+    next.reuse(&shared);
+    assert!(next.upload(&mut images, &mut materials, 1));
+    next.publish(&mut progress, &mut meshes, &mut shared);
+    let groups = progress.sprite_cache.unwrap().groups;
+    assert_eq!(groups[&key].0[0][0], original);
+    assert_ne!(groups[&("actor".into(), true)].0[0][0], original);
+    assert_eq!((images.len(), materials.len()), (2, 2));
+}
+
+#[test]
+fn background_model_upload_respects_pair_budget() {
+    let cfg = GameConfig::default();
+    let mut textures = Textures {
+        mips: None,
+        models: (0..3)
+            .map(|i| (i.to_string(), (Image::default(), Image::default())))
+            .collect(),
+        uploaded: ModelTextures::new(&cfg),
+    };
+    let mut images = Assets::default();
+    assert!(!textures.upload(&mut images, &cfg, 2));
+    assert_eq!(images.len(), 4);
+    assert!(textures.upload(&mut images, &cfg, 2));
+    assert_eq!(images.len(), 6);
+    assert!(textures.upload(&mut images, &cfg, usize::MAX));
+    assert_eq!(images.len(), 6);
 }

@@ -54,7 +54,7 @@ fn round_trip(home: OdmName, profile: Profile) {
         &save,
         &ws,
         &cfg,
-        [home.clone(), north.clone(), distant.clone()].into_iter(),
+        [home.clone(), north.clone(), distant.clone(), distant.go_west().unwrap()].into_iter(),
     );
     let w = app.world_mut();
     w.insert_resource(State::new(GameState::Loading));
@@ -93,6 +93,7 @@ fn round_trip(home: OdmName, profile: Profile) {
     assert_eq!(grid.total, 2);
     assert!(grid.startup.is_none());
     assert_eq!(grid.prepared.load(Ordering::Relaxed), grid.total * (UNITS_PER_MAP - 1));
+    assert_eq!(grid.pending.len(), 2);
     assert!(grid.pending.contains_key(&distant));
     assert!(grid.jobs.is_empty());
     w.insert_resource(State::new(GameState::Game));
@@ -163,6 +164,9 @@ fn round_trip(home: OdmName, profile: Profile) {
     while w.contains_resource::<GridLoad>() {
         assert!(start.elapsed().as_secs() < 120);
         background(w);
+        if let Some(grid) = w.get_resource::<GridLoad>() {
+            assert!(grid.jobs.len() <= 1);
+        }
         assert_eq!(w.resource_ref::<CurrentMap>().last_changed(), map_tick);
         assert_eq!(w.resource_ref::<MapEvents>().added(), evt_tick);
         assert_eq!(event_count(w), north_events);

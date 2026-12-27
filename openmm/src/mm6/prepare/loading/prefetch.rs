@@ -117,6 +117,7 @@ pub(crate) struct GridLoad {
     home: OdmName,
     save: Arc<ActiveSave>,
     total: usize,
+    shared: crate::mm6::game::sprites::loading::SpriteGroups,
     prepared: Arc<AtomicUsize>,
     startup: Option<bevy::tasks::TaskPool>,
 }
@@ -161,6 +162,7 @@ impl GridLoad {
             pending: default(),
             save: Arc::new(save.clone()),
             total: 0,
+            shared: default(),
             prepared: default(),
             startup: (workers > 0).then(|| {
                 bevy::tasks::TaskPoolBuilder::new()
@@ -273,8 +275,9 @@ impl GridLoad {
         let (key, task) = self.jobs.remove(i).unwrap();
         match block_on(task) {
             Ok((mut p, mut sprites)) => {
+                sprites.reuse(&self.shared);
                 sprites.upload(images, materials, usize::MAX);
-                sprites.publish(&mut p, meshes);
+                sprites.publish(&mut p, meshes, &mut self.shared);
                 if key == self.home {
                     self.startup.take();
                     *progress = p;
@@ -313,8 +316,10 @@ pub(super) fn background(world: &mut World) {
     let mut grid = world.remove_resource::<GridLoad>().unwrap();
     let assets = world.resource::<GameAssets>();
     let cfg = world.resource::<GameConfig>();
-    while grid.jobs.len() < 2 {
-        let Some(key) = grid
+    // Decode one map ahead while the previous one uploads. A second queued
+    // result keeps another map's pixels, meshes and sprite masks resident.
+    if grid.jobs.is_empty()
+        && let Some(key) = grid
             .pending
             .keys()
             .min_by_key(|k| {
@@ -324,9 +329,7 @@ pub(super) fn background(world: &mut World) {
                 )
             })
             .cloned()
-        else {
-            break;
-        };
+    {
         let work = grid.pending.remove(&key).unwrap();
         grid.submit(key, work, assets, cfg);
     }
@@ -334,10 +337,15 @@ pub(super) fn background(world: &mut World) {
         grid.building = Continent::resume(world, part);
     } else if let Some((key, mut p, mut sprites)) = grid.uploading.take() {
         let done = world.resource_scope(|world, mut images: Mut<Assets<Image>>| {
-            sprites.upload(&mut images, &mut world.resource_mut::<Assets<SpriteMaterial>>(), 32)
+            if !sprites.upload(&mut images, &mut world.resource_mut::<Assets<SpriteMaterial>>(), 32) {
+                return false;
+            }
+            p.textures
+                .as_mut()
+                .is_none_or(|t| t.upload(&mut images, world.resource::<GameConfig>(), 16))
         });
         if done {
-            sprites.publish(&mut p, &mut world.resource_mut::<Assets<Mesh>>());
+            sprites.publish(&mut p, &mut world.resource_mut::<Assets<Mesh>>(), &mut grid.shared);
             grid.building = stage(world, key, p);
         } else {
             grid.uploading = Some((key, p, sprites));
@@ -345,7 +353,10 @@ pub(super) fn background(world: &mut World) {
     } else if let Some(i) = grid.jobs.iter().position(|(_, job)| job.is_finished()) {
         let (key, task) = grid.jobs.remove(i).unwrap();
         match block_on(task) {
-            Ok((p, sprites)) => grid.uploading = Some((key, p, sprites)),
+            Ok((p, mut sprites)) => {
+                sprites.reuse(&grid.shared);
+                grid.uploading = Some((key, p, sprites));
+            }
             Err(e) => warn!("Could not prepare {key}: {e}"),
         }
     }

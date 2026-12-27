@@ -85,13 +85,13 @@ pub fn spawn_terrain(
     terrain_entity.id()
 }
 
-/// Builds clone'd terrain/water/water-mask images with the right samplers and uploads them.
+/// Move the one-shot terrain and water pixels into the renderer before parking this map.
 pub(super) fn prepare_terrain_textures(
     prepared: &mut PreparedWorld,
     images: &mut Assets<Image>,
     cfg: &crate::system::config::GameConfig,
 ) -> (Handle<Image>, WaterExtension) {
-    let mut terrain_texture = prepared.terrain_texture.clone();
+    let mut terrain_texture = std::mem::take(&mut prepared.terrain_texture);
     // Cyan markers have been replaced with neutral color by extract_water_mask(),
     // so the atlas can safely use linear filtering without cyan bleed.
     terrain_texture.sampler = crate::mm6::assets::sampler_for_filtering(&cfg.terrain_filtering);
@@ -105,8 +105,7 @@ pub(super) fn prepare_terrain_textures(
     let terrain_tex_handle = images.add(terrain_texture);
 
     // Water mask: R8 texture with nearest filtering for sharp water boundaries
-    let water_mask_handle = if let Some(ref mask) = prepared.water_mask {
-        let mut m = mask.clone();
+    let water_mask_handle = if let Some(mut m) = prepared.water_mask.take() {
         if cfg.reflective_water && prepared.textures.is_none() {
             let width = m.width() as usize;
             if let Some(data) = &mut m.data {
@@ -125,8 +124,7 @@ pub(super) fn prepare_terrain_textures(
     if let bevy::image::ImageSampler::Descriptor(sampler) = &mut water_sampler {
         sampler.mipmap_filter = bevy::image::ImageFilterMode::Linear;
     }
-    let water_tex_handle = if let Some(ref water_tex) = prepared.water_texture {
-        let mut water = water_tex.clone();
+    let water_tex_handle = if let Some(mut water) = prepared.water_texture.take() {
         water.sampler = water_sampler;
         images.add(water)
     } else {

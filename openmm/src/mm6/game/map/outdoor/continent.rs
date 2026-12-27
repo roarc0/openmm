@@ -281,7 +281,6 @@ impl Continent {
         restore_occluder_faces(world);
         restore_model_textures(world);
         restore_spawn_progress(world);
-        scene.prepared.models = Vec::new();
         if let Some(pending) = world.remove_resource::<lazy_spawn::PendingSpawns>() {
             *world.get_mut::<Visibility>(scene.root.0).unwrap() = Visibility::Hidden;
             return Some(PartialScene {

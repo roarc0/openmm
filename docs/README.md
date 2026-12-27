@@ -97,7 +97,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 - [Custom party through Hive, alternate quests and promotion evidence](mm6/campaign-runs.md)
 - [Fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md)
-- [Classic frames, controls, audio, map loading workers and performance](mm6/presentation-runs.md)
+- [Classic frames, controls, audio, map loading, streaming and frame times](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)
 - [Services, hireling portraits, travel, timers and optional content](mm6/world-runs.md)
 
