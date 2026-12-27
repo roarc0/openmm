@@ -203,7 +203,8 @@ fn turn_detection_promotes_visible_monsters_at_the_integer_radius() {
     // 780 + floor(11 * 780 / 32) - 32 = 1016, while sqrt gives 1071.
     w.get_mut::<Transform>(diagonal).unwrap().translation.z = 780.;
     w.run_schedule(FixedUpdate);
-    assert_eq!(w.get::<MonsterAiMode>(diagonal), Some(&MonsterAiMode::Wander));
+    assert_eq!(w.get::<MonsterAiMode>(diagonal), Some(&MonsterAiMode::Aggro));
+    assert!(!w.get::<Actor>(diagonal).unwrap().at_full_hostility());
     let mut layer = Screen::new("turnbattle");
     layer.kind = ScreenKind::Modal;
     let mut layers = w.resource_mut::<ScreenLayers>();
@@ -773,4 +774,22 @@ fn ctrl_portrait_swaps_whole_records_and_yell_scatters_only_nearby_bystanders() 
     for id in [far, hostile] {
         assert_eq!(*w.get::<AnimationState>(id).unwrap(), AnimationState::Idle);
     }
+}
+
+#[test]
+#[ignore = "uses the installed goblin attack profile"]
+fn goblin_melee_uses_native_diagonal_rounding() {
+    let mut w = setup();
+    // With radius 32 the last melee centre distance is 339. An extra
+    // 18 units sideways leaves remainder 324, while 19 gives 361.
+    let near = add(&mut w, "Goblin", 339.);
+    let far = add(&mut w, "Goblin", 339.);
+    for (id, z) in [(near, 18.), (far, 19.)] {
+        w.get_mut::<Transform>(id).unwrap().translation.z = z;
+        w.get_mut::<Actor>(id).unwrap().move_speed = 0.;
+        *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
+    }
+    w.run_schedule(FixedUpdate);
+    assert!(w.get::<Actor>(near).unwrap().attack_timer > 0.);
+    assert_eq!(w.get::<Actor>(far).unwrap().attack_timer, 0.);
 }

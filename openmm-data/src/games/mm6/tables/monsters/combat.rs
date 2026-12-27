@@ -215,14 +215,32 @@ pub fn attack_cue(ranged: bool, damage: i16, killed: bool, max_hp: i16, roll: u6
     }
 }
 
+/// MM6.exe 0x445310 rounds up when the remainder reaches root − 1.
+/// The attack paths at 0x402170 and 0x42A048 subtract the monster radius
+/// after rounding. Keep the wide sum for opposite corners of outdoor maps.
+pub fn combat_distance(delta: [u32; 3], radius: u16) -> u64 {
+    let squared = delta.into_iter().map(|n| u64::from(n).pow(2)).sum::<u64>();
+    let root = squared.isqrt();
+    let up = squared > 1 && squared - root * root >= root - 1;
+    (root + u64::from(up)).saturating_sub(u64::from(radius))
+}
+
 /// MM6.exe 0x42a048–0x42a1d1 switches to a bow beyond 407.2 units
 /// from the monster's edge. The HUD threat colours use a different metric.
 pub fn party_melee_reaches(delta: [u32; 3], radius: u16) -> bool {
-    let squared = delta.into_iter().map(|n| u64::from(n).pow(2)).sum::<u64>();
-    let limit = 407 + u64::from(radius);
-    // 0x445310 rounds integer sqrt up when the remainder is >= root - 1.
-    // Compare against the first squared distance that would round past limit.
-    squared < limit * limit + limit - 1
+    combat_distance(delta, radius) <= 407
+}
+
+#[test]
+fn attack_distance_rounds_at_the_executable_remainder() {
+    assert_eq!(combat_distance([0, 0, 0], 0), 0);
+    assert_eq!(combat_distance([1, 0, 0], 0), 1);
+    assert_eq!(combat_distance([1, 1, 0], 0), 2);
+    assert_eq!(combat_distance([339, 18, 0], 32), 307);
+    assert_eq!(combat_distance([339, 19, 0], 32), 308);
+    // 13² + 13² is exactly one less than the integer root.
+    assert_eq!(combat_distance([339, 13, 13], 32), 308);
+    assert_eq!(combat_distance([12, 0, 0], 32), 0);
 }
 
 #[test]

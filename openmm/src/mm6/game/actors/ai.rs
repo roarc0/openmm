@@ -114,8 +114,9 @@ pub(super) fn monster_ai_system(
         let my_pos = transform.translation;
         let dt = elapsed.seconds * if actor.effects.slowed(timing.ticks()) { 0.5 } else { 1. };
 
+        let proximity = actor.proximity_distance(my_pos, player_pos, settings.eye_height);
         let distance = if turn_movement {
-            actor.turn_movement_distance(my_pos, player_pos, settings.eye_height)
+            proximity
         } else {
             actor.party_distance(my_pos, player_pos, settings.eye_height)
         };
@@ -155,7 +156,7 @@ pub(super) fn monster_ai_system(
         if actor.hostile && !charmed && actor.aggro_range > 0.0 {
             // Sample sight on acquisition. Recheck live cover at attack start and release.
             match *ai_mode {
-                MonsterAiMode::Wander if distance < actor.aggro_range => {
+                MonsterAiMode::Wander if proximity < actor.aggro_range => {
                     if !actor.sight_blocked || elapsed.check_sight {
                         actor.sight_blocked = cover.blocked(my_pos, player_pos);
                     }
@@ -175,6 +176,16 @@ pub(super) fn monster_ai_system(
                                 position: my_pos,
                             });
                         }
+                    }
+                }
+                // Switching to turns while already pursuing still runs
+                // 0x407517–0x407550, without starting a second alert animation.
+                MonsterAiMode::Aggro
+                    if turn_movement && !actor.at_full_hostility() && proximity < actor.aggro_range =>
+                {
+                    actor.sight_blocked = cover.blocked(my_pos, player_pos);
+                    if !actor.sight_blocked {
+                        actor.alert();
                     }
                 }
                 MonsterAiMode::Aggro if distance >= PURSUIT => {

@@ -44,6 +44,8 @@ AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](c
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery
 FIGHT-02 | Open | Match one Goblinwatch attack, interruption, recovery and return strike in both real time and turn mode | [Combat](checks.md#monster-decisions-and-initiative) | -
 FIGHT-03 | Open | Replay the temple exit under equal hostile pressure and compare incoming damage at matched time | [Exit](checks.md#temple-readback) | -
+FIGHT-04 | Tested | Distinguish adjacent goblin melee positions after integer rounding | [Melee](checks.md#monster-decisions-and-initiative) | goblin_melee_uses_native_diagonal_rounding
+FIGHT-05 | Tested | Promote an existing real-time pursuit when entering turn movement | [Detection](checks.md#monster-decisions-and-initiative) | turn_detection_promotes_visible_monsters_at_the_integer_radius
 MAGIC-01 | Tested | Learn 99 books and check mastery costs, recovery and sound data | [Spells](spells.md#player-casting) | all_spellbooks_match_native_mastery_costs_recovery_and_sounds
 MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards | [Ice Blast](checks.md#ice-blast) | ice_blast_splits_on_contact_and_only_shards_deal_damage
 MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -
