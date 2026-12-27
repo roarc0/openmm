@@ -36,7 +36,9 @@ fn surplus_food_spends_mana_and_recovery_with_failure_feedback() {
 #[test]
 #[ignore = "installed MM6 Divine Intervention book and character growth"]
 fn intervention_restores_healthy_maxima_and_daily_casts_reset_at_three() {
+    use crate::mm6::game::events::reactions::PortraitEffect;
     let mut app = learned_spell(19, 387, 88, 100);
+    app.add_message::<PortraitEffect>();
     let w = app.world_mut();
     assert!(w.resource_mut::<GameTime>().set_clock("20:59"));
     let c = &mut w.resource_mut::<ActiveSave>().party.characters[0];
@@ -54,6 +56,13 @@ fn intervention_restores_healthy_maxima_and_daily_casts_reset_at_three() {
     w.write_message(Command::Begin { caster: 0, id: 88 });
     app.update();
     let w = app.world_mut();
+    assert_eq!(
+        w.resource_mut::<Messages<PortraitEffect>>()
+            .drain()
+            .map(|e| e.member)
+            .collect::<Vec<_>>(),
+        [0, 1, 2, 3]
+    );
     let now = w.resource::<GameTime>().total_minutes();
     let saved = &w.resource::<ActiveSave>().party;
     let growth = w.resource::<GameAssets>().data().growth.as_ref().unwrap();
@@ -93,7 +102,7 @@ fn moon_ray_rolls_once_for_visible_monsters_and_healing() {
     assert!(w.resource_mut::<GameTime>().set_clock("23:45"));
     w.resource_mut::<Party>().members[0].max_hp = 100;
     // Two visible, one behind the camera and one behind a hill in the same sight line.
-    let targets = [-100., -200., 100., -1024.].map(|z| {
+    let targets = [-100., -200., 100., -1024., -4500.].map(|z| {
         let position = eye + Vec3::Z * z;
         let actor = Actor::new(ActorParams {
             name: "Test".into(),
@@ -122,6 +131,6 @@ fn moon_ray_rolls_once_for_visible_monsters_and_healing() {
     assert!((3..=12).contains(&amount));
     assert_eq!(
         targets.map(|id| 100 - w.get::<Actor>(id).unwrap().hp),
-        [amount, amount, 0, 0]
+        [amount, amount, 0, 0, 0]
     );
 }

@@ -5,7 +5,7 @@ mod control;
 pub(crate) mod impact;
 pub(crate) mod reanimate;
 mod telekinesis;
-use super::reactions::{Kind, Reaction};
+use super::reactions::{Kind, PortraitEffect, Reaction};
 #[cfg(test)]
 use crate::mm6::game::sound::effects::PlayUiSoundEvent;
 use crate::mm6::{
@@ -84,7 +84,7 @@ pub(crate) fn handle(
     time: Res<Time>,
     clock: Res<GameTime>,
     indoor: Option<Res<crate::mm6::prepare::loading::PreparedIndoorWorld>>,
-    mut reactions: MessageWriter<Reaction>,
+    (mut reactions, mut portraits): (MessageWriter<Reaction>, Option<MessageWriter<PortraitEffect>>),
     mut sounds: Feedback,
     mut effects: ParamSet<(
         impact::Impact,
@@ -428,6 +428,15 @@ pub(crate) fn handle(
             status(Label::SpellFailed);
             break;
         }
+        if let Some(sparkle) = openmm_data::assets::portraits::Sparkle::for_spell(id)
+            && let Some(writer) = portraits.as_mut()
+        {
+            for member in 0..party.members.len() {
+                if target.is_none_or(|selected| selected == member) {
+                    writer.write(PortraitEffect { member, sparkle });
+                }
+            }
+        }
         if picked_up {
             sounds.play(FeedbackSound::ItemPickedUp);
         }
@@ -472,6 +481,7 @@ fn casting_validates_mana_recovery_and_target_before_charging() {
         .add_message::<Command>()
         .add_message::<ScreenActions>()
         .add_message::<Reaction>()
+        .add_message::<PortraitEffect>()
         .add_message::<PlayUiSoundEvent>()
         .add_message::<KillActorEvent>()
         .add_systems(Update, handle);
@@ -525,6 +535,13 @@ fn casting_validates_mana_recovery_and_target_before_charging() {
     layers.order.push("spell_target".into());
     app.world_mut().write_message(Command::Target(2));
     app.update();
+    let portraits: Vec<_> = app
+        .world_mut()
+        .resource_mut::<Messages<PortraitEffect>>()
+        .drain()
+        .map(|event| (event.member, event.sparkle))
+        .collect();
+    assert_eq!(portraits, [(2, openmm_data::assets::portraits::Sparkle::Temporary)]);
     assert_eq!(app.world().resource::<Party>().members[2].conditions, 0);
     assert_eq!(app.world().resource::<ActiveSave>().party.characters[0].sp, 1);
 }

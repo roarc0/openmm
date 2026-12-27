@@ -175,6 +175,16 @@ pub enum Sparkle {
     Permanent,
 }
 impl Sparkle {
+    /// Spell cases calling 0x4358F0, grouped by the DOVERLAY sprites over01/02/03.
+    pub fn for_spell(id: usize) -> Option<Self> {
+        match id {
+            3 | 14 | 16 | 17 | 25 | 36 | 38 | 40 | 69 | 94 | 96 => Some(Self::Vital),
+            23 | 47 | 49 | 53..=57 | 60 | 64 | 67 | 68 | 71 | 72 | 74 | 77 => Some(Self::Temporary),
+            5 | 12 | 19 | 21 | 27 | 46 | 48 | 51 | 59 | 73 | 75 | 83 | 85 | 88 => Some(Self::Permanent),
+            _ => None,
+        }
+    }
+
     pub fn for_variable(var: crate::enums::EvtVariable) -> Option<Self> {
         use crate::enums::EvtVariable as V;
         if matches!(var, V::HP | V::SP) {

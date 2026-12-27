@@ -40,7 +40,7 @@ impl Plugin for ActorSoundsPlugin {
 fn actor_fidget_sounds(
     time: Res<Time>,
     mut budget: ResMut<ActorSoundBudget>,
-    mut actor_query: Query<(&Transform, &mut Actor)>,
+    mut actor_query: Query<(Entity, &Transform, &mut Actor)>,
     player_query: Query<&Transform, With<Player>>,
     mut sound_events: MessageWriter<PlayOnceSoundEvent>,
 ) {
@@ -58,7 +58,7 @@ fn actor_fidget_sounds(
 
     let range_sq = ACTOR_SOUND_RANGE * ACTOR_SOUND_RANGE;
 
-    for (transform, mut actor) in actor_query.iter_mut() {
+    for (id, transform, mut actor) in actor_query.iter_mut() {
         if actor.hp <= 0 {
             continue;
         }
@@ -91,6 +91,7 @@ fn actor_fidget_sounds(
 
         budget.fidgets_this_window += 1;
         sound_events.write(PlayOnceSoundEvent {
+            actor: Some(id),
             sound_id: fidget_id,
             position: transform.translation,
         });

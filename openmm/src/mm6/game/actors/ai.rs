@@ -154,6 +154,7 @@ pub(super) fn monster_ai_system(
                     .fract();
                 actor.fidget_timer = 10.0 + seed * 15.0;
                 sounds.try_write(PlayOnceSoundEvent {
+                    actor: Some(id),
                     sound_id: fidget_sound as u32,
                     position: transform.translation,
                 });
@@ -180,6 +181,7 @@ pub(super) fn monster_ai_system(
                         let alert_sound = actor.sound_ids[ActorSoundSlot::GotHit as usize];
                         if alert_sound > 0 {
                             sounds.try_write(PlayOnceSoundEvent {
+                                actor: Some(id),
                                 sound_id: alert_sound as u32,
                                 position: my_pos,
                             });

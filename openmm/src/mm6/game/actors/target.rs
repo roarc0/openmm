@@ -100,6 +100,15 @@ impl CombatTargets<'_, '_> {
         self.visible().into_iter().next()
     }
     pub fn visible(&mut self) -> Vec<Entity> {
+        self.in_view(false)
+    }
+
+    /// 45BE00 reads visible actor sprites up to the supplied depth, including bystanders.
+    pub(crate) fn area_targets(&mut self) -> Vec<Entity> {
+        self.in_view(true)
+    }
+
+    fn in_view(&mut self, area: bool) -> Vec<Entity> {
         let Ok((camera, tf)) = self.camera.single() else {
             return vec![];
         };
@@ -107,12 +116,13 @@ impl CombatTargets<'_, '_> {
         let mut seen = Vec::new();
         let limit = self.cfg.draw_distance;
         for (entity, actor, pos) in &self.actors {
-            if !actor.hostile || actor.hp <= 0 {
+            if (!area && !actor.hostile) || actor.hp <= 0 {
                 continue;
             }
             let delta = pos.translation() - origin;
             let distance = delta.length();
-            if distance >= limit || delta.dot(*tf.forward()) <= 0. {
+            let depth = delta.dot(*tf.forward());
+            if distance >= limit || depth <= 0. || (area && depth >= 4096.) {
                 continue;
             }
             let Some(ndc) = camera.world_to_ndc(tf, pos.translation()) else {
@@ -127,6 +137,9 @@ impl CombatTargets<'_, '_> {
             seen.push((distance, entity));
         }
         seen.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        if area {
+            seen.truncate(100);
+        }
         seen.into_iter().map(|(_, e)| e).collect()
     }
 }

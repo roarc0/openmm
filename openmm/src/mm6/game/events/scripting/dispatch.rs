@@ -422,6 +422,7 @@ pub(crate) fn process_events(
                     feedback
                         .spatial_sound
                         .try_write(crate::mm6::game::sound::effects::PlayOnceSoundEvent {
+                            actor: None,
                             sound_id: *sound_id,
                             position: event_sound_position(player.translation, *x, *y),
                         });

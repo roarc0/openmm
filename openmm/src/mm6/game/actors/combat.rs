@@ -75,6 +75,7 @@ type Attackers<'w, 's> = Query<
     'w,
     's,
     (
+        Entity,
         &'static Transform,
         &'static mut Actor,
         &'static mut AnimationState,
@@ -101,7 +102,7 @@ fn monster_attack_system(
         Step::Combat(_) => true,
         Step::Waiting => false,
     };
-    for (transform, mut actor, mut anim_state, enemy, mode) in actors.iter_mut() {
+    for (id, transform, mut actor, mut anim_state, enemy, mode) in actors.iter_mut() {
         let Some(elapsed) = timing.elapsed(&actor, transform.translation.distance_squared(player_pos)) else {
             continue;
         };
@@ -195,6 +196,7 @@ fn monster_attack_system(
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];
         if attack_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {
+                actor: Some(id),
                 sound_id: attack_sound as u32,
                 position: transform.translation,
             });
@@ -267,6 +269,7 @@ pub(crate) fn monster_die_system(
         let hit_sound = actor.sound_ids[ActorSoundSlot::GotHit as usize];
         if hit_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {
+                actor: Some(*entity),
                 sound_id: hit_sound as u32,
                 position: transform.translation,
             });
@@ -274,6 +277,7 @@ pub(crate) fn monster_die_system(
         let die_sound = actor.sound_ids[ActorSoundSlot::Die as usize];
         if die_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {
+                actor: Some(*entity),
                 sound_id: die_sound as u32,
                 position: transform.translation,
             });

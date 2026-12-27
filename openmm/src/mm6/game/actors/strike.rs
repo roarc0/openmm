@@ -276,6 +276,7 @@ impl Strikes<'_, '_> {
                 && let Some(sounds) = sounds
             {
                 sounds.write(PlayOnceSoundEvent {
+                    actor: Some(target),
                     sound_id: sound_id.into(),
                     position: tf.translation(),
                 });

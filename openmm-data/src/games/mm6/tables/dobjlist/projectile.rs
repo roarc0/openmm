@@ -101,6 +101,17 @@ impl Projectiles {
         self.get(id.checked_add(2)?)
             .filter(|obj| obj.name.eq_ignore_ascii_case("shard"))
     }
+    /// Instant attacks use the explosion directly. Inferno has no launch art,
+    /// and the installed Prismatic Light sprites are one slot above its spell row.
+    pub fn area_burst(&self, spell: u16) -> Option<i16> {
+        let id = match spell {
+            84 => 8070,
+            7 | 10 | 96 => *self.spells.get(usize::from(spell))?,
+            _ => return None,
+        };
+        self.impact(id)
+    }
+
     pub fn impact(&self, id: i16) -> Option<i16> {
         // Incinerate has its own explosion ID in the next decade.
         let obj = self.get(match id {

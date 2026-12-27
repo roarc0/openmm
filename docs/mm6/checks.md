@@ -430,7 +430,17 @@ The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale 
 - At 0x422BFE Light magic is free throughout 12:00 and Dark magic throughout 00:00. The quick key prechecks the base price at 0x42B1D1. Cast Create Food directly from the book with zero mana at 11:59 and 12:00. Only the latter should consume recovery. Run `noon_waiver_precedes_the_mana_check_and_keeps_recovery`.
 - 0x426903–0x42693B rolls Healing Touch with two three-sided dice. Healing Touch, Create Food and Dispel Magic subtract effective power from recovery (0x426943, 0x428641, 0x428801). Divine Intervention subtracts five times power (0x4290CC). 0x425CF3 floors recovery at zero. Run `healing_touch_rolls_two_dice_and_power_reduces_recovery`. Live timing comparisons remain open.
 
+## Spell impacts and portrait effects
+
+- For MAGIC-04, MM6.exe 0x4318F3 checks the family on impact. In `destroy_undead_casts_at_living_targets_but_does_not_hurt_them` the caster spends 40 SP in both layouts. A living bystander in the path stops the shot unharmed. Move the bystander aside and the skeleton takes damage.
+- `direct_missiles_use_the_native_launch_height` checks Fire Bolt at one third of standing height and Acid Burst, Blades, Flying Fist and Toxic Cloud at half height. Shrapmetal also uses half height in the fan test.
+- The MM6 portrait overlay calls to 0x4358F0 select one of three sparkle variants. Check Cure Weakness on one portrait with `casting_validates_mana_recovery_and_target_before_charging` and all four portraits with `intervention_restores_healthy_maxima_and_daily_casts_reset_at_three`.
+- `shrinking_ray_speeds_up_actor_sounds_only_while_active` checks playback rates of 1.5×, 2× and 2.5× and the return to normal at expiry. Compare pitch and duration by ear in live play.
+- `telekinesis_keeps_the_chest_origin_for_trap_damage` triggers the same D01 chest at 800 and 1600 units. Only the nearer blast reaches the party. The skill-based range and mitigation described in MM6R are changes to the game. OpenMM uses the [delayed chest trap](#delayed-chest-traps) distance check.
+
 ## Area spell targets
+
+MM6.exe 0x42416F, 0x428C4E and 0x4297FB call 0x45BE00 for up to 100 visible actors below 4096 units of view depth, including bystanders. OpenMM approximates sprite visibility with camera projection and sight rays, taking nearer actors first. Compare partially visible targets and crowded scenes in live play. Run `visible_spells_burst_once_per_actor_within_depth` for Inferno, Prismatic Light and Moon Ray. The installed object list has Prismatic Light art at 8070/8071, so OpenMM uses burst 8071 despite the executable’s missing 8060 object.
 
 0x430CD3 calls 0x409170 to exclude removed, dying, dead, petrified and paralyzed actors. 0x430D23 adds the actor radius, 0x430D53 rejects the exact boundary and 0x430DC2 checks sight from 50 units above the feet. Run `ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis` for player spells. NPCs behind a wall, outside the radius or paralyzed keep their health and disposition. Test terrain occlusion and other spell delivery paths separately.
 

@@ -104,7 +104,7 @@ impl Impact<'_, '_> {
             return Some(spell.name.clone());
         }
         let visible = if attack.all_visible() {
-            self.targets.p0().visible()
+            self.targets.p0().area_targets()
         } else {
             vec![]
         };
@@ -112,18 +112,15 @@ impl Impact<'_, '_> {
             (None, origin)
         } else {
             let missile = data.projectiles.spell(spell.index);
-            let free_aim = missile.is_some() && !attack.undead_only();
-            let (target, forward) = if free_aim {
+            // Destroy Undead checks the victim at impact (4318F3), after spending mana.
+            let (target, forward) = if missile.is_some() {
                 self.targets.p0().aim(None, player)
             } else {
                 (Some(self.targets.p0().nearest()?), Vec3::ZERO)
             };
             let point = if let Some(target) = target {
                 let victims = self.targets.p1();
-                let (_, _, at, enemy) = victims.actors.get(target).ok()?;
-                if attack.undead_only() && !enemy.is_some_and(|e| e.0.undead) {
-                    return None;
-                }
+                let (_, _, at, _) = victims.actors.get(target).ok()?;
                 Some(at.translation())
             } else {
                 None
@@ -131,8 +128,14 @@ impl Impact<'_, '_> {
             if let Some(id) = missile {
                 let obj = data.projectiles.get(id)?;
                 let range = f32::from(obj.speed) * obj.seconds();
+                // Launch from the feet, including fan spells (423C18, 424532, 425136 and 4294E0).
+                let divisor = if matches!(spell.index, 30 | 39 | 76 | 90 | 92) {
+                    2.
+                } else {
+                    3.
+                };
+                let from = feet + Vec3::Y * (crate::mm6::game::player::STANDING_HEIGHT / divisor);
                 if matches!(spell.index, 8 | 15 | 26 | 92) {
-                    let from = feet + Vec3::Y * projectile::fan::height(spell.index);
                     let aim = projectile::fan::aim(spell.index, forward, point.map(|at| at - from));
                     for direction in projectile::fan::directions(aim, attack.shots()) {
                         projectile::launch_party(
@@ -146,7 +149,6 @@ impl Impact<'_, '_> {
                         );
                     }
                 } else {
-                    let from = origin - Vec3::Y * 20.;
                     let to = point.unwrap_or(from + forward * range);
                     projectile::launch_party(&mut self.commands, data, id, from, to, Payload::Spell(shot), caster);
                 }
@@ -183,6 +185,7 @@ impl Impact<'_, '_> {
         let Victims { mut actors, mut cover } = self.targets.p1();
         let mut report = spell.name.clone();
         let radius = attack.radius().map(f32::from).unwrap_or_default();
+        let burst = data.projectiles.area_burst(shot.id);
         // MM6 0x42988f rolls once. 0x429938 subtracts the same amount
         // directly from each victim and 0x4299a8 passes it to party healing.
         let moon_ray = attack.moon_ray_amount(|| rng.next_u64());
@@ -211,6 +214,9 @@ impl Impact<'_, '_> {
             } else if Some(entity) != target {
                 continue;
             }
+            if let Some(id) = burst {
+                projectile::flash(&mut self.commands, id, tf.translation(), 0.);
+            }
             let damage = moon_ray.unwrap_or_else(|| {
                 attack.damage(
                     spell,
@@ -228,6 +234,7 @@ impl Impact<'_, '_> {
                 let id = actor.sound_ids[openmm_data::ActorSoundSlot::GotHit as usize];
                 if id > 0 {
                     out.write(crate::mm6::game::sound::effects::PlayOnceSoundEvent {
+                        actor: Some(entity),
                         sound_id: u32::from(id),
                         position: tf.translation(),
                     });

@@ -96,6 +96,7 @@ pub struct PlayUiSoundEvent {
 /// Message to play a one-shot spatial sound (plays once then despawns).
 #[derive(Message)]
 pub struct PlayOnceSoundEvent {
+    pub actor: Option<Entity>,
     pub sound_id: u32,
     pub position: Vec3,
 }
@@ -224,8 +225,14 @@ fn handle_play_ui_sound(
     }
 }
 
+fn voice_speed(effects: &openmm_data::assets::ddm::effects::ActorEffects, ticks: u64) -> f32 {
+    1. + 0.5 * f32::from(effects.shrink(ticks) - 1)
+}
+
 fn handle_play_once_sound(
     mut commands: Commands,
+    actors: Query<&crate::mm6::game::actors::Actor>,
+    clock: Option<Res<crate::mm6::game::state::GameTime>>,
     mut sound_manager: Option<ResMut<SoundManager>>,
     mut audio_sources: ResMut<Assets<AudioSource>>,
     mut events: MessageReader<PlayOnceSoundEvent>,
@@ -245,11 +252,17 @@ fn handle_play_once_sound(
         let Some(handle) = sound_manager.load_sound(ev.sound_id, &mut audio_sources) else {
             continue;
         };
+        let speed = ev
+            .actor
+            .and_then(|id| actors.get(id).ok())
+            .zip(clock.as_ref())
+            .map_or(1., |(actor, time)| voice_speed(&actor.effects, time.ticks()));
         commands.spawn((
             AudioPlayer(handle),
             PlaybackSettings {
                 mode: bevy::audio::PlaybackMode::Despawn,
                 spatial: true,
+                speed,
                 volume: bevy::audio::Volume::Linear(cfg.sfx_volume),
                 ..default()
             },
@@ -291,5 +304,16 @@ fn ambient_audio_only_queues_nearby_sources_and_recovers_after_mute() {
             assert!(!settings.paused && settings.spatial);
             assert_eq!(settings.volume, bevy::audio::Volume::Linear(volume));
         }
+    }
+}
+
+#[test]
+fn shrinking_ray_speeds_up_actor_sounds_only_while_active() {
+    use openmm_data::{assets::ddm::effects::ActorEffects, utils::time::TICKS_PER_MINUTE};
+    for (rank, speed) in [1.5, 2., 2.5].into_iter().enumerate() {
+        let mut effects = ActorEffects::default();
+        effects.control(93, 1, rank, 100, default(), || 0);
+        assert_eq!(voice_speed(&effects, 100), speed);
+        assert_eq!(voice_speed(&effects, 100 + 5 * TICKS_PER_MINUTE), 1.);
     }
 }

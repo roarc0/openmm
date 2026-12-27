@@ -3,6 +3,8 @@
 pub(crate) mod fan;
 pub(crate) mod ground;
 pub(crate) mod outdoor;
+#[cfg(test)]
+mod spell_tests;
 mod trail;
 #[cfg(test)]
 use super::target::CombatCover;
@@ -577,6 +579,7 @@ fn advance(
             && let Some(writer) = impacts.as_mut()
         {
             writer.write(PlayOnceSoundEvent {
+                actor: None,
                 sound_id,
                 position: tf.translation,
             });

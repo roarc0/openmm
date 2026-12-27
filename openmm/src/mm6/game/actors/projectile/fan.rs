@@ -1,15 +1,6 @@
 //! Player spell fans use integer MM6 angles, including the truncated step at Master.
-use crate::{mm6::game::player::STANDING_HEIGHT, shared::coords::DIRECTION_RANGE};
+use crate::shared::coords::DIRECTION_RANGE;
 use bevy::prelude::*;
-
-// 423C18, 424532, 425136/4252A4 and 4294E0.
-pub(crate) fn height(spell: u16) -> f32 {
-    if spell == 92 {
-        STANDING_HEIGHT / 2.
-    } else {
-        STANDING_HEIGHT / 3.
-    }
-}
 
 /// Fire Blast follows the party's yaw and look angle even with a target (423CD2–423D08).
 pub(crate) fn aim(spell: u16, forward: Vec3, target: Option<Vec3>) -> Vec3 {

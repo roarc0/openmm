@@ -54,6 +54,7 @@ fn dawn_dusk_sound_system(
         let play = if is_day { cue.dawn } else { cue.dusk };
         if play {
             sound_events.write(PlayOnceSoundEvent {
+                actor: None,
                 sound_id: u32::from(cue.id),
                 position: cue.position,
             });

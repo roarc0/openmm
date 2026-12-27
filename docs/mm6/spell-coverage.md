@@ -9,13 +9,13 @@ ID | Spell | Regression | Scope and remaining check
 1 | Torch Light | casting_validates_mana_recovery_and_target_before_charging | Buff power and expiry after casting. Check scene lighting.
 2 | Flame Arrow | a_learned_bolt_can_fire_into_empty_space | Untargeted launch and resource use. Check damage on contact.
 3 | Protection from Fire | protections_affect_only_matching_damage_and_expire | Seeded protection reduces fire damage until expiry. Check cast.
-4 | Fire Bolt | - | Compare damage across skill levels and fire resistance.
+4 | Fire Bolt | direct_missiles_use_the_native_launch_height | Launch height. Compare damage across skill levels and fire resistance.
 5 | Haste | basic_target_expert_party_and_combined_effects | Expert party buff skips a weak member. Check recovery and expiry.
 6 | Fireball | dungeon_fireball_waits_for_contact_and_uses_no_party_resources | Dungeon impact and party damage. Check player cast.
 7 | Ring of Fire | ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis | Bystander aggression and cover. Check radius boundary.
 8 | Fire Blast | fan_casts_keep_the_native_arc_across_masteries | Launch height and angles at each rank. Check live camera pitch near enemies.
 9 | Meteor Shower | targeted_meteor_glances_off_before_ground_damage | A staged meteor glances off a monster and damages it on ground impact. Compare live spread.
-10 | Inferno | - | Compare damage to visible and occluded enemies.
+10 | Inferno | visible_spells_burst_once_per_actor_within_depth | Per-target burst and depth. Check damage through cover.
 11 | Incinerate | - | Check damage range against a resistant enemy.
 12 | Wizard Eye | - | Compare revealed markers across mastery levels and expiry.
 13 | Static Charge | - | Check single-target damage and resistance.
@@ -44,7 +44,7 @@ ID | Spell | Regression | Scope and remaining check
 36 | Protection from Magic | - | Check magic damage before and after expiry.
 37 | Deadly Swarm | - | Check damage range and resistance.
 38 | Stone Skin | - | Compare armor before casting and after expiry.
-39 | Blades | - | Check damage and impact against an armored enemy.
+39 | Blades | direct_missiles_use_the_native_launch_height | Launch height. Check damage and impact against an armored enemy.
 40 | Stone to Flesh | - | Check petrification age limits and recovery.
 41 | Rock Blast | - | Check rebound and detonation near a wall.
 42 | Turn to Stone | - | Check resistance and duration of immobilization.
@@ -71,7 +71,7 @@ ID | Spell | Regression | Scope and remaining check
 63 | Feeblemind | - | Check monster spell use before and after expiry.
 64 | Cure Insanity | - | Check insanity age limits and recovery.
 65 | Psychic Shock | - | Check damage range and resistance.
-66 | Telekinesis | telekinesis_collects_only_the_nearest_visible_drop | Nearest visible pickup. Check interaction with trapped chests.
+66 | Telekinesis | telekinesis_collects_only_the_nearest_visible_drop | Nearest visible pickup and remote trap reach. Check moving away during the delay.
 67 | Cure Weakness | casting_validates_mana_recovery_and_target_before_charging | Selected member loses weakness and caster spends mana. Check age boundary.
 68 | First Aid | healing_and_cure_scale_with_rank | Master at skill four gives ten healing to one target. Check applied HP.
 69 | Protection from Poison | - | Check poison damage before and after expiry.
@@ -81,15 +81,15 @@ ID | Spell | Regression | Scope and remaining check
 73 | Speed | - | Check Speed bonus per member and duration.
 74 | Cure Disease | illness_cures_scale_per_skill_and_check_each_severity_separately | Disease age limits by severity and rank. Check live targeting.
 75 | Power | - | Check Might bonus per member and duration.
-76 | Flying Fist | - | Check damage range and resistance.
+76 | Flying Fist | direct_missiles_use_the_native_launch_height | Launch height. Check damage range and resistance.
 77 | Power Cure | healing_and_cure_scale_with_rank | Expert at skill four gives 18 party healing. Check individual HP caps.
 78 | Create Food | noon_waiver_precedes_the_mana_check_and_keeps_recovery | Noon cast grants food without mana and keeps recovery. Check other ranks.
 79 | Golden Touch | touch_enchants_then_prices_the_same_record_and_failures_break_it | Item conversion value and failure breakage. Check gold balance.
 80 | Dispel Magic | hostile_spells_obey_native_slots_and_save_rolls | Clears actor effects. Check selection across multiple enemies.
 81 | Slow | - | Compare movement and attack delay before and after expiry.
-82 | Destroy Undead | - | Compare living and undead targets.
+82 | Destroy Undead | destroy_undead_casts_at_living_targets_but_does_not_hurt_them | Living blocker and clear shot. Compare live recovery.
 83 | Day of the Gods | basic_target_expert_party_and_combined_effects | Master grants 26 to seven stats on one member. Check remaining party.
-84 | Prismatic Light | - | Visibility flag alone is asserted. Check damage through cover.
+84 | Prismatic Light | visible_spells_burst_once_per_actor_within_depth | Per-target burst and depth. Check damage through cover.
 85 | Hour of Power | - | Check combined buffs and their expiry times.
 86 | Paralyze | - | Check resistance, immobilization and recovery.
 87 | Sun Ray | - | Daylight gate is tested. Check damage.
@@ -98,7 +98,7 @@ ID | Spell | Regression | Scope and remaining check
 90 | Toxic Cloud | native_damage_rolls | Level four high roll yields 65 damage. Check live hit.
 91 | Mass Curse | - | Check cursed targets and attack failures.
 92 | Shrapmetal | fan_casts_keep_the_native_arc_across_masteries | Launch height and angles at each rank. Check overlap at melee range.
-93 | Shrinking Ray | hostile_spells_obey_native_slots_and_save_rolls | Shrink factor and expiry. Check actual attack damage.
+93 | Shrinking Ray | hostile_spells_obey_native_slots_and_save_rolls | Shrink factor, sound speed and expiry. Check actual attack damage.
 94 | Day of Protection | basic_target_expert_party_and_combined_effects | Magic protection power and expiry plus Eye mastery. Check other protections.
 95 | Finger of Death | native_damage_rolls | Adjacent rolls produce lethal and zero damage. Check death handling.
 96 | Moon Ray | moon_ray_rolls_once_for_visible_monsters_and_healing | Shared roll for visible enemies and healing. Check other ranks.
