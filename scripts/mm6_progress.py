@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from pathlib import Path
 import re
+import mm6_scorecard
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 STATES = ("Verified", "Tested", "Staged", "Difference", "Missing", "Open")
@@ -48,10 +49,13 @@ def check_log(log, tests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--log", type=Path)
+    parser.add_argument("--gaps", action="store_true", help="List every unlinked checkpoint and content entry")
     args = parser.parse_args()
     try:
         areas, cases = read_cases()
         tests = {test for _, _, test in cases.values() if test != "-"}
+        sections = mm6_scorecard.scorecard(DOCS / "mm6")
+        tests.update(test for rows in sections.values() for _, _, test in rows if test != "-")
         if args.log:
             check_log(args.log.read_text(encoding="utf-8"), tests)
     except (OSError, ValueError) as exc:
@@ -63,6 +67,7 @@ def main():
         print(f"  Verified scope: {counts['Verified']}/{len(items)} ({counts['Verified']/len(items):.1%})")
     result = "reported passing in supplied log" if args.log else "linked, run not checked"
     print(f"{len(tests)} distinct regressions {result}")
+    mm6_scorecard.report(sections, args.gaps)
     for state in ("Missing", "Difference", "Staged", "Open"):
         for key, (status, task, _) in cases.items():
             if status == state:

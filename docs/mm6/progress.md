@@ -1,6 +1,6 @@
 # MM6 delivery ledger
 
-[Compatibility map](coverage.md) · [Area status](../status.md#vi-tracker) · [Evidence](checks.md)
+[Playability scorecard](acceptance.md) · [Compatibility map](coverage.md) · [Area status](../status.md#vi-tracker) · [Evidence](checks.md)
 
 Run `just mm6-progress` for current counts and open work. Use `just mm6-progress --log PATH` to check named tests against the output of a successful installed-data `cargo test --locked --workspace --lib -- --include-ignored` run. Verify the fixture paths first. Cargo can print success for a test that returned early without game data.
 
@@ -31,7 +31,8 @@ NPC-01 | Tested | Restore a recruited NPC after movement and reload | [NPCs](che
 ECON-01 | Tested | Preserve sold stock up to the refill boundary | [Services](checks.md#c20) | browsing_keeps_purchases_sold_until_the_first_minute_past_refill
 PARTY-01 | Tested | Rest removes temporary conditions and applies illness penalties | [Rest](checks.md#rest-and-illness) | rest_removes_only_temporary_conditions_and_penalizes_illness
 LOOT-01 | Tested | Prevent duplicate stable pickups on map staging | [Pickups](checks.md#ground-pickups-and-portrait-feedback) | staging_does_not_duplicate_stable_pickups
-LOOT-02 | Missing | No checkpoint record for uncollected EVT drops. Compare CD2 events 35 and 36 across reload before deciding the intended lifetime | [Drops](events.md#summoned-objects) | -
+LOOT-02 | Tested | Save and restore CD2 drops across OpenMM checkpoints and map visits | [Drops](checks.md#discovery-and-dropped-items) | darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups
+LOOT-03 | Missing | Write dynamic CD2 drops to native DLV and verify collection in MM6 after reload | [Drops](checks.md#discovery-and-dropped-items) | -
 WORLD-01 | Tested | Move door collision for both movement and rays | [Door checks](checks.md#weapon-and-cover-checks) | door_events_move_the_same_barrier_for_bodies_and_rays
 AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery
@@ -40,8 +41,9 @@ MAGIC-01 | Tested | Learn 99 books and check mastery costs, recovery and sound d
 MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards | [Ice Blast](checks.md#ice-blast) | ice_blast_splits_on_contact_and_only_shards_deal_damage
 MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -
 UI-01 | Tested | Select map arrow by facing and blink the book marker independently | [Map](checks.md#classic-party-panels-and-map) | map_arrows_follow_player_on_hud_and_in_book
-UI-02 | Missing | Indoor map has no per-party reveal mask. Check unseen corridors at first entry, after walking and after reload | [Map source](../../openmm/src/mm6/screens/indoor_map.rs) | -
+UI-02 | Tested | Retain discovered Goblinwatch outlines after turning | [Discovery](checks.md#discovery-and-dropped-items) | goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning
+UI-04 | Open | Compare thin faces and moving doors with native outline flags at matched poses | [Discovery](checks.md#discovery-and-dropped-items) | -
 UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -
 GPU-01 | Difference | Match Goblinwatch wall edges at fixed effective pose, then measure wall brightness with identical Torch Light state | [Frames](checks.md#classic-frame-review) | -
 MEDIA-01 | Tested | Trigger hurt speech on landing after a long fall | [Feedback](checks.md#ground-pickups-and-portrait-feedback) | a_long_fall_plays_the_hurt_voice_only_on_landing
-END-01 | Staged | Remove late scripted travel, staged carriers and simulated movie completion from the victory proof | [Victory](checks.md#council-through-hive-regression) | quick_start_to_victory
+END-01 | Staged | Remove late scripted travel and staged carriers from the victory proof | [Victory](checks.md#council-through-hive-regression) | quick_start_to_victory

@@ -1,5 +1,7 @@
 # Implementing Might and Magic VI in OpenMM
 
+[Playability scorecard](acceptance.md) · [Open work](progress.md) · Run `just mm6-progress --gaps` to list missing evidence.
+
 The goal is a complete campaign using the player's MM6 installation. The first useful milestone is **a quest that survives a save, an excursion and a reload**. The second is **one entire dungeon played without debug kills**. Both exercise more of the engine than another isolated screen or spell.
 
 This guide separates observations from the installed game, current OpenMM behavior and work to do. [Evidence and method](evidence.md) identifies the edition, references, counts and limitations. All checkboxes are **acceptance work**. A partial implementation may already exist. Check a box after a reproducible test passes. The working tree was changing during review, especially houses, dialogue and inventory.

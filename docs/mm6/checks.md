@@ -663,7 +663,7 @@ The training limits at MM6.exe file offset `0xc3e80` are ten little-endian words
 
 The Devil’s Outpost and T7 carriers are staged at close range without retaliation. The Hive uses the installed geometry and both sides of combat. The party starts on the Reactor approach. At `0x403484` and `0x4034a1` the executable writes X 3328 and Y 25920. The Reactor death handler supplies that move. The party then strafes across the corridor while aiming at the Queen. Native checkpoints rebuild the bosses and check position, HP, recovery, deaths and XP. A wipe or timeout fails the campaign. The `hive_duels` report records whether each boss began an attack. Hits can interrupt attacks. The separate `hive_counterattacks_survive_windup_and_party_damage_reloads` case verifies windup and actual injuries against an idle party.
 
-An installed Quick Start run reached level 35 and Blaster rank 20 for all four members, then won with four standing after 80 reloads. Later map travel and movie completion remain scripted. The route records the Reactor summons but does not fight the reinforcement groups or navigate the whole Hive. Score parity remains open.
+An installed Quick Start run reached level 35 and Blaster rank 20 for all four members, then won with four standing after 80 reloads. Later map travel remains scripted. [The ending movies now play through the decoder](#victory-movie-playback). The route records the Reactor summons but does not fight the reinforcement groups or navigate the whole Hive. Score parity remains open.
 
 ## Turn indicator comparison
 
@@ -869,3 +869,14 @@ VIII | out02.odm | Ravenshore | 121
 With `OPENMM_PATH_MM7` pointing to an absent folder, the viewer returned
 status 1 and reported the selected path. VI startup and save handling are
 separate from the preview plugin. These checks cover static outdoor rendering.
+
+## Discovery and dropped items
+
+These checks supersede UI-02 and LOOT-02 in the historical delivery audit.
+
+- MM6.exe 0x43734B–0x4373AD and 0x437FF4–0x437FFE check discovery for the HUD and book. 0x44FA21 saves 875 bytes of MSB-first DLV flags. The original marks drawn faces at 0x492ACD, 0x493410 and 0x494FEB. OpenMM samples first hits on a 17×13 camera grid every 100 ms against the current geometry. In D01 at (601, 6871, 177), yaw 1280 revealed 15 of 1743 eligible edges. Turning to 256 brought the total to 21. Run `goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning`. Compare thin faces and moving doors against native flags at matched poses before claiming parity.
+- MM6.exe allocates objects at 0x42A730, compacts live descriptors via 0x42AD20 at 0x44F9EA, writes rows after actors at 0x44FA7E–0x44FAB8 and reloads them at 0x48C0D2–0x48C10B. Run `darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups` for CD2 events 35 and 36. It stages one airborne and one settled sword, simulates removal after pickup and checks map isolation and refill. Dynamic drops persist in openmm.ron. Native DLV export still needs work.
+
+## Victory movie playback
+
+MM6.exe 0x4A6D54–0x4A6DB5 orders the ending. The one-shot path at 0x4A605E–0x4A6084 closes at count minus one, skipping the loop bridge. In `quick_start_to_victory`, accelerated headless playback now decodes Comped (176 frames), End_dome (109) and End_seq1 (866) before winbg.pcx. This checks 1151 frames and the screen transition. Live timing, audio and continuous travel remain open.

@@ -97,7 +97,7 @@ OUTC1 211 enables viewport snow. OUTD3's selector 1 leaves the state unchanged. 
 
 ### Summoned objects
 
-[SummonObject](checks.md#c14) feeds the EVT position, speed, count and angular mode into the projectile simulation. It uses DOBJLIST gravity flags, descriptor duration and level collision. CD2 events 35 and 36 create collectible swords. Picking one up uses the party inventory and leaves the object in place if full. ZNWC type 36 is logged and skipped. Uncollected drops do not yet survive map unload or a checkpoint. Verify gravity, bouncing, particle trails, impact damage and the original null-descriptor result in play.
+[SummonObject](checks.md#c14) feeds the EVT position, speed, count and angular mode into the projectile simulation. It uses DOBJLIST gravity flags, descriptor duration and level collision. CD2 events 35 and 36 create collectible swords. Picking one up uses the party inventory and leaves the object in place if full. ZNWC type 36 is logged and skipped. Uncollected drops [survive map unload and OpenMM checkpoints](checks.md#discovery-and-dropped-items) until refill. Native DLV export remains open. Verify gravity, bouncing, particle trails, impact damage and the original null-descriptor result in play.
 
 ### Runtime audit
 
