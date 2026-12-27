@@ -23,7 +23,7 @@ Use the [map index](maps.md) to jump directly to a map. The individual tables co
 
 ## Implementation and proof
 
-Use the [status tracker](../status.md) to choose work and the [verification records](checks.md) to see which rules have been checked directly against MM6.exe. Record lasting tradeoffs in the [decision log](../decisions.md).
+Start with the [Classic compatibility map](coverage.md). Use the [status tracker](../status.md) to choose work and the [verification records](checks.md) to see which rules have been checked directly against MM6.exe. Record lasting tradeoffs in the [decision log](../decisions.md).
 
 The catalogs describe original content and acceptance cases. Older implementation observations describe the revision inspected at the time. Recheck them against the tracker and source before treating them as current defects.
 

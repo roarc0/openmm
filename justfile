@@ -121,3 +121,7 @@ route-diff *args:
 # Compare two frames or visible windows in MM6 coordinates (requires Pillow).
 visual *args:
     python3 scripts/visual.py "$@"
+
+# Compare matching Classic screenshots by region in a local HTML report.
+mm6-review *args:
+    python3 -B scripts/mm6_review.py "$@"

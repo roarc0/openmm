@@ -10,7 +10,11 @@
 - **Verified** means basically complete for the stated scope and edition. A deterministic rule needs a direct executable observation and a regression with independent expected values. An interaction needs matching original and OpenMM runs, including failure, repeated use and reload where applicable. A system needs coverage of all its required cases and documented exceptions.
 - Keep IDs stable. Update the row, proof link and reviewed revision together. Split out a narrower result when only one case passes. Reopen on a mismatch. A mechanics checklist describes intended behavior. Its checkbox alone cannot close a row.
 
-## What to tackle first
+## Classic comparison priorities
+
+See the [MM6 compatibility map](mm6/coverage.md) for separate implementation and visual evidence. The [historical frame review](mm6/checks.md#classic-frame-review) prioritizes Goblinwatch camera alignment and lighting, followed by minimap sampling. Recapture after the shared renderer changes. Modern presentation has separate goals.
+
+## Gameplay priorities
 
 1. **EVT + SAVE + TIME** — Replay decoded effects against original behavior. Keep the menu checkpoint and year 1165 calendar. Test original-engine interchange on copies before claiming compatibility.
 2. **QUEST + NPC** — Start fresh, withhold item 505, then present it to NPC 1. Compare message, gold, Q81/Q82 and replacement topic G2. Repeat after rest and restart. Exercise G9 separately with NPC 4 and compare item removal, award 58, XP and gold. See [dialogue data](mm6/global-events.md) and the [letter run sheet](mm6/checks.md#c07).

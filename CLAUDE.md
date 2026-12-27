@@ -78,6 +78,10 @@ When any doc is added, renamed, or removed in `docs/`, update the Documentation 
 
 Never hardcode format-specific constants, range boundaries, enum mappings, or data tables inline in game code. Archive layouts belong in `openmm-archive`. Game-specific format knowledge belongs in `openmm-data`. Both expose parsing functions to callers. Game code should call a function (e.g., `dtile.tileset_for_tile(id)`) — never re-derive format logic with raw ranges or magic numbers. If the data comes from a binary file, the parser owns the logic.
 
+Keep edition rules, layouts and original constants in their game modules. Share mechanics and infrastructure when callers have the same behavior. Test affected editions when moving shared code.
+
+Classic targets original visuals, timing, input and gameplay. Modern may enhance immersion while preserving gameplay outcomes. Keep their evidence separate. For VI, use [the compatibility map](docs/mm6/coverage.md) and `just mm6-review`. Record code tests, executable findings and paired captures separately. Mark scripted steps, save readbacks and unverified cases explicitly.
+
 Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validates the action and reports the outcome. Keep variable sounds driven by the original game tables.
 
 ### Rule 4: Tests are mandatory for bug fixes and discoveries

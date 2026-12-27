@@ -694,6 +694,25 @@ With installed data, include ignored tests for
 `defeated_party_waits_for_the_movie_and_returns_exactly_once` and
 `map_arrows_follow_player_on_hud_and_in_book`.
 
+## Classic frame review
+
+[Compatibility map](coverage.md) · [Capture procedure](#paired-route-comparison)
+
+Reprocessed two historical GOG versus Classic route folders (`verified` and `paired-run`, December 27). The original capture revisions were unrecorded. These measurements predate the current shared rendering code. Only New Sorpigal used independent starts. MM6 loaded OpenMM exports elsewhere.
+
+Run `just mm6-review ROUTE --out NEW_DIRECTORY`. The table uses the later run, tolerance 8 per RGB channel at 640×480. Scene covers (8,8) with size 460×344. The minimap rectangle includes its frame. Controls cover the right panel below the map. Mean luma is Pillow L on the scene, range 0–255. Regions are diagnostic samples and do not partition the frame.
+
+| Checkpoint | Scene changed | Scene luma MM6 → Classic | Minimap changed | Controls changed |
+| --- | ---: | ---: | ---: | ---: |
+| New Sorpigal | 89.2% | 68.3 → 69.4 | 36.9% | 0.3% |
+| Janice key | 95.0% | 64.6 → 62.2 | 43.5% | 0.3% |
+| Goblinwatch | 99.1% | 107.0 → 19.2 | 25.3% | 0.3% |
+| Vault code | 95.9% | 96.1 → 54.3 | 25.3% | 0.3% |
+| Janice reward | 96.3% | 72.7 → 62.2 | 43.5% | 0.4% |
+| Castle Ironfist | 86.9% | 64.6 → 66.1 | 66.3% | 0.4% |
+
+In the earlier run Goblinwatch luma was 107.0 → 17.7 and the Castle Ironfist minimap also differed by 66.3%. Check the effective camera, animation and discovery before attributing differences. Run `python3 -B -m unittest discover -s scripts` for tool regressions.
+
 ## Paired route comparison
 
 Run from the repository root with an empty output location outside the game installation. Set `OPENMM_PATH_MM6` to the GOG folder containing MM6.exe and data. A local checkout with data/mm6 also works. Keep these outputs local because they contain saved parties, installation paths and captured game art.
