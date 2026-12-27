@@ -18,6 +18,12 @@ ROUTES = {
         "oracle_crystals_and_cube_reward_survive_reordering_and_reload",
         "hive_missing_ritual_loses_at_reactor_or_exit",
         "hive_reactor_and_queen_survive_checkpoints_and_exit_consumes_ritual",
+        "knight_promotions_follow_the_second_npc_and_consume_proof",
+        "cleric_promotions_distinguish_relic_from_restored_temple",
+        "sorcerer_promotions_require_the_fountain_and_crystal",
+        "paladin_promotions_return_the_escort_and_consume_proof",
+        "archer_promotions_require_all_six_towers",
+        "druid_promotions_retire_each_altar_topic",
     ],
     "world": [
         "orchard_each_tree_rewards_once_across_reload",
@@ -35,6 +41,9 @@ ROUTES = {
         "telekinesis_collects_only_the_nearest_visible_drop",
         "scripted_conditions_reapply_and_clear_on_the_target_only",
         "potion_blast_commits_once_with_sound_reaction_and_impact",
+        "turn_detection_promotes_visible_monsters_at_the_integer_radius",
+        "noon_waiver_precedes_the_mana_check_and_keeps_recovery",
+        "equipping_and_stowing_arthur_refreshes_maximum_health_without_healing",
     ],
     "town": [
         "native_services_use_the_live_world_and_existing_transition_queue",
@@ -45,6 +54,8 @@ ROUTES = {
         "tavern_drink_unlocks_one_regional_tip_and_survives_reload",
         "regional_news_survives_a_checkpoint_without_replacing_quest_topics",
         "recruited_npc_remembers_move_and_returns_after_reload",
+        "sword_might_counts_an_active_spell_but_not_an_expired_one",
+        "mace_master_rechecks_might_at_payment_and_saves_only_one_lesson",
     ],
 }
 

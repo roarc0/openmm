@@ -41,7 +41,12 @@ fn scene(w: &mut World) {
     );
     if map.is_indoor() {
         let blv = Blv::load(assets.assets(), &map.filename()).unwrap();
-        for id in (19..=34).chain(41..=51) {
+        let faces: Vec<_> = match map.filename().as_str() {
+            "d01.blv" => (19..=34).chain(41..=51).collect(),
+            "t1.blv" => vec![31, 50],
+            _ => panic!("unexpected dungeon {map}"),
+        };
+        for id in faces {
             assert!(
                 blv.faces.iter().any(|f| f.event_id == id && f.is_clickable()),
                 "missing clickable face for {id}"
@@ -341,27 +346,7 @@ fn solve(mut w: World, copies: &mut Copies) -> World {
     for id in [40, 51, 52, 36, 47, 48, 38, 44, 55, 56, 57, 58, 59, 60] {
         assert_eq!(pose(&w, id), DoorState::Closed, "door {id}");
     }
-    local(&mut w, 41);
-    if !w.contains_resource::<chest::Open>() {
-        local(&mut w, 41);
-    }
-    let open = w.resource::<chest::Open>();
-    assert_eq!(open.id, 1);
-    let (cell, item) = w
-        .resource::<ActiveSave>()
-        .loaded_chest(&open.map, open.id)
-        .unwrap()
-        .items()
-        .find(|&(_, i)| i == 543)
-        .unwrap();
-    let mut layers = w.resource_mut::<ScreenLayers>();
-    layers.screens.insert(
-        "chest".into(),
-        ron::from_str(include_str!("../../../assets/screens/chest.ron")).unwrap(),
-    );
-    layers.order.push("chest".into());
-    w.write_message(chest::Take { chest: 1, cell, item });
-    w.run_system_once(chest::handle).unwrap();
+    take_from_chest(&mut w, 41, 1, 543);
     assert!(owns(&w, 543));
     assert!(
         w.resource::<ActiveSave>().party.characters[1]
@@ -369,6 +354,85 @@ fn solve(mut w: World, copies: &mut Copies) -> World {
             .any(|id| id == 543)
     );
     w
+}
+
+fn take_from_chest(w: &mut World, event: u16, chest_id: u8, expected: u16) {
+    w.remove_resource::<chest::Open>();
+    local(w, event);
+    if !w.contains_resource::<chest::Open>() {
+        local(w, event);
+    }
+    let open = w.resource::<chest::Open>();
+    assert_eq!(open.id, chest_id);
+    let (cell, item) = w
+        .resource::<ActiveSave>()
+        .loaded_chest(&open.map, open.id)
+        .unwrap()
+        .items()
+        .find(|&(_, i)| i == expected)
+        .unwrap();
+    let mut layers = w.resource_mut::<ScreenLayers>();
+    layers.screens.insert(
+        "chest".into(),
+        ron::from_str(include_str!("../../../assets/screens/chest.ron")).unwrap(),
+    );
+    layers.order.push("chest".into());
+    w.write_message(chest::Take {
+        chest: chest_id,
+        cell,
+        item,
+    });
+    w.run_system_once(chest::handle).unwrap();
+    assert!(owns(w, expected));
+}
+
+fn coach(w: &mut World, event: u16, destination: &str) -> i32 {
+    use crate::game::{
+        events::houses::{self, HouseAction},
+        ui::{HouseProfile, house::Service},
+    };
+    w.init_resource::<Messages<HouseAction>>();
+    // Both routes run on Mondays, Wednesdays and Fridays. Advance the clock
+    // to the next open departure without changing the saved weekday directly.
+    for _ in 0..=7 * 24 {
+        let clock = w.resource::<GameTime>();
+        if [0, 2, 4].contains(&clock.day_of_week()) && clock.hour() == 10 {
+            break;
+        }
+        w.resource_mut::<GameTime>().advance_minutes(60);
+    }
+    local(w, event);
+    assert_eq!(w.resource::<UiState>().mode, UiMode::Building);
+    let house = w.resource::<HouseProfile>();
+    let routes = w
+        .resource::<GameAssets>()
+        .data()
+        .houses
+        .as_ref()
+        .unwrap()
+        .services
+        .routes(house.id);
+    let (slot, price) = house
+        .services
+        .iter()
+        .enumerate()
+        .find_map(|(i, row)| match row.action {
+            Service::Travel { route, price } if routes[route].map == destination => Some((i, price)),
+            _ => None,
+        })
+        .expect("available coach");
+    let gold = w.resource::<WorldState>().game_vars.gold;
+    let minutes = w.resource::<GameTime>().total_minutes();
+    w.write_message(HouseAction::Choose(slot));
+    w.run_system_once(houses::handle).unwrap();
+    assert_eq!(w.resource::<WorldState>().game_vars.gold, gold - price);
+    assert_eq!(w.resource::<GameTime>().total_minutes(), minutes + 2 * 1440);
+    w.resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(1500));
+    w.run_system_once(houses::handle).unwrap();
+    w.run_system_once(process_events).unwrap();
+    cross(w, destination);
+    price
 }
 
 fn turn_in(mut w: World) {
@@ -408,15 +472,34 @@ fn turn_in(mut w: World) {
     assert_eq!(vars.gold, before.gold + 2000);
     assert_eq!(w.resource::<NpcProfile>().topics[0].0, 6);
 
-    // Janice's second assignment stays open without the Chime. Supply it
-    // in the last backpack to exercise party-wide lookup and removal.
+    // Refuse the premature hand-in, then follow the coach links and the
+    // Temple of Baa chest script. The last member carries the Chime home.
     w = reload(w, &mut copies);
     assert_eq!(speak(&mut w), 6);
     topic(&mut w, 6, 8);
     assert!(w.resource::<WorldState>().game_vars.has_qbit(84));
-    w.resource_scope(|w, mut save: Mut<ActiveSave>| {
-        assert!(save.party.characters[3].receive_item(w.resource::<GameAssets>().assets(), 475));
-    });
+    let outward = coach(&mut w, 15, "outd3.odm");
+    local(&mut w, 94);
+    cross(&mut w, "t1.blv");
+    w.resource_mut::<Party>().active = 3;
+    take_from_chest(&mut w, 31, 5, 475);
+    w = reload(w, &mut copies);
+    assert!(
+        w.resource::<ActiveSave>().party.characters[3]
+            .item_ids()
+            .any(|id| id == 475)
+    );
+    assert!(
+        !w.resource::<ActiveSave>()
+            .loaded_chest(&w.resource::<CurrentMap>().0, 5)
+            .unwrap()
+            .items()
+            .any(|(_, id)| id == 475)
+    );
+    local(&mut w, 50);
+    cross(&mut w, "outd3.odm");
+    w.resource_mut::<Party>().active = 0;
+    let home = coach(&mut w, 8, "oute3.odm");
     w = reload(w, &mut copies);
     assert!(owns(&w, 475));
     assert_eq!(speak(&mut w), 6);
@@ -427,7 +510,7 @@ fn turn_in(mut w: World) {
     assert!(!owns(&w, 475));
     let vars = &w.resource::<WorldState>().game_vars;
     assert!(!vars.has_qbit(84));
-    assert_eq!(vars.gold, before.gold + 7000);
+    assert_eq!(vars.gold, before.gold + 7000 - outward - home);
     assert_eq!(vars.reputation, before.reputation + 100);
     for (i, c) in w.resource::<ActiveSave>().party.characters.iter().enumerate() {
         assert!(c.has_award(54));
