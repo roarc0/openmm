@@ -1,0 +1,12 @@
+(
+    tab:(191,340,75,26), grid:(6,32), panel:"fr_inven",
+    background:("backdoll",467,23), jewelry:("backhand",467,23),
+    magnifier:("magnif-b",602,298), ring:(490,202),
+    // Default Knight. The other roster entries are inspectable, outside the active party.
+    characters:[
+        (name:"Marinie", melee_bonus:2, items:[(137,0,0),(1,0,1),(56,1,0),(84,0,6),(220,3,0),(200,3,2)],
+         layers:[Bow(542,44), Base("pc02bod",527,70), Free("pc02rhd",492,155),
+                 Base("pc02lhd",596,171), Armor("item084v2",517,116),
+                 Weapon(518,172), Armed("pc02rhu",510,165)]),
+    ],
+)

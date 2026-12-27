@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub mod equipment;
 pub mod mm6;
 mod mm7;
 pub mod mm8;

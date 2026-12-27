@@ -186,8 +186,13 @@ installed artwork.
 **Skills**. In VII, select a character with **1–4** or click a portrait.
 VIII starts with Marinie. Click an empty shield or press **R** to inspect
 the 35 named companions. Use Left and Right to browse and Esc to close.
-These screens show starting values. Recruitment, inventory and awards
-are still pending in the previews.
+
+**Inventory** — Open a starting character's sheet and click **Inven** or
+press **I**. Drag items to free cells or onto the character. Right-click
+to equip or remove gear. Use the magnifier to see the ring. Check **Stats**
+for changes to armor and weapon damage. Each character has a separate pack.
+The preview resets these sample inventories when you leave the map.
+Recruitment, awards and saving a party are still pending.
 
 Press P to cycle through fixed actors, I for ground items or M for encounter
 markers. Each jump enters flight. The viewer shows one representative monster

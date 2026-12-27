@@ -16,8 +16,13 @@ the preview party, portrait prefixes, gauges and tab positions. The
 portrait animation follows group 25 in the selected game's `dpft.bin`.
 The seven-second interval between glances is a preview choice. The
 Stats and Skills screens use original bitmap fonts and backgrounds.
-Changing the selected character or tab invalidates the cached sheet.
-The side panel shows starting skills in place of an equipped paper doll.
+Each edition's `screens/inventory.ron` defines its own 14 × 9 grid origin,
+starter items and drawing order for each body, hand pose and armor layer.
+Weapon positions use signed offsets from the item table. The same layers
+drive hit testing so a click through a transparent pixel reaches the item
+behind it. Changing a character, tab, jewelry view or equipment invalidates
+the cached sheet. The backpack belongs to the active preview character.
+VIII's companion browser has no editable gear.
 
 ## VI HUD Camera
 

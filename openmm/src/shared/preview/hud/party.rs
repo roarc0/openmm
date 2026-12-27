@@ -1,5 +1,13 @@
-//! A read-only party for the outdoor viewer. Selection and stats stay local to the map.
+//! A session-local party for the outdoor viewer. Selection and stats stay local to the map.
+mod inventory;
 mod sheet;
+
+#[derive(Clone, Copy, PartialEq)]
+enum PartyTab {
+    Stats,
+    Skills,
+    Inventory,
+}
 use super::{Area, Layer, area};
 use bevy::prelude::*;
 use bevy_egui::egui::{self, Color32, Rect, TextureHandle, pos2};
@@ -84,7 +92,8 @@ pub(super) struct Party<T> {
     sheets: sheet::Sheets,
     selected: usize,
     pub(super) open: bool,
-    skills: bool,
+    tab: PartyTab,
+    gear: inventory::Inventory,
     companion: Option<usize>,
     cached: Option<TextureHandle>,
 }
@@ -132,6 +141,7 @@ impl Party<RgbaImage> {
             None
         };
         let ring = keyed(icon_image(icons, &layout.ring.0)?);
+        let gear = inventory::Inventory::read(src, icons, &layout)?;
         let sheets = sheet::Sheets::read(src, icons, &layout, frame)?;
         Ok(Self {
             layout,
@@ -142,7 +152,8 @@ impl Party<RgbaImage> {
             sheets,
             selected: 0,
             open: false,
-            skills: false,
+            tab: PartyTab::Stats,
+            gear,
             companion: None,
             cached: None,
         })
@@ -162,7 +173,8 @@ impl Party<RgbaImage> {
             sheets: self.sheets,
             selected: 0,
             open: false,
-            skills: false,
+            tab: PartyTab::Stats,
+            gear: self.gear,
             companion: None,
             cached: None,
         }
@@ -172,9 +184,9 @@ impl Party<RgbaImage> {
 impl Party<TextureHandle> {
     pub(super) fn help(&self) -> &'static str {
         if self.sheets.roster.is_empty() {
-            "1–4 select  |  C stats  |  Esc close"
+            "1–4 select  |  C stats  |  I inventory in sheet  |  Esc close"
         } else {
-            "C stats  |  R roster  |  Left / Right cycle  |  Esc close"
+            "C stats  |  I inventory in sheet  |  R roster  |  Left / Right cycle  |  Esc close"
         }
     }
     fn select(&mut self, i: usize) {
@@ -184,6 +196,8 @@ impl Party<TextureHandle> {
         if self.selected == i || self.companion.is_some() {
             self.open = true;
         }
+        self.gear.cancel();
+        self.gear.detail = false;
         self.selected = i;
         self.companion = None;
         self.cached = None;
@@ -194,6 +208,11 @@ impl Party<TextureHandle> {
             return;
         }
         self.open = true;
+        self.gear.cancel();
+        self.gear.detail = false;
+        if self.tab == PartyTab::Inventory {
+            self.tab = PartyTab::Stats;
+        }
         self.companion = Some(
             self.companion
                 .map_or(0, |i| (i as isize + step).rem_euclid(count as isize) as usize),
@@ -202,12 +221,21 @@ impl Party<TextureHandle> {
     }
     pub(super) fn close(&mut self) {
         self.open = false;
-        self.skills = false;
+        self.tab = PartyTab::Stats;
+        self.gear.cancel();
+        self.gear.detail = false;
         self.companion = None;
         self.cached = None;
     }
     pub(super) fn input(&mut self, keys: &ButtonInput<KeyCode>) -> bool {
         use KeyCode::*;
+        if self.open && keys.just_pressed(Escape) && self.gear.cancel() {
+            return true;
+        }
+        if self.open && keys.just_pressed(KeyI) && self.companion.is_none() {
+            self.tab = PartyTab::Inventory;
+            self.cached = None;
+        }
         if self.open && (keys.just_pressed(Escape) || keys.just_pressed(KeyC)) {
             self.close();
             return true;
@@ -253,13 +281,25 @@ impl Party<TextureHandle> {
             } else if shields {
                 self.browse(1);
             } else if self.open
-                && cursor.is_some_and(|p| {
-                    rect(self.layout.skills_tab).contains(p) || rect(self.layout.stats_tab).contains(p)
+                && let Some(tab) = cursor.and_then(|p| {
+                    [
+                        (PartyTab::Stats, self.layout.stats_tab),
+                        (PartyTab::Skills, self.layout.skills_tab),
+                        (PartyTab::Inventory, self.gear.tab()),
+                    ]
+                    .into_iter()
+                    .find(|(t, r)| (*t != PartyTab::Inventory || self.companion.is_none()) && rect(*r).contains(p))
+                    .map(|(tab, _)| tab)
                 })
             {
-                self.skills = cursor.is_some_and(|p| rect(self.layout.skills_tab).contains(p));
+                self.gear.cancel();
+                self.tab = tab;
                 self.cached = None;
-            } else if self.open && cursor.is_some_and(|p| rect(self.layout.exit).contains(p)) {
+            } else if self.open
+                && cursor.is_some_and(|p| {
+                    rect(self.layout.exit).contains(p) || self.gear.close_button().is_some_and(|r| rect(r).contains(p))
+                })
+            {
                 self.close();
             } else if self.companion.is_some()
                 && let Some(p) = cursor
@@ -273,18 +313,30 @@ impl Party<TextureHandle> {
             }
         }
         let unit = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
+        let mut inventory_message = None;
+        if self.open && self.companion.is_none() {
+            let (dirty, msg) = self
+                .gear
+                .interact(paint, frame, scale, self.selected, self.tab == PartyTab::Inventory);
+            if dirty {
+                self.cached = None;
+            }
+            if !msg.is_empty() {
+                inventory_message = Some(msg);
+            }
+        }
         if self.open {
             let sheet = self.cached.get_or_insert_with(|| {
                 let pixels = self
                     .sheets
-                    .render(&self.layout, self.selected, self.companion, self.skills);
+                    .render(&self.layout, self.selected, self.companion, self.tab, &self.gear);
                 ctx.load_texture(
                     "party sheet",
-                    egui::ColorImage::from_rgba_unmultiplied([640, 366], &pixels),
+                    egui::ColorImage::from_rgba_unmultiplied([640, 480], &pixels),
                     egui::TextureOptions::NEAREST,
                 )
             });
-            paint.image(sheet.id(), rect((0, 0, 640, 366)), unit, Color32::WHITE);
+            paint.image(sheet.id(), frame, unit, Color32::WHITE);
         }
         for (i, frames) in self.faces.iter().enumerate() {
             let tick = ((seconds + i as f64 * 1.73) % 7. * 16.) as usize;
@@ -319,6 +371,9 @@ impl Party<TextureHandle> {
         if self.companion.is_some() {
             return Some("Roster preview   ·   Left / Right to browse   ·   Esc to close".into());
         }
+        if inventory_message.is_some() && hovered.is_none() {
+            return inventory_message;
+        }
         if hovered.is_some() || self.open {
             let m = &self.layout.members[if self.open {
                 self.selected
@@ -326,8 +381,8 @@ impl Party<TextureHandle> {
                 hovered.unwrap_or(self.selected)
             }];
             return Some(format!(
-                "{} the {}     HP {} / {}     SP {} / {}",
-                m.name, m.class, m.hp, m.hp, m.sp, m.sp
+                "{}   ·   {} {}     HP {} / {}     SP {} / {}",
+                m.name, m.race, m.class, m.hp, m.hp, m.sp, m.sp
             ));
         }
         None

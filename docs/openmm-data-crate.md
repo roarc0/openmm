@@ -20,6 +20,11 @@ preview also has a separate `hud.ron` alongside the menu. Both HUDs use
 the map named after the ODM stem. Only VIII's EnglishD menu bitmaps
 require the longer embedded name field.
 
+`Installation::equipment_items` reads VII and VIII's `items.txt` from the
+edition's table archive. It keeps icon names, weapon dice, skill, price,
+description and signed paper doll offsets. Slot mapping covers starter gear.
+Each game's `screens/inventory.ron` supplies item IDs and starting cells.
+
 `Installation::mm8_companions` joins the named rows in VIII's
 `roster.txt` to `class.txt`. Slot zero belongs to the player. Rows 36–50
 are generic templates. The reader converts picture numbers to one-based

@@ -1,0 +1,26 @@
+(
+    tab:(200,315,78,33), grid:(14,17), panel:"fr_inven",
+    border:Some(("ib-mb-a",467,0)), close:Some(("ib-m5-u",519,449)),
+    counters:Some(((540,390),(591,390))),
+    background:("backdoll",467,0), jewelry:("backhand",473,0),
+    magnifier:("magnif-b",602,298), ring:(490,202),
+    // IDs and grid cells from one original default-party start. Ring rolls vary.
+    characters:[
+        (name:"Zoltan", melee_bonus:6, items:[(120,0,0),(1,0,1),(47,1,0),(66,3,0)],
+         layers:[Bow(557,75), Base("pc18bod",481,0), Armor("item066v1",525,103),
+                 Base("pc18lad",584,106), Armor("item066v1a1",581,103),
+                 Base("pc18lh",609,205), Weapon(511,144), Base("pc18rh",511,144)]),
+        (name:"Roderick", melee_bonus:0, items:[(120,0,0),(15,0,1),(66,0,4),(220,1,0),(205,0,8)],
+         layers:[Base("pc04bod",481,0), Armor("item066v1",525,103),
+                 Base("pc04lad",584,106), Armor("item066v1a1",581,103),
+                 Base("pc04lh",609,205), Weapon(511,144), Base("pc04rh",511,144)]),
+        (name:"Serena", melee_bonus:-1, items:[(121,0,0),(50,0,1),(66,0,5),(467,1,0)],
+         layers:[Base("pc15bod",481,0), Armor("item066v4",532,144),
+                 Base("pc15lad",597,147), Armor("item066v4a1",595,145),
+                 Base("pc15lh",604,216), Weapon(516,184), Base("pc15rh",512,184)]),
+        (name:"Alexis", melee_bonus:-4, items:[(121,0,0),(61,0,1),(66,1,0),(401,1,4),(412,1,6)],
+         layers:[Base("pc11bod",481,0), Armor("item066v2",531,104),
+                 Free("pc11lad",582,108), Armed("pc11lau",521,109), Armor("item066v2a1",577,107),
+                 Free("pc11lh",612,201), Weapon(519,158), Base("pc11rh",515,158), Armed("pc11lhu",521,109)]),
+    ],
+)

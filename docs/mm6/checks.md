@@ -849,6 +849,17 @@ return to the map. `default_party_sheets_and_selection` checks the layouts,
 portrait animation and selection. `installed_named_companions` checks the
 VIII table including the Accuracy and Speed column order.
 
+**Starter inventory.** In the English GOG games and the previews, equip
+the starter weapon and leather armor on each character. Leather adds 5 AC.
+Melee damage in party order is 9–15, 2–4, 1–7 and 1–4 in VII and 5–11 in
+VIII. Zoltan's crossbow shows 4–8 and Marinie's bow shows 5–10.
+Check the ring with the magnifier and remove the weapon to restore the
+unarmed sheet. `installed_starter_equipment_matches_original_sheets`
+checks item placement and stat changes when data is present.
+`moves_are_atomic_even_with_a_full_pack` checks failed drops.
+The preview fixes one sample of the variable starting items. Ring bonuses,
+item use, party transfers and save persistence are outside this check.
+
 **Terrain and water.** In VII and VIII, use `--map out01 --profile modern --reflective-water --antialiasing off`.
 Press B for a shoreline view, H to hide the HUD and T to check night.
 Compare with `--profile classic` for the installed water sequence.

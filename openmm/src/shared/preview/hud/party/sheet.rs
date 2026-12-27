@@ -1,5 +1,5 @@
 //! Compose the original Stats tab only when opening it or switching characters.
-use super::{Layout, Result, keyed};
+use super::{Layout, PartyTab, Result, inventory::Inventory, keyed};
 use image::{RgbaImage, imageops::overlay};
 use openmm_data::{
     Font, LodArchive,
@@ -18,7 +18,7 @@ pub(super) struct Sheets {
     pub roster: Vec<Companion>,
 }
 
-fn write(canvas: &mut RgbaImage, font: &Font, x: i64, y: i64, text: &str, color: [u8; 4], center: bool) {
+pub(super) fn write(canvas: &mut RgbaImage, font: &Font, x: i64, y: i64, text: &str, color: [u8; 4], center: bool) {
     let (w, h, bytes) = font.render_text(text, color);
     if let Some(img) = RgbaImage::from_raw(w, h, bytes) {
         overlay(
@@ -40,7 +40,7 @@ impl Sheets {
         for ((x, y), value) in [(layout.food, layout.start_food), (layout.gold, layout.start_gold)] {
             write(frame, &small, x.into(), y.into(), &value.to_string(), WHITE, true);
         }
-        let mut template = RgbaImage::new(640, 366);
+        let mut template = RgbaImage::new(640, 480);
         let (key, x, y) = &layout.sheet;
         overlay(&mut template, &icon_image(icons, key)?, (*x).into(), (*y).into());
         if !layout.buttons.is_empty() {
@@ -54,13 +54,15 @@ impl Sheets {
                 );
             }
         }
-        let mut side = icon_image(icons, "backdoll")?;
-        for p in side.pixels_mut() {
-            for v in &mut p.0[..3] {
-                *v /= 3;
+        if layout.shields.is_some() {
+            let mut side = icon_image(icons, "backdoll")?;
+            for p in side.pixels_mut() {
+                for v in &mut p.0[..3] {
+                    *v /= 3;
+                }
             }
+            overlay(&mut template, &side, 468, i64::from(*y));
         }
-        overlay(&mut template, &side, 468, i64::from(*y));
         let roster = if layout.shields.is_some() {
             src.mm8_companions()?
         } else {
@@ -79,12 +81,26 @@ impl Sheets {
         })
     }
 
-    pub(super) fn render(&self, layout: &Layout, selected: usize, companion: Option<usize>, skills: bool) -> RgbaImage {
+    pub(super) fn render(
+        &self,
+        layout: &Layout,
+        selected: usize,
+        companion: Option<usize>,
+        tab: PartyTab,
+        gear: &Inventory,
+    ) -> RgbaImage {
+        let skills = tab == PartyTab::Skills;
         let mut img = self.template.clone();
         let hero = &layout.members[selected];
         let guest = companion.map(|id| &self.roster[id]);
         if let Some(id) = companion {
             overlay(&mut img, &self.portraits[id], 524, 52);
+        }
+        if guest.is_none() {
+            gear.render(&mut img, layout, selected, tab == PartyTab::Inventory);
+            if tab == PartyTab::Inventory {
+                return img;
+            }
         }
         let (_, ox, oy) = layout.sheet;
         if skills {
@@ -129,7 +145,12 @@ impl Sheets {
                 0,
             )
         };
-        text(18, 19, name, false, GOLD);
+        let title = if guest.is_none() {
+            format!("{name} the {class}")
+        } else {
+            name.clone()
+        };
+        text(18, 19, &title, false, GOLD);
         text(368, 19, &format!("Skill Points: {points}"), true, WHITE);
         let cx = 554 - i64::from(ox);
         if let Some(c) = guest {
@@ -137,24 +158,15 @@ impl Sheets {
             text(cx, 184, &format!("{} of {}", c.id, self.roster.len()), true, WHITE);
             text(510, 304, "< Prev", true, GOLD);
             text(593, 304, "Next >", true, GOLD);
-        } else {
-            text(cx, 42, &hero.name, true, GOLD);
-            text(cx, 72, &hero.race, true, WHITE);
-            text(cx, 94, class, true, WHITE);
-            if !skills {
-                text(cx, 147, "Starting skills", true, GOLD);
-                for (i, skill) in hero.skills.iter().enumerate() {
-                    text(cx, 178 + 23 * i as i64, skill, true, WHITE);
-                }
-            }
         }
         if skills {
-            let start = if guest.is_some() { 212 } else { 143 };
-            for (i, key) in ["B   Basic", "E   Expert", "M   Master", "G   Grandmaster"]
-                .iter()
-                .enumerate()
-            {
-                text(cx, start + 20 * i as i64, key, true, WHITE);
+            if guest.is_some() {
+                for (i, key) in ["B   Basic", "E   Expert", "M   Master", "G   Grandmaster"]
+                    .iter()
+                    .enumerate()
+                {
+                    text(cx, 212 + 20 * i as i64, key, true, WHITE);
+                }
             }
             let entries: Vec<_> = if let Some(c) = guest {
                 c.skills
@@ -217,11 +229,23 @@ impl Sheets {
             row(264, 51, "Age", pair(hero.age));
             row(18, 198, "Hit Points", pair(hero.hp));
             row(18, 215, "Spell Points", pair(hero.sp));
-            row(18, 232, "Armor Class", pair(hero.armor));
-            row(264, 123, "Attack", format!("{:+}", hero.attack));
-            row(264, 140, "Damage", hero.damage.clone());
-            row(264, 157, "Shoot", format!("{:+}", hero.attack));
-            row(264, 174, "Damage", "N/A".into());
+            row(18, 232, "Armor Class", pair(hero.armor + gear.armor(selected)));
+            let melee = gear.damage(selected, false);
+            let ranged = gear.damage(selected, true);
+            row(
+                264,
+                123,
+                "Attack",
+                format!("{:+}", hero.attack + i16::from(melee.is_some())),
+            );
+            row(264, 140, "Damage", melee.unwrap_or_else(|| hero.damage.clone()));
+            row(
+                264,
+                157,
+                "Shoot",
+                format!("{:+}", hero.attack + i16::from(ranged.is_some())),
+            );
+            row(264, 174, "Damage", ranged.unwrap_or_else(|| "N/A".into()));
             text(18, 269, "Condition: Good", false, WHITE);
             text(18, 287, "Quick Spell: None", false, WHITE);
         }
