@@ -12,7 +12,10 @@ mod new_game;
 pub mod slots;
 pub(crate) mod write;
 
-use crate::mm6::game::events::chest::blast::Blast;
+use crate::mm6::game::{
+    actors::projectile::ground::{LiveDrops, SavedDrop},
+    events::chest::blast::Blast,
+};
 use bevy::prelude::*;
 use openmm_data::save::file::SaveFile;
 use openmm_data::save::header::SaveHeader;
@@ -45,6 +48,7 @@ struct Session {
     armageddon: Option<armageddon::Armageddon>,
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
+    drops: std::collections::BTreeMap<String, Vec<SavedDrop>>,
     collected: std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>,
     blasts: Vec<Blast>,
     trap_warning: Option<chests::TrapWarning>,
@@ -65,6 +69,17 @@ struct DoorPose {
 }
 
 impl ActiveSave {
+    pub(super) fn store_drops(&mut self, map: &MapName, live: &LiveDrops) {
+        let drops: Vec<_> = live.snapshot().collect();
+        if !drops.is_empty() {
+            self.session.drops.insert(map.filename(), drops);
+        }
+    }
+
+    pub(crate) fn take_drops(&mut self, map: &MapName) -> Vec<SavedDrop> {
+        self.session.drops.remove(&map.filename()).unwrap_or_default()
+    }
+
     pub(crate) fn ground_items(
         &self,
         assets: &openmm_data::Assets,

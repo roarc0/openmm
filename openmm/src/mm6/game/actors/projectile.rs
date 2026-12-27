@@ -1,6 +1,6 @@
 //! Shared free-flight simulation for arrows, monster missiles and player spells.
 //! A shot retains a launch direction, never a homing reference to a victim.
-mod ground;
+pub(crate) mod ground;
 mod trail;
 #[cfg(test)]
 use super::target::CombatCover;

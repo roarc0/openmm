@@ -89,6 +89,7 @@ impl ActiveSave {
         refill.day = day;
         self.session.ambushes.remove(&key);
         self.session.collected.remove(&key);
+        self.session.drops.remove(&key);
         refill.complete_packs = true;
         refill.generation = refill.generation.wrapping_add(1);
         // Keep placed quest actors, EVT summons, doors and quest progress.
@@ -198,11 +199,13 @@ pub(crate) fn snapshot_outgoing(
     current: Option<Res<CurrentMap>>,
     mut save: ResMut<ActiveSave>,
     actors: LiveActors,
+    drops: super::LiveDrops,
 ) {
     // At crossings the save header already names the destination. An explicit
     // slot load or new game replaces ActiveSave and has no crossing request.
     if let (Some(_), Some(map)) = (request, current) {
         save.session.actors.record(&map.0, &actors);
+        save.store_drops(&map.0, &drops);
         if let Some(doors) = doors {
             save.record_doors(&map.0, &doors);
         }

@@ -99,15 +99,15 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
         overwrite: false,
     };
     let feet = player_feet(transform, 150.);
-    let named = publish(&dir, &save, &world, &party, &time, feet, Some(&slot)).unwrap();
+    let named = publish(&dir, save.clone(), &world, &party, &time, feet, Some(&slot)).unwrap();
     assert_eq!(named, dir.join("openmm-slot-002.mm6"));
     assert_eq!(SaveFile::open(&named).unwrap().header().save_name, slot.name);
     let earlier = revision(&named).unwrap();
     slot.name = "Goblinwatch".into();
-    assert!(publish(&dir, &save, &world, &party, &time, feet, Some(&slot)).is_err());
+    assert!(publish(&dir, save.clone(), &world, &party, &time, feet, Some(&slot)).is_err());
     assert_eq!(SaveFile::open(&named).unwrap().header().save_name, "Janice’s Key");
     slot.overwrite = true;
-    publish(&dir, &save, &world, &party, &time, feet, Some(&slot)).unwrap();
+    publish(&dir, save.clone(), &world, &party, &time, feet, Some(&slot)).unwrap();
     assert_eq!(SaveFile::open(&named).unwrap().header().save_name, slot.name);
     let current = fs::read(&named).unwrap();
     embed_preview(&named, earlier, &preview).unwrap();
@@ -121,7 +121,7 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
 }
 
 #[cfg(test)]
-pub(super) fn write_checkpoint(
+pub(crate) fn write_checkpoint(
     dir: &Path,
     active: &ActiveSave,
     world: &WorldState,
@@ -132,7 +132,7 @@ pub(super) fn write_checkpoint(
 ) -> SaveResult<PathBuf> {
     publish(
         dir,
-        active,
+        active.clone(),
         world,
         party,
         time,
@@ -157,14 +157,13 @@ fn check_directory(dir: &Path, installed: Option<&Path>) -> SaveResult<()> {
 
 fn publish(
     dir: &Path,
-    active: &ActiveSave,
+    mut snapshot: ActiveSave,
     world: &WorldState,
     party: &Party,
     time: &GameTime,
     feet: Transform,
     destination: Option<&slots::Destination>,
 ) -> SaveResult<PathBuf> {
-    let mut snapshot = active.clone();
     snapshot.update_from_transform(&feet);
     snapshot.update_map(&world.map.name);
     let stamp = chrono::Local::now();
@@ -197,7 +196,7 @@ fn publish(
         saved.resistance_bonuses = member.resistance_bonuses;
         saved.sync_conditions(member.conditions, time.total_minutes());
     }
-    let source = SaveFile::open(&active.path)?;
+    let source = SaveFile::open(&snapshot.path)?;
     let mut chunks = source.native_chunks(&snapshot.header, data)?;
     let mut session = super::Session {
         separate_indoor_rosters: true,
@@ -338,6 +337,7 @@ pub(crate) fn checkpoint(
     mut save: ResMut<ActiveSave>,
     current: Res<crate::mm6::game::map::CurrentMap>,
     actors: super::actors::LiveActors,
+    drops: super::LiveDrops,
     world: Res<WorldState>,
     party: Res<Party>,
     clock: Res<GameTime>,
@@ -355,9 +355,11 @@ pub(crate) fn checkpoint(
     if let Some(doors) = doors {
         save.record_doors(&current.0, &doors);
     }
+    let mut snapshot = save.clone();
+    snapshot.store_drops(&current.0, &drops);
     let text = match publish(
         &slots::local_saves_dir(),
-        &save,
+        snapshot,
         &world,
         &party,
         &clock,
