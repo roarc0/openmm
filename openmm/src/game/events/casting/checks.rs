@@ -72,3 +72,49 @@ fn intervention_restores_healthy_maxima_and_daily_casts_reset_at_three() {
         assert_eq!(c.use_armageddon(1), available);
     }
 }
+
+#[test]
+#[ignore = "installed MM6 Moon Ray spellbook"]
+fn moon_ray_rolls_once_for_visible_monsters_and_healing() {
+    use crate::game::{
+        actors::{ActorParams, MonsterAiType},
+        player::{Player, PlayerCamera},
+    };
+    let mut app = learned_spell(20, 395, 96, 300);
+    let w = app.world_mut();
+    w.spawn((Player, Transform::default()));
+    w.spawn((PlayerCamera, Camera::default(), GlobalTransform::IDENTITY));
+    assert!(w.resource_mut::<GameTime>().set_clock("23:45"));
+    w.resource_mut::<Party>().members[0].max_hp = 100;
+    let targets = [-100., -200., 100.].map(|z| {
+        let position = Vec3::Z * z;
+        let actor = Actor::new(ActorParams {
+            name: "Test".into(),
+            hp: 100,
+            move_speed: 0.,
+            position,
+            hostile: true,
+            sound_ids: [0; 4],
+            tether_distance: 0.,
+            attack_range: 1.,
+            ddm_id: -1,
+            group_id: 0,
+            aggro_range: 0.,
+            recovery_secs: 0.,
+            sprite_half_height: 80.,
+            collision_radius: 30.,
+            can_fly: false,
+            ai_type: MonsterAiType::Normal,
+        });
+        w.spawn((actor, GlobalTransform::from_translation(position))).id()
+    });
+    w.write_message(Command::Begin { caster: 0, id: 96 });
+    app.update();
+    let w = app.world();
+    let amount = w.resource::<Party>().members[0].hp - 10;
+    assert!((3..=12).contains(&amount));
+    assert_eq!(
+        targets.map(|id| 100 - w.get::<Actor>(id).unwrap().hp),
+        [amount, amount, 0]
+    );
+}

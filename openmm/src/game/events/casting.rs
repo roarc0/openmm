@@ -370,11 +370,6 @@ pub(crate) fn handle(
                     status(Label::NoTarget);
                     continue;
                 };
-                if let Some(amount) = attack.moon_healing(|| rng.next_u64()) {
-                    for (m, c) in party.members.iter_mut().zip(&mut save.party.characters) {
-                        heal(m, c, amount);
-                    }
-                }
                 report = text;
             }
             _ => {

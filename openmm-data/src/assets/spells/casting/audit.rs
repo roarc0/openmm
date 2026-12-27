@@ -43,6 +43,25 @@ fn all_spellbooks_match_native_mastery_costs_recovery_and_sounds() {
             );
             assert_eq!(cast.sound, word(0xc28e0 + 2 * id) as u32, "spell {id}");
             assert!(cast.effect.is_some(), "spell {id} rank {rank}");
+            // Moon Ray resolves damage in its own cast handler. The last two
+            // damage entries also have dedicated delayed and control effects.
+            let expected_attack = match damage_handler(&exe, id) {
+                0x47f565 => id == 96,
+                0x47f550 => {
+                    assert!(matches!(cast.effect, Some(Effect::Armageddon { damage: 55, .. })));
+                    false
+                }
+                0x47f55e => {
+                    assert!(matches!(cast.effect, Some(Effect::Control { id: 99, .. })));
+                    false
+                }
+                _ => true,
+            };
+            assert_eq!(
+                matches!(cast.effect, Some(Effect::Attack(_))),
+                expected_attack,
+                "spell {id}"
+            );
             if rank == 2 {
                 let scroll = table.prepare_scroll(id).unwrap();
                 assert_eq!(scroll.cost, 0);
@@ -53,4 +72,15 @@ fn all_spellbooks_match_native_mastery_costs_recovery_and_sounds() {
         caster.skills[skill] = 0;
         assert!(table.prepare(&caster, id).is_none());
     }
+}
+
+/// Follow the byte selector and jump table at MM6 0x47f0a0. IDs below
+/// two bypass both tables and return zero through the default branch.
+fn damage_handler(exe: &[u8], id: usize) -> u32 {
+    if id < 2 {
+        return 0x47f565;
+    }
+    let selector = exe[0x7f604 + id - 2];
+    let offset = 0x7f56c + 4 * usize::from(selector);
+    u32::from_le_bytes(exe[offset..offset + 4].try_into().unwrap())
 }
