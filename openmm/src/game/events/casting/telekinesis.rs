@@ -64,6 +64,11 @@ pub(crate) struct Reach<'w, 's> {
     config: Res<'w, crate::system::config::GameConfig>,
 }
 
+pub(super) enum Target {
+    Item,
+    Switch,
+}
+
 impl Reach<'_, '_> {
     pub(super) fn activate(
         &mut self,
@@ -71,7 +76,7 @@ impl Reach<'_, '_> {
         save: &mut super::ActiveSave,
         party: &super::Party,
         assets: &super::GameAssets,
-    ) -> Option<()> {
+    ) -> Option<Target> {
         let cam = self.camera.single().ok()?;
         let origin = cam.translation();
         let dir = *cam.forward();
@@ -133,7 +138,7 @@ impl Reach<'_, '_> {
                 save.collect_ground_item(&world.map.name, slot);
             }
             self.commands.entity(entity).despawn();
-            return Some(());
+            return Some(Target::Item);
         }
         let map = self.map.as_ref()?;
         let (id, source, center) = selected?;
@@ -146,6 +151,6 @@ impl Reach<'_, '_> {
             return None;
         }
         self.queue.as_mut()?.push_interaction(id, source, evt, center);
-        Some(())
+        Some(Target::Switch)
     }
 }

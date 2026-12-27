@@ -225,17 +225,18 @@ pub(crate) fn handle(
             continue;
         };
         let mut report = spell.name.clone();
+        let mut picked_up = false;
         let mut spent_without_effect = false;
         match effect {
             Effect::Telekinesis => {
-                if world
+                let Some(target) = world
                     .as_deref_mut()
                     .and_then(|w| effects.p3().activate(w, &mut save, &party, &assets))
-                    .is_none()
-                {
+                else {
                     status(Label::NoTarget);
                     continue;
-                }
+                };
+                picked_up = matches!(target, telekinesis::Target::Item);
             }
             Effect::Reanimate { level, rank } => {
                 if !effects.p1().cast(level, rank, &clock) {
@@ -425,6 +426,9 @@ pub(crate) fn handle(
             });
             status(Label::SpellFailed);
             break;
+        }
+        if picked_up {
+            sounds.play(FeedbackSound::ItemPickedUp);
         }
         sounds.play_id((cast.sound != 0).then_some(cast.sound));
         reactions.write(Reaction {

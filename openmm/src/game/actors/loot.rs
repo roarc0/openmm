@@ -28,7 +28,7 @@ pub(crate) struct Corpses<'w, 's> {
         With<ActorDead>,
     >,
     rng: Local<'s, Option<SplitMix64>>,
-    sounds: Feedback<'w>,
+    pub(crate) sounds: Feedback<'w>,
 }
 
 impl Corpses<'_, '_> {

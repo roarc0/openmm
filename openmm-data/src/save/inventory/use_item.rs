@@ -240,6 +240,23 @@ pub enum Mix {
     Explosion(u8),
 }
 
+pub const MAGIC_HORSESHOE: u16 = 463;
+
+impl SaveParty {
+    /// 459B58 adds two unspent points to the recipient and clears the held item.
+    pub fn use_horseshoe(&mut self, owner: usize, held: PackItem, recipient: usize, points: i32) -> Option<i32> {
+        if held.id != MAGIC_HORSESHOE || held.broken() || recipient >= self.characters.len() {
+            return None;
+        }
+        let next = points.checked_add(2)?;
+        if !self.characters.get_mut(owner)?.consume_pack(held) {
+            return None;
+        }
+        self.characters[recipient].skill_points = next;
+        Some(next)
+    }
+}
+
 impl SaveCharacter {
     fn replace(&mut self, item: PackItem, id: u16) {
         let start = ITEMS + item.record * ITEM_SIZE;

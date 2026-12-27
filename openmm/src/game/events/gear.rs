@@ -40,14 +40,15 @@ pub(crate) enum Destination {
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
-pub(crate) struct MixingFeedback<'w, 's> {
+pub(crate) struct InventoryFeedback<'w, 's> {
     commands: Commands<'w, 's>,
     camera: Query<'w, 's, &'static GlobalTransform, With<PlayerCamera>>,
     sounds: Feedback<'w>,
+    effects: Option<MessageWriter<'w, super::reactions::PortraitEffect>>,
     screens: MessageWriter<'w, ScreenActions>,
 }
 
-impl MixingFeedback<'_, '_> {
+impl InventoryFeedback<'_, '_> {
     fn explosion(&mut self) {
         use openmm_data::save::inventory::use_item::{BLAST_DISTANCE, BLAST_OBJECT};
         self.sounds.play(FeedbackSound::PotionExploded);
@@ -62,7 +63,7 @@ impl MixingFeedback<'_, '_> {
 }
 
 pub(crate) fn handle(
-    mut mixing: MixingFeedback,
+    mut feedback: InventoryFeedback,
     mut commands: MessageReader<Command>,
     mut party: ResMut<Party>,
     clock: Res<crate::game::state::GameTime>,
@@ -192,7 +193,7 @@ pub(crate) fn handle(
                             &save.party.characters[member],
                             clock.total_minutes(),
                         );
-                        mixing.explosion();
+                        feedback.explosion();
                         reactions.write(Reaction {
                             member,
                             kind: Kind::Animation(BLAST_REACTION),
@@ -206,6 +207,26 @@ pub(crate) fn handle(
                 let Some(held) = item else { continue };
                 if held.broken() {
                     Err(Failure::Broken)
+                } else if id == openmm_data::save::inventory::use_item::MAGIC_HORSESHOE {
+                    use crate::game::optional::OptionalWrite;
+                    let Some(points) = save
+                        .party
+                        .use_horseshoe(member, held, to, party.members[to].skill_points)
+                    else {
+                        continue;
+                    };
+                    party.members[to].skill_points = points;
+                    world.game_vars.remove_item(id.into(), 1);
+                    feedback.sounds.play(FeedbackSound::HorseshoeUsed);
+                    feedback.effects.try_write(super::reactions::PortraitEffect {
+                        member: to,
+                        sparkle: openmm_data::assets::portraits::Sparkle::Vital,
+                    });
+                    reactions.write(Reaction {
+                        member: to,
+                        kind: Kind::Animation(93),
+                    });
+                    Ok(())
                 } else if (200..=298).contains(&id) {
                     casting.write(super::casting::Command::Scroll {
                         owner: member,
@@ -496,4 +517,41 @@ fn equipping_and_stowing_arthur_refreshes_maximum_health_without_healing() {
     app.update();
     let m = &app.world().resource::<Party>().members[0];
     assert_eq!((m.hp, m.max_hp), (15, 34));
+}
+
+#[test]
+#[ignore = "uses the installed Magic Horseshoe and DSOUNDS"]
+fn horseshoe_awards_the_right_clicked_character_once() {
+    use crate::game::{events::reactions::PortraitEffect, sound::effects::PlayUiSoundEvent};
+    let mut app = inventory_app(&[463]);
+    app.add_message::<PortraitEffect>();
+    let before = app.world().resource::<Party>().members[2].skill_points;
+    for _ in 0..2 {
+        app.world_mut().write_message(Command {
+            member: 0,
+            from: Location::Pack(0),
+            id: 463,
+            destination: Destination::Portrait(2),
+        });
+        app.update();
+    }
+    let w = app.world_mut();
+    let characters = &w.resource::<ActiveSave>().party.characters;
+    assert!(characters[0].pack_item(0).is_none());
+    assert_eq!(characters[2].skill_points, before + 2);
+    assert_eq!(w.resource::<Party>().members[2].skill_points, before + 2);
+    assert_eq!(
+        w.resource_mut::<Messages<PlayUiSoundEvent>>()
+            .drain()
+            .map(|e| e.sound_id)
+            .collect::<Vec<_>>(),
+        [217]
+    );
+    assert_eq!(
+        w.resource_mut::<Messages<PortraitEffect>>()
+            .drain()
+            .map(|e| e.member)
+            .collect::<Vec<_>>(),
+        [2]
+    );
 }

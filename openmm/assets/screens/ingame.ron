@@ -3,6 +3,7 @@
     feedback_sounds: {
         GoldChanged: "gold01",
         ItemPickedUp: "pickup",
+        HorseshoeUsed: "harp",
         PotionExploded: "fireBall",
         HouseEntered: "enter",
         HouseExited: "wooddrclose",

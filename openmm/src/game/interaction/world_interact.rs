@@ -268,6 +268,7 @@ pub(crate) fn world_interact_system(
                 &assets,
                 id.into(),
             ) {
+                corpses.sounds.play(crate::screens::FeedbackSound::ItemPickedUp);
                 if let Some(slot) = slot {
                     save.collect_ground_item(&world.map.name, slot);
                 }

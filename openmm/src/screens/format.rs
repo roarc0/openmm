@@ -202,6 +202,7 @@ pub enum FeedbackSound {
     GoldChanged,
     ItemPickedUp,
     PotionExploded,
+    HorseshoeUsed,
     HouseEntered,
     HouseExited,
     TempleHealed,
