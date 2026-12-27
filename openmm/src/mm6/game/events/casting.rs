@@ -57,13 +57,18 @@ pub(crate) enum Command {
         id: usize,
     },
     Target(usize),
+    Wand {
+        caster: usize,
+        id: usize,
+        clicked: Option<Entity>,
+    },
     Scroll {
         owner: usize,
         item: openmm_data::save::inventory::PackItem,
         target: usize,
     },
 }
-fn heal(member: &mut PartyMember, saved: &mut SaveCharacter, amount: i16) {
+pub(crate) fn heal(member: &mut PartyMember, saved: &mut SaveCharacter, amount: i16) {
     if member.hp >= member.max_hp || !SaveCharacter::can_receive_healing(member.conditions) {
         return;
     }
@@ -168,6 +173,7 @@ pub(crate) fn handle(
                 status(Label::SpellFailed);
                 continue;
             }
+            Command::Wand { caster, id, .. } => (caster, id, None),
             Command::Begin { caster, id } => (caster, id, None),
             Command::Target(i) if i < party.members.len() && layers.top_modal_id() == Some("spell_target") => {
                 let Some((caster, id)) = pending.take() else { continue };
@@ -183,12 +189,24 @@ pub(crate) fn handle(
             continue;
         }
         let saved = &save.party.characters[caster];
-        let prepared = if scroll.is_some() {
+        let wand = matches!(command, Command::Wand { .. });
+        let clicked = match command {
+            Command::Wand { clicked, .. } => clicked,
+            _ => None,
+        };
+        let prepared = if wand {
+            if !crate::mm6::game::actors::combat_active(mode, layers.top_modal_id())
+                || data.items_table.as_ref().and_then(|db| saved.wand_spell(db)) != Some(id)
+            {
+                continue;
+            }
+            data.casting.prepare_wand(id)
+        } else if scroll.is_some() {
             data.casting.prepare_scroll(id)
         } else {
             data.casting.prepare_party(&save.party, &save.npcs, caster, id, now)
         };
-        let Some(cast) = prepared else {
+        let Some(mut cast) = prepared else {
             status(Label::SpellFailed);
             continue;
         };
@@ -229,8 +247,10 @@ pub(crate) fn handle(
         };
         let mut report = spell.name.clone();
         let mut picked_up = false;
+        let cursed = cast.fails_curse(party.members[caster].conditions, || rng.next_u64());
         let mut spent_without_effect = false;
         match effect {
+            _ if cursed => spent_without_effect = true,
             Effect::Telekinesis => {
                 let Some(target) = world
                     .as_deref_mut()
@@ -293,7 +313,7 @@ pub(crate) fn handle(
                 }
             }
             Effect::Control { id, level, rank } => {
-                if !effects.p0().control(id, level, rank, &clock, &mut rng) {
+                if !effects.p0().control(id, level, rank, clicked, &clock, &mut rng) {
                     status(Label::NoTarget);
                     continue;
                 }
@@ -365,6 +385,7 @@ pub(crate) fn handle(
                 let Some(text) = effects.p0().apply(
                     attack,
                     spell,
+                    clicked,
                     &mut party,
                     &mut save,
                     data,
@@ -414,7 +435,14 @@ pub(crate) fn handle(
                 w.game_vars.remove_item(item.id.into(), 1);
             }
         }
-        if id != 88 {
+        if wand
+            && let Some(db) = data.items_table.as_ref()
+            && let Some(removed) = save.party.characters[caster].spend_charge(db)
+            && let Some(w) = world.as_deref_mut()
+        {
+            w.game_vars.remove_item(removed.into(), 1);
+        }
+        if cursed || id != 88 {
             party.members[caster].sp -= cast.cost;
         }
         let saved = &mut save.party.characters[caster];

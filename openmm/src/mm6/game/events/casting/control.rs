@@ -7,11 +7,18 @@ impl impact::Impact<'_, '_> {
         id: usize,
         level: i16,
         rank: usize,
+        clicked: Option<Entity>,
         clock: &GameTime,
         rng: &mut SplitMix64,
     ) -> bool {
         let targets = if matches!(id, 52 | 62 | 80 | 91) {
             self.targets.p0().visible()
+        } else if clicked.is_some() {
+            let Ok(player) = self.player.single() else { return false };
+            let Some(target) = self.targets.p0().aim(clicked, player).0 else {
+                return false;
+            };
+            vec![target]
         } else {
             let Some(target) = self.targets.p0().nearest() else {
                 return false;
