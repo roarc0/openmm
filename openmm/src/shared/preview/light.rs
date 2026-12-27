@@ -84,7 +84,7 @@ pub(super) fn update(
     let day = openmm_data::utils::time::daylight(tod);
     let tint = sprite_tint_from_time(tod).mix(&Color::srgb(0.41, 0.48, 0.65), 1. - day);
     let (cloud, haze) = if clock.enhanced {
-        cfg.weather.cover(minute)
+        cfg.weather_cover(minute)
     } else {
         (0., 0.)
     };

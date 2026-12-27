@@ -590,6 +590,29 @@ MM6 0x419774, 0x4197AA and 0x4197E6 test profession, recruitment and news separa
 
 Check a disabled speaker at a shop and tavern (0x49A856, 0x49EDE2), then switch back to a capable character. Keep temple treatment available. The travel tests advance elapsed time across 1500 ms for a coach and 2500 ms for a ship (0x49D93E, 0x49D958). Repeated input during the passenger line must result in one charge and one map event.
 
+## Classic weather
+
+The installed MM6.exe at 0x47C29B–0x47C38F indexes 15 outdoor maps by row
+and column and compares a roll modulo 100 with cumulative probabilities
+at 0x4C1F18. Light fog spans 4096–8192 units, medium 0–4096 and thick
+0–2048. The outdoor daily check at 0x4881C4 calls this routine at 0x4883D3
+when crossing 03:00. Overland arrival calls it at 0x42C248. The native
+loader at 0x47BC49 reads the fog bit and ranges from the DDM visit record.
+
+On base b7e713d the Classic profile always chose clear and the console
+changed the profile to Custom. The Advanced selector now offers two styles.
+`weather_style_never_selects_a_condition` checks both directions and rejects
+conditions. `weather_rolls_and_saved_ranges_respect_map_and_dawn` covers
+thresholds and restoration. `installed_weather_table_varies_across_outdoor_maps`
+checks the executable table. `classic_weather_restores_map_fog_after_console_override`
+checks the camera on a staged New Sorpigal fog day before, during and after
+a temporary clear override.
+
+OpenMM derives a stable roll per campaign, map and period. It does not replay
+MM6's exact random stream or reroll a same-period return to the same map.
+The imported current-map record survives in the OpenMM session. Native DDM
+weather writeback and paired visibility captures remain open.
+
 ## Advanced preferences
 
 Advanced is an OpenMM addition. The menu uses the installed calendar art and Book font in an egui overlay. `advanced_keeps_the_existing_menu_camera` checks the open action, `catalog_matches_serialized_settings` compares the catalog with persisted configuration keys and `welcome_saves_only_chosen_preferences_in_both_formats` checks partial TOML and YAML writes. For a live check, open Advanced at 1280×720, search for a key, change a value, then test Cancel and Save separately. Verify the title and window stay in place. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover save and cancel, independent map boundaries and preservation of unrelated settings.

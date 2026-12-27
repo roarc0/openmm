@@ -37,6 +37,7 @@ pub mod stats;
 pub mod tft;
 pub mod trans;
 pub mod twodevents;
+pub mod weather;
 use crate::{
     Assets,
     assets::provider::{decorations, npc},
@@ -46,6 +47,7 @@ use std::error::Error;
 /// Global game data loaded once at startup — map-independent, shared across all maps.
 pub struct StaticGameData {
     pub sky_colors: crate::utils::time::SkyColors,
+    pub fog_chances: weather::FogChances,
     pub projectiles: dobjlist::projectile::Projectiles,
     pub interface: interface::Interface,
     pub decoration_events: decorations::GlobalDecorations,
@@ -166,6 +168,7 @@ impl StaticGameData {
         Ok(Self {
             text: global_text::GlobalText::load(assets).unwrap_or_default(),
             sky_colors: crate::utils::time::SkyColors::read(&exe).unwrap_or_default(),
+            fog_chances: weather::FogChances::read(&exe).unwrap_or_default(),
             projectiles: dobjlist::projectile::Projectiles::load(assets, &exe),
             decoration_events: decorations::GlobalDecorations::read(&exe),
             portals: crate::save::travel::Portals::read(&exe, assets),

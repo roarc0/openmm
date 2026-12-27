@@ -1,6 +1,6 @@
 //! Native title screens for the two outdoor viewers.
 use super::{Page, PreviewRoot};
-use crate::system::config::{GameConfig, Profile, Weather};
+use crate::system::config::{GameConfig, Profile, WeatherStyle};
 use bevy::prelude::*;
 use bevy_egui::{
     EguiContexts, EguiPrimaryContextPass, PrimaryEguiContext,
@@ -282,8 +282,8 @@ fn settings(ui: &mut egui::Ui, cfg: &mut GameConfig) {
         changed |= ui.checkbox(&mut cfg.shadows, "Sun shadows").changed();
         changed |= ui.checkbox(&mut cfg.flicker, "Flickering lights").changed();
         ui.horizontal_wrapped(|ui| {
-            ui.label("Weather");
-            for w in [Weather::Auto, Weather::Clear, Weather::Overcast, Weather::Fog] {
+            ui.label("Weather style");
+            for w in [WeatherStyle::Classic, WeatherStyle::Enhanced] {
                 changed |= ui.selectable_value(&mut cfg.weather, w, format!("{w:?}")).changed();
             }
         });

@@ -32,12 +32,19 @@ The HUD tap frame keeps its independent six-hour schedule.
 
 ### Weather and graphics profiles
 
-The outdoor forecast derives from total game minutes. Each six-hour block
-selects clear, overcast or fog from a deterministic sequence shared across
-maps. The first 30 game minutes blend from the previous block. The panel
-reports the target condition. Explicit weather applies immediately. Rewinding
-or reloading the same time reproduces the forecast without extra save data.
-This is a visual effect and does not change encounter or travel rules.
+The weather preference selects a style. Classic uses the installed MM6 fog
+probabilities for each outdoor map, with a new period at 03:00. Light, medium
+and thick fog replace the camera's normal distance range. Clear conditions
+keep the configured range. The game clock and campaign seed make a map's
+roll repeatable. A native save's recorded fog takes priority for that map
+and period. See [Classic weather evidence](mm6/checks.md#classic-weather).
+
+Enhanced keeps the six-hour clear, overcast and fog forecast with a 30-minute
+transition. Neither style changes encounter or travel rules. Scripted snow
+remains independent. The [console](console.md) can temporarily override
+the outdoor condition without modifying the style or graphics profile.
+Old files map `clear` to Classic and `auto`, `fog` and `overcast` to Enhanced.
+Launch arguments accept only `classic` and `enhanced` for `--weather`.
 
 Cloud cover desaturates the sky texture, dims directional light and hides
 the sun disc in heavy cloud. Haze compresses the configured outdoor fog

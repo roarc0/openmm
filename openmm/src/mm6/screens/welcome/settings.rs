@@ -1,7 +1,7 @@
 //! Typed access to the persisted options. Startup arguments stay out of the draft editor.
 
 use super::{GameConfig, Profile};
-use crate::system::config::Weather;
+use crate::system::config::WeatherStyle;
 
 pub(super) enum Kind {
     Toggle,
@@ -81,11 +81,11 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(open_world, "Open world", Toggle),
             Field {
                 key: "weather",
-                label: "Weather",
-                kind: Select(&["clear", "overcast", "fog", "auto"]),
+                label: "Weather style",
+                kind: Select(&["classic", "enhanced"]),
                 get: |c| format!("{:?}", c.weather).to_lowercase(),
                 set: |c, s| {
-                    c.weather = <Weather as clap::ValueEnum>::from_str(s, true).ok()?;
+                    c.weather = <WeatherStyle as clap::ValueEnum>::from_str(s, true).ok()?;
                     Some(())
                 },
             },
@@ -214,6 +214,7 @@ impl Field {
 /// Console commands apply immediately. Carry their changes into the draft so
 /// saving another setting cannot revert them or persist unrelated live overrides.
 pub(super) fn sync_command(draft: &mut GameConfig, before: &GameConfig, live: &GameConfig) {
+    draft.weather_override = live.weather_override;
     if before.profile != live.profile {
         draft.profile = live.profile;
     }
@@ -222,6 +223,26 @@ pub(super) fn sync_command(draft: &mut GameConfig, before: &GameConfig, live: &G
         if (field.get)(before) != value {
             (field.set)(draft, &value);
         }
+    }
+}
+
+#[test]
+fn weather_style_never_selects_a_condition() {
+    let field = SECTIONS
+        .iter()
+        .flat_map(|(_, fields)| *fields)
+        .find(|f| f.key == "weather")
+        .unwrap();
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Classic);
+    cfg.weather_override = Some(crate::system::config::WeatherCondition::Fog);
+    for expected in [WeatherStyle::Enhanced, WeatherStyle::Classic] {
+        field.edit(&mut cfg, None, 1).unwrap();
+        assert_eq!(cfg.weather, expected);
+        assert_eq!(cfg.weather_override, Some(crate::system::config::WeatherCondition::Fog));
+    }
+    for condition in ["clear", "overcast", "fog", "auto"] {
+        assert!((field.set)(&mut cfg, condition).is_none());
     }
 }
 

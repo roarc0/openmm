@@ -16,7 +16,9 @@ F1 on the Console tab or Escape closes Advanced and discards unsaved settings.
 | `profile` / `profile modern` | Inspect or select classic, modern or custom |
 | `cycle` / `cycle on` / `cycle off` | Inspect lighting, follow the clock or hold noon |
 | `sun` / `sun on` / `sun off` | Inspect or change sun disc visibility |
-| `weather` / `weather fog` | Inspect or select auto, clear, overcast or fog |
+| `weather` | Show weather style, forecast or active override |
+| `set_weather fog` / `set_weather clear` / `set_weather overcast` | Temporarily force an outdoor condition for this session |
+| `set_weather auto` | Remove the override and resume the selected style |
 | `time` / `time set 18:30` | Inspect the clock or set local time on the same date |
 | `time pause` / `time resume` | Freeze or resume the game clock |
 | `time add -2` | Shift the clock by signed hours across dates |

@@ -1,5 +1,5 @@
 mod atmosphere;
-pub use atmosphere::{Profile, Weather};
+pub use atmosphere::{Profile, WeatherCondition, WeatherStyle};
 use std::path::PathBuf;
 
 use bevy::log::warn;
@@ -29,7 +29,7 @@ struct Cli {
     #[arg(long, alias = "preload-outdoors", num_args = 0..=1, default_missing_value = "true")]
     open_world: Option<bool>,
     #[arg(long, value_enum)]
-    weather: Option<Weather>,
+    weather: Option<WeatherStyle>,
     /// Load directly into a map (e.g. "oute3" or "outb2")
     #[arg(long)]
     map: Option<String>,
@@ -365,7 +365,7 @@ struct ConfigFile {
     modern_hud: Option<bool>,
     #[serde(alias = "preload_outdoors")]
     open_world: Option<bool>,
-    weather: Option<Weather>,
+    weather: Option<WeatherStyle>,
     path_mm6: Option<String>,
     path_mm7: Option<String>,
     path_mm8: Option<String>,
@@ -436,7 +436,9 @@ pub struct GameConfig {
     pub(crate) custom_profile: Option<toml::Table>,
     pub open_world: bool,
     pub modern_hud: bool,
-    pub weather: Weather,
+    pub weather: WeatherStyle,
+    #[serde(skip)]
+    pub(crate) weather_override: Option<WeatherCondition>,
     /// Path to the config file (not serialized).
     #[serde(skip)]
     pub config_path: PathBuf,
@@ -564,7 +566,8 @@ impl Default for GameConfig {
             custom_profile: None,
             open_world: false,
             modern_hud: false,
-            weather: Weather::Clear,
+            weather: WeatherStyle::Classic,
+            weather_override: None,
             config_path: PathBuf::from(CONFIG_PATH),
             startup_marker: None,
             path_mm6: "./mm6".into(),
@@ -738,6 +741,7 @@ impl GameConfig {
             modern_hud: cli.modern_hud.or(file_cfg.modern_hud).unwrap_or_default(),
             open_world: cli.open_world.or(file_cfg.open_world).unwrap_or_default(),
             weather: file_cfg.weather.unwrap_or_default(),
+            weather_override: None,
             config_path: config_path.clone(),
             startup_marker: Some(marker),
             path_mm6: resolve!(None::<String>, file_cfg.path_mm6, d.path_mm6),
@@ -1049,22 +1053,32 @@ fn profiles_round_trip_in_both_formats() {
         let path = std::path::Path::new(name);
         let file = GameConfig::decode(path, &cfg.encode(path).unwrap()).unwrap();
         assert_eq!(file.profile, Some(Profile::Modern));
-        assert_eq!(file.weather, Some(Weather::Auto));
+        assert_eq!(file.weather, Some(WeatherStyle::Enhanced));
     }
     cfg.apply_profile(Profile::Classic);
     assert!(!cfg.bloom && !cfg.visible_sun && !cfg.shadows);
-    assert_eq!(cfg.weather, Weather::Clear);
+    assert_eq!(cfg.weather, WeatherStyle::Classic);
+}
+
+#[test]
+fn weather_choices_are_modes_only() {
+    for condition in ["clear", "overcast", "fog", "auto"] {
+        assert!(Cli::try_parse_from(["openmm", "--weather", condition]).is_err());
+    }
+    for mode in ["classic", "enhanced"] {
+        assert!(Cli::try_parse_from(["openmm", "--weather", mode]).is_ok());
+    }
 }
 
 #[test]
 fn command_line_overrides_named_profile_and_preserves_unrelated_options() {
     let path = PathBuf::from("options.yaml");
     let file = GameConfig::decode(&path, "profile: classic\nweather: clear\nfps_cap: 90").unwrap();
-    let cli = Cli::try_parse_from(["openmm", "--profile", "modern", "--weather", "fog"]).unwrap();
+    let cli = Cli::try_parse_from(["openmm", "--profile", "modern", "--weather", "classic"]).unwrap();
     let cfg = GameConfig::resolve(cli, file, path);
     assert_eq!(cfg.profile, Profile::Custom);
     assert!(cfg.shadows && !cfg.bloom);
-    assert_eq!(cfg.weather, Weather::Fog);
+    assert_eq!(cfg.weather, WeatherStyle::Classic);
     assert_eq!(cfg.fps_cap, 90);
 }
 
@@ -1126,7 +1140,7 @@ fn customizing_one_modern_setting_preserves_the_rest_after_restart() {
     assert_eq!(restored.profile, Profile::Custom);
     assert!(!restored.shadows && restored.visible_sun);
     assert!(restored.streaming() && restored.use_modern_hud());
-    assert_eq!(restored.weather, Weather::Auto);
+    assert_eq!(restored.weather, WeatherStyle::Enhanced);
     assert_eq!(restored.map, None);
     std::fs::remove_file(path).unwrap();
 }
@@ -1292,7 +1306,7 @@ fn saved_custom_survives_presets_restart_and_cancel() {
         custom.open_world = true;
         custom.modern_hud = true;
         custom.sfx_volume = 0.25;
-        custom.weather = Weather::Fog;
+        custom.weather = WeatherStyle::Classic;
         live.save_choices(&mut custom).unwrap();
         live = load(&["openmm", "--fps-cap", "75"]);
         for profile in [Profile::Classic, Profile::Modern] {
@@ -1314,7 +1328,7 @@ fn saved_custom_survives_presets_restart_and_cancel() {
                 draft.select_custom();
                 assert!(draft.streaming() && draft.use_modern_hud());
                 assert!(!draft.shadows && !draft.crosshair);
-                assert_eq!(draft.weather, Weather::Fog);
+                assert_eq!(draft.weather, WeatherStyle::Classic);
                 assert_eq!(draft.sfx_volume, 0.25);
                 assert_eq!(draft.fps_cap, GameConfig::default().fps_cap);
             }

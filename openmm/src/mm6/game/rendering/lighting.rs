@@ -243,7 +243,7 @@ fn animate_day_cycle(
         );
     }
 
-    let (cloud, _) = cfg.weather.cover(game_time.total_minutes());
+    let (cloud, _) = cfg.weather_cover(game_time.total_minutes());
     if lighting_state.last_lighting_time != Some(tod) || cfg.is_changed() || lighting_state.cloud != cloud {
         lighting_state.cloud = cloud;
         let (regular, selflit, _) = compute_sprite_tints(tod, is_indoor);

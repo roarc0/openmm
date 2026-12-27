@@ -148,8 +148,8 @@ Both presets follow the original day/night schedule. Dawn starts at 05:00,
 daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
 changes only the lighting. The game clock keeps its normal schedule.
 
-- **Classic** uses the original animated water, flat outdoor lighting and clear skies. It disables the sun disc, sun shadows, bloom and cinematic tone mapping.
-- **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, smoother sprite edges with MSAA, and automatic weather.
+- **Classic** uses the original animated water, flat outdoor lighting and map-specific fog. It disables the sun disc, sun shadows, bloom and cinematic tone mapping.
+- **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, smoother sprite edges with MSAA, and Enhanced weather.
 - **Custom** remembers your saved settings across preset changes. Existing configs without a profile keep their settings.
 
 Classic and Modern adjust movement and pointer defaults alongside visuals. The Developer category includes **Debug HUD** and **Map boundaries**. Press **[** to toggle boundaries during play. Use `debug_play_area = false` in your config or `--debug-play-area false` on launch to hide them.
@@ -162,12 +162,12 @@ to restore the defaults.
 
 The default file remains `openmm.toml`. For YAML, run
 `./target/release/openmm --config openmm.yaml`. For example, to start with a
-foggy landscape and no bloom, use the following file.
+Classic weather with enhanced lighting and no bloom, use the following file.
 
 ```yaml
 path_mm6: ./data/mm6
 profile: custom
-weather: fog
+weather: classic
 lighting: enhanced
 shadows: true
 bloom: false
@@ -182,7 +182,13 @@ of the profile. Try `ssao 32` in the console and compare with `ssao off`.
 
 A named preset supplies its managed settings, including weather. Use
 `custom` to specify those fields yourself. Command-line overrides apply last.
-Try `--profile modern --weather overcast` for one run.
+Try `--profile modern --weather classic` for one run.
+
+**Advanced → World → Weather style** offers **Classic** and **Enhanced**. Classic
+uses the MM6 map’s fog chances. Enhanced follows a six-hour forecast.
+To check the current weather, use `weather` in the [in-game console](console.md).
+Only the console can force conditions. Try `set_weather fog`, then
+`set_weather auto` to resume the selected style. Overrides expire on restart.
 
 ### Experimental reflective water
 
