@@ -67,7 +67,6 @@ pub struct SaveManager {
 impl SaveManager {
     pub fn refresh(&mut self) {
         self.last_click = None;
-        self.absolute_selected = None;
         self.offset = 0;
         let mut all_saves = list_saves(local_saves_dir());
         if let Some(orig) = original_saves_dir() {
@@ -80,6 +79,7 @@ impl SaveManager {
             }
         }
         self.saves = all_saves;
+        self.absolute_selected = (!self.saves.is_empty()).then_some(0);
         // Original special slots first, newest checkpoints next.
         let rank = |slot: &str| match slot {
             s if s.starts_with("autosave") => 0,
@@ -130,6 +130,9 @@ impl SaveManager {
     pub fn get_slot_text(&self, index: usize) -> String {
         let actual_idx = self.offset + index;
         if actual_idx < self.headers.len() {
+            if self.saves[actual_idx].slot.eq_ignore_ascii_case("autosave") {
+                return "Autosave".into();
+            }
             let name = self.headers[actual_idx].save_name.clone();
             if name.is_empty() {
                 self.saves[actual_idx].slot.clone()
@@ -165,7 +168,7 @@ struct SaveSlotSource {
     slots: [String; VISIBLE_SLOTS],
     selected_preview: Option<String>,
     selected_location: String,
-    selected_time: String,
+    selected_time: (String, String),
     absolute_selected: Option<usize>,
     offset: usize,
 }
@@ -179,7 +182,8 @@ impl PropertySource for SaveSlotSource {
         match path {
             "preview" => self.selected_preview.clone(),
             "location" => Some(self.selected_location.clone()),
-            "time" => Some(self.selected_time.clone()),
+            "time" => Some(self.selected_time.0.clone()),
+            "date" => Some(self.selected_time.1.clone()),
             _ => {
                 // Handle saveslot[idx] and saveslot[idx].color
                 let (idx_str, sub) = if let Some((idx_part, sub_part)) = path.split_once('.') {
@@ -197,7 +201,7 @@ impl PropertySource for SaveSlotSource {
                 if sub == Some("color") {
                     let actual_idx = self.offset + idx;
                     if self.absolute_selected == Some(actual_idx) {
-                        return Some("green".to_string());
+                        return Some("yellow".to_string());
                     } else {
                         return Some("white".to_string());
                     }
@@ -209,6 +213,26 @@ impl PropertySource for SaveSlotSource {
     }
 }
 
+fn preview_time(minutes: u64) -> (String, String) {
+    use openmm_data::utils::time::*;
+    let (year, month, day) = date(minutes);
+    let weekday = DAY_NAMES[day_of_week(minutes) as usize];
+    let month = MONTH_NAMES_FULL[(month - 1) as usize];
+    let (hour, suffix) = to_12_hour(hour(minutes));
+    (
+        format!("{weekday} {hour}:{:02}{suffix}", minute(minutes)),
+        format!("{day} {month} {year}"),
+    )
+}
+
+#[test]
+fn load_preview_uses_two_calendar_lines() {
+    assert_eq!(
+        preview_time(4166519),
+        ("Wednesday 9:59am".into(), "10 August 1173".into())
+    );
+}
+
 pub fn update_save_registry(
     save_manager: Res<SaveManager>,
     game_assets: Res<crate::assets::GameAssets>,
@@ -218,7 +242,7 @@ pub fn update_save_registry(
 
     let mut selected_preview = None;
     let mut selected_location = String::new();
-    let mut selected_time = String::new();
+    let mut selected_time = (String::new(), String::new());
 
     if let Some(idx) = save_manager.absolute_selected {
         let actual_idx = idx;
@@ -248,7 +272,7 @@ pub fn update_save_registry(
             });
 
             if let Some(&Some(minutes)) = save_manager.times.get(actual_idx) {
-                selected_time = openmm_data::utils::time::format(minutes);
+                selected_time = preview_time(minutes);
             }
         }
     }
