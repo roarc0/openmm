@@ -150,6 +150,46 @@ fn live_encounter_sight_melee_and_ranged_recovery() {
 }
 
 #[test]
+#[ignore = "installed MM6 archer profile"]
+fn ridge_cover_blocks_enemy_acquisition_and_interrupts_release() {
+    use crate::game::map::collision::TerrainHeightMap;
+    use openmm_data::odm::ODM_SIZE;
+    let mut w = setup();
+    let archer = add(&mut w, "Archer", 400.);
+    w.get_mut::<Actor>(archer).unwrap().move_speed = 0.;
+    w.get_mut::<Transform>(archer).unwrap().translation.y = 192.;
+    let player = w.query_filtered::<Entity, With<Player>>().single(&w).unwrap();
+    let behind = Vec3::new(-400., 192., 0.);
+    w.get_mut::<Transform>(player).unwrap().translation = behind;
+    let mut heights = vec![0; ODM_SIZE * ODM_SIZE];
+    heights[64 * ODM_SIZE + 64] = 8;
+    w.insert_resource(TerrainHeightMap { heights });
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.get::<MonsterAiMode>(archer), Some(&MonsterAiMode::Wander));
+    assert!(w.get::<Actor>(archer).unwrap().sight_blocked);
+
+    // Expose the party, then duck behind the ridge before the shot leaves.
+    w.get_mut::<Transform>(player).unwrap().translation.y = 448.;
+    for tick in 1..=8 {
+        w.resource_mut::<GameTickConfig>().tick = tick;
+        w.run_schedule(FixedUpdate);
+        if w.get::<Actor>(archer).unwrap().winding.is_some() {
+            break;
+        }
+    }
+    assert!(w.get::<Actor>(archer).unwrap().winding.is_some());
+    w.get_mut::<Transform>(player).unwrap().translation = behind;
+    for _ in 0..96 {
+        w.run_schedule(FixedUpdate);
+        if w.get::<Actor>(archer).unwrap().winding.is_none() {
+            break;
+        }
+    }
+    assert!(w.get::<Actor>(archer).unwrap().winding.is_none());
+    assert_eq!(w.query::<&projectile::Flight>().iter(&w).count(), 0);
+}
+
+#[test]
 #[ignore = "installed MM6 Goblin profile"]
 fn turn_detection_promotes_visible_monsters_at_the_integer_radius() {
     let mut w = setup();

@@ -4,7 +4,6 @@ use crate::{
     assets::GameAssets,
     game::{
         events::reactions::{Kind, Reaction},
-        map::indoor::OccluderFaces,
         player::party::{Party, creation::SplitMix64, member::Skill},
         save::ActiveSave,
         state::GameTime,
@@ -136,7 +135,7 @@ pub(super) struct Incoming<'w, 's> {
     sounds: MessageWriter<'w, crate::game::sound::effects::PlayUiSoundEvent>,
     map: Option<Res<'w, crate::game::map::CurrentMap>>,
     world: Option<ResMut<'w, crate::game::state::WorldState>>,
-    walls: Option<ResMut<'w, OccluderFaces>>,
+    cover: super::target::CombatCover<'w>,
     random: Local<'s, Option<SplitMix64>>,
 }
 
@@ -163,15 +162,12 @@ impl Incoming<'_, '_> {
         if !melee && matches!(enemy.0.weapon(choice), Some(Attack::Melee(_))) {
             return None;
         }
-        if !self.visible(from, to) {
+        if self.cover.blocked(from, to) {
             actor.sight_blocked = true;
             return None;
         }
         actor.sight_blocked = false;
         Some(choice)
-    }
-    fn visible(&mut self, from: Vec3, to: Vec3) -> bool {
-        !self.walls.as_deref_mut().is_some_and(|walls| walls.blocked(from, to))
     }
     pub fn release(
         &mut self,
@@ -182,7 +178,7 @@ impl Incoming<'_, '_> {
         melee: bool,
         choice: openmm_data::assets::monsters::combat::Choice,
     ) -> bool {
-        if !self.visible(from, to) {
+        if self.cover.blocked(from, to) {
             return false;
         }
         let rng = self.random.get_or_insert_with(SplitMix64::seeded);

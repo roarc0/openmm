@@ -68,7 +68,7 @@ type Movers<'w, 's> = Query<
 
 pub(super) fn monster_ai_system(
     timing: ActorClock,
-    mut walls: Option<ResMut<crate::game::map::indoor::OccluderFaces>>,
+    mut cover: super::target::CombatCover,
     navigation: Navigation,
     player: Query<&Transform, With<Player>>,
     settings: Res<PlayerSettings>,
@@ -153,11 +153,11 @@ pub(super) fn monster_ai_system(
 
         // ── Aggro state transitions ──────────────────────────────────────────
         if actor.hostile && !charmed && actor.aggro_range > 0.0 {
-            // Sample sight on acquisition. Every strike also checks the live walls.
+            // Sample sight on acquisition. Recheck live cover at attack start and release.
             match *ai_mode {
                 MonsterAiMode::Wander if distance < actor.aggro_range => {
                     if !actor.sight_blocked || elapsed.check_sight {
-                        actor.sight_blocked = walls.as_deref_mut().is_some_and(|w| w.blocked(my_pos, player_pos));
+                        actor.sight_blocked = cover.blocked(my_pos, player_pos);
                     }
                     if !actor.sight_blocked {
                         // 0x407550 promotes all three proximity types in turn mode.
@@ -202,7 +202,7 @@ pub(super) fn monster_ai_system(
         if *ai_mode == MonsterAiMode::Aggro {
             let hold = if actor.missile_user { MISSILE_HOLD } else { MELEE };
             if distance < hold && elapsed.check_sight {
-                actor.sight_blocked = walls.as_deref_mut().is_some_and(|w| w.blocked(my_pos, player_pos));
+                actor.sight_blocked = cover.blocked(my_pos, player_pos);
             }
             if distance < hold && !actor.sight_blocked {
                 actor.route.clear();
