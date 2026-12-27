@@ -137,6 +137,8 @@ Run `mutable_faces_are_isolated_and_oracle_lights_resolve` with ignored tests en
 
 ## C11
 
+**Event labels.** Run `cargo test -p openmm --lib event_label -- --include-ignored`. OUTE3 6 identifies The Common Defense without printing the unrelated STR 15 fountain message. OUTE3 2 keeps its welcome hint. CD2 28, OUTE3 104 and D02 12 expose no teleport sentinel, filename or chest index. Hive 60 keeps “Exit”, OUTC2 19 resolves Temple Stone and OUTC3 68 pairs hint 96 with house 352. Redirecting the orchard tree to global 415 drops the old hint and hiding it suppresses the label. These checks cover script dispatch and label selection, without rendering.
+
 **Sword in the stone.** Run `cargo test -p openmm --lib sword_ -- --include-ignored`. In OUTE3 event 226, 24 Might triggers STR 19. At 25 Might the script sets Q302 and grants item 6. Reopening the checkpoint and interacting at lower Might gives neither the message nor another sword. The hover lookup falls back to the installed decoration names for the sword and empty rock. The separate reload test checks the backward jump to step 7.
 
 **Decoration events and visibility.** Static inspection of MM6.exe at 0x455220–0x45527F shows a cap of 124 selectors for decorations without local events. The eligibility table at 0x455298 and roll dispatch at 0x4551D0 select 14 descriptor IDs. At 0x427D3B and 0x45BC20 the script number is the selector plus 400. ChangeEvent at 0x43CB48 stores the replacement byte or hides the source for zero. SetSprite at 0x43DBE3 uses flag 0x20 and treats the name "0" as a visibility-only operation.

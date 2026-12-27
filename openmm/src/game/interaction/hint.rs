@@ -62,7 +62,7 @@ pub(crate) fn hover_hint_system(
                 }
                 let hit = origin + dir * t;
                 if point_in_polygon(hit, &face.vertices, face.normal)
-                    && let Some(name) = resolve_event_name(face.event_id, &map_events)
+                    && let Some(name) = resolve_event_name(face.event_id, map_events.as_deref())
                     && (nearest.is_none() || t < nearest.as_ref().unwrap().0)
                 {
                     nearest = Some((t, name));
@@ -107,9 +107,9 @@ pub(crate) fn hover_hint_system(
             ) && t < occluder_t
                 && t < MAX_INTERACT_RANGE
                 && (nearest.is_none() || t < nearest.as_ref().unwrap().0)
-                && info.event_id > 0
+                && (info.event_id > 0 || info.global_event.is_some())
             {
-                let name = resolve_event_name(info.event_id, &map_events).or_else(|| info.display_name.clone());
+                let name = info.interaction_label(map_events.as_deref());
 
                 if let Some(name) = name {
                     nearest = Some((t, name));

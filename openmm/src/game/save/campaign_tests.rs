@@ -677,7 +677,7 @@ fn sword_failure_only_appears_on_an_unsuccessful_attempt() {
     assert_eq!(sword_count(&app), initial + 1);
     assert!(app.world().resource::<UiState>().footer.text().is_empty());
     let evt = app.world().resource::<MapEvents>().evt.as_ref().unwrap();
-    let label = crate::game::interaction::raycast::resolve_event_name_from_evt(226, evt);
+    let label = crate::game::interaction::raycast::resolve_event_name_from_evt(226, evt, None);
     let assets = app.world().resource::<GameAssets>().assets();
     let map = openmm_data::odm::Odm::load(assets, "oute3.odm").unwrap();
     let decorations = openmm_data::assets::Decorations::load(assets, &map.billboards).unwrap();
@@ -716,4 +716,60 @@ fn regional_news_survives_a_checkpoint_without_replacing_quest_topics() {
     let before = speak(&mut app);
     reload(&mut app);
     assert_eq!(before, speak(&mut app));
+}
+
+#[test]
+#[ignore = "installed MM6 map scripts and house names"]
+fn event_label_metadata_does_not_run_as_feedback() {
+    let mut app = campaign();
+    // OUTE3 6 is the non-entering face of house 15. STR 15 is a fountain message.
+    map_event(&mut app, 6);
+    assert_eq!(app.world().resource::<UiState>().footer.text(), "");
+    map_event(&mut app, 2);
+    assert_eq!(app.world().resource::<UiState>().footer.text(), "");
+}
+
+#[test]
+#[ignore = "installed MM6 map scripts and house names"]
+fn event_labels_do_not_expose_script_operands() {
+    use crate::game::interaction::raycast::resolve_event_name;
+    let mut app = campaign();
+    for (map, id, expected) in [
+        ("oute3.odm", 6, Some("The Common Defense")),
+        ("oute3.odm", 2, Some("Welcome to New Sorpigal")),
+        ("cd2.blv", 28, None),
+        ("oute3.odm", 104, None),
+        ("hive.blv", 60, Some("Exit")),
+        ("outc2.odm", 19, Some("Temple Stone")),
+        ("outc3.odm", 68, Some("House")),
+        ("d02.blv", 12, None),
+    ] {
+        visit(&mut app, map);
+        let events = app.world().resource::<MapEvents>();
+        assert!(events.evt.as_ref().unwrap().events.contains_key(&id));
+        assert_eq!(
+            resolve_event_name(id, Some(events)).as_deref(),
+            expected,
+            "{map} event {id}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "installed MM6 orchard and global script"]
+fn event_label_tracks_decoration_redirection_and_visibility() {
+    let app = campaign();
+    let assets = app.world().resource::<GameAssets>().assets();
+    let map = openmm_data::odm::Odm::load(assets, "oute3.odm").unwrap();
+    let decorations = openmm_data::assets::Decorations::load(assets, &map.billboards).unwrap();
+    let tree = decorations.iter().find(|d| d.event_id == 111).unwrap();
+    let mut info = crate::game::interaction::DecorationInfo::from_entry(tree, Vec3::ZERO, 0., 0., None);
+    let events = app.world().resource::<MapEvents>();
+    assert_eq!(info.interaction_label(Some(events)).as_deref(), Some("Tree"));
+    info.global_event = Some(415);
+    assert!(events.global.as_ref().unwrap().events.contains_key(&415));
+    assert_ne!(info.display_name.as_deref(), Some("Tree"));
+    assert_eq!(info.interaction_label(Some(events)), info.display_name);
+    info.hidden = true;
+    assert_eq!(info.interaction_label(Some(events)), None);
 }

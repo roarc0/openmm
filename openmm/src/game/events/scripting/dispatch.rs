@@ -267,6 +267,9 @@ pub(crate) fn process_events(
         }
         match event {
             // ── UI / feedback ────────────────────────────────────────
+            // Map hints describe the target. Only synthesized screen hints
+            // are feedback. A house hint can even alias an unrelated STR row.
+            GameEvent::Hint { .. } if sequence.event_id.is_some() => {}
             GameEvent::Hint { str_id, text } => {
                 debug!("Hint(id={}): {}", str_id, text);
                 let mut resolved = if let Some(ref reg) = feedback.registry {
@@ -285,10 +288,7 @@ pub(crate) fn process_events(
                 debug!("StatusText(id={}): {}", str_id, text);
                 output.ui.footer.set_status(text, 2.0, output.time.elapsed_secs_f64());
             }
-            GameEvent::LocationName { str_id, text } => {
-                debug!("LocationName(id={}): {}", str_id, text);
-                output.ui.footer.set_status(text, 2.0, output.time.elapsed_secs_f64());
-            }
+            GameEvent::LocationName { .. } => {}
             GameEvent::ShowMessage { str_id, text } => {
                 debug!("ShowMessage(id={}): {}", str_id, text);
                 message.clone_from(text);

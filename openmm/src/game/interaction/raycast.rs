@@ -3,48 +3,68 @@ use bevy::prelude::*;
 use crate::game::events::MapEvents;
 use crate::game::sprites::loading::AlphaMask;
 
-/// Resolve a human-readable label for an event ID from its EVT steps.
-/// StatusText belongs to the branch that executes it. Using it as a label
-/// can reveal a failure on hover even after the player has succeeded.
-pub fn resolve_event_name_from_evt(event_id: u16, evt: &openmm_data::evt::EvtFile) -> Option<String> {
+/// Use authored metadata. Action operands (chest slots, filenames and
+/// teleport sentinel "0") can belong to branches that never execute.
+pub fn resolve_event_name_from_evt(
+    event_id: u16,
+    evt: &openmm_data::EvtFile,
+    houses: Option<&openmm_data::TwoDEvents>,
+) -> Option<String> {
+    use openmm_data::evt::GameEvent;
     let steps = evt.events.get(&event_id)?;
-    for s in steps {
-        let text = match &s.event {
-            openmm_data::evt::GameEvent::Hint { text, .. } if !text.is_empty() => text.clone(),
-            openmm_data::evt::GameEvent::LocationName { text, .. } if !text.is_empty() => text.clone(),
-            openmm_data::evt::GameEvent::SpeakInHouse { house_id } => format!("Building #{}", house_id),
-            openmm_data::evt::GameEvent::OpenChest { id } => format!("Chest #{}", id),
-            openmm_data::evt::GameEvent::MoveToMap { map_name, .. } => format!("Enter {}", map_name),
-            _ => continue,
+    let hint = steps.iter().find_map(|s| match &s.event {
+        GameEvent::Hint { str_id, text } => Some((*str_id, text)),
+        _ => None,
+    });
+
+    // A house face can include SpeakInHouse after Exit purely for identification.
+    // With multiple destinations use the one identified by the hint (OUTC2 19),
+    // or keep the explicit label (Hive 60) instead of guessing the first branch.
+    let mut ids = steps.iter().filter_map(|s| match s.event {
+        GameEvent::SpeakInHouse { house_id } => Some(house_id),
+        _ => None,
+    });
+    if let Some(first) = ids.clone().next() {
+        let id = if ids.clone().all(|id| id == first) {
+            first
+        } else {
+            // The hint only stores the low byte, e.g. OUTC3 68 pairs 96 with 352.
+            let (selector, text) = hint?;
+            let Some(id) = ids.find(|&id| id as u8 == selector) else {
+                return (!text.trim().is_empty()).then(|| text.clone());
+            };
+            id
         };
-        return Some(text);
+        return houses?
+            .houses
+            .get(&id)
+            .map(|h| h.name.clone())
+            .filter(|name| !name.trim().is_empty());
     }
-    None
+    steps.iter().find_map(|s| match &s.event {
+        GameEvent::Hint { text, .. } | GameEvent::LocationName { text, .. } if !text.trim().is_empty() => {
+            Some(text.clone())
+        }
+        _ => None,
+    })
 }
 
-/// Resolve a label for an event from the map's loaded event table.
-/// For SpeakInHouse, looks up the house name from the loaded house table first.
-/// Returns `None` when no map events are loaded or no matching event exists.
-/// Each `ClickableFaceInfo` / `DecorationInfo` exposes a single event_id — no multi-ID iteration needed.
-pub fn resolve_event_name(event_id: u16, map_events: &Option<Res<MapEvents>>) -> Option<String> {
-    let me = map_events.as_ref()?;
-    let evt = me.evt.as_ref()?;
+pub fn resolve_event_name(event_id: u16, events: Option<&MapEvents>) -> Option<String> {
+    let events = events?;
+    resolve_event_name_from_evt(event_id, events.evt.as_ref()?, events.houses.as_deref())
+}
 
-    // For SpeakInHouse, prefer the loaded house name over the generic "Building #N"
-    if let Some(steps) = evt.events.get(&event_id) {
-        for s in steps {
-            if let openmm_data::evt::GameEvent::SpeakInHouse { house_id } = &s.event {
-                if let Some(houses) = me.houses.as_ref()
-                    && let Some(entry) = houses.houses.get(house_id)
-                {
-                    return Some(entry.name.clone());
-                }
-                return Some(format!("Building #{}", house_id));
-            }
+impl super::DecorationInfo {
+    pub(crate) fn interaction_label(&self, events: Option<&MapEvents>) -> Option<String> {
+        if self.hidden {
+            return None;
         }
+        let label = match self.global_event {
+            Some(id) => events.and_then(|e| resolve_event_name_from_evt(id, e.global.as_ref()?, e.houses.as_deref())),
+            None => resolve_event_name(self.event_id, events),
+        };
+        label.or_else(|| self.display_name.clone())
     }
-
-    resolve_event_name_from_evt(event_id, evt)
 }
 
 /// Ray-plane intersection. Returns distance `t` along ray if hit (positive = in front).
@@ -201,7 +221,7 @@ mod tests {
             ],
         );
         let evt = EvtFile { events };
-        assert_eq!(resolve_event_name_from_evt(1, &evt), Some("hint".to_string()));
+        assert_eq!(resolve_event_name_from_evt(1, &evt, None), Some("hint".to_string()));
     }
 
     #[test]
@@ -220,7 +240,7 @@ mod tests {
             }],
         );
         let evt = EvtFile { events };
-        assert_eq!(resolve_event_name_from_evt(2, &evt), Some("hint".to_string()));
+        assert_eq!(resolve_event_name_from_evt(2, &evt, None), Some("hint".to_string()));
     }
 
     #[test]
@@ -248,7 +268,7 @@ mod tests {
             ],
         );
         let evt = EvtFile { events };
-        assert_eq!(resolve_event_name_from_evt(3, &evt), None);
+        assert_eq!(resolve_event_name_from_evt(3, &evt, None), None);
     }
 
     #[test]

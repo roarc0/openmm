@@ -150,7 +150,7 @@ pub(crate) fn world_interact_system(
                 face_hit(ray, limit)
             }) && nearest.as_ref().is_none_or(|n| t < n.0)
             {
-                let name = resolve_event_name(face.event_id, &params.map_events);
+                let name = resolve_event_name(face.event_id, params.map_events.as_deref());
                 nearest = Some((t, Hit::Face(face.event_id, name, face.center())));
             }
         }
@@ -199,7 +199,7 @@ pub(crate) fn world_interact_system(
                 && t < range
                 && nearest.as_ref().is_none_or(|n| t < n.0)
             {
-                let name = resolve_event_name(info.event_id, &params.map_events).or_else(|| info.display_name.clone());
+                let name = info.interaction_label(params.map_events.as_deref());
                 nearest = Some((
                     t,
                     Hit::Decoration(info.event_id, info.global_event, info.billboard_index, name, center),
