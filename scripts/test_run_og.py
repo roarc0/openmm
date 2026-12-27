@@ -1,0 +1,98 @@
+"""Run with python3 -B -m unittest discover -s scripts -p test_run_og.py."""
+import os
+from pathlib import Path
+import pty
+import subprocess
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).with_name("run_og.sh")
+STEAM = ".var/app/com.valvesoftware.Steam/.local/share/Steam"
+FAKE_WINE = '#!/bin/sh\necho "$0|$WINEPREFIX|$*|${NoDefaultCurrentDirectoryInExePath-unset}"\n'
+
+
+class ProtonSelection(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name)
+        self.game = self.home / "game"
+        self.game.mkdir()
+        (self.game / "MM6.exe").touch()
+        self.add("steamapps/common/Proton - Experimental")
+        self.add("steamapps/common/Proton 11.0")
+        self.add("compatibilitytools.d/Proton-GE Latest")
+        # Steam leaves directories behind for builds that are not installed.
+        (self.home / STEAM / "steamapps/common/Proton 10.0").mkdir()
+        # Keep host Wine and gamescope out of the test.
+        tools = self.home / "bin"
+        tools.mkdir()
+        for name in ("sh", "cp", "mkdir", "mktemp", "readlink", "tr", "dirname"):
+            source = next(p for p in ("/usr/bin", "/bin") if Path(p, name).exists())
+            (tools / name).symlink_to(Path(source, name))
+        self.env = {"HOME": str(self.home), "PATH": str(tools), "OPENMM_PATH_MM6": str(self.game)}
+
+    def add(self, name):
+        wine = self.home / STEAM / name / "files/bin/wine"
+        wine.parent.mkdir(parents=True)
+        wine.write_text(FAKE_WINE)
+        wine.chmod(0o755)
+
+    def launch(self, *args, answer=None, **env):
+        command = ["/bin/sh", str(SCRIPT), *args]
+        options = dict(env=self.env | env, capture_output=True, text=True, timeout=10)
+        if answer is None:
+            return subprocess.run(command, stdin=subprocess.DEVNULL, **options)
+        master, slave = pty.openpty()
+        try:
+            os.write(master, answer.encode())
+            return subprocess.run(command, stdin=slave, **options)
+        finally:
+            os.close(master)
+            os.close(slave)
+
+    def test_lists_only_builds_with_a_wine_executable(self):
+        result = self.launch("--list-protons")
+        self.assertEqual(
+            result.stdout.splitlines(),
+            ["Proton - Experimental", "Proton 11.0", "Proton-GE Latest"],
+        )
+
+    def test_scripts_without_a_terminal_get_experimental(self):
+        result = self.launch("-nomovie")
+        self.assertIn("Proton - Experimental/files/bin/wine|", result.stdout)
+        self.assertIn(f"|{self.home}/.wine-mm6-proton|", result.stdout)
+        self.assertIn("MM6.exe -nomovie", result.stdout)
+
+    def test_named_build_uses_its_own_prefix(self):
+        result = self.launch("--proton", "Proton 11.0")
+        self.assertIn("Proton 11.0/files/bin/wine|", result.stdout)
+        self.assertIn(f"|{self.home}/.wine-mm6-proton-11.0|", result.stdout)
+
+    def test_unknown_build_is_an_error(self):
+        result = self.launch("--proton", "Proton 10.0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Proton 11.0", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_menu_remembers_the_last_choice(self):
+        self.assertIn("Proton-GE Latest/", self.launch(answer="3\n").stdout)
+        self.assertIn("Proton-GE Latest/", self.launch(answer="\n").stdout)
+
+    def test_menu_rejects_invalid_numbers_and_asks_again(self):
+        self.assertIn("Proton 11.0/", self.launch(answer="9\nx\n2\n").stdout)
+
+    def test_explicit_wine_skips_the_menu(self):
+        wine = self.home / "custom-wine"
+        wine.write_text(FAKE_WINE)
+        wine.chmod(0o755)
+        result = self.launch(answer="", WINE=str(wine))
+        self.assertIn(f"{wine}|{self.home}/.wine-mm6|", result.stdout)
+
+    def test_wine_may_find_the_game_in_the_current_directory(self):
+        result = self.launch("-nomovie", NoDefaultCurrentDirectoryInExePath="1")
+        self.assertIn("MM6.exe -nomovie|unset", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
