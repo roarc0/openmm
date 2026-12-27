@@ -14,4 +14,6 @@ Classic targets original visuals, timing, input and gameplay. Modern may enhance
 
 Before suggesting VI work, run `just mm6-progress` and check the [delivery ledger](docs/mm6/progress.md). Track concrete gaps under stable case IDs, link a regression or original observation and distinguish missing behavior from missing evidence. Close the specific case when proven. Never infer game completion from a test count. Keep the [VI scorecard](docs/mm6/acceptance.md) scope fixed per version and validate new evidence with `just mm6-progress --log PATH`.
 
+For installed-data runs, set `OPENMM_PATH_MM6` to an absolute installation path and check the files each test needs. A passing test that returned early for missing data provides no evidence. See [the fixture example](openmm-data/src/games/mm6/tables/spells/casting/audit.rs).
+
 Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validates the action and reports the outcome. Keep variable sounds driven by the original game tables.

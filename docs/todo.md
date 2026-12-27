@@ -2,6 +2,21 @@
 
 Start with [compatibility status](status.md) for priorities. This page holds implementation ideas and supporting work. Before taking a task, check the current branch for newer work. Close a task by linking the test, trace or decision that resolves it.
 
+## Combat comparisons
+
+These [open cases](mm6/progress.md) describe code paths to reproduce. The linked tests cover nearby behavior. They do not establish the original outcome for these cases.
+
+- [ ] **AI-02 · Draw distance and combat.** [ActorClock::elapsed](../openmm/src/mm6/game/actors/timing.rs) stops before processing turn ticks beyond draw distance. [CombatTargets::visible](../openmm/src/mm6/game/actors/target.rs) also uses that setting. Replay the same recovering archer with draw distance just below and above its range. Compare the next attack tick in both modes and the Moon Ray victim list. Use `beyond_draw_distance_never_ticks` and `moon_ray_rolls_once_for_visible_monsters_and_healing` as controls. Establish the Classic simulation range before changing culling.
+- [ ] **FIGHT-08 · Civilian under the crosshair.** [CombatTargets::aim](../openmm/src/mm6/game/actors/target.rs) checks the center ray before its hostile-only fallback. Put a civilian in melee reach and a hostile slightly off center. Compare keyboard attack, explicit click and a bow shot with the civilian moving into the lane after release. Record selected actor, actual victim and reputation separately. [The passing civilian test](mm6/checks.md#free-aim-and-civilian-retaliation) covers only interception.
+- [ ] **FIGHT-09 · Weakness during arrow flight.** [Weapon strikes](../openmm/src/mm6/game/actors/strike.rs) roll weapon damage at launch and read the shooter's conditions at impact. [Spell shots](../openmm/src/mm6/game/events/casting/impact.rs) capture conditions at cast time. Use the [arrow interception setup](mm6/checks.md#free-aim-and-civilian-retaliation) with fixed damage and a guaranteed hit. Clear Weakness on the shooter between release and contact. Compare HP lost with always weak and never weak controls. Label the condition change as staged.
+- [ ] **MAGIC-04 · Destroy Undead in a mixed group.** [Spell targeting](../openmm/src/mm6/game/events/casting/impact.rs) picks the nearest visible hostile before checking whether it is undead. Put a living enemy closer than a visible skeleton on a separate sight line, then swap their distances. Compare target, refusal feedback, SP and recovery with a lone skeleton and a living-only group. Start from `casting_validates_mana_recovery_and_target_before_charging`.
+- [ ] **LOOT-04 · Death without a visible body.** [dying_to_dead_system](../openmm/src/mm6/game/actors/combat.rs) marks every expired death timer as a corpse. Compare an air elemental and a goblin after the animation ends. Check search and Reanimate eligibility, ground items and reload. Use a staged carried item if needed and label it. [Corpse search tests](mm6/checks.md#corpse-searches) start after eligibility has already been decided.
+
+## Agent testing
+
+- [ ] Make [the route runner](../scripts/gameplay.py) resolve the installation before launching Cargo and pass an absolute `OPENMM_PATH_MM6` to child tests. Check required files per route. Test a relative path from the workspace root, missing archives and a missing executable. A fixture failure should identify the missing path before any PASS line.
+- [ ] Extend the [spell checks](mm6/spell-coverage.md) through the [casting handler](../openmm/src/mm6/game/events/casting.rs). Start with Flame Arrow, Fireball and Haste at each mastery. Drive the spellbook action, assert SP and recovery once, then advance to impact or expiry and assert the effect. Report the first failing spell, mastery, target and tick. Keep table checks and staged effects separate.
+
 ## Save safety and diagnostics
 
 - [ ] **SAVE** — Diff a no-op restore and a one-field edit by archive entry. Preserve duplicate headers, unrecognized members and trailing bytes. Cover party, clock, NPC overrides, active overlays, beacon images and mutable map records. Use the [field map](mm6/persistence.md).
