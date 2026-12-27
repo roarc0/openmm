@@ -30,7 +30,6 @@ pub(super) struct HudDimensions {
     pub border1_w: f32,
     pub border2_h: f32,
     pub border3_h: f32,
-    pub border4_w: f32,
 }
 
 impl HudDimensions {
@@ -52,14 +51,12 @@ pub(super) fn hud_dimensions(width: f32, height: f32, ui: &UiAssets) -> HudDimen
     let border1 = dim_or("border1.pcx", 172.0, 339.0);
     let border2 = dim_or("border2.pcx", 469.0, 109.0);
     let border3 = dim_or("border3", 468.0, 8.0);
-    let border4 = dim_or("border4", 8.0, 344.0);
 
     HudDimensions {
         scale_y,
         border1_w: border1.0 * scale_x,
         border2_h: border2.1 * scale_y,
         border3_h: border3.1 * scale_y,
-        border4_w: border4.0 * scale_x,
     }
 }
 
@@ -149,19 +146,6 @@ fn free_cursor_aim_ignores_hud_and_tracks_downscaled_targets() {
         let ray = aim(Vec2::new(625., 190.)).unwrap();
         assert!(ray.x > 0. && ray.y > 0. && ray.z < 0.);
     }
-}
-
-/// Compute the inner viewport rect (excluding left border4) in logical pixels.
-/// Returns (left, top, width, height).
-pub fn viewport_inner_rect(window: &Window, cfg: &GameConfig, ui: &UiAssets) -> (f32, f32, f32, f32) {
-    let (bar_x, bar_y, lw, lh, d) = viewport_base(window, cfg, ui);
-    let footer_exposed = d.scale_h(FOOTER_EXPOSED_H);
-    (
-        bar_x + d.border4_w,
-        bar_y + d.border3_h,
-        lw - d.border1_w - d.border4_w,
-        lh - d.border3_h - d.border2_h - footer_exposed,
-    )
 }
 
 /// Update the 3D camera viewport to the letterboxed area minus HUD borders.

@@ -1,4 +1,5 @@
-//! Compact, searchable preference sheet, rendered over the existing title.
+//! Shared Advanced sheet for the title and in-game HUD.
+mod terminal;
 use super::{
     Advanced, GameAssets, GameConfig, GameFonts, Profile, egui,
     settings::{Field, Kind, SECTIONS},
@@ -210,11 +211,21 @@ fn background(ui: &mut Ui, r: Rect, art: &Textures) {
     }
 }
 
-pub(super) fn draw(ctx: &egui::Context, a: &mut Advanced, original: &GameConfig, pads: &[&Gamepad]) -> Outcome {
+pub(super) fn draw(
+    ctx: &egui::Context,
+    a: &mut Advanced,
+    original: &GameConfig,
+    pads: &[&Gamepad],
+    mut console: Option<(
+        &mut crate::mm6::screens::debug::console::ConsoleState,
+        &bevy::diagnostic::DiagnosticsStore,
+    )>,
+) -> Outcome {
     use GamepadButton::*;
     let pressed = |button| pads.iter().any(|pad| pad.just_pressed(button));
+    let pages = SECTIONS.len() + usize::from(console.is_some());
     let screen = ctx.content_rect();
-    let size = vec2((screen.width() - 18.).min(646.), (screen.height() - 18.).min(430.));
+    let size = vec2((screen.width() - 18.).min(780.), (screen.height() - 18.).min(510.));
     let rect = Rect::from_center_size(screen.center(), size);
     let text_focus = ctx.memory(|m| m.focused().is_some());
     let popup = ctx.any_popup_open();
@@ -222,17 +233,20 @@ pub(super) fn draw(ctx: &egui::Context, a: &mut Advanced, original: &GameConfig,
     if pressed(East) || (!popup && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
         return Outcome::Cancel;
     }
-    if pressed(Start) || (!popup && !text_focus && ctx.input(|i| i.key_pressed(egui::Key::Enter))) {
+    if !a.console_selected()
+        && (pressed(Start) || (!popup && !text_focus && ctx.input(|i| i.key_pressed(egui::Key::Enter))))
+    {
         outcome = Outcome::Save;
     }
     if pressed(LeftTrigger) || pressed(RightTrigger) {
-        let n = SECTIONS.len();
+        let n = pages;
         a.section = (a.section + if pressed(LeftTrigger) { n - 1 } else { 1 }) % n;
         a.search.clear();
         a.focus = Some(0);
+        a.focus_prompt = a.console_selected();
         a.pad = true;
     }
-    if pressed(West) {
+    if !a.console_selected() && pressed(West) {
         a.preset(
             match a.draft.profile {
                 Profile::Classic => Profile::Modern,
@@ -266,17 +280,35 @@ pub(super) fn draw(ctx: &egui::Context, a: &mut Advanced, original: &GameConfig,
             let sidebar = inner.width() * 0.235;
             let split = left + sidebar + 14.;
             let search = Rect::from_min_size(pos2(left, top), vec2(sidebar, 26.));
-            ui.put(
+            let finding = ui.put(
                 search,
                 egui::TextEdit::singleline(&mut a.search).hint_text("Find a setting"),
             );
-            let step = ((inner.height() - 123.) / SECTIONS.len() as f32).min(34.);
+            if finding.gained_focus() && a.console_selected() {
+                a.section = 1;
+                a.focus_prompt = false;
+            }
+            let step = ((inner.height() - 119.) / pages as f32).min(39.);
             for (i, (name, _)) in SECTIONS.iter().enumerate() {
                 let slot = Rect::from_min_size(pos2(left, top + 36. + step * i as f32), vec2(sidebar, step - 4.));
                 if button(ui, slot, name, a.section == i && a.search.is_empty()) {
                     a.section = i;
                     a.search.clear();
                     a.focus = None;
+                }
+            }
+            if let Some((state, diagnostics)) = console.as_mut() {
+                let slot = Rect::from_min_size(
+                    pos2(left, top + 36. + step * SECTIONS.len() as f32),
+                    vec2(sidebar, step - 4.),
+                );
+                if button(ui, slot, "Console", a.console_selected()) {
+                    a.select_console();
+                }
+                if a.console_selected() {
+                    let body = Rect::from_min_max(pos2(split, top), pos2(right, bottom - 46.));
+                    outcome = terminal::draw(ui, body, inner, state, diagnostics, &mut a.focus_prompt);
+                    return;
                 }
             }
             let w = (right - split - 10.) / 3.;
@@ -402,4 +434,30 @@ pub(super) fn draw(ctx: &egui::Context, a: &mut Advanced, original: &GameConfig,
             }
         });
     outcome
+}
+
+#[test]
+fn opening_console_accepts_typing_without_a_click() {
+    use crate::mm6::screens::debug::console::ConsoleState;
+    let ctx = egui::Context::default();
+    let cfg = GameConfig::default();
+    let mut sheet = Advanced::new(&cfg);
+    sheet.select_console();
+    sheet.textures = Some(Textures {
+        paper: None,
+        title: None,
+    });
+    let mut console = ConsoleState::default();
+    let diagnostics = bevy::diagnostic::DiagnosticsStore::default();
+    for events in [vec![], vec![], vec![egui::Event::Text("pos".into())]] {
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |_| {
+            draw(&ctx, &mut sheet, &cfg, &[], Some((&mut console, &diagnostics)));
+        });
+        output.textures_delta.clear();
+    }
+    assert_eq!(console.input, "pos");
 }

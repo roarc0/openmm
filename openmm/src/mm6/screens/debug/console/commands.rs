@@ -599,7 +599,6 @@ pub(super) fn cmd_exit(exit: &mut MessageWriter<AppExit>) {
 
 pub(super) fn cmd_clear(state: &mut ConsoleState) {
     state.output.clear();
-    state.generation += 1;
 }
 
 pub(super) fn cmd_save_cfg(state: &mut ConsoleState, cfg: &GameConfig) {

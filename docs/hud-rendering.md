@@ -21,11 +21,15 @@ game registers the primary egui context explicitly on the welcome, menu and
 in-game HUD cameras. The `bevy_ui` feature draws egui above the current screen.
 The player camera remains separate.
 
-F1 → Advanced and the `settings` command hide the console while the sheet
-owns input. Returning restores the prompt and history. Options → Advanced
-works with the console disabled and returns directly to Options. Saving
-updates the runtime mouse look, running and wireframe modes only if those
-preferences changed. Temporary gameplay toggles survive unrelated edits.
+During play, F1 opens Advanced on the Console tab. Options → Advanced opens
+Controls. The Console tab appears only during gameplay with the console
+enabled. The panel grows to 780 × 510 logical pixels when space permits.
+The command prompt keeps its input and history across tab changes. Game
+Update runs each queued command once, even when egui repeats a layout pass.
+Live command changes update the corresponding draft fields. Cancel leaves
+those commands in effect. Saving updates runtime mouse look, running and
+wireframe modes only if those preferences changed. Temporary gameplay
+toggles survive unrelated edits.
 
 Search by label or configuration key. Turn pages with the category buttons or
 controller bumpers. Scroll with the wheel or move through rows with the D-pad.

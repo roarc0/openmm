@@ -47,7 +47,7 @@ Click **Save** or press **Enter**. After the intro, choose **New** to create a p
 
 To reopen it, choose **Advanced** below **Exit** on the main menu or press **A**. The previous **S** shortcut still works. On a controller, move with the D-pad, select with **A** and cancel with **B**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
 
-While playing, press **F1** to open the developer menu if the console is enabled. Choose **Advanced** there, or use **Options → Advanced** with the console off. [See all world settings](#world-settings) · [Controls](#controls)
+During play, **F1** opens the Console tab in Advanced. **Options → Advanced** also works with the console disabled. [See all world settings](#world-settings) · [Controls](#controls)
 
 ### Use an existing installation
 
@@ -205,8 +205,9 @@ After building, run the executable:
 
 ### World settings
 
-Open **Options → Advanced**, **F1 → Advanced** or type `settings` in the
-console. These open the same searchable Advanced panel as the title screen.
+Open **Options → Advanced** or select a category from the F1 panel. Type
+`settings` in the console to switch to Controls. These use the same searchable
+Advanced panel as the title screen.
 **Save** applies the draft and writes your edits to the active configuration.
 **Cancel** or Escape discards the draft. Either returns to the previous screen.
 Console commands still work for temporary adjustments.
@@ -242,7 +243,7 @@ ssao: false
 ssao_radius: 32.0
 ```
 
-In **F1 → Advanced**, change **Torch flicker** or **Ambient occlusion** and save. SSAO adds contact
+In **Advanced**, change **Torch flicker** or **Ambient occlusion** and save. SSAO adds contact
 shading and can cost substantial frame time. It starts off and stays independent
 of the profile. Try `ssao 32` in the console and compare with `ssao off`.
 
@@ -350,13 +351,17 @@ Press once per action. Combat follows the same recovery rules as keyboard input.
 
 ## Developer Console
 
-Press **F1** to toggle the console (requires `console = true` in `openmm.toml`).
+Press **F1** during play to focus the Console tab (requires `console = true`).
+Press Enter or click Run to submit. Up and Down recall commands and restore
+unfinished input. Scroll the log to see earlier output. Commands take effect
+immediately. Switch tabs to edit settings without losing your command line.
+F1 on the Console tab or Escape closes Advanced and discards unsaved settings.
 
 **World settings**
 
 | Command | Description |
 |---------|-------------|
-| `settings` / `settings save` | Open the panel or save settings to the active file |
+| `settings` / `settings save` | Switch to Controls or save live settings to the active file |
 | `profile` / `profile modern` | Inspect or select classic, modern or custom |
 | `cycle` / `cycle on` / `cycle off` | Inspect lighting, follow the clock or hold noon |
 | `sun` / `sun on` / `sun off` | Inspect or change sun disc visibility |

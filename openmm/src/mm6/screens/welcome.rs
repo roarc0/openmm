@@ -21,10 +21,11 @@ pub(super) struct Advanced {
     textures: Option<panel::Textures>,
     error: Option<String>,
     pad: bool,
+    focus_prompt: bool,
 }
 
 impl Advanced {
-    fn new(cfg: &GameConfig) -> Self {
+    pub(super) fn new(cfg: &GameConfig) -> Self {
         Self {
             draft: cfg.clone(),
             section: 1,
@@ -33,8 +34,30 @@ impl Advanced {
             textures: None,
             error: None,
             pad: false,
+            focus_prompt: false,
         }
     }
+    pub(super) fn console_selected(&self) -> bool {
+        self.section == settings::SECTIONS.len()
+    }
+
+    pub(super) fn select_console(&mut self) {
+        self.section = settings::SECTIONS.len();
+        self.focus_prompt = true;
+        self.focus = None;
+        self.search.clear();
+    }
+
+    pub(super) fn select_settings(&mut self) {
+        self.section = 1;
+        self.focus = None;
+        self.search.clear();
+    }
+
+    pub(super) fn sync_command(&mut self, before: &GameConfig, live: &GameConfig) {
+        settings::sync_command(&mut self.draft, before, live);
+    }
+
     fn preset(&mut self, profile: Profile, original: &GameConfig) {
         let c = &mut self.draft;
         if profile == Profile::Custom {
@@ -122,6 +145,10 @@ fn show(
     mut commands: Commands,
     (state, mut next): (Res<State<GameState>>, ResMut<NextState<GameState>>),
     pads: Query<&Gamepad>,
+    (mut console, diagnostics): (
+        ResMut<super::debug::console::ConsoleState>,
+        Res<bevy::diagnostic::DiagnosticsStore>,
+    ),
     (assets, fonts): (Res<GameAssets>, Res<GameFonts>),
 ) {
     let Ok(ctx) = contexts.ctx_mut() else { return };
@@ -133,7 +160,8 @@ fn show(
     } else {
         vec![]
     };
-    match panel::draw(ctx, &mut advanced, &cfg, &pads) {
+    let terminal = (*state.get() == GameState::Game && cfg.console).then(|| (&mut *console, &*diagnostics));
+    match panel::draw(ctx, &mut advanced, &cfg, &pads, terminal) {
         panel::Outcome::Continue => return,
         panel::Outcome::Cancel => {}
         panel::Outcome::Save => {

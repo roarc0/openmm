@@ -209,6 +209,32 @@ impl Field {
     }
 }
 
+/// Console commands apply immediately. Carry their changes into the draft so
+/// saving another setting cannot revert them or persist unrelated live overrides.
+pub(super) fn sync_command(draft: &mut GameConfig, before: &GameConfig, live: &GameConfig) {
+    if before.profile != live.profile {
+        draft.profile = live.profile;
+    }
+    for field in SECTIONS.iter().flat_map(|(_, fields)| *fields) {
+        let value = (field.get)(live);
+        if (field.get)(before) != value {
+            (field.set)(draft, &value);
+        }
+    }
+}
+
+#[test]
+fn command_changes_survive_an_unrelated_draft_edit() {
+    let before = GameConfig::default();
+    let mut draft = before.clone();
+    draft.crosshair = !before.crosshair;
+    let mut live = before.clone();
+    live.fps_cap = 123;
+    sync_command(&mut draft, &before, &live);
+    assert_eq!(draft.fps_cap, 123);
+    assert_ne!(draft.crosshair, before.crosshair);
+}
+
 #[test]
 fn catalog_matches_serialized_settings() {
     let cfg = GameConfig::default();

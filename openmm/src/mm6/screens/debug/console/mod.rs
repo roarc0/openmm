@@ -1,46 +1,36 @@
-//! Drop-down developer console (Quake-style, toggled with F1).
-//!
-//! Renders a semi-transparent overlay at the top of the viewport with scrollable
-//! output lines and a text input prompt. Uses Bevy native text for crisp rendering.
-
-use bevy::input::ButtonState;
-use bevy::input::keyboard::KeyboardInput;
+//! Developer commands and the in-game Advanced panel lifecycle.
 
 use bevy::pbr::wireframe::WireframeConfig;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowMode};
 
 use crate::mm6::GameState;
-use crate::mm6::game::InGame;
 use crate::mm6::game::map::outdoor::OdmName;
-use crate::mm6::game::rendering::viewport::viewport_inner_rect;
 use crate::mm6::game::save::ActiveSave;
 use crate::mm6::game::state::WorldState;
 use crate::mm6::screens::debug::hud::DebugHud;
-use crate::mm6::screens::{ui_assets::UiAssets, welcome};
+use crate::mm6::screens::welcome;
 use crate::system::config::GameConfig;
 use openmm_data::utils::MapName;
 
 mod commands;
 mod panel;
 
-const FONT_SIZE: f32 = 14.0;
-const MAX_OUTPUT_LINES: usize = 50;
+const MAX_OUTPUT_LINES: usize = 200;
 pub(super) const NEEDS_RELOAD: &str = "(run 'reload' to apply)";
-const CONSOLE_HEIGHT_FRACTION: f32 = 0.6;
 
 /// Console state resource.
 #[derive(Resource, Default)]
 pub struct ConsoleState {
     pub open: bool,
-    request: Option<panel::Action>,
+    options_requested: bool,
     previous_cursor: Option<(bevy::window::CursorGrabMode, bool)>,
     pub input: String,
     history: Vec<String>,
     history_index: Option<usize>,
     saved_input: String,
-    output: Vec<String>,
-    generation: u64,
+    pub(in crate::mm6::screens) output: Vec<String>,
+    pending: Option<String>,
 }
 
 impl ConsoleState {
@@ -49,18 +39,40 @@ impl ConsoleState {
         if self.output.len() > MAX_OUTPUT_LINES {
             self.output.remove(0);
         }
-        self.generation += 1;
+    }
+
+    pub(in crate::mm6::screens) fn submit(&mut self) {
+        let cmd = self.input.trim();
+        if cmd.is_empty() || self.pending.is_some() {
+            return;
+        }
+        self.history.push(cmd.to_owned());
+        if self.history.len() > 100 {
+            self.history.remove(0);
+        }
+        self.pending = self.history.last().cloned();
+        self.input.clear();
+        self.history_index = None;
+        self.saved_input.clear();
+    }
+
+    pub(in crate::mm6::screens) fn recall(&mut self, older: bool) {
+        if self.history.is_empty() {
+            return;
+        }
+        let i = self.history_index.unwrap_or(self.history.len());
+        if i == self.history.len() {
+            if !older {
+                return;
+            }
+            self.saved_input.clone_from(&self.input);
+        }
+        let next = if older { i.saturating_sub(1) } else { i + 1 };
+        self.history_index = (next < self.history.len()).then_some(next);
+        self.input
+            .clone_from(self.history.get(next).unwrap_or(&self.saved_input));
     }
 }
-
-#[derive(Component)]
-struct ConsoleUI;
-
-#[derive(Component)]
-struct ConsoleOutput;
-
-#[derive(Component)]
-struct ConsolePrompt;
 
 pub struct ConsolePlugin;
 
@@ -70,7 +82,8 @@ impl Plugin for ConsolePlugin {
             .add_systems(OnExit(GameState::Game), |mut state: ResMut<ConsoleState>| {
                 state.open = false;
                 state.previous_cursor = None;
-                state.request = None;
+                state.options_requested = false;
+                state.pending = None;
             })
             .add_systems(
                 Update,
@@ -79,8 +92,6 @@ impl Plugin for ConsolePlugin {
                     toggle_console,
                     panel::shortcut,
                     console_input,
-                    update_console_ui,
-                    panel::frame_stats,
                     toggle_debug_hud,
                     sync_config_to_scene,
                 )
@@ -94,121 +105,54 @@ fn console_toggle_pressed(keys: &ButtonInput<KeyCode>) -> bool {
     keys.just_pressed(KeyCode::F1)
 }
 
-/// F1 toggles the console. Escape only closes it.
+/// Keep the cursor free and block world input for the entire in-game sheet.
 fn toggle_console(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<ConsoleState>,
     mut commands: Commands,
-    existing: Query<Entity, With<ConsoleUI>>,
-    advanced: Option<Res<welcome::Advanced>>,
+    advanced: Option<ResMut<welcome::Advanced>>,
     mut cursors: Query<&mut bevy::window::CursorOptions, With<PrimaryWindow>>,
-    windows: Query<&Window, With<PrimaryWindow>>,
     cfg: Res<GameConfig>,
-    ui_assets: Res<UiAssets>,
 ) {
-    if advanced.is_some() {
-        return;
-    }
-    let request = state.request;
-    let open_advanced = request == Some(panel::Action::Open);
-    // Options opens Advanced without a command prompt. Once the sheet closes,
-    // release input and the cursor back to Options.
-    let finished = state.open && existing.is_empty();
-    let toggle = console_toggle_pressed(&keys) && (cfg.console || state.open);
-    if request.is_none() && !finished && !toggle && !(state.open && keys.just_pressed(KeyCode::Escape)) {
-        return;
-    }
-    state.request = None;
-    if open_advanced {
-        welcome::open(&mut commands);
-        if state.open {
-            return;
+    let f1 = cfg.console && console_toggle_pressed(&keys);
+    if let Some(mut sheet) = advanced {
+        if f1 {
+            if sheet.console_selected() {
+                welcome::close(&mut commands);
+            } else {
+                sheet.select_console();
+            }
         }
-    }
-    state.open = !state.open;
-    if let Ok(mut cursor) = cursors.single_mut() {
-        if state.open {
-            state.previous_cursor = Some((cursor.grab_mode, cursor.visible));
-            cursor.grab_mode = bevy::window::CursorGrabMode::None;
-            cursor.visible = true;
-        } else if let Some((grab, visible)) = state.previous_cursor.take() {
-            cursor.grab_mode = grab;
-            cursor.visible = visible;
-        }
-    }
-
-    if open_advanced {
         return;
     }
     if state.open {
-        let Ok(window) = windows.single() else { return };
-        let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
-        let console_h = vp_h * CONSOLE_HEIGHT_FRACTION;
-
-        commands
-            .spawn((
-                Name::new("console_ui"),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(left),
-                    top: Val::Px(top),
-                    width: Val::Px(vp_w),
-                    height: Val::Px(console_h),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::End,
-                    padding: UiRect::all(Val::Px(6.0)),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.88)),
-                GlobalZIndex(100),
-                bevy::ui::FocusPolicy::Block,
-                ConsoleUI,
-                InGame,
-            ))
-            .with_children(|parent| {
-                panel::spawn(parent);
-                parent.spawn((
-                    Name::new("console_output"),
-                    Text::new(""),
-                    TextFont {
-                        font_size: FontSize::Px(FONT_SIZE),
-                        ..default()
-                    },
-                    TextColor(Color::srgba(0.7, 0.9, 0.7, 0.9)),
-                    Node {
-                        flex_grow: 1.0,
-                        overflow: Overflow::clip_y(),
-                        ..default()
-                    },
-                    ConsoleOutput,
-                ));
-                parent.spawn((
-                    Name::new("console_prompt"),
-                    Text::new("> _"),
-                    TextFont {
-                        font_size: FontSize::Px(FONT_SIZE),
-                        ..default()
-                    },
-                    TextColor(Color::WHITE),
-                    ConsolePrompt,
-                ));
-            });
-
-        state.generation += 1;
-    } else {
-        for entity in existing.iter() {
-            commands.entity(entity).despawn();
+        state.open = false;
+        if let Some((grab, visible)) = state.previous_cursor.take()
+            && let Ok(mut cursor) = cursors.single_mut()
+        {
+            cursor.grab_mode = grab;
+            cursor.visible = visible;
         }
+    } else if f1 || state.options_requested {
+        state.options_requested = false;
+        state.open = true;
+        if let Ok(mut cursor) = cursors.single_mut() {
+            state.previous_cursor = Some((cursor.grab_mode, cursor.visible));
+            cursor.grab_mode = bevy::window::CursorGrabMode::None;
+            cursor.visible = true;
+        }
+        let mut sheet = welcome::Advanced::new(&cfg);
+        if f1 {
+            sheet.select_console();
+        }
+        commands.insert_resource(sheet);
     }
 }
 
-/// Handle keyboard input when console is open.
+/// Run each submitted line once, outside egui's potentially repeated layout passes.
 fn console_input(
-    advanced: Option<Res<welcome::Advanced>>,
+    advanced: Option<ResMut<welcome::Advanced>>,
     mut state: ResMut<ConsoleState>,
-    keys: Res<ButtonInput<KeyCode>>,
-    mut keyboard_events: MessageReader<KeyboardInput>,
     mut exit: MessageWriter<AppExit>,
     mut world_state: ResMut<WorldState>,
     mut active_save: ResMut<ActiveSave>,
@@ -220,121 +164,29 @@ fn console_input(
     mut game_time: ResMut<crate::mm6::game::state::GameTime>,
     mut speed_mul: ResMut<crate::mm6::game::player::SpeedMultiplier>,
 ) {
-    if !state.open || advanced.is_some() {
-        keyboard_events.clear();
+    if state.pending.is_none() {
         return;
     }
+    let Some(cmd) = state.pending.take() else { return };
+    let Some(mut sheet) = advanced else { return };
+    let before = cfg.clone();
+    execute_command(
+        &cmd,
+        &mut sheet,
+        &mut state,
+        &mut exit,
+        &mut world_state,
+        &mut active_save,
+        &mut commands,
+        &mut game_state,
+        &mut cfg,
+        &mut wireframe_config,
+        &game_assets,
+        &mut game_time,
+        &mut speed_mul,
+    );
 
-    for event in keyboard_events.read() {
-        if event.state != ButtonState::Pressed {
-            continue;
-        }
-
-        match event.key_code {
-            KeyCode::Enter => {
-                let cmd = state.input.trim().to_string();
-                if !cmd.is_empty() {
-                    state.history.push(cmd.clone());
-                    if state.history.len() > 100 {
-                        state.history.remove(0);
-                    }
-                    state.history_index = None;
-                    state.saved_input.clear();
-                    execute_command(
-                        &cmd,
-                        &mut state,
-                        &mut exit,
-                        &mut world_state,
-                        &mut active_save,
-                        &mut commands,
-                        &mut game_state,
-                        &mut cfg,
-                        &mut wireframe_config,
-                        &game_assets,
-                        &mut game_time,
-                        &mut speed_mul,
-                    );
-                    state.input.clear();
-                }
-            }
-            KeyCode::Backspace => {
-                state.input.pop();
-                state.generation += 1;
-            }
-            KeyCode::ArrowUp => {
-                if !state.history.is_empty() {
-                    let idx = match state.history_index {
-                        None => {
-                            state.saved_input = state.input.clone();
-                            state.history.len() - 1
-                        }
-                        Some(i) => i.saturating_sub(1),
-                    };
-                    state.history_index = Some(idx);
-                    state.input = state.history[idx].clone();
-                    state.generation += 1;
-                }
-            }
-            KeyCode::ArrowDown => {
-                if let Some(idx) = state.history_index {
-                    if idx + 1 < state.history.len() {
-                        let new_idx = idx + 1;
-                        state.history_index = Some(new_idx);
-                        state.input = state.history[new_idx].clone();
-                    } else {
-                        state.history_index = None;
-                        state.input = state.saved_input.clone();
-                    }
-                    state.generation += 1;
-                }
-            }
-            KeyCode::F1 => {}
-            // Readline-style shortcuts
-            k if (keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight)) => {
-                let changed = match k {
-                    // Ctrl+U: kill line (clear all)
-                    KeyCode::KeyU => {
-                        state.input.clear();
-                        true
-                    }
-                    // Ctrl+W: kill word (delete last word)
-                    KeyCode::KeyW => {
-                        let trimmed = state.input.trim_end().len();
-                        state.input.truncate(trimmed);
-                        if let Some(pos) = state.input.rfind(' ') {
-                            state.input.truncate(pos + 1);
-                        } else {
-                            state.input.clear();
-                        }
-                        true
-                    }
-                    // Ctrl+A: move to start (clear — no cursor in this console)
-                    KeyCode::KeyA => {
-                        state.input.clear();
-                        true
-                    }
-                    // Ctrl+K: kill to end (same as clear since no cursor)
-                    KeyCode::KeyK => {
-                        state.input.clear();
-                        true
-                    }
-                    _ => false,
-                };
-                if changed {
-                    state.generation += 1;
-                }
-            }
-            _ => {
-                if let Some(ref text) = event.text {
-                    let s = text.as_str();
-                    if !s.is_empty() && s.chars().all(|c| !c.is_control()) {
-                        state.input.push_str(s);
-                        state.generation += 1;
-                    }
-                }
-            }
-        }
-    }
+    sheet.sync_command(&before, &cfg);
 }
 
 /// Thin dispatcher: parses the command name and calls the matching handler in
@@ -344,6 +196,7 @@ fn console_input(
 #[allow(clippy::too_many_arguments)]
 fn execute_command(
     cmd: &str,
+    sheet: &mut welcome::Advanced,
     state: &mut ConsoleState,
     exit: &mut MessageWriter<AppExit>,
     world: &mut WorldState,
@@ -422,7 +275,7 @@ fn execute_command(
         "cycle" | "sun" | "flicker" => commands::cmd_sky(state, cfg, command, arg),
         "profile" => commands::cmd_profile(state, cfg, arg),
         "weather" => commands::cmd_weather(state, cfg, game_time, arg),
-        "settings" if arg.is_empty() => state.request = Some(panel::Action::Open),
+        "settings" if arg.is_empty() => sheet.select_settings(),
         "settings" if parts.len() == 2 && arg == "save" => commands::cmd_save_cfg(state, cfg),
         "save_cfg" => commands::cmd_save_cfg(state, cfg),
         "time" => commands::cmd_time(state, game_time, &parts),
@@ -541,52 +394,6 @@ pub(super) fn parse_coords(s: &str) -> Option<[f32; 3]> {
     Some([x, 0.0, z])
 }
 
-// --- UI update ---
-
-fn update_console_ui(
-    advanced: Option<Res<welcome::Advanced>>,
-    state: Res<ConsoleState>,
-    mut last_gen: Local<u64>,
-    mut output_q: Query<&mut Text, (With<ConsoleOutput>, Without<ConsolePrompt>)>,
-    mut prompt_q: Query<&mut Text, (With<ConsolePrompt>, Without<ConsoleOutput>)>,
-    windows: Query<&Window, With<PrimaryWindow>>,
-    cfg: Res<GameConfig>,
-    ui_assets: Res<UiAssets>,
-    mut console_q: Query<&mut Node, (With<ConsoleUI>, Without<ConsoleOutput>, Without<ConsolePrompt>)>,
-) {
-    if !state.open {
-        return;
-    }
-
-    if let Ok(window) = windows.single() {
-        let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
-        let console_h = vp_h * CONSOLE_HEIGHT_FRACTION;
-        for mut node in console_q.iter_mut() {
-            node.display = if advanced.is_some() {
-                Display::None
-            } else {
-                Display::Flex
-            };
-            node.left = Val::Px(left);
-            node.top = Val::Px(top);
-            node.width = Val::Px(vp_w);
-            node.height = Val::Px(console_h);
-        }
-    }
-
-    if state.generation == *last_gen {
-        return;
-    }
-    *last_gen = state.generation;
-
-    if let Ok(mut text) = output_q.single_mut() {
-        **text = state.output.join("\n");
-    }
-    if let Ok(mut text) = prompt_q.single_mut() {
-        **text = format!("> {}_", state.input);
-    }
-}
-
 /// Hide debug HUD while console is open. Only runs when console or config state changes.
 fn toggle_debug_hud(state: Res<ConsoleState>, cfg: Res<GameConfig>, mut debug_q: Query<&mut Node, With<DebugHud>>) {
     if !state.is_changed() && !cfg.is_changed() {
@@ -611,9 +418,6 @@ pub(in crate::mm6::screens) fn apply_preferences(
     mut console: ResMut<ConsoleState>,
     layers: Res<crate::mm6::screens::runtime::ScreenLayers>,
 ) {
-    if !cfg.console {
-        console.request = Some(panel::Action::Close);
-    }
     if cfg.mouse_look != previous.mouse_look {
         mode.0 = cfg.mouse_look;
         if !layers.has_modal() {
@@ -773,15 +577,14 @@ fn ssao_uses_world_units_and_releases_only_its_own_prepasses() {
 }
 
 #[test]
-fn advanced_preserves_dropdown_input_and_works_without_the_console() {
+fn f1_opens_console_tab_and_options_works_without_the_console() {
     use crate::mm6::screens::welcome;
     use bevy::window::{CursorGrabMode, CursorOptions};
     let mut app = App::new();
     app.init_resource::<ConsoleState>()
         .init_resource::<GameConfig>()
-        .init_resource::<UiAssets>()
         .init_resource::<ButtonInput<KeyCode>>()
-        .add_systems(Update, (toggle_console, update_console_ui).chain());
+        .add_systems(Update, toggle_console);
     let window = app
         .world_mut()
         .spawn((
@@ -799,47 +602,26 @@ fn advanced_preserves_dropdown_input_and_works_without_the_console() {
         .press(KeyCode::F1);
     app.update();
     app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
-    let dropdown = app
-        .world_mut()
-        .query_filtered::<Entity, With<ConsoleUI>>()
-        .single(app.world())
-        .unwrap();
-    {
-        let mut state = app.world_mut().resource_mut::<ConsoleState>();
-        state.input = "weather".into();
-        state.request = Some(panel::Action::Open);
-    }
-    app.update();
-    assert!(welcome::is_open(app.world()));
-    assert_eq!(app.world().get::<Node>(dropdown).unwrap().display, Display::None);
+    assert!(welcome::is_open(app.world()), "F1 must open the shared panel");
+    assert!(app.world().resource::<welcome::Advanced>().console_selected());
     assert!(app.world().get::<CursorOptions>(window).unwrap().visible);
-    // Escape belongs to the panel while it covers the console.
+    app.world_mut().resource_mut::<ConsoleState>().input = "weather".into();
+    app.world_mut().resource_mut::<welcome::Advanced>().select_settings();
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
-        .press(KeyCode::Escape);
+        .press(KeyCode::F1);
     app.update();
-    assert!(app.world().resource::<ConsoleState>().open);
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
-    welcome::close(&mut app.world_mut().commands());
-    app.world_mut().flush();
-    app.update();
-    assert_eq!(app.world().get::<Node>(dropdown).unwrap().display, Display::Flex);
+    assert!(app.world().resource::<welcome::Advanced>().console_selected());
     assert_eq!(app.world().resource::<ConsoleState>().input, "weather");
-    app.world_mut().resource_mut::<ConsoleState>().request = Some(panel::Action::Close);
+    app.update();
+    assert!(!welcome::is_open(app.world()));
+    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
     app.update();
     assert!(!app.world().get::<CursorOptions>(window).unwrap().visible);
-
     app.world_mut().resource_mut::<GameConfig>().console = false;
-    app.world_mut().resource_mut::<ConsoleState>().request = Some(panel::Action::Open);
+    app.world_mut().resource_mut::<ConsoleState>().options_requested = true;
     app.update();
-    assert!(welcome::is_open(app.world()));
-    assert!(
-        app.world_mut()
-            .query_filtered::<Entity, With<ConsoleUI>>()
-            .iter(app.world())
-            .next()
-            .is_none()
-    );
+    assert!(!app.world().resource::<welcome::Advanced>().console_selected());
     welcome::close(&mut app.world_mut().commands());
     app.world_mut().flush();
     app.update();
@@ -881,4 +663,21 @@ fn advanced_applies_changed_controls_and_preserves_temporary_toggles() {
         world.resource::<ConsoleState>().previous_cursor,
         Some((CursorGrabMode::Confined, false))
     );
+}
+
+#[test]
+fn command_history_restores_unfinished_input_and_queues_once() {
+    let mut state = ConsoleState::default();
+    state.input = " help ".into();
+    state.submit();
+    state.submit();
+    assert_eq!(state.pending.take().as_deref(), Some("help"));
+    assert_eq!(state.history, ["help"]);
+    state.input = "weather".into();
+    state.recall(true);
+    assert_eq!(state.input, "help");
+    state.recall(false);
+    assert_eq!(state.input, "weather");
+    commands::cmd_help(&mut state);
+    assert_eq!(state.output.len(), HELP_TEXT.len());
 }
