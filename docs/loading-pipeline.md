@@ -114,7 +114,15 @@ Leaving early restores the previous pause state.
 
 **`PreparedWorld`** (outdoor maps): contains `Odm`, terrain/water meshes and textures, models, decorations, actors, resolved monsters, start_points, sprite_cache, billboard_cache, water_cells, terrain_lookup, music_track.
 
-**`PreparedIndoorWorld`** (indoor maps): contains models, start_points, collision geometry (walls/floors/ceilings), door definitions, door face meshes, clickable_faces, touch_trigger_faces, map_base string for EVT loading, actors from DLV.
+Indoor and outdoor surfaces that use the same bitmap share a decoded image
+during map preparation. Rendering still selects the native or filtered version
+and uses the door sampler where required.
+
+`PreparedIndoorWorld` holds spawn points, collision geometry, door definitions,
+clickable faces, touch triggers, the EVT map name and actors from the DLV.
+On entering the map, the spawner moves static and animated meshes into Bevy
+and gives each door entity its base vertices, UVs and movement flags. The
+prepared map keeps the separate collision and interaction data for later use.
 
 ## Touch Trigger Faces
 

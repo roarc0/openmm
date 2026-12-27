@@ -477,3 +477,63 @@ fn goblinwatch_seeded_offsets_stay_in_the_source_sector() {
     }
     assert!(offsets > 0);
 }
+
+#[test]
+#[ignore = "requires installed MM6 Goblinwatch and new.lod"]
+fn goblinwatch_transfers_render_data_and_keeps_door_geometry() {
+    use crate::mm6::game::{map::indoor, save::ActiveSave, sprites::material::SpriteMaterial, state::WorldState};
+    use bevy::ecs::system::RunSystemOnce;
+    use openmm_data::utils::MapName;
+
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    let request = LoadRequest {
+        map_name: MapName::Indoor("d01".into()),
+        spawn_position: None,
+        spawn_yaw: None,
+    };
+    save.update_map(&request.map_name);
+    let mut progress = LoadingProgress {
+        blv: Some(Blv::load(assets.assets(), &request.map_name.filename()).unwrap()),
+        ..default()
+    };
+    let mut w = World::new();
+    step_build_models_indoor(&mut progress, &assets, &request, &mut w.commands(), &save, None);
+    w.flush();
+    let prepared = w.resource::<PreparedIndoorWorld>();
+    let count = prepared.door_face_meshes.len();
+    let geometry = prepared.door_collision_geometry.len();
+    assert!(count > 0 && geometry > 0 && !prepared.models.is_empty());
+    let mut bitmaps = std::collections::HashMap::new();
+    let mut bytes = 0usize;
+    for texture in prepared
+        .models
+        .iter()
+        .flat_map(|m| &m.sub_meshes)
+        .filter_map(|s| s.texture.as_ref())
+        .chain(prepared.door_face_meshes.iter().filter_map(|d| d.texture.as_ref()))
+    {
+        let size = texture.data.as_ref().unwrap().len();
+        bytes += size;
+        bitmaps.insert(std::sync::Arc::as_ptr(texture), size);
+    }
+    let unique = bitmaps.values().sum::<usize>();
+    eprintln!("Goblinwatch bitmap bytes across faces {bytes}, shared {unique}");
+    assert!(unique > 0 && unique < bytes);
+    w.insert_resource(save);
+    w.insert_resource(assets);
+    w.init_resource::<WorldState>();
+    w.init_resource::<crate::system::config::GameConfig>();
+    w.init_resource::<Assets<Image>>();
+    w.init_resource::<Assets<Mesh>>();
+    w.init_resource::<Assets<StandardMaterial>>();
+    w.init_resource::<Assets<SpriteMaterial>>();
+    w.init_resource::<Time>();
+    w.run_system_once(indoor::spawn_indoor_world).unwrap();
+    w.run_system_once(indoor::door_animation_system).unwrap();
+    let prepared = w.resource::<PreparedIndoorWorld>();
+    assert!(prepared.models.is_empty() && prepared.door_face_meshes.is_empty());
+    assert_eq!(prepared.door_collision_geometry.len(), geometry);
+    assert!(w.resource::<Assets<Mesh>>().len() >= count);
+}

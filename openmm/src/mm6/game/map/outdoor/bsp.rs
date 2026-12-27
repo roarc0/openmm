@@ -45,7 +45,7 @@ pub fn spawn_bsp_models(
                     let mut mat = sub.material;
                     if let Some(tex) = sub.texture {
                         mat.base_color_texture = Some(if is_bsp_water_texture(&sub.texture_name) {
-                            let mut img = tex;
+                            let mut img = std::sync::Arc::unwrap_or_clone(tex);
                             img.sampler = model_sampler.clone();
                             images.add(img)
                         } else {

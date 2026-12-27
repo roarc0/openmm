@@ -30,7 +30,7 @@ impl Textures {
         for sub in p.models.iter().flatten().flat_map(|m| &m.sub_meshes) {
             if let Some(tex) = &sub.texture {
                 models.entry(sub.texture_name.to_ascii_lowercase()).or_insert_with(|| {
-                    let mut image = tex.clone();
+                    let mut image = tex.as_ref().clone();
                     image.sampler = crate::mm6::assets::sampler_for_filtering(&cfg.models_filtering);
                     (image.clone(), textures::filtered_image(image))
                 });
