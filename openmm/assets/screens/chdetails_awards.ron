@@ -1,6 +1,14 @@
 (
     id: "chdetails_awards",
     elements: [
+        Image((id:"selected_tab",position:(301.0,318.0),size:(64.0,32.0),z:15,
+            states:{"default":(texture:"icons/awar_hot")})),
+        Image((id:"scroll_up",position:(440.0,45.0),size:(16.0,16.0),z:5,
+            states:{"default":(texture:"icons/AR_UP_UP"),"clicked":(texture:"icons/AR_UP_DN")},
+            on_click:["PreviousAward()"],click_sound:"clickout")),
+        Image((id:"scroll_dn",position:(440.0,294.0),size:(16.0,16.0),z:5,
+            states:{"default":(texture:"icons/AR_DN_UP"),"clicked":(texture:"icons/AR_DN_DN")},
+            on_click:["NextAward()"],click_sound:"clickout")),
         Image((
             id: "icons/fr_award",
             position: (17.0, 14.0),

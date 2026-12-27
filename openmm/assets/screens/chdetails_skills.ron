@@ -1,6 +1,8 @@
 (
     id: "chdetails_skills",
     elements: [
+        Image((id:"selected_tab",position:(115.0,318.0),size:(64.0,32.0),z:15,
+            states:{"default":(texture:"icons/skil_hot")})),
         Image((
             id: "icons/fr_skill",
             position: (17.0, 14.0),

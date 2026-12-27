@@ -918,3 +918,33 @@ fn creation_stat_columns_and_load_calendar_stay_separate() {
     assert_eq!(date.value, "$saveslot.date");
     assert!(date.position.1 > time.position.1);
 }
+
+#[test]
+fn active_character_tabs_use_highlight_art_and_award_arrows_scroll() {
+    let all = screens();
+    let image = |tab: &str, id: &str| {
+        all[&format!("chdetails_{tab}")]
+            .elements
+            .iter()
+            .find(|e| e.id() == id)
+            .unwrap()
+            .as_image()
+            .unwrap()
+    };
+    for (tab, art, x) in [
+        ("stats", "icons/stat_hot", 22.),
+        ("skills", "icons/skil_hot", 115.),
+        ("inventory", "icons/equi_hot", 208.),
+        ("awards", "icons/awar_hot", 301.),
+    ] {
+        let indicator = image(tab, "selected_tab");
+        assert_eq!(indicator.texture_for_state("default"), Some(art));
+        assert_eq!(indicator.position, (x, 318.));
+        assert!(indicator.on_click.is_empty());
+    }
+    for (id, delta) in [("scroll_up", -1), ("scroll_dn", 1)] {
+        let arrow = image("awards", id);
+        assert_eq!(parse_action(&arrow.on_click[0]), Action::ScrollAwards(delta));
+        assert_ne!(arrow.texture_for_state("default"), arrow.texture_for_state("clicked"));
+    }
+}
