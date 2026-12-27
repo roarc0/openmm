@@ -66,11 +66,20 @@ fn native_services_use_the_live_world_and_existing_transition_queue() {
         clock.advance_hours(24.);
     }
     let before = clock.total_minutes();
+    // A non-speaking passenger recovers on the coach to Castle Ironfist.
+    let passenger = &mut app.world_mut().resource_mut::<Party>().members[2];
+    passenger.hp = 1;
+    passenger.conditions = 1 << 1;
+    app.world_mut().resource_mut::<ActiveSave>().party.characters[2].recovery_delay = 100;
     enter(&mut app, 48, "travel");
     click(&mut app, 0);
     let world = app.world_mut();
     let vars = &world.resource::<WorldState>().game_vars;
     assert_eq!(vars.gold, 123);
+    let passenger = &world.resource::<Party>().members[2];
+    let saved = &world.resource::<ActiveSave>().party.characters[2];
+    assert_eq!((passenger.hp, passenger.conditions), (passenger.max_hp, 0));
+    assert_eq!((saved.hp, saved.recovery_delay), (i32::from(passenger.hp), 0));
     assert_eq!(world.resource::<GameTime>().total_minutes(), before + 2 * 24 * 60);
     assert_eq!(world.resource::<UiState>().mode, UiMode::Building);
     world
@@ -160,10 +169,12 @@ fn training_charges_once_per_level_and_travel_rechecks_departure() {
     member.class = crate::game::player::party::class::Class::from_id(0).unwrap();
     member.set_skill(openmm_data::enums::EvtVariable::SKILL_MERCHANT, 0);
     let points = member.skill_points;
+    party.members[1].conditions = 1 << 1;
     enter(&mut app, 79, "training");
     click(&mut app, 0);
     assert_eq!(app.world().resource::<Party>().members[0].level, 15);
     assert_eq!(app.world().resource::<Party>().members[0].skill_points, points + 6);
+    assert_eq!(app.world().resource::<Party>().members[1].conditions, 0);
     assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 60);
     app.world_mut().resource_mut::<WorldState>().game_vars.gold = 1000;
     click(&mut app, 0);

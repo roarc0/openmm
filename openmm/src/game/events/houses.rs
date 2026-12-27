@@ -564,13 +564,10 @@ pub(crate) fn handle(
                         saved.sp = i32::from(member.sp);
                         if !house.trained {
                             let minutes = training_minutes(clock.hour(), clock.minute());
-                            clock.advance_rested(minutes);
-                            // Training and transport call 0x496180, which resets both hireling records.
-                            save.party.reset_hire_actions();
-                            save.party.reset_fatigue();
+                            super::rest::advance_with_rest(&mut party, &mut save, &mut clock, &assets, minutes);
                             house.trained = true;
                         }
-                        house.services[index].label = training_label(member, entry, limit, &assets, &save);
+                        house.services[index].label = training_label(&party.members[i], entry, limit, &assets, &save);
                         play(HouseCue::Training, &mut sfx);
                     }
                     Service::FixPrices => {
@@ -604,10 +601,9 @@ pub(crate) fn handle(
                         state.game_vars.gold -= price;
                         play(HouseCue::Departure, &mut sfx);
                         let days = save.party.transport_days(&save.npcs, house_id, destination.days);
-                        clock.advance_rested(u32::from(days) * 24 * 60);
-                        save.party.reset_hire_actions();
-                        save.party.reset_fatigue();
-                        // MM6 0x49d92f chooses the travel reaction before advancing time.
+                        let minutes = u32::from(days) * 24 * 60;
+                        super::rest::advance_with_rest(&mut party, &mut save, &mut clock, &assets, minutes);
+                        // MM6 0x49d92f distinguishes a coach from a ship.
                         let cue = if house_id < openmm_data::assets::house_services::FIRST_BOAT {
                             Cue::Coach
                         } else {
