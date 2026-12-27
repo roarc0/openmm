@@ -249,6 +249,18 @@ impl GameVariables {
         self.autonotes.contains(&note)
     }
 
+    /// MM6.exe 0x421750, 0x421835 and 0x421932 flag both proofs on
+    /// corpse search. 0x420825 and 0x45BD37 do the same for world pickups.
+    /// G62 and G16 clear the bits on delivery. Merely loading or moving a
+    /// previously acquired item must not reissue the quest flag.
+    pub(crate) fn mark_quest_pickup(&mut self, item_id: u16) {
+        match item_id {
+            506 => self.set_qbit(184),
+            455 => self.set_qbit(185),
+            _ => {}
+        }
+    }
+
     pub fn give_item(&mut self, item_id: i32, count: i32) {
         let entry = self.items.entry(item_id).or_insert(0);
         *entry += count;

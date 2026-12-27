@@ -246,3 +246,29 @@ fn druid_promotions_retire_each_altar_topic() {
         choose(&mut app, 14, 86, 104);
     }
 }
+
+#[test]
+#[ignore = "uses the installed Longfang roster and promotion scripts"]
+fn longfang_proof_marks_the_quest_until_humphrey_receives_it() {
+    let mut app = campaign();
+    choose(&mut app, 4, 13, 19);
+    choose(&mut app, 4, 14, 20);
+    visit(&mut app, "d07.blv");
+    map_event(&mut app, 56);
+    reload(&mut app);
+    choose(&mut app, 4, 14, 21);
+    choose(&mut app, 4, 15, 22);
+    choose(&mut app, 4, 16, 23);
+    visit(&mut app, "zddb01.blv");
+    assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(185));
+    endgame::recover_loot(&mut app, &[(0, 455)]);
+    visit(&mut app, "outd3.odm");
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert!(vars.has_qbit(185) && vars.has_qbit(89));
+    assert!(!vars.has_qbit(184));
+    choose(&mut app, 4, 16, 24);
+    reload(&mut app);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert!(!vars.has_qbit(185) && !vars.has_qbit(89));
+    assert_eq!(vars.item_count(455), 0);
+}

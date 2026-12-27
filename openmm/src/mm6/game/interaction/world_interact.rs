@@ -266,17 +266,10 @@ pub(crate) fn world_interact_system(
     let now = params.time.elapsed_secs_f64();
     match nearest {
         Some((_, Hit::Item(entity, id, slot))) => {
-            if crate::mm6::game::events::scripting::progress::give(
-                &mut save,
-                &mut world.game_vars,
-                &party,
-                &assets,
-                id.into(),
+            if crate::mm6::game::events::scripting::progress::take_ground_item(
+                &mut save, &mut world, &party, &assets, id, slot,
             ) {
                 corpses.sounds.play(crate::mm6::screens::FeedbackSound::ItemPickedUp);
-                if let Some(slot) = slot {
-                    save.collect_ground_item(&world.map.name, slot);
-                }
                 commands.entity(entity).despawn();
             }
         }

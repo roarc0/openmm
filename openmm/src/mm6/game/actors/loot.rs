@@ -74,6 +74,7 @@ impl Corpses<'_, '_> {
             let count = save.party.characters.len();
             if (0..count).any(|i| save.party.characters[(party.active + i) % count].receive_item(assets.assets(), id)) {
                 world.game_vars.give_item(id.into(), 1);
+                world.game_vars.mark_quest_pickup(id);
                 actor.pending_loot = None;
                 remove = !remains;
                 let name = data

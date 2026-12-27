@@ -34,10 +34,13 @@ pub(super) fn earn(app: &mut App) {
     visit(app, "outc2.odm");
     topic(app, 6, 61, 74, 62);
     visit(app, "zdwj02.blv");
+    assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(184));
     endgame::recover_loot(app, &[(0, 506)]);
+    assert!(app.world().resource::<WorldState>().game_vars.has_qbit(184));
     visit(app, "outc2.odm");
     topic(app, 6, 62, 77, 64);
     verify(app, 4, 113);
+    assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(184));
 
     // The Prince of Thieves.
     visit(app, "outc1.odm");

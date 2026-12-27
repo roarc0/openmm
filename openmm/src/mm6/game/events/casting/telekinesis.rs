@@ -131,17 +131,9 @@ impl Reach<'_, '_> {
             }
         }
         if let Some((entity, item, slot)) = pickup {
-            if !crate::mm6::game::events::scripting::progress::give(
-                save,
-                &mut world.game_vars,
-                party,
-                assets,
-                item.into(),
-            ) {
+            if !crate::mm6::game::events::scripting::progress::take_ground_item(save, world, party, assets, item, slot)
+            {
                 return None;
-            }
-            if let Some(slot) = slot {
-                save.collect_ground_item(&world.map.name, slot);
             }
             self.commands.entity(entity).despawn();
             return Some(Target::Item);

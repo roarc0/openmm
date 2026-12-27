@@ -4,7 +4,7 @@ use crate::mm6::{
     game::{
         player::party::{Party, class::Class},
         save::ActiveSave,
-        state::{GameTime, state::GameVariables, variables},
+        state::{GameTime, WorldState, state::GameVariables, variables},
     },
 };
 use openmm_data::{enums::EvtVariable as V, evt::GameEvent};
@@ -156,6 +156,27 @@ pub(super) fn compare(
         _ => variables::evaluate_compare(vars, party, time, var, value),
     }
 }
+
+/// A direct pickup and Telekinesis consume the same map object. Scripted
+/// inventory awards use give() without triggering the world pickup rules.
+pub(crate) fn take_ground_item(
+    save: &mut ActiveSave,
+    world: &mut WorldState,
+    party: &Party,
+    assets: &GameAssets,
+    id: u16,
+    slot: Option<usize>,
+) -> bool {
+    if !give(save, &mut world.game_vars, party, assets, id.into()) {
+        return false;
+    }
+    world.game_vars.mark_quest_pickup(id);
+    if let Some(slot) = slot {
+        save.collect_ground_item(&world.map.name, slot);
+    }
+    true
+}
+
 pub(crate) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, value: i32) -> bool {
     let Ok(id) = u16::try_from(value) else { return false };
     let first = match party.active_target {
@@ -400,4 +421,20 @@ fn evt_skill_changes_follow_target_and_saved_slot() {
     );
     assert_eq!(save.party.characters[1].skills, before);
     assert!(!compare(&vars, &party, &save, None, var, 0));
+}
+
+#[test]
+#[ignore = "uses the installed item footprints and party template"]
+fn only_picking_up_a_proof_marks_its_quest_bit() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    let party = Party::default();
+    let mut world = WorldState::default();
+    assert!(give(&mut save, &mut world.game_vars, &party, &assets, 455));
+    assert!(take_ground_item(&mut save, &mut world, &party, &assets, 481, None));
+    assert!(!world.game_vars.has_qbit(184) && !world.game_vars.has_qbit(185));
+    assert!(take_ground_item(&mut save, &mut world, &party, &assets, 506, None));
+    assert!(world.game_vars.has_qbit(184) && !world.game_vars.has_qbit(185));
+    assert_eq!(world.game_vars.item_count(506), 1);
 }
