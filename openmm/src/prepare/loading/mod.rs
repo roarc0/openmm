@@ -36,6 +36,15 @@ impl Plugin for LoadingPlugin {
                 .chain(),
         )
         .add_systems(Update, loading_step.run_if(in_state(GameState::Loading)))
+        .add_systems(
+            Last,
+            prefetch::background
+                .run_if(in_state(GameState::Game))
+                .run_if(resource_exists::<prefetch::GridLoad>),
+        )
+        .add_systems(OnExit(GameState::Game), |mut commands: Commands| {
+            commands.remove_resource::<prefetch::GridLoad>();
+        })
         .add_systems(OnExit(GameState::Loading), cleanup_loading_step);
     }
 }
@@ -43,7 +52,6 @@ impl Plugin for LoadingPlugin {
 fn cleanup_loading_step(mut commands: Commands) {
     commands.remove_resource::<LoadingStep>();
     commands.remove_resource::<LoadingTimeline>();
-    commands.remove_resource::<prefetch::GridLoad>();
 }
 
 /// Requested map to load. Insert this resource before transitioning to Loading state.
@@ -61,6 +69,7 @@ pub struct LoadRequest {
 #[derive(Resource, Default)]
 pub(crate) struct LoadingProgress {
     grid: Option<(usize, usize)>,
+    textures: Option<prefetch::Textures>,
     pub(crate) step: LoadingStep,
     pub(crate) odm: Option<Arc<Odm>>,
     pub(crate) tile_table: Option<Arc<TileTable>>,
@@ -239,7 +248,13 @@ fn loading_setup(
     if cfg.streaming()
         && let MapName::Outdoor(home) = &map_name
     {
-        commands.insert_resource(prefetch::GridLoad::start(home, &assets, &active_save, &world_state));
+        commands.insert_resource(prefetch::GridLoad::start(
+            home,
+            &assets,
+            &active_save,
+            &world_state,
+            &cfg,
+        ));
     }
     commands.insert_resource(LoadingProgress::default());
 
@@ -332,7 +347,14 @@ pub(crate) fn loading_step(
         .is_none_or(|t| t.advance(progress.fraction(), time.delta_secs()));
 
     if let Some(grid) = grid.as_deref_mut()
-        && !grid.advance(&mut progress, &game_assets, &mut commands, &mut game_state)
+        && !grid.advance(
+            &mut progress,
+            &mut commands,
+            &mut game_state,
+            &mut images,
+            sprite_materials.as_deref_mut().unwrap(),
+            &mut meshes,
+        )
     {
         return;
     }

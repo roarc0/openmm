@@ -35,11 +35,19 @@ Run `just run map=oute3 --profile modern --preload-outdoors` or set
 Classic and Custom always use normal travel. Start a new load after
 changing profiles to rebuild the scene.
 
-The first outdoor load prepares the 15-map grid. Worker tasks build
-terrain, atlases, model data and encounter rosters. The main thread
-uploads the assets and stages the maps one at a time, reusing decoded
-sprite groups. This trades startup time and memory for continuous
-walking and flying. Returning from a dungeon currently rebuilds the grid.
+Startup reads the outdoor sources together to stitch their borders, then
+builds only the starting map and its visible neighbors, including diagonals.
+For oute3 that means four maps. After entering gameplay, up to two worker
+tasks at a time build the remaining eleven, prioritizing proximity to the
+current map. Workers prepare terrain, filtered textures, encounter rosters
+and sprite frames in private asset stores. The main thread uploads up to
+32 sprite materials per frame and uses the normal budgeted spawn queue.
+
+Partial scenes stay hidden. Each spawn batch parks only its own entities
+and restores the active map resources and their change ticks before
+gameplay resumes. Leaving gameplay discards the queue. Completed maps
+remain resident, so memory use still grows to the full grid. Returning
+from a dungeon starts a fresh neighborhood load.
 
 Each outdoor mesh ends at the playable edge facing another map. The two
 heightmaps share averaged border samples, including corners. The outer
@@ -60,11 +68,12 @@ local variables and timer history. The destination supplies its own
 collision, picking, NPC, EVT and actor data. Map reload scripts, summons
 and calendar refills use the normal entry rules. The player cannot fight
 monsters across an inactive border. Indoor transitions, scripted travel
-and missing destinations use the loading screen.
+and destinations that have not finished staging use the loading screen.
 
 For installed-data regressions, run
 `cargo test -p openmm --lib crossing_tests -- --ignored`.
-The tests cross oute3 ↔ oute2 and outc3 ↔ outc2. They check the seam,
+The tests cross oute3 ↔ oute2 and outc3 ↔ outc2, finish a deferred
+third map during play, then cross into it and return. They check the seam,
 scenery positions relative to the player, actor identities and HP,
 map variables, event tables and absence of a loading request. In a live run the info log reports `Outdoor handoff`
 with the map names and CPU switch time. This excludes rendering time.

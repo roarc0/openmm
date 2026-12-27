@@ -12,7 +12,7 @@ use openmm_data::image::{ATLAS_TILE_PAD, ATLAS_TILE_SIZE};
 const SIDE: u32 = ATLAS_TILE_SIZE / 2;
 const SLOT: u32 = ATLAS_TILE_SIZE + 2 * ATLAS_TILE_PAD;
 
-pub(super) fn build(atlas: &Image) -> Image {
+pub(crate) fn build(atlas: &Image) -> Image {
     let columns = atlas.width() / SLOT;
     let rows = atlas.height() / SLOT;
     // The final row can contain empty slots. Tile indices are bytes.

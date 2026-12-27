@@ -18,7 +18,7 @@ use super::texture_swap::BspSubMesh;
 pub fn spawn_bsp_models(
     commands: &mut Commands,
     terrain_entity_id: Entity,
-    prepared: &PreparedWorld,
+    prepared: &mut PreparedWorld,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     mut bsp_water_materials: Option<&mut Assets<BspWaterMaterial>>,
@@ -26,6 +26,11 @@ pub fn spawn_bsp_models(
     cfg: &crate::system::config::GameConfig,
 ) {
     let mut textures = super::super::model_textures::ModelTextures::new(cfg);
+    if let Some(batch) = prepared.textures.take() {
+        for (name, (native, filtered)) in batch.models {
+            textures.warm(images, cfg, name, native, filtered);
+        }
+    }
     let model_sampler = crate::assets::sampler_for_filtering(&cfg.models_filtering);
     commands.entity(terrain_entity_id).with_children(|parent| {
         for (model_index, model) in prepared.models.iter().enumerate() {

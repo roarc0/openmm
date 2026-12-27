@@ -188,6 +188,7 @@ pub(super) fn install(
 
         crate::game::events::load_map_events(commands, game_assets, &map_base);
         commands.insert_resource(PreparedWorld {
+            textures: progress.textures.take(),
             terrain_mesh: mesh,
             terrain_texture: texture,
             water_bed_layer: progress

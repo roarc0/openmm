@@ -27,7 +27,7 @@ pub struct SpawnProgress {
 
 /// Pending entities sorted by distance from player, spawned gradually.
 #[derive(Resource)]
-pub(super) struct PendingSpawns {
+pub(crate) struct PendingSpawns {
     pub billboard_order: Vec<usize>,
     pub actor_order: Vec<usize>,
     pub idx: usize,
@@ -74,7 +74,7 @@ pub(super) fn sort_by_distance_mm6<T>(
 /// Uses a time budget to avoid spending too long per frame.
 pub(super) fn lazy_spawn(
     mut commands: Commands,
-    state: Res<State<crate::GameState>>,
+    staging: Option<Res<super::continent::Staging>>,
     pending: Option<ResMut<PendingSpawns>>,
     prepared: Res<PreparedWorld>,
     game_assets: Res<GameAssets>,
@@ -160,7 +160,7 @@ pub(super) fn lazy_spawn(
             {
                 spawned += 1;
             }
-            if dec.sound_id > 0 && *state.get() == crate::GameState::Game {
+            if dec.sound_id > 0 && staging.is_none() {
                 sound_events.try_write(crate::game::sound::effects::PlaySoundEvent {
                     sound_id: dec.sound_id as u32,
                     position: dec_pos,
@@ -203,15 +203,7 @@ pub(super) fn lazy_spawn(
     progress.done = p.idx;
 
     if p.idx >= bb_len + actor_len + monster_len {
-        if *state.get() == crate::GameState::Loading {
-            let cache = std::mem::take(&mut p.sprite_cache);
-            commands.queue(move |world: &mut World| {
-                if let Some(mut load) = world.get_resource_mut::<crate::prepare::loading::prefetch::GridLoad>() {
-                    load.recycle(cache);
-                }
-            });
-        }
-        if cfg.streaming() {
+        if cfg.streaming() && staging.is_none() {
             commands.queue(super::continent::prepare_scenery);
         }
         commands.remove_resource::<PendingSpawns>();

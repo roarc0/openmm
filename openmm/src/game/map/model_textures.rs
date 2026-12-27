@@ -23,6 +23,19 @@ impl ModelTextures {
         }
     }
 
+    pub(crate) fn warm(
+        &mut self,
+        images: &mut Assets<Image>,
+        cfg: &GameConfig,
+        name: String,
+        mut native: Image,
+        filtered: Image,
+    ) {
+        native.sampler = crate::assets::sampler_for_filtering(&cfg.models_filtering);
+        self.images
+            .insert((name, false), [images.add(native), images.add(filtered)]);
+    }
+
     pub fn get(
         &mut self,
         images: &mut Assets<Image>,
@@ -79,7 +92,7 @@ pub(crate) fn switch(
 
 // Opaque LOD bitmaps. Keep level zero and magnification intact. Average
 // linear light to avoid darkening mortar and fine highlights at a distance.
-fn filtered_image(mut image: Image) -> Image {
+pub(crate) fn filtered_image(mut image: Image) -> Image {
     if image.texture_descriptor.format != TextureFormat::Rgba8UnormSrgb {
         return image;
     }
