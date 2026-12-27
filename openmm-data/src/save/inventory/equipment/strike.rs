@@ -53,6 +53,47 @@ fn roll(dice: &str, extra: bool, next: &mut impl FnMut() -> u64) -> Option<i32> 
     Some(crate::assets::monsters::combat::Dice::parse(dice)?.roll(extra, next))
 }
 
+/// Keep weapon-specific bonuses until impact. A shot may hit a different
+/// monster after the archer has changed equipment.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WeaponDamage {
+    base: i32,
+    demon: i32,
+    dragon: i32,
+}
+
+impl WeaponDamage {
+    // 0x47e4b0 and 0x47e5ce test each hand independently before adding
+    // Might and Heroism. 0x47eb40 uses the same special bonuses for bows.
+    fn add_weapon(&mut self, amount: i32, id: u16, special: u32) {
+        self.base = self.base.saturating_add(amount);
+        if id == 402 || special == 39 {
+            self.demon = self.demon.saturating_add(amount);
+        }
+        if id == 402 || special == 40 {
+            self.dragon = self.dragon.saturating_add(amount);
+        }
+    }
+
+    pub fn against(self, monster_id: u16) -> i16 {
+        let extra = match monster_id {
+            25..=30 => self.demon,
+            31..=42 => self.dragon,
+            _ => 0,
+        };
+        self.base.saturating_add(extra).clamp(1, i16::MAX.into()) as i16
+    }
+}
+
+impl From<i16> for WeaponDamage {
+    fn from(value: i16) -> Self {
+        Self {
+            base: value.into(),
+            ..Self::default()
+        }
+    }
+}
+
 /// MM6.exe jump table 0x42a408, indexed by one-based item skill. Zero is unarmed.
 const SWINGS: [u32; 9] = [83, 81, 84, 85, 78, 80, 71, 83, 67];
 
@@ -85,19 +126,39 @@ impl SaveCharacter {
         items: &ItemsTable,
         growth: &Growth,
         ranged: bool,
-        mut next: impl FnMut() -> u64,
+        next: impl FnMut() -> u64,
     ) -> Option<(i16, i16)> {
-        self.strike_with(items, growth, ranged, |spec, extra| roll(spec, extra, &mut next))
+        self.roll_attack(items, growth, ranged, next)
+            .map(|(damage, delay)| (damage.against(0), delay))
+    }
+    pub fn roll_attack(
+        &self,
+        items: &ItemsTable,
+        growth: &Growth,
+        ranged: bool,
+        mut next: impl FnMut() -> u64,
+    ) -> Option<(WeaponDamage, i16)> {
+        self.strike_with(items, growth, ranged, |item, extra, master_dagger| {
+            let amount = roll(&item.mod1, extra, &mut next)?.saturating_add(item.mod2);
+            // 0x47e50b and 0x47e62f draw once per Master dagger, after its dice.
+            Some(if master_dagger && next() % 100 < 10 {
+                amount.saturating_mul(3)
+            } else {
+                amount
+            })
+        })
     }
     pub fn damage_range(&self, items: &ItemsTable, growth: &Growth, ranged: bool) -> Option<(i16, i16)> {
-        let low = self.strike(items, growth, ranged, || 0)?.0;
-        let high = self
-            .strike_with(items, growth, ranged, |spec, extra| {
-                let (_, sides) = spec.split_once(['d', 'D'])?;
-                let sides = sides.split('+').next()?.parse::<u64>().ok()?.checked_sub(1)?;
-                roll(spec, extra, &mut || sides)
-            })?
-            .0;
+        // A character sheet describes ordinary rolls with no target or critical hit.
+        let bound = |high: bool| {
+            let (damage, _) = self.strike_with(items, growth, ranged, |item, extra, _| {
+                let dice = crate::assets::monsters::combat::Dice::parse(&item.mod1)?;
+                let (min, max) = dice.bounds(extra);
+                Some((if high { max } else { min }).saturating_add(item.mod2))
+            })?;
+            Some(damage.against(0))
+        };
+        let (low, high) = (bound(false)?, bound(true)?);
         Some((low, high))
     }
     fn strike_with(
@@ -105,13 +166,13 @@ impl SaveCharacter {
         items: &ItemsTable,
         growth: &Growth,
         ranged: bool,
-        mut evaluate: impl FnMut(&str, bool) -> Option<i32>,
-    ) -> Option<(i16, i16)> {
+        mut evaluate: impl FnMut(&ItemInfo, bool, bool) -> Option<i32>,
+    ) -> Option<(WeaponDamage, i16)> {
         let worn = |slot| {
             let item = self.intact(slot, items)?;
             Some((item, item.gear_skill()?))
         };
-        let mut damage = 0i32;
+        let mut damage = WeaponDamage::default();
         let mut weapon = None;
         let slots: &[Slot] = if ranged {
             &[Slot::Bow]
@@ -121,25 +182,29 @@ impl SaveCharacter {
         for &slot in slots {
             let Some((item, index)) = worn(slot) else { continue };
             let spear = item.skill_group.eq_ignore_ascii_case("Spear") && self.link(Slot::OffHand).is_none();
-            let Some(base) = evaluate(&item.mod1, spear) else {
+            let master_dagger = index == 2 && self.skills[index] & 0x80 != 0;
+            let Some(base) = evaluate(item, spear, master_dagger) else {
                 continue;
             };
-            damage = damage.saturating_add(base).saturating_add(item.mod2);
+            let at = ITEMS + self.link(slot)? * ITEM_SIZE;
+            let special = u32::from_le_bytes(self.raw[at + 12..at + 16].try_into().ok()?);
+            damage.add_weapon(base, item.id, special);
             let ticks = growth.recovery[index + 1];
-            if weapon.is_none_or(|(delay, _, _)| ticks > delay) {
-                weapon = Some((ticks, index, slot));
+            if weapon.is_none_or(|(delay, _, _, _)| ticks > delay) {
+                weapon = Some((ticks, index, item.id, special));
             }
         }
         if ranged && weapon.is_none() {
             return None;
         }
         if !ranged {
-            damage = damage
+            damage.base = damage
+                .base
                 .saturating_add(growth.effect(self, 0))
                 .saturating_add(i32::from(self.raw[0x1572] as i8));
         }
         let mut delay = -growth.effect(self, 4);
-        if let Some((ticks, index, slot)) = weapon {
+        if let Some((ticks, index, id, special)) = weapon {
             delay += i32::from(ticks);
             // 0x481df9: Expert Sword, Axe and Bow reduce recovery by skill rank.
             let skill = self.skills[index];
@@ -147,9 +212,7 @@ impl SaveCharacter {
                 delay -= i32::from(skill & 63);
             }
             // 0x481e48 reads the special bonus on the slower weapon.
-            let at = ITEMS + self.link(slot)? * ITEM_SIZE;
-            let special = u32::from_le_bytes(self.raw[at + 12..at + 16].try_into().ok()?);
-            if matches!(special, 41 | 59) || matches!(self.equipped(slot), Some(404 | 405)) {
+            if matches!(special, 41 | 59) || matches!(id, 404 | 405) {
                 delay -= 20;
             }
         } else {
@@ -167,10 +230,7 @@ impl SaveCharacter {
                 };
             }
         }
-        Some((
-            damage.clamp(1, i16::MAX.into()) as i16,
-            delay.clamp(1, i16::MAX.into()) as i16,
-        ))
+        Some((damage, delay.clamp(1, i16::MAX.into()) as i16))
     }
 }
 
@@ -188,4 +248,62 @@ impl SaveCharacter {
             .saturating_add(i32::from(self.raw[index] as i8))
             .saturating_add(bonus)
     }
+}
+
+#[test]
+fn slaying_doubles_only_the_matching_weapon() {
+    let mut damage = WeaponDamage::from(5);
+    damage.add_weapon(6, 2, 39);
+    damage.add_weapon(7, 1, 40);
+    for (id, expected) in [(24, 18), (25, 24), (30, 24), (31, 25), (42, 25), (43, 18)] {
+        assert_eq!(damage.against(id), expected);
+    }
+    let mut relic = WeaponDamage::default();
+    relic.add_weapon(10, 402, 39);
+    assert_eq!(relic.against(25), 20);
+    assert_eq!(relic.against(42), 20);
+    assert_eq!(relic.against(43), 10);
+}
+
+#[test]
+#[ignore = "uses installed MM6 items and growth tables"]
+fn dagger_mastery_rolls_per_hand_and_arrows_keep_their_enchantment() {
+    let a = crate::assets::test_lod().unwrap();
+    let growth = a.data().growth.as_ref().unwrap();
+    let items = a.data().items_table.as_ref().unwrap();
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    c.base_stats.fill(13);
+    c.skills.fill(1);
+    let dagger = items.items.iter().find(|item| item.gear_skill() == Some(2)).unwrap();
+    let dice = dagger.mod1.split_once(['d', 'D']).unwrap().0.parse::<usize>().unwrap();
+    let d = dice as i16 + dagger.mod2 as i16;
+    for (slot, id, special) in [
+        (Slot::MainHand, dagger.id, 39),
+        (Slot::OffHand, dagger.id, 40),
+        (Slot::Bow, 42, 40),
+    ] {
+        c.raw[slot.offset()] = slot as u8 + 1;
+        let at = ITEMS + slot as usize * ITEM_SIZE;
+        c.raw[at..at + 2].copy_from_slice(&id.to_le_bytes());
+        c.raw[at + 12] = special;
+    }
+    c.skills[2] = 0x40 | 8;
+    let ordinary = c.damage_range(items, growth, false).unwrap();
+    assert_eq!(ordinary.0, 2 * d);
+    assert_eq!(c.strike(items, growth, false, || 0).unwrap().0, ordinary.0);
+    c.skills[2] = 0x80 | 8;
+    assert_eq!(c.damage_range(items, growth, false), Some(ordinary));
+    let mut draws = [9, 10]
+        .into_iter()
+        .flat_map(|proc| std::iter::repeat_n(0, dice).chain([proc]));
+    let (hit, _) = c.roll_attack(items, growth, false, || draws.next().unwrap()).unwrap();
+    assert_eq!(draws.next(), None);
+    assert_eq!(hit.against(0), 4 * d);
+    assert_eq!(hit.against(25), 7 * d);
+    assert_eq!(hit.against(31), 5 * d);
+    let (arrow, _) = c.roll_attack(items, growth, true, || 0).unwrap();
+    c.raw[ITEMS + Slot::Bow as usize * ITEM_SIZE + FLAGS] |= 2;
+    assert!(c.roll_attack(items, growth, true, || 0).is_none());
+    assert_eq!(arrow.against(31), 10);
+    assert_eq!(arrow.against(30), 5);
 }

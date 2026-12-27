@@ -5,6 +5,7 @@ pub mod disarm;
 pub mod gear_attack;
 mod school;
 mod strike;
+pub use strike::WeaponDamage;
 mod wounds;
 use super::*;
 use crate::assets::items::{ItemInfo, ItemsTable};
