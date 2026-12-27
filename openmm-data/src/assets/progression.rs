@@ -62,19 +62,27 @@ impl Growth {
     }
 
     pub(crate) fn effect(&self, c: &SaveCharacter, idx: usize) -> i32 {
-        let stat = c.base_stats[idx].saturating_add(c.stat_bonuses[idx]).max(0);
+        self.attribute_effect(c, idx, c.gear_bonuses().attributes[idx])
+    }
+
+    fn attribute_effect(&self, c: &SaveCharacter, idx: usize, gear: i16) -> i32 {
+        let stat = c.base_stats[idx]
+            .saturating_add(c.stat_bonuses[idx])
+            .saturating_add(gear)
+            .max(0);
         self.effects
             .iter()
             .find(|&&(threshold, _)| stat >= threshold)
             .map_or(0, |&(_, value)| i32::from(value))
     }
 
-    /// Base maxima, before equipment, age and temporary effects.
+    /// Class growth with intact equipment. Pass an empowered snapshot for timed effects.
     pub fn maxima(&self, c: &SaveCharacter) -> Option<(i16, i16)> {
         let id = usize::from(c.class);
         let family = id / 3;
-        let level = i32::from(c.level) + i32::from(c.level_bonus());
-        let effect = |idx: usize| self.effect(c, idx);
+        let gear = c.gear_bonuses();
+        let level = i32::from(c.level) + i32::from(c.level_bonus()) + i32::from(gear.level);
+        let effect = |idx: usize| self.attribute_effect(c, idx, gear.attributes[idx]);
         let skill = |index: usize| {
             let value = c.skills[index];
             i32::from(value & 63)
@@ -96,13 +104,15 @@ impl Growth {
         let (health_bonus, mana_bonus) = c.vitals_bonus();
         let hp = i32::from(self.hp[family])
             + i32::from(self.hp_factor[id]) * (level + effect(3) + skill(Skill::Bodybuilding as usize))
-            + i32::from(health_bonus);
+            + i32::from(health_bonus)
+            + i32::from(gear.hp);
         let sp = if family == 0 {
             0
         } else {
             i32::from(self.sp[family])
                 + i32::from(self.sp_factor[id]) * (level + mana + skill(Skill::Meditation as usize))
                 + i32::from(mana_bonus)
+                + i32::from(gear.sp)
         };
         Some((hp.clamp(1, i16::MAX.into()) as i16, sp.clamp(0, i16::MAX.into()) as i16))
     }

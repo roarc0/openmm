@@ -81,7 +81,7 @@ impl Bonus {
             return None;
         }
         use Effect::*;
-        let resistance = |slot: usize| i32::from(c.resistances[slot]) + i32::from(c.resistance_bonuses[slot]);
+        let resistance = |slot: usize| c.resistance_with_gear(slot);
         let defense = match self.effect {
             Curse => growth.effect(c, 2),
             Insane => growth.effect(c, 1),

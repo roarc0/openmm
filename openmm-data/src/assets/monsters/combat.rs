@@ -325,7 +325,7 @@ impl Attack {
         amount /= shrink.max(1);
         // 0x47f9ba: up to four successive halvings against elemental resistance.
         if let Some(i) = self.hit().resistance {
-            let resist = i32::from(c.resistances[i]) + i32::from(c.resistance_bonuses[i]) + growth.effect(c, 6);
+            let resist = c.resistance_with_gear(i) + growth.effect(c, 6);
             for _ in 0..4 {
                 if next() % (30 + resist.max(0) as u64) < 30 {
                     break;
