@@ -381,6 +381,17 @@ pub(crate) fn handle(
                             continue;
                         }
                         state.game_vars.gold -= price;
+                        // Cure before calculating the healing ceiling so a sick
+                        // character is not restricted to the old, reduced maximum.
+                        if let Some((hp, sp)) = assets
+                            .data()
+                            .growth
+                            .as_ref()
+                            .and_then(|table| table.live_maxima(saved, 0, clock.total_minutes()))
+                        {
+                            member.max_hp = hp.max(member.hp);
+                            member.max_sp = sp.max(member.sp);
+                        }
                         member.hp = member.max_hp.max(member.hp);
                         member.sp = member.max_sp.max(member.sp);
                         member.conditions = 0;

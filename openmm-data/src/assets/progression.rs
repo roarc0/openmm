@@ -66,23 +66,38 @@ impl Growth {
     }
 
     fn attribute_effect(&self, c: &SaveCharacter, idx: usize, gear: i16) -> i32 {
-        let stat = c.base_stats[idx]
-            .saturating_add(c.stat_bonuses[idx])
-            .saturating_add(gear)
-            .max(0);
+        self.stat_effect(i32::from(c.base_stats[idx]) + i32::from(c.stat_bonuses[idx]) + i32::from(gear))
+    }
+
+    fn stat_effect(&self, stat: i32) -> i32 {
         self.effects
             .iter()
-            .find(|&&(threshold, _)| stat >= threshold)
+            .find(|&&(threshold, _)| stat.max(0) >= i32::from(threshold))
             .map_or(0, |&(_, value)| i32::from(value))
     }
 
     /// Class growth with intact equipment. Pass an empowered snapshot for timed effects.
     pub fn maxima(&self, c: &SaveCharacter) -> Option<(i16, i16)> {
+        let gear = c.gear_bonuses();
+        self.maxima_with(c, gear, |i| self.attribute_effect(c, i, gear.attributes[i]))
+    }
+
+    /// 0x484f16 scales base Endurance by age and condition before adding
+    /// flat bonuses. Use the actual record, never an empowered snapshot.
+    pub fn live_maxima(&self, c: &SaveCharacter, conditions: u32, now: u64) -> Option<(i16, i16)> {
+        let attrs = c.current_attributes(c.base_stats, c.stat_bonuses, conditions, now, 0);
+        self.maxima_with(c, c.gear_bonuses(), |i| self.stat_effect(attrs[i]))
+    }
+
+    fn maxima_with(
+        &self,
+        c: &SaveCharacter,
+        gear: crate::save::inventory::equipment::GearBonuses,
+        effect: impl Fn(usize) -> i32,
+    ) -> Option<(i16, i16)> {
         let id = usize::from(c.class);
         let family = id / 3;
-        let gear = c.gear_bonuses();
         let level = i32::from(c.level) + i32::from(c.level_bonus()) + i32::from(gear.level);
-        let effect = |idx: usize| self.attribute_effect(c, idx, gear.attributes[idx]);
         let skill = |index: usize| {
             let value = c.skills[index];
             i32::from(value & 63)

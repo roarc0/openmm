@@ -218,7 +218,8 @@ pub(super) fn restore(
     for (member, c) in party.members.iter_mut().zip(&mut save.party.characters) {
         member.attr_bonuses = c.stat_bonuses;
         member.resistance_bonuses = c.resistance_bonuses;
-        if let Some((hp, sp)) = growth.and_then(|table| table.maxima(c)) {
+        if let Some((hp, sp)) = growth.and_then(|table| table.live_maxima(c, rest::after_sleep(member.conditions), now))
+        {
             member.max_hp = hp;
             member.max_sp = sp;
         }
