@@ -56,7 +56,7 @@ pub(crate) fn shower(
 pub(crate) fn blossom(commands: &mut Commands, object: &ObjectDesc, feet: Vec3, forward: Vec3, shot: impact::Shot) {
     // 426615–4266B7 uses one third of the 192-unit body height and
     // half a quadrant above the party's yaw, regardless of camera pitch.
-    let from = feet + Vec3::Y * 64.;
+    let from = feet + Vec3::Y * (crate::mm6::game::player::STANDING_HEIGHT / 3.);
     let (sin, cos) = mm6_to_bevy_pitch(256).sin_cos();
     let velocity = (forward * cos + Vec3::Y * sin) * f32::from(object.speed);
     let entity = spawn_flight(commands, object.id, from, velocity, f32::INFINITY, Payload::Spell(shot));

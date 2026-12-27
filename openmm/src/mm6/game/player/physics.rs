@@ -25,7 +25,7 @@ impl Plugin for PhysicsPlugin {
 // MM6 party.bin starts with current/default height and current/default
 // eye level (192, 192, 160, 160). The camera only needs the space above
 // the eyes. Reserving a second eye height pushes feet below low passages.
-const HEADROOM: f32 = 192.0 - 160.0;
+const HEADROOM: f32 = super::STANDING_HEIGHT - super::EYE_HEIGHT;
 
 /// Maximum terrain slope angle (radians) the player can stand on.
 /// ~35 degrees — anything steeper slides the player downhill.

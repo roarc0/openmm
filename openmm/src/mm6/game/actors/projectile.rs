@@ -1,5 +1,6 @@
 //! Shared free-flight simulation for arrows, monster missiles and player spells.
 //! A shot retains a launch direction, never a homing reference to a victim.
+pub(crate) mod fan;
 pub(crate) mod ground;
 pub(crate) mod outdoor;
 mod trail;

@@ -13,14 +13,14 @@ ID | Spell | Regression | Scope and remaining check
 5 | Haste | basic_target_expert_party_and_combined_effects | Expert party buff skips a weak member. Check recovery and expiry.
 6 | Fireball | dungeon_fireball_waits_for_contact_and_uses_no_party_resources | Dungeon impact and party damage. Check player cast.
 7 | Ring of Fire | ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis | Bystander aggression and cover. Check radius boundary.
-8 | Fire Blast | - | Count launched projectiles and hits at each mastery.
+8 | Fire Blast | fan_casts_keep_the_native_arc_across_masteries | Launch height and angles at each rank. Check live camera pitch near enemies.
 9 | Meteor Shower | targeted_meteor_glances_off_before_ground_damage | A staged meteor glances off a monster and damages it on ground impact. Compare live spread.
 10 | Inferno | - | Compare damage to visible and occluded enemies.
 11 | Incinerate | - | Check damage range against a resistant enemy.
 12 | Wizard Eye | - | Compare revealed markers across mastery levels and expiry.
 13 | Static Charge | - | Check single-target damage and resistance.
 14 | Protection from Electricity | - | Check electrical damage before and after expiry.
-15 | Sparks | sparks_rebound_without_impact_then_expire | Projectile bounces and expires. Check actor contact.
+15 | Sparks | sparks_rebound_without_impact_then_expire | Projectile bounces and expires. The [fan test](checks.md#fan-spell-trajectories) covers launch angles. Check actor contact.
 16 | Feather Fall | - | Compare landing damage with and without the buff.
 17 | Shield | - | Compare ranged damage to the selected member and party.
 18 | Lightning Bolt | - | Check lightning damage and resistance.
@@ -31,7 +31,7 @@ ID | Spell | Regression | Scope and remaining check
 23 | Awaken | - | Check sleep age boundaries for each party member.
 24 | Cold Beam | native_damage_rolls | Fixed roll yields six damage. Check live resistance.
 25 | Protection from Cold | - | Check cold damage before and after expiry.
-26 | Poison Spray | - | Check projectile spread and hit count.
+26 | Poison Spray | fan_casts_keep_the_native_arc_across_masteries | Launch height and angles at each rank. Check multiple hits on a nearby enemy.
 27 | Water Walk | - | Check traversal and mana use while crossing water.
 28 | Ice Bolt | - | Check impact damage against cold resistance.
 29 | Enchant Item | touch_enchants_then_prices_the_same_record_and_failures_break_it | Item mutation and repeat enchantment guard. Check inventory selection.
@@ -97,7 +97,7 @@ ID | Spell | Regression | Scope and remaining check
 89 | Reanimate | - | Eligibility cap is tested. Check revived actor health and allegiance.
 90 | Toxic Cloud | native_damage_rolls | Level four high roll yields 65 damage. Check live hit.
 91 | Mass Curse | - | Check cursed targets and attack failures.
-92 | Shrapmetal | - | Check projectile spread and multiple hits.
+92 | Shrapmetal | fan_casts_keep_the_native_arc_across_masteries | Launch height and angles at each rank. Check overlap at melee range.
 93 | Shrinking Ray | hostile_spells_obey_native_slots_and_save_rolls | Shrink factor and expiry. Check actual attack damage.
 94 | Day of Protection | basic_target_expert_party_and_combined_effects | Magic protection power and expiry plus Eye mastery. Check other protections.
 95 | Finger of Death | native_damage_rolls | Adjacent rolls produce lethal and zero damage. Check death handling.

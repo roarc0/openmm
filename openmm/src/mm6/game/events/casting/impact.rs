@@ -80,14 +80,14 @@ impl Impact<'_, '_> {
             bonus,
             conditions: party.members[caster].conditions,
         };
+        let eye = self
+            .settings
+            .as_ref()
+            .map_or_else(|| PlayerSettings::default().eye_height, |s| s.eye_height);
+        let feet = origin - Vec3::Y * eye;
         if matches!(spell.index, 9 | 22 | 43) {
             let object = data.projectiles.get(data.projectiles.spell(spell.index)?)?;
             let forward = player.forward().with_y(0.).normalize_or_zero();
-            let eye = self
-                .settings
-                .as_ref()
-                .map_or_else(|| PlayerSettings::default().eye_height, |s| s.eye_height);
-            let feet = origin - Vec3::Y * eye;
             if spell.index == 43 {
                 projectile::outdoor::blossom(&mut self.commands, object, feet, forward, shot);
             } else {
@@ -124,20 +124,35 @@ impl Impact<'_, '_> {
                 if attack.undead_only() && !enemy.is_some_and(|e| e.0.undead) {
                     return None;
                 }
-                at.translation()
+                Some(at.translation())
             } else {
-                let obj = data.projectiles.get(missile?)?;
-                origin - Vec3::Y * 20. + forward * (f32::from(obj.speed) * obj.seconds())
+                None
             };
             if let Some(id) = missile {
-                let count = attack.shots();
-                for i in 0..count {
-                    let (from, to) = trajectory(origin, point, i, count);
+                let obj = data.projectiles.get(id)?;
+                let range = f32::from(obj.speed) * obj.seconds();
+                if matches!(spell.index, 8 | 15 | 26 | 92) {
+                    let from = feet + Vec3::Y * projectile::fan::height(spell.index);
+                    let aim = projectile::fan::aim(spell.index, forward, point.map(|at| at - from));
+                    for direction in projectile::fan::directions(aim, attack.shots()) {
+                        projectile::launch_party(
+                            &mut self.commands,
+                            data,
+                            id,
+                            from,
+                            from + direction * range,
+                            Payload::Spell(shot),
+                            caster,
+                        );
+                    }
+                } else {
+                    let from = origin - Vec3::Y * 20.;
+                    let to = point.unwrap_or(from + forward * range);
                     projectile::launch_party(&mut self.commands, data, id, from, to, Payload::Spell(shot), caster);
                 }
                 return Some(spell.name.clone());
             }
-            (target, point)
+            (target, point?)
         };
         self.resolve(
             shot, spell, target, center, &visible, party, save, data, clock, rng, reactions,
@@ -253,13 +268,6 @@ impl Impact<'_, '_> {
         }
         Some(report)
     }
-}
-
-/// Approximate symmetric fan for direct shots.
-fn trajectory(origin: Vec3, point: Vec3, i: usize, count: usize) -> (Vec3, Vec3) {
-    let from = origin - Vec3::Y * 20.;
-    let angle = (i as f32 - (count - 1) as f32 * 0.5) * 0.07;
-    (from, from + Quat::from_rotation_y(angle) * (point - from))
 }
 
 pub(crate) fn landed(

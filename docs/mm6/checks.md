@@ -400,6 +400,12 @@ The installed DOBJLIST marks Sparks and Flare for bouncing. MM6.exe 0x4625B2 and
 
 MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at speed 1000, advancing 45 degrees per shard. 0x45CB71 converts a shard to effect 3091 and dispatches damage. Run `ice_blast_splits_on_contact_and_only_shards_deal_damage` and `installed_spell_missile_and_impact_graphics`. Compare crowd hits and wall contact points in live play.
 
+## Fan spell trajectories
+
+Fire Blast at 0x423B8F–0x423BC7 converts 60 degrees to 341 MM6 direction units and divides by one fewer than the shot count. The loop at 0x423CAE–0x423D2A starts at −170 and adds the integer step. Seven shots therefore end at +166. Basic Poison Spray bypasses the division at 0x4251E2–0x425236. Fire Blast takes party yaw and pitch directly. Sparks, Poison Spray and Shrapmetal use the target direction or the fallback view at 0x42276C–0x4227C1.
+
+The installed test `fan_casts_keep_the_native_arc_across_masteries` checks shot counts, actual launch angles and heights for all twelve combinations with no target. Fire Blast, Sparks and Poison Spray start 64 units above the feet, Shrapmetal 96 (0x423C18, 0x424532, 0x425136, 0x4252A4 and 0x4294E0). `fire_blast_keeps_camera_pitch_while_other_fans_aim_at_the_target` checks direction selection in isolation. Compare live target selection and overlapping hits in a paired run.
+
 ## Outdoor spell trajectories
 
 In MM6.exe the player shower paths at 0x423D39 and 0x424AB3 use a 2048-unit fallback and vary the launch height by a roll under 1000 above 2500. Death Blossom uses one third of standing height and a 45° pitch at 0x426615–0x4266B7. The mm6r reference describes the meteor deflection at 0x45C984, 0x463629 and 0x46375D. OpenMM integrates gravity continuously within each frame and tests the straight segment between positions.
