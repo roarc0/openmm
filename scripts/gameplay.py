@@ -134,16 +134,19 @@ def main():
             continue
         for case in cases:
             matches = [name for name in names if name.split("::")[-1] == case]
+            duels = []
             start = time.monotonic()
             if len(matches) != 1:
                 error = f"Expected exactly one registered test, found {matches}"
             else:
                 try:
                     run = subprocess.run(
-                        [binary, "--exact", matches[0], "--include-ignored"],
+                        [binary, "--exact", matches[0], "--include-ignored", "--show-output"],
                         cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                         text=True, errors="replace", timeout=120,
                     )
+                    duels = [line.removeprefix("HIVE DUEL ") for line in run.stdout.splitlines()
+                             if line.startswith("HIVE DUEL ")]
                     passed = run.returncode == 0 and "test result: ok. 1 passed;" in run.stdout
                     error = None if passed else run.stdout or f"Exit code {run.returncode}"
                 except subprocess.TimeoutExpired:
@@ -151,6 +154,10 @@ def main():
             elapsed = round(time.monotonic() - start, 3)
             results.append(dict(route=group, case=case, seconds=elapsed, error=error))
             print(f"{'FAIL' if error else 'PASS'} {group}/{case} ({elapsed}s)", flush=True)
+            if duels:
+                results[-1]["hive_duels"] = duels
+                for duel in duels:
+                    print(f"  Separate combat trial — {duel}", flush=True)
             if error:
                 print(error, file=sys.stderr)
     failed = sum(bool(row["error"]) for row in results)

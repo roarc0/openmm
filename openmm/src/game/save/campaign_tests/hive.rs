@@ -202,11 +202,84 @@ fn face_boss(w: &mut World, player: Entity, boss: Boss) -> Entity {
     target
 }
 
-/// The Quick Start party has not trained during this route. Test enemy
-/// counterattacks separately below, including lethal damage to a portrait.
+fn enable_enemies(app: &mut App) {
+    app.add_plugins(MonsterAiPlugin).init_resource::<GameTickConfig>();
+    #[cfg(feature = "perf_log")]
+    app.init_resource::<crate::screens::debug::perf_log::PerfCounters>();
+}
+
+fn enemy_frame(w: &mut World, tick: u32) {
+    w.resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs_f32(1. / 32.));
+    w.resource_mut::<GameTickConfig>().tick = tick;
+    w.run_schedule(FixedUpdate);
+    battle::sync_positions(w);
+}
+
+/// Run both sides from the actual pre-boss archive. The untrained party can
+/// wipe here, so the ending assertions continue from the untouched branch.
+fn contested_fight(source: &App, boss: Boss) {
+    let path = source.world().resource::<Checkpoints>().0.last().unwrap();
+    let save = ActiveSave::from_file(path.clone()).unwrap();
+    assert_eq!(save.map_name.filename(), "hive.blv");
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut app = campaign_from_save(assets, save);
+    load_roster(app.world_mut());
+    let player = battle::stage(&mut app);
+    enable_enemies(&mut app);
+    let target = face_boss(app.world_mut(), player, boss);
+    let mut attacked = false;
+    let mut countered = false;
+    for tick in 1..=32 * 180 {
+        let w = app.world_mut();
+        let hp = w.get::<Actor>(target).unwrap().hp;
+        let standing = (0..4).filter(|&i| w.resource::<Party>().capable(i)).count();
+        if hp == 0 || standing == 0 {
+            let result = if standing == 0 {
+                "party defeated"
+            } else {
+                "boss defeated"
+            };
+            println!("HIVE DUEL {boss:?} {result} after {tick} ticks, {hp} boss HP, {standing} members standing");
+            assert!(attacked && countered);
+            return;
+        }
+        enemy_frame(w, tick);
+        let enemy = w.get::<Actor>(target).unwrap();
+        countered |= enemy.winding.is_some();
+        let at = w.get::<Transform>(target).unwrap().translation;
+        w.get_mut::<Transform>(player).unwrap().look_at(at, Vec3::Y);
+        // The Reactor resists physical attacks. Prefer a ready blaster user
+        // through the normal portrait command, leaving other turns to rotation.
+        if let Some(i) = w
+            .resource::<ActiveSave>()
+            .party
+            .characters
+            .iter()
+            .enumerate()
+            .find_map(|(i, c)| {
+                (c.recovery_delay <= 0 && c.has_blaster() && w.resource::<Party>().capable(i)).then_some(i)
+            })
+        {
+            w.write_message(turns::Command::Select(i));
+        }
+        w.write_message(turns::Command::Attack(None));
+        app.update();
+        attacked |= app
+            .world()
+            .resource::<ActiveSave>()
+            .party
+            .characters
+            .iter()
+            .any(|c| c.recovery_delay > 0);
+    }
+    panic!("no outcome for {boss:?} after 180 seconds");
+}
+
 pub(super) fn battle(app: App) -> App {
     let (mut app, player) = arena(app);
     for boss in [Boss::Reactor, Boss::Queen] {
+        contested_fight(&app, boss);
         let w = app.world_mut();
         let mut target = face_boss(w, player, boss);
         let before = w.resource::<Party>().members.each_ref().map(|m| m.experience);
@@ -265,9 +338,7 @@ pub(super) fn battle(app: App) -> App {
 fn hive_counterattacks_survive_windup_and_party_damage_reloads() {
     for boss in [Boss::Reactor, Boss::Queen] {
         let (mut app, player) = arena(campaign());
-        app.add_plugins(MonsterAiPlugin).init_resource::<GameTickConfig>();
-        #[cfg(feature = "perf_log")]
-        app.init_resource::<crate::screens::debug::perf_log::PerfCounters>();
+        enable_enemies(&mut app);
         let mut target = face_boss(app.world_mut(), player, boss);
         let health = |w: &World| w.resource::<Party>().members.each_ref().map(|m| (m.hp, m.conditions));
         let before = health(app.world());
@@ -275,11 +346,7 @@ fn hive_counterattacks_survive_windup_and_party_damage_reloads() {
         let mut damaged = false;
         for tick in 1..=32 * 60 {
             let w = app.world_mut();
-            w.resource_mut::<Time>()
-                .advance_by(std::time::Duration::from_secs_f32(1. / 32.));
-            w.resource_mut::<GameTickConfig>().tick = tick;
-            w.run_schedule(FixedUpdate);
-            battle::sync_positions(w);
+            enemy_frame(w, tick);
             let actor = w.get::<Actor>(target).unwrap();
             if !resumed && let Some(choice) = actor.winding {
                 let remaining = actor.attack_anim_remaining;

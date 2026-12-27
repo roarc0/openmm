@@ -220,7 +220,7 @@ fn obtain_ritual(app: &mut App) {
 fn quick_start_to_victory() {
     super::super::goblinwatch::with_returned_party(|save| {
         let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
-        let app = start_in_new_sorpigal(assets, save);
+        let app = campaign_from_save(assets, save);
         assert_eq!(app.world().resource::<WorldState>().map.name.filename(), "oute3.odm");
         finish_campaign(app);
     });

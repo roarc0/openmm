@@ -80,12 +80,13 @@ fn campaign() -> App {
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::new_campaign(&assets).unwrap();
     save.finish_creation(&assets, true).unwrap();
-    start_in_new_sorpigal(assets, save)
+    campaign_from_save(assets, save)
 }
 
-fn start_in_new_sorpigal(assets: GameAssets, save: ActiveSave) -> App {
+fn campaign_from_save(assets: GameAssets, save: ActiveSave) -> App {
     let mut app = App::new();
-    load_map_events(&mut app.world_mut().commands(), &assets, "oute3");
+    let map = save.map_name.filename();
+    load_map_events(&mut app.world_mut().commands(), &assets, map.split_once('.').unwrap().0);
     app.world_mut().flush();
     app.init_resource::<Checkpoints>()
         .insert_resource(GameFonts::load(&assets))
