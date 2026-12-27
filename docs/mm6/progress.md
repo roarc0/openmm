@@ -36,13 +36,17 @@ QUEST-06 | Tested | Set Longfang proof flag on pickup and clear after delivery |
 QUEST-07 | Open | Complete the temple with random packs active throughout travel and revisit with the same party | [Temple](checks.md#abandoned-temple-route) | -
 NPC-01 | Tested | Restore a recruited NPC after movement and reload | [NPCs](checks.md#npc-dialogue-layout) | recruited_npc_remembers_move_and_returns_after_reload
 ECON-01 | Tested | Preserve sold stock up to the refill boundary | [Services](checks.md#c20) | browsing_keeps_purchases_sold_until_the_first_minute_past_refill
+ECON-02 | Open | Compare Circus admission, token consumption across portraits and repeat prizes | [Circus](world-runs.md#optional-activities) | -
 PARTY-01 | Tested | Rest removes temporary conditions and applies illness penalties | [Rest](checks.md#rest-and-illness) | rest_removes_only_temporary_conditions_and_penalizes_illness
 LOOT-01 | Tested | Prevent duplicate stable pickups on map staging | [Pickups](checks.md#ground-pickups-and-portrait-feedback) | staging_does_not_duplicate_stable_pickups
 LOOT-02 | Tested | Save and restore CD2 drops across OpenMM checkpoints and map visits | [Drops](checks.md#discovery-and-dropped-items) | darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups
 LOOT-03 | Missing | Write dynamic CD2 drops to native DLV and verify collection in MM6 after reload | [Drops](checks.md#discovery-and-dropped-items) | -
+LOOT-04 | Open | Compare corpse eligibility, drops and reload for an air elemental and a goblin | [Reproduction](../todo.md#combat-comparisons) | -
 WORLD-01 | Tested | Move door collision for both movement and rays | [Door checks](checks.md#weapon-and-cover-checks) | door_events_move_the_same_barrier_for_bodies_and_rays
 WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](checks.md#temple-floor-boundary) | temple_shortcut_cannot_walk_out_of_the_dungeon
+WORLD-03 | Open | Follow Sunday route 3 to the Arena, exercise NPC 307 and verify reward and return | [Arena](world-runs.md#optional-activities) | -
 AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
+AI-02 | Open | Check whether draw distance changes enemy recovery and Moon Ray targets at a fixed pose | [Reproduction](../todo.md#combat-comparisons) | -
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery
 FIGHT-02 | Open | Match one Goblinwatch attack, interruption, recovery and return strike in both real time and turn mode | [Combat](checks.md#monster-decisions-and-initiative) | -
 FIGHT-03 | Difference | Match temple-exit movement, targets and damage across repeated equal-clock runs | [Exit](checks.md#temple-exit-combat) | -
@@ -50,9 +54,14 @@ FIGHT-04 | Tested | Distinguish adjacent goblin melee positions after integer ro
 FIGHT-05 | Tested | Promote an existing real-time pursuit when entering turn movement | [Detection](checks.md#monster-decisions-and-initiative) | turn_detection_promotes_visible_monsters_at_the_integer_radius
 FIGHT-06 | Tested | Include the casting animation in real-time monster recovery | [Timer](checks.md#temple-exit-combat) | mage_cast_includes_action_length_in_realtime_recovery
 FIGHT-07 | Tested | Separate overlapping outdoor pursuers on the same floor | [Contact](checks.md#temple-exit-combat) | pursuing_pack_separates_only_on_the_same_floor_and_in_front
+FIGHT-08 | Open | Distinguish center-ray selection of civilians from explicit clicks and projectile interception | [Reproduction](../todo.md#combat-comparisons) | -
+FIGHT-09 | Open | Compare arrow damage when Weakness is cured in flight | [Reproduction](../todo.md#combat-comparisons) | -
 MAGIC-01 | Tested | Learn 99 books and check mastery costs, recovery and sound data | [Spells](spells.md#player-casting) | all_spellbooks_match_native_mastery_costs_recovery_and_sounds
 MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards | [Ice Blast](checks.md#ice-blast) | ice_blast_splits_on_contact_and_only_shards_deal_damage
 MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -
+MAGIC-04 | Open | Check Destroy Undead with a nearer living enemy and a visible undead target | [Reproduction](../todo.md#combat-comparisons) | -
+MAGIC-05 | Open | Compare pitched beacon recall on the same and another map and check fractional expiry | [Beacon](world-runs.md#travel) | -
+MAGIC-06 | Missing | Preserve signed pitch when placing, reading and recalling a beacon without changing Town Portal | [Executable and code](checks.md#beacon-pitch) | -
 UI-01 | Tested | Select map arrow by facing and blink the book marker independently | [Map](checks.md#classic-party-panels-and-map) | map_arrows_follow_player_on_hud_and_in_book
 UI-02 | Tested | Retain discovered Goblinwatch outlines after turning | [Discovery](checks.md#discovery-and-dropped-items) | goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning
 UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -

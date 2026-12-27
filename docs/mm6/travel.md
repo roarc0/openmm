@@ -100,19 +100,19 @@ Index | Destination | Days offered | Duration in days | Arrival XYZ | Direction 
 
 ## Town Portal
 
-Six 20-byte arrival records at 0xC1F98. MM6 uses separate map selectors. Read their offsets listed here using the same Games.lod ordering. Confirm unlock conditions and screen hit boxes separately.
+Six 20-byte arrival records at 0xC1F98. Arrival row and picker button are both zero-based. Their order differs. See `portals_are_in_button_order_and_beacon_map_is_zero_based` in [the travel tests](../../openmm-data/src/games/mm6/save/travel.rs). MM6 uses separate map selectors. Read their offsets listed here using the same Games.lod ordering. Confirm unlock conditions and screen hit boxes separately.
 
-Slot | Selector file offset | Map | XYZ | Facing | Pitch
---- | --- | --- | --- | --- | ---
-0 | 0x2e627 | outb2.odm | -15079, 12878, 161 | 1536 | 0
-1 | 0x2e61b | outc2.odm | 6991, 13438, 97 | 0 | 0
-2 | 0x2e603 | oute2.odm | 3489, -14582, 257 | 0 | 0
-3 | 0x2e5f7 | oute3.odm | -9705, -6858, 161 | 1536 | 0
-4 | 0x2e60f | outd1.odm | 13146, -9194, 1 | 0 | 0
-5 | 0x2e633 | outc1.odm | -9138, 14518, 97 | 0 | 0
+Arrival row | Button | Selector file offset | Map | XYZ | Facing | Pitch
+--- | --- | --- | --- | --- | --- | ---
+0 | 4 | 0x2e627 | outb2.odm | -15079, 12878, 161 | 1536 | 0
+1 | 3 | 0x2e61b | outc2.odm | 6991, 13438, 97 | 0 | 0
+2 | 1 | 0x2e603 | oute2.odm | 3489, -14582, 257 | 0 | 0
+3 | 0 | 0x2e5f7 | oute3.odm | -9705, -6858, 161 | 1536 | 0
+4 | 2 | 0x2e60f | outd1.odm | 13146, -9194, 1 | 0 | 0
+5 | 5 | 0x2e633 | outc1.odm | -9138, 14518, 97 | 0 | 0
 
 OpenMM reads the MM6 portal button dispatch at 0x42e5ec and the 0x4c1f98 arrival table. The six click rectangles come from 0x4bcae4 through 0x4bcb08. Party offset 0x8b tracks the most recently visited portal region. A master picks a town. Lower ranks use the last valid region. Only Expert and Master can cast indoors.
 
-Lloyd's Beacon uses five 28-byte records per character starting at 0x158c. Each stores the expiry in game ticks, position, yaw, pitch and zero-based Games.lod index (0x42e42c through 0x42e4b6). Placement captures feet and heading. Tab switches Set/Recall, 1–5 selects a slot. The picker shows names and time left in place of PCX previews. Pitch restoration remains open. Choosing a destination rechecks casting before paying and dispatches MoveToMap. Escape cancels without spending SP.
+Lloyd's Beacon uses five 28-byte records per character starting at 0x158c. Each stores the expiry in game ticks, position, yaw, pitch and zero-based Games.lod index (0x42e42c through 0x42e4b6). Placement captures feet and heading. Tab switches Set/Recall, 1–5 selects a slot. The picker shows names and time left in place of PCX previews. [The original reads signed pitch on recall](checks.md#beacon-pitch). OpenMM omits it from the stored destination and requests zero pitch. Choosing a destination rechecks casting before paying and dispatches MoveToMap. Escape cancels without spending SP.
 
-Fly works outdoors, with Insert to ascend and Page Up to descend. Drains one SP per five continuous airborne game minutes. Jump uses the collision sweep with approximate scaled impulse and a fixed launch heading. Feather Fall caps descent. General falling damage is still absent.
+Fly works outdoors, with Insert to ascend and Page Up to descend. Drains one SP per five continuous airborne game minutes. Jump uses the collision sweep with approximate scaled impulse and a fixed launch heading. Feather Fall caps descent. [Unprotected descents](../../openmm/src/mm6/game/player/fall.rs) greater than 512 units trigger landing damage. See `descent_warns_once_and_only_long_unprotected_landings_hurt`.

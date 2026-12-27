@@ -60,6 +60,23 @@ class Checkpoint(unittest.TestCase):
         pack_into("<Q", self.party, 152, 1001)
         self.assertEqual(self.read(archive(self.party, b"GameMMVI"))["ticks"], 1001)
 
+    def test_beacons_keep_signed_pitch_and_exact_expiry_per_slot(self):
+        # Last slot of the second member. Leave a stale pose in an empty slot.
+        base = 0x2C4 + 0x161C + 0x158C
+        pack_into("<h", self.party, base + 22, 36)
+        slot = base + 4 * 28
+        pack_into("<Q3i2h2xH", self.party, slot, 2**35 + 17, -55, 95, -3, 512, -150, 17)
+        original = self.read(archive(self.party))
+        self.assertEqual(original["members"][0]["beacons"], {})
+        self.assertEqual(original["members"][1]["beacons"], {
+            "slot5": {"expiry_ticks": 2**35 + 17, "position": [-55, 95, -3],
+                      "yaw": 512, "pitch": -150, "map_index": 17},
+        })
+        pack_into("<h", self.party, slot + 22, 0)
+        self.assertEqual(route_state.compare(original, self.read(archive(self.party))), [
+            {"field": "members[1].beacons.slot5.pitch", "original": -150, "openmm": 0}
+        ])
+
     def test_item_ownership_is_independent_of_allocation(self):
         items = 708 + 324
         links = 708 + 5160
@@ -106,3 +123,28 @@ class Checkpoint(unittest.TestCase):
                      archive(self.party[:-1])]:
             with self.assertRaises(ValueError):
                 self.read(data)
+
+
+class SaveDiffCommand(unittest.TestCase):
+    def test_strict_diff_is_read_only_and_reports_fields(self):
+        import json
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            left, right = Path(tmp) / "original.mm6", Path(tmp) / "openmm.mm6"
+            party = bytearray(64720)
+            original = archive(party)
+            pack_into("<i", party, 224, 25)
+            changed = archive(party)
+            left.write_bytes(original)
+            right.write_bytes(changed)
+            command = [sys.executable, "-B", route_state.__file__, str(left), str(right), "--strict"]
+            run = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1, run.stderr)
+            self.assertEqual(json.loads(run.stdout), [{"field": "gold", "original": 0, "openmm": 25}])
+            self.assertEqual((left.read_bytes(), right.read_bytes()), (original, changed))
+            right.write_bytes(original)
+            self.assertEqual(subprocess.check_output(command, text=True).strip(), "[]")
+            right.write_bytes(b"bad")
+            self.assertEqual(subprocess.run(command, capture_output=True).returncode, 2)

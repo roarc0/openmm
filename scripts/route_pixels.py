@@ -4,8 +4,7 @@ from pathlib import Path
 import visual
 
 FRAME = (0, 0, *visual.SIZE)
-# Same logical rectangle as the classic Quick Start checks in docs/mm6/checks.md.
-SCENE = visual.rectangle("8,8,460,344")
+SCENE = visual.CLASSIC_SCENE
 
 
 def _summary(mask, pixels):

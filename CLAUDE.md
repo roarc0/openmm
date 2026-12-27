@@ -2,9 +2,7 @@
 
 One Rust engine for Might and Magic VI, VII and VIII. VI is active. Preserve original gameplay and feel, with optional presentation improvements for modern screens and GPUs. See the [development guide](docs/README.md) for priorities and evidence standards.
 
-When changing a compatibility claim, update [status](docs/status.md) and its [verification record](docs/mm6/checks.md) together. Record durable design choices in [decisions](docs/decisions.md).
-
-Use `scripts/run_og.sh --isolated` for live comparisons. MM6 Quick Start can overwrite `data/new.lod`. Never link the installation into a writable comparison copy.
+Follow [AGENTS.md](AGENTS.md) for the shared workflow, comparison safety and verification requirements. Start with [the VI task guide](docs/mm6/README.md#pick-the-next-task). Keep installation files read-only. Use `scripts/run_og.sh --isolated` for live comparisons.
 
 ## Build
 
@@ -18,7 +16,7 @@ just fmt          # auto-format
 just test         # run tests
 ```
 
-Requires MM6 game data files. Set `OPENMM_PATH_MM6` env var to the game data directory (defaults to `./data/mm6/data` for LOD files).
+For installed VI runs set `OPENMM_PATH_MM6` to the absolute installation root containing `MM6.exe` and `data/`. Run `just mm6-preflight` before using the installation. `just dev-check` exercises the Python tools and documentation without game data.
 
 Uses mold linker for fast linking (`.cargo/config.toml`). Install: `pacman -S mold` or `apt install mold`.
 
@@ -49,105 +47,30 @@ The Cargo workspace contains three crates.
   - `mm6/game/interaction/` — click/hover detection, raycasting
   - `mm6/game/save/` — save/load system, ActiveSave resource, .mm6 file bridge
 
-## Useful Resources
-
-- MMExtension from grayface that is just a modding engine for mm6, it can tell you much more accurately the data structures. You should find a copies of resources in the target folder.
-- OpenEnroth (C++ MM7 decompilation) when investigating MM6 formats but be careful because mm7 are different. Use it as a last resort because if we take the wrong path here we might introduce very nasty bugs. mm7 is different in many ways. Only look at this resource if you are desperate.
-
 ## Rules
-### Milestones and continuous improvement
 
-Commit tested, coherent features and useful milestones periodically during longer tasks. Review the diff, include the related documentation, and keep unrelated work separate. Respect explicit instructions about when to commit or push.
+Keep workflow instructions in [AGENTS.md](AGENTS.md) and technical conventions here. Update both entry points when a change affects their relationship. Keep detailed findings in the relevant feature page.
 
-Keep this guide and AGENTS.md aligned. Update them when verified game behavior, recurring mistakes or better testing practices reveal a durable improvement. Keep rules short, remove stale advice, and leave detailed evidence in the relevant feature docs.
+### Before editing
 
-### Keeping Documentation Updated
+- Plan the change, module boundaries, affected callers, risk and checks before implementation. Check the current diff for overlapping work. Prefer a small refactor with a measurable benefit.
+- For bugs, write a failing regression first. Turn verified values from original data into assertions immediately. Never commit print-only tests. Use [the VI evidence guide](docs/mm6/evidence.md) to separate installed data, executable observations and hypotheses. Verify edition-specific offsets and enum values independently.
+- For format work, follow [Debugging Game Data](#debugging-game-data). Document layouts, fields and findings alongside their tests.
 
-> **⚠️ CRITICAL: This section is mandatory, not aspirational.** Stale docs are worse than no docs — they actively mislead developers and AI agents into building on false assumptions. A recent audit found that 4 out of 6 feature docs had drifted so far from reality that they required complete rewrites. This happens when documentation updates are treated as optional. **They are not optional.**
+### Implementation
 
-### Rule 0: Talk and think like a caveman less grammar, this helps speed and reduces token usage.
+- Keep archive layouts in `openmm-archive`, edition-specific parsing and pure rules in `openmm-data`, gameplay and presentation in `openmm`. Keep constants, mappings and data tables at their source. Never duplicate format ranges inline in gameplay.
+- Give each module one responsibility and a small API. Split distinct responsibilities, reused logic or separate data boundaries. A long file warrants inspection, especially when navigation is difficult. Keep tightly coupled, single-use helpers together.
+- Use idiomatic Rust, explicit ownership and `Result` or `Option` for recoverable failures. Document the invariant for any unsafe code. Plugins own a coherent concern. Use Bevy commands, messages and resources for communication across systems. Log failures with enough context to reproduce them.
+- Use the existing coordinate, texture and scheduling helpers below. Keep gameplay outcomes independent of optional presentation settings.
 
-### Rule 1: Every Behaviour Change Includes a Doc Update
+### Before committing
 
-Every code change that alters behaviour must include a documentation update in the same commit or PR. This is not optional. A PR that changes behaviour without updating docs is incomplete and should not be merged.
+- Update feature docs with behavior changes in the same commit or PR. Add, rename or remove entries in the [index](#documentation-index) alongside the corresponding Markdown files.
+- For Rust changes run focused regressions, `just test` and `just lint`. Run the relevant installed-data tests explicitly. Use `just fix` only when its workspace-wide edits cannot modify unrelated work. For tooling and ledger changes run `just dev-check` and exercise the changed commands directly.
+- Review the diff for unused code, stale links, accidental changes and placeholders. Explain non-obvious invariants. Commit tested milestones separately using `git commit --no-gpg-sign`.
 
-### Rule 2: Keep This Index in Sync
-
-When any doc is added, renamed, or removed in `docs/`, update the Documentation Index section in this file in the same commit. A doc that exists but isn't indexed here is invisible to Claude Code.
-
-### Rule 3: No hardcoded magic numbers or inline data tables
-
-Never hardcode format-specific constants, range boundaries, enum mappings, or data tables inline in game code. Archive layouts belong in `openmm-archive`. Game-specific format knowledge belongs in `openmm-data`. Both expose parsing functions to callers. Game code should call a function (e.g., `dtile.tileset_for_tile(id)`) — never re-derive format logic with raw ranges or magic numbers. If the data comes from a binary file, the parser owns the logic.
-
-Keep edition rules, layouts and original constants in their game modules. Share mechanics and infrastructure when callers have the same behavior. Test affected editions when moving shared code.
-
-Classic targets original visuals, timing, input and gameplay. Modern may enhance immersion while preserving gameplay outcomes. Keep their evidence separate. For VI, use [the compatibility map](docs/mm6/coverage.md) and `just mm6-review`. Record code tests, executable findings and paired captures separately. Mark scripted steps, save readbacks and unverified cases explicitly.
-
-Before suggesting VI work, run `just mm6-progress` and check the [delivery ledger](docs/mm6/progress.md). Track concrete gaps under stable case IDs, link a regression or original observation and distinguish missing behavior from missing evidence. Close the specific case when proven. Never infer game completion from a test count. Keep the [VI scorecard](docs/mm6/acceptance.md) scope fixed per version and validate new evidence with `just mm6-progress --log PATH`.
-
-Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validates the action and reports the outcome. Keep variable sounds driven by the original game tables.
-
-### Rule 4: Tests are mandatory for bug fixes and discoveries
-
-When debugging, **write the test first**. A failing test that reproduces the bug is the most reliable way to isolate the problem, drive the fix, and prove it's solved — with no risk of re-introducing it later.
-
-Every bug fix **must** include a regression test. A regression is when a bug that was fixed silently reappears later — usually because no test was guarding against it. Regression tests are the only reliable defence. No exception.
-
-Once you have verified a concrete value from the original game data — a sprite name, palette ID, NPC ID, field offset, frame count, tile index — **encode it as a test immediately**. These ground-truth assertions are invaluable: they catch parser regressions, wrong assumptions, and format misunderstandings before they cascade into gameplay bugs. Examples of good tests:
-- parsing `dmonlist.bin` yields monster X with sprite root `"foo"` and palette 42
-- NPC ID 7 resolves to sprite name `"npc007"` via DSFT
-- a specific ODM tile ID maps to the correct tileset enum variant
-
-**Never commit print-only tests.** A test with only `println!` and no `assert!` is not a test — it always passes and catches nothing. Use `println!` during investigation only; once you have a concrete value, replace the print with an assertion. If you can't assert a specific value yet, assert the invariant (non-empty, non-zero, within range, etc.) so the test does real work.
-
-### Rule 5: Clean, decoupled code is not optional
-
-- Separation of concerns, clear naming, low coupling, no duplication.
-- Before adding code: is this the right place? Can it be simpler?
-- A refactor that makes the next change obvious is always worth it.
-
-### Rule 6: Enforce Strict Modular Design and Deduplication, one concern per module
-
-You MUST refactor the Rust codebase to enforce strong modular design. Each module MUST have a single, well-defined responsibility and expose a clean, minimal API. You MUST reduce coupling between modules and aggressively deduplicate logic by centralizing shared behavior into dedicated modules.
-
-You SHOULD reorganize packages and rename modules where necessary to achieve clarity and proper separation of concerns.
-
-Before making any changes, you MUST produce a clear, comprehensive refactoring plan. Only after the plan is complete and coherent should you proceed with implementation.
-
-All changes MUST follow idiomatic Rust best practices, including proper ownership, error handling, and maintainable project structure.
-
-For wath concerns the crates
-
-- `openmm-data` = data parsing and pure logic only.
-- `openmm` = rendering + gameplay. Each plugin owns one system.
-- Bevy: systems communicate via `Commands`, events, resources — never reach into unrelated entities.
-- `openmm-data` logic must be pure (same input → same output). `Result`/`Option` over panics. No `unsafe` without documented invariant.
-
-### Rule 7: Logging is cheap, use it
-
-Logging debug/info/warn/error is fine and encouraged — the logger level can be adjusted. Logs are invaluable for diagnosing gameplay issues without a debugger attached.
-
-### Rule 8: Document engine findings
-
-Document what each file and format does, how it is structured in raw LOD data, and what each field means. Add details to the `docs/` folder. Once a field is understood, lock it down with a test.
-
-### Rule 9: Know when to create a new file
-
-Before adding significant code to an existing file, ask: does this belong here, or does it deserve its own module? A new `.rs` file is warranted when:
-- The new type or system has a distinct responsibility not already represented in the file (e.g. a new `minimap.rs` rather than appending minimap logic to `hud.rs`)
-- The code is reusable and might be imported from multiple places — shared utilities, data types, or helpers should be isolated, not buried
-- The existing file would grow large enough that finding things becomes difficult (rough heuristic: >300 lines is a signal worth noticing)
-- The code enforces a different abstraction boundary (e.g. a new parser in `openmm-data/` rather than tacking it onto an unrelated module)
-
-Conversely, do **not** create a file just to have one. A 20-line helper that is only used in one place belongs in that file, not in its own module. Premature splitting fragments context and makes the codebase harder to navigate.
-
-The test: if you can describe the new file in one sentence with a clear noun — "manages door animation state", "parses the NPC name table" — it probably earns its own file. If the description is vague or just "helpers", keep it inline.
-
-### Rule 10: Review before you ship
-
-- Run `just fix` (auto-applies clippy + fmt). Then `just lint` must pass cleanly.
-- Re-read the diff: clear names? dead code? unused imports? leftover `todo!()`?
-- Add meaningful comments that explain complex stuff or the objective of functions that might not be completely clear or confused.
+## Runtime reference
 
 ### Coordinate conversion
 
@@ -171,15 +94,14 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 - Loading state runs a step-based pipeline: ParseMap -> BuildTerrain -> BuildAtlas -> BuildModels -> BuildBillboards -> PreloadSprites -> Done
 - Map switching (console `load` command or boundary crossing) transitions Game -> Loading -> Game
 
-### HUD views
+### Input and simulation
 
-- `UiState` resource (`mm6/game/ui/mod.rs`) holds `mode: UiMode` and `footer: FooterText`
-- `UiMode` controls active view: `World`, `Building`, `NpcDialogue`, `Chest`, `Inventory`, `Stats`, `Rest`
-- When `UiMode` is not `World`: game time freezes (`Time<Virtual>` paused), player input disabled
-- Gate gameplay systems with `.run_if(|ui: Res<UiState>| ui.mode == UiMode::World)`
-- Use `OverlayImage` resource to display a background image in the viewport inner area
-- `viewport_inner_rect()` returns the area inside all four HUD borders (for overlay positioning)
-- `viewport_rect()` returns the 3D camera viewport area (extends behind border4 on the left)
+Choose the existing condition for the system. Checking `UiMode::World` alone misses overlays and can prevent turn combat from advancing.
+
+- [game_input_active](openmm/src/mm6/game/ui/mod.rs) gates ordinary world input on the UI, modal stack, console and inspection state.
+- `is_world_mode` requires the world view with no modal. Use `battle_view` for input tied to the active battle overlay.
+- [turns::simulation](openmm/src/mm6/game/player/party/turns.rs) also allows active battle steps while the turn panel is on top. Waiting for input suspends those steps. Test a nested modal, dismissal and return to the correct phase.
+- For HUD geometry see [HUD rendering](docs/hud-rendering.md). Check the viewport and pointer transformation together.
 
 ### Event dispatch
 
@@ -250,7 +172,7 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 
 ### Player details
 
-- `PlayerSettings`: speed=1024, fly_speed=4096, eye_height=160, gravity=9800, collision_radius=24.
+- Use [PlayerSettings defaults](openmm/src/mm6/game/player/mod.rs) for movement constants and camera dimensions.
 - FOV 75° outdoor / 60° indoor. `SpatialListener` on `PlayerCamera` child entity, not `Player` root.
 - `PlayerInputSet` system set label — dependent systems must run `.after(PlayerInputSet)`.
 
@@ -263,13 +185,13 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 - `time_of_day() -> f32`: 0.0 = midnight, 0.5 = noon, 0.75 = 6pm — consumed by lighting and sky.
 - `format_datetime() -> String`: e.g. `"Monday Jan 1 1165 9:00am"`.
 - `calendar_date() -> (year, month, day)`, `hour()`, `minute()`, `day_of_week()`.
-- Pauses automatically when `UiMode ≠ World`; can be manually paused with console `time stop` / `time start`.
+- [Clock advancement](openmm/src/mm6/game/state/time.rs) uses `turns::simulation`. Test calendar jumps from rest, training and travel separately.
 - `GameTimePlugin` registered in `InGamePlugin`. Do NOT put time-related state in `WorldState`.
 
 ### WorldState and game variables
 
 - `WorldState` = runtime source of truth; `ActiveSave` = current .mm6 LOD archive (replaces old JSON GameSave).
-- `GameVariables`: `map_vars[100]` (reset on map change), `quest_bits`, `autonotes`, gold=200, food=7.
+- Inspect [campaign reset checks](docs/mm6/checks.md#c01) for starting values. Compare local map variables with the saved map state on return.
 - `Party`: 4 fixed members; `active_target` set by `ForPartyMember` EVT opcode.
 
 > Full details (party skills, map events, NPC tables, save format): see `docs/game-state.md`.
@@ -285,7 +207,7 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 
 ### Developer console
 
-- Toggle with F1 (only when `cfg.console = true`). The console occupies the top 40% (`CONSOLE_HEIGHT_FRACTION = 0.4`) of the inner viewport.
+- With the console enabled, F1 selects the Console tab in Advanced. See the [toggle handler](openmm/src/mm6/screens/debug/console/mod.rs) for cursor restoration.
 - Screen editor is a separate startup mode. Launch with `--editor` (or `just run-editor`) in builds that include the `openmm/editor` feature.
 - Editor sound preview uses the sound effects handler path (`PlayUiSoundEvent`) even in dedicated editor mode.
 - Editor key binding UI accepts canonical keys up to `F11` (not `F12`).
@@ -299,45 +221,76 @@ See `docs/openmm-data-crate.md` for full module listing.
 
 ## Documentation Index
 
-Files in `docs/` — keep this list in sync (Rule 2):
+Run `just dev-check` after adding, removing or renaming a page. Each Markdown file under `docs/` belongs here once.
+
+### Development and delivery
+
+- `docs/README.md` — goals for VI–VIII, presentation standards and development process
+- `docs/status.md` — current scope, verification levels and next comparisons
+- `docs/todo.md` — engineering backlog
+- `docs/production.md` — Release workflow audit, candidate checks and archive trials
+- `docs/decisions.md` — design choices, rationale and conditions for revisiting them
+
+### VI workflow and evidence
 
 - `docs/mm6/README.md` — Implementing Might and Magic VI in OpenMM
+- `docs/mm6/playability.md` — Strengths, gaps and route priorities
+- `docs/mm6/investigations.md` — Playability case index and controls
+- `docs/mm6/progress.md` — Stable delivery case IDs
+- `docs/mm6/acceptance.md` — Versioned playability scorecard
+- `docs/mm6/coverage.md` — Classic comparison priorities
+- `docs/mm6/evidence.md` — Evidence, edition and repeatable checks
+- `docs/mm6/validation.md` — Fixture checks, independent play and save readback
+- `docs/mm6/checks.md` — executable observations, data comparisons and regression results
+- `docs/mm6/release.md` — Player-facing features and release verification
+
+### VI investigation procedures
+
+- `docs/mm6/campaign-runs.md` — Custom party through Hive, alternate quests and promotion evidence
+- `docs/mm6/combat-runs.md` — Fight timelines and spell validation
+- `docs/mm6/presentation-runs.md` — Classic frames, controls, audio and performance
+- `docs/mm6/save-runs.md` — Interrupted writes, native transfers and probe limits
+- `docs/mm6/world-runs.md` — Services, travel, timers and optional content
+
+### VI content inventories
+
+- `docs/mm6/map-coverage.md` — Map exercises and staged visits
+- `docs/mm6/quest-coverage.md` — Journal objective regressions
+- `docs/mm6/spell-coverage.md` — Spell effect assertions
+- `docs/mm6/maps.md` — All 67 maps and their script workloads
+- `docs/mm6/quest-index.md` — Quest log and bit cross-reference
+- `docs/mm6/progression-tables.md` — Creation, class growth and training data
 - `docs/mm6/bestiary.md` — Monster behavior test matrix
+- `docs/mm6/opcodes.md` — MM6 event instruction inventory
+- `docs/mm6/dungeon-events.md` — Dungeons and temples
+- `docs/mm6/outdoor-events.md` — Outdoor events
+- `docs/mm6/special-events.md` — Castles, endgame and special maps
+- `docs/mm6/global-events.md` — Global dialogue and event index
+
+### VI mechanics
+
 - `docs/mm6/campaign.md` — Quest state, campaign and endings
 - `docs/mm6/combat.md` — Combat, monster AI and spellcasting
-- `docs/mm6/dungeon-events.md` — Dungeons and temples
 - `docs/mm6/economy.md` — Items, containers, towns and NPCs
 - `docs/mm6/events.md` — Event execution and compatibility defects
-- `docs/mm6/evidence.md` — Evidence, edition and repeatable checks
-- `docs/mm6/global-events.md` — Global dialogue and event index
-- `docs/mm6/maps.md` — All 67 maps and their script workloads
-- `docs/mm6/opcodes.md` — MM6 event instruction inventory
-- `docs/mm6/outdoor-events.md` — Outdoor events
 - `docs/mm6/party.md` — Party, character development and training
 - `docs/mm6/persistence.md` — LODs, new game and save compatibility
-- `docs/mm6/progression-tables.md` — Creation, class growth and training data
-- `docs/mm6/quest-index.md` — Quest log and bit cross-reference
-- `docs/mm6/release.md` — Player-facing features and release verification
 - `docs/mm6/services.md` — House and profession coverage
-- `docs/mm6/special-events.md` — Castles, endgame and special maps
 - `docs/mm6/spells.md` — All 99 spell implementation targets
 - `docs/mm6/travel.md` — Scheduled transport and portals
 - `docs/mm6/world.md` — World simulation, travel and map lifecycle
+
+### Engine reference
+
 - `docs/actors-and-sprites.md` — actor/NPC/monster sprite system, DSFT resolution, variants, caching, wander AI, interaction
-- `docs/terrain-tileset.md` — tile table format, tileset enums, atlas generation
-- `docs/sound-system.md` — SoundManager, events, music, footsteps, spatial audio
-- `docs/loading-pipeline.md` — LoadRequest, pipeline steps, PreparedWorld, spawn priorities
-- `docs/player-physics.md` — PlayerSettings, camera, input, gravity, collision, slopes, doors
 - `docs/game-state.md` — WorldState, GameVariables, Party, MapEvents, save system
 - `docs/hud-rendering.md` — HUD camera, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders
+- `docs/loading-pipeline.md` — LoadRequest, pipeline steps, PreparedWorld, spawn priorities
 - `docs/openmm-data-crate.md` — full openmm-data crate module listing
-- `docs/README.md` — goals for VI–VIII, presentation standards and development process
-- `docs/status.md` — current scope, verification levels and next comparisons
-- `docs/decisions.md` — design choices, rationale and conditions for revisiting them
-- `docs/mm6/checks.md` — executable observations, data comparisons and regression results
-- `docs/todo.md` — engineering backlog
-- `docs/superpowers/plans/` — implementation plans for completed features (BLV, doors, HUD, events, sound, party, actors)
-- `docs/superpowers/specs/` — design specs for completed features
+- `docs/player-physics.md` — PlayerSettings, camera, input, gravity, collision, slopes, doors
+- `docs/quirks.md` — Engine quirks and workarounds
+- `docs/sound-system.md` — SoundManager, events, music, footsteps, spatial audio
+- `docs/terrain-tileset.md` — tile table format, tileset enums, atlas generation
 
 ## Debugging Game Data
 
@@ -370,10 +323,8 @@ If a field is missing from the dump output, or the output is confusing or wrong,
 
 Known pitfalls that have caused bugs or wasted time — read before starting any task:
 
-- **`dynamic_linking` in release builds**: `bevy = { features = ["dynamic_linking", ...] }` is set unconditionally in `openmm/Cargo.toml`. This is intentional for fast dev iteration but **must not be used in release binaries** — the Bevy shared library won't be present on other machines. CI release builds must disable it (`--no-default-features` or a release feature flag). Do not add it to `openmm-data`.
-- **MM6 vs MM7 formats**: OpenEnroth documents MM7. Field offsets, struct layouts, and enum values are often different. Always verify against MMExtension or original MM6 data before trusting OpenEnroth.
+- **Release linking** — The `openmm/dev` feature enables Bevy dynamic linking. Use `just release` without dev features for a portable candidate. Test the extracted archive outside the checkout. See [production checks](docs/production.md).
 - **Stale map resources on reload**: `loading_setup` explicitly removes `PreparedWorld`, `PreparedIndoorWorld`, `BlvDoors`, `DoorColliders`, `ClickableFaces`, `TouchTriggerFaces`. If you add a new per-map resource, add it to that cleanup list or it will persist across map changes.
-- **UiMode-gated systems**: any system that touches player state or game time must be gated with `.run_if(|ui: Res<UiState>| ui.mode == UiMode::World)`. Forgetting this causes gameplay to run during dialogues and inventory.
 - **`PlayerInputSet` ordering**: systems that read player position or react to player input must run `.after(PlayerInputSet)`. Incorrect ordering causes one-frame lag or missed input.
 - **Coordinate conversion direction**: MM6 Y is forward (into screen), Bevy Z is backward. The conversion is `bevy_z = -mm6_y`. Getting this sign wrong causes mirrored maps.
 - **Camera child vs Player root**: `SpatialListener` is on `PlayerCamera`, not `Player`. Spatial audio attached to the wrong entity will compute wrong distances.
@@ -390,7 +341,6 @@ Known pitfalls that have caused bugs or wasted time — read before starting any
 - Use `assets::dynamic_to_bevy_image()` and sampler helpers instead of inline `Image::from_dynamic()` / `ImageSamplerDescriptor` blocks
 - Keep this CLAUDE.md up to date when dependency versions, architecture, or conventions change
 - Document notable engine findings in `docs/` — see `docs/actors-and-sprites.md` for the actor/sprite system, but create more sections based on the topic.
-- Use gpg no sign when you commit
 
 ## Upcoming Work / TODOs
 

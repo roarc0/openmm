@@ -1,10 +1,22 @@
 # Implementing Might and Magic VI in OpenMM
 
+[Playability review](playability.md) · [Investigation queue](investigations.md) · [MM6.exe comparisons](validation.md) · [Production readiness](../production.md)
+
 [Playability scorecard](acceptance.md) · [Open work](progress.md) · Run `just mm6-progress --gaps` to list missing evidence.
 
-The goal is a complete campaign using the player's MM6 installation. The first useful milestone is **a quest that survives a save, an excursion and a reload**. The second is **one entire dungeon played without debug kills**. Both exercise more of the engine than another isolated screen or spell.
+## Pick the next task
 
-This guide separates observations from the installed game, current OpenMM behavior and work to do. [Evidence and method](evidence.md) identifies the edition, references, counts and limitations. All checkboxes are **acceptance work**. A partial implementation may already exist. Check a box after a reproducible test passes. The working tree was changing during review, especially houses, dialogue and inventory.
+Start with `just mm6-progress --gaps`. [The ledger](progress.md) owns current case status. [The scorecard](acceptance.md) tracks player actions with linked tests. A gap in one does not automatically imply a missing feature in the other.
+
+| Goal | Start here | Evidence to bring back |
+| --- | --- | --- |
+| Fix a confirmed implementation gap | [MAGIC-06 · Beacon pitch](checks.md#beacon-pitch) | Reproduce loss of signed pitch in a saved slot, then follow it through recall and the final camera pose. Include level pitch and both map paths. |
+| Prove the next playable segment | [A7, A8 and C8 · Custom start](campaign-runs.md#custom-start) | Take one custom party through a cold restart and both opening dungeons. Record the first action requiring assistance. |
+| Reproduce an observed difference | [FIGHT-03 · Temple exit](combat-runs.md#temple-exit) | Match roster and time. Report the first changed actor decision before comparing damage. |
+| Investigate a possible feature gap | [WORLD-03 and ECON-02 · Arena and Circus](world-runs.md#optional-activities) | Establish the original entry condition, reward and repeat behavior. Check the same path in OpenMM. |
+| Make a build safer to distribute | [Production checks](../production.md) | Verify a clean launch, recovery from missing data and a checkpoint through process restart. |
+
+Use [the comparison procedure](validation.md) for private fixtures and [the matched run template](checks.md#matched-run-template) for results. Recheck case status before picking an example. Checkboxes in mechanics pages describe acceptance work.
 
 ## Where to look
 
