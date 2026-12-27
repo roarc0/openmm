@@ -62,10 +62,12 @@ pub struct SaveManager {
     pub absolute_selected: Option<usize>,
     last_click: Option<f64>,
     times: Vec<Option<u64>>,
+    editor: Option<Editor>,
 }
 
 impl SaveManager {
     pub fn refresh(&mut self) {
+        self.editor = None;
         self.last_click = None;
         self.offset = 0;
         let mut all_saves = list_saves(local_saves_dir());
@@ -114,14 +116,16 @@ impl SaveManager {
     pub fn scroll_up(&mut self) {
         if self.offset > 0 {
             self.offset -= 1;
+            self.reset_edit();
             self.absolute_selected = None;
             self.last_click = None;
         }
     }
 
     pub fn scroll_down(&mut self) {
-        if self.saves.len() > VISIBLE_SLOTS && self.offset < self.saves.len() - VISIBLE_SLOTS {
+        if self.offset < self.count().saturating_sub(VISIBLE_SLOTS) {
             self.offset += 1;
+            self.reset_edit();
             self.absolute_selected = None;
             self.last_click = None;
         }
@@ -129,7 +133,13 @@ impl SaveManager {
 
     pub fn get_slot_text(&self, index: usize) -> String {
         let actual_idx = self.offset + index;
-        if actual_idx < self.headers.len() {
+        if let Some(editor) = &self.editor
+            && self.absolute_selected == Some(actual_idx)
+            && let Some(draft) = &editor.draft
+        {
+            return format!("{draft}_");
+        }
+        if let Some(actual_idx) = self.file_index(actual_idx) {
             if self.saves[actual_idx].slot.eq_ignore_ascii_case("autosave") {
                 return "Autosave".into();
             }
@@ -140,20 +150,34 @@ impl SaveManager {
                 name
             }
         } else {
-            String::new()
+            if self.editor.is_some() {
+                "Empty".to_string()
+            } else {
+                String::new()
+            }
         }
     }
 
     pub fn selected_path(&self) -> Option<PathBuf> {
+        if self.editor.is_some() {
+            return None;
+        }
         self.saves.get(self.absolute_selected?).map(|s| s.path.clone())
     }
 
     pub fn select(&mut self, row: usize, now: f64) -> bool {
         const DOUBLE_CLICK_SECONDS: f64 = 0.4;
-        if row >= VISIBLE_SLOTS || self.offset + row >= self.saves.len() {
+        if row >= VISIBLE_SLOTS || self.offset + row >= self.count() {
             return false;
         }
         let index = self.offset + row;
+        if self.editor.is_some() {
+            if self.absolute_selected != Some(index) {
+                self.reset_edit();
+            }
+            self.absolute_selected = Some(index);
+            return false;
+        }
         let load = self.absolute_selected == Some(index)
             && self
                 .last_click
@@ -167,6 +191,7 @@ impl SaveManager {
 struct SaveSlotSource {
     slots: [String; VISIBLE_SLOTS],
     selected_preview: Option<String>,
+    confirming: bool,
     selected_location: String,
     selected_time: (String, String),
     absolute_selected: Option<usize>,
@@ -180,6 +205,11 @@ impl PropertySource for SaveSlotSource {
 
     fn resolve(&self, path: &str) -> Option<String> {
         match path {
+            "prompt" => Some(if self.confirming {
+                "Overwrite this save?".into()
+            } else {
+                String::new()
+            }),
             "preview" => self.selected_preview.clone(),
             "location" => Some(self.selected_location.clone()),
             "time" => Some(self.selected_time.0.clone()),
@@ -244,8 +274,10 @@ pub fn update_save_registry(
     let mut selected_location = String::new();
     let mut selected_time = (String::new(), String::new());
 
-    if let Some(idx) = save_manager.absolute_selected {
-        let actual_idx = idx;
+    if let Some(actual_idx) = save_manager
+        .absolute_selected
+        .and_then(|idx| save_manager.file_index(idx))
+    {
         if let Some(save) = save_manager.saves.get(actual_idx) {
             let header = &save_manager.headers[actual_idx];
 
@@ -280,6 +312,7 @@ pub fn update_save_registry(
     registry.register(Box::new(SaveSlotSource {
         slots,
         selected_preview,
+        confirming: save_manager.editor.as_ref().is_some_and(|e| e.confirming),
         selected_location,
         selected_time,
         absolute_selected: save_manager.absolute_selected,
@@ -298,4 +331,164 @@ fn double_click_is_timed_and_preserves_the_discovered_path() {
     assert!(slots.select(0, 1.2));
     assert_eq!(slots.selected_path(), Some(path));
     assert!(!slots.select(usize::MAX, 1.3));
+}
+
+// MM6.exe 0x44e247–0x44e2b7 scans save000 through save039.
+const SLOT_COUNT: usize = 40;
+
+#[derive(Default)]
+struct Editor {
+    entries: Vec<Option<usize>>,
+    draft: Option<String>,
+    confirming: bool,
+}
+
+#[derive(Debug)]
+pub(crate) struct Destination {
+    pub slot: usize,
+    pub name: String,
+    pub overwrite: bool,
+}
+
+impl Destination {
+    pub fn stem(&self) -> String {
+        format!("openmm-slot-{:03}", self.slot)
+    }
+}
+
+impl SaveManager {
+    pub(crate) fn begin_save(&mut self) {
+        self.refresh();
+        let mut editor = Editor {
+            entries: vec![None; SLOT_COUNT],
+            ..default()
+        };
+        for (index, save) in self.saves.iter().enumerate() {
+            let slot = save.slot.to_ascii_lowercase();
+            let local = slot.strip_prefix("openmm-slot-");
+            let Some(number) = local.or_else(|| slot.strip_prefix("save")) else {
+                continue;
+            };
+            if number.len() != 3 {
+                continue;
+            }
+            if let Ok(i) = number.parse::<usize>()
+                && let Some(entry) = editor.entries.get_mut(i)
+                && (local.is_some() || entry.is_none())
+            {
+                *entry = Some(index);
+            }
+        }
+        self.editor = Some(editor);
+        self.absolute_selected = Some(0);
+    }
+
+    fn file_index(&self, index: usize) -> Option<usize> {
+        match &self.editor {
+            Some(editor) => editor.entries.get(index).copied().flatten(),
+            None => (index < self.saves.len()).then_some(index),
+        }
+    }
+
+    fn count(&self) -> usize {
+        if self.editor.is_some() {
+            SLOT_COUNT
+        } else {
+            self.saves.len()
+        }
+    }
+
+    fn reset_edit(&mut self) {
+        if let Some(editor) = &mut self.editor {
+            editor.draft = None;
+            editor.confirming = false;
+        }
+    }
+
+    fn edit(&mut self, text: Option<&str>) {
+        let Some(index) = self.absolute_selected else { return };
+        let existing = self
+            .file_index(index)
+            .map(|i| self.headers[i].save_name.clone())
+            .unwrap_or_default();
+        let Some(editor) = &mut self.editor else { return };
+        editor.confirming = false;
+        if let Some(text) = text {
+            // The first printable key replaces the selected slot name.
+            for c in text.chars().filter(|c| !c.is_control()) {
+                let draft = editor.draft.get_or_insert_default();
+                if draft.chars().count() < 19 {
+                    draft.push(c);
+                }
+            }
+        } else {
+            editor.draft.get_or_insert(existing).pop();
+        }
+    }
+
+    pub(crate) fn confirm(&mut self) -> Option<Destination> {
+        let slot = self.absolute_selected?;
+        let existing = self.file_index(slot).map(|i| &self.headers[i].save_name);
+        let editor = self.editor.as_mut()?;
+        if existing.is_some() && !editor.confirming {
+            editor.confirming = true;
+            return None;
+        }
+        let name = editor.draft.as_ref().or(existing).map(|s| s.trim()).unwrap_or_default();
+        let name = if name.is_empty() {
+            format!("Save {:03}", slot + 1)
+        } else {
+            name.to_owned()
+        };
+        self.editor = None;
+        Some(Destination {
+            slot,
+            name,
+            overwrite: existing.is_some(),
+        })
+    }
+}
+
+/// Read text from the current keyboard layout. Enter and Escape are screen actions.
+pub(crate) fn edit_name(
+    mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
+    layers: Res<crate::screens::runtime::ScreenLayers>,
+    mut slots: ResMut<SaveManager>,
+) {
+    for key in keyboard.read() {
+        if layers.top_modal_id() != Some("menu_save") || !key.state.is_pressed() {
+            continue;
+        }
+        if key.key_code == KeyCode::Backspace {
+            slots.edit(None);
+        } else if let Some(text) = &key.text {
+            slots.edit(Some(text));
+        }
+    }
+}
+
+#[test]
+fn named_slots_edit_scroll_and_never_treat_double_click_as_load() {
+    let mut slots = SaveManager {
+        editor: Some(Editor::default()),
+        absolute_selected: Some(0),
+        ..Default::default()
+    };
+    assert!(!slots.select(0, 1.));
+    assert!(!slots.select(0, 1.1));
+    slots.edit(Some("Road to Goblinwatch!"));
+    assert_eq!(slots.get_slot_text(0), "Road to Goblinwatch_");
+    slots.edit(None);
+    assert_eq!(slots.get_slot_text(0), "Road to Goblinwatc_");
+    for _ in 0..50 {
+        slots.scroll_down();
+    }
+    assert_eq!(slots.offset, 33);
+    assert!(slots.confirm().is_none());
+    slots.select(6, 2.);
+    slots.edit(Some("Janice"));
+    let destination = slots.confirm().unwrap();
+    assert_eq!(destination.name, "Janice");
+    assert_eq!(destination.stem(), "openmm-slot-039");
+    assert!(!destination.overwrite);
 }

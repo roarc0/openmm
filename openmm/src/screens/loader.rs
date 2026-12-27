@@ -215,7 +215,7 @@ fn expand_grid(element: super::ScreenElement) -> Result<Vec<super::ScreenElement
                 row.rows = None;
                 row.position.0 += (i / height) as f32 * row.size.0;
                 row.position.1 += (i % height) as f32 * row.size.1;
-                for value in [&mut row.id, &mut row.source, &mut row.value]
+                for value in [&mut row.id, &mut row.source, &mut row.value, &mut row.color]
                     .into_iter()
                     .chain(row.on_click.iter_mut())
                     .chain(row.on_hover.iter_mut())

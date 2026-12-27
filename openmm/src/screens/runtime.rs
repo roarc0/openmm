@@ -238,7 +238,17 @@ impl Plugin for ScreenRuntimePlugin {
             .add_systems(Update, dynamic_texture_update.run_if(screen_states.clone()))
             .add_systems(
                 Update,
-                crate::game::save::slots::update_save_registry.run_if(screen_states.clone()),
+                crate::game::save::slots::edit_name
+                    .before(process_pending_actions)
+                    .run_if(in_state(GameState::Game)),
+            )
+            .add_systems(
+                Update,
+                crate::game::save::slots::update_save_registry
+                    .after(process_pending_actions)
+                    .before(text_update)
+                    .before(dynamic_texture_update)
+                    .run_if(screen_states.clone()),
             )
             .add_systems(Update, click_flash_tick.run_if(screen_states.clone()))
             .add_systems(
