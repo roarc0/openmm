@@ -72,10 +72,14 @@ impl Drop for Checkpoints {
 }
 
 fn campaign() -> App {
-    let mut app = App::new();
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::new_campaign(&assets).unwrap();
     save.finish_creation(&assets, true).unwrap();
+    start_in_new_sorpigal(assets, save)
+}
+
+fn start_in_new_sorpigal(assets: GameAssets, save: ActiveSave) -> App {
+    let mut app = App::new();
     load_map_events(&mut app.world_mut().commands(), &assets, "oute3");
     app.world_mut().flush();
     app.init_resource::<Checkpoints>()

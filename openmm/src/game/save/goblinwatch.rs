@@ -263,13 +263,13 @@ fn goblinwatch_denies_entry_without_janices_key() {
     assert!(!w.resource::<WorldState>().game_vars.has_qbit(300));
 }
 
+const STAGE: &str = "OPENMM_GOBLINWATCH_STAGE";
+const CHECKPOINT: &str = "OPENMM_GOBLINWATCH_CHECKPOINT";
+
 #[test]
 #[ignore = "uses the installed MM6 NPC, EVT, map, save and item archives"]
 fn goblinwatch_round_trip() {
-    use std::{env, fs, process::Command};
-    const STAGE: &str = "OPENMM_GOBLINWATCH_STAGE";
-    const CHECKPOINT: &str = "OPENMM_GOBLINWATCH_CHECKPOINT";
-
+    use std::{env, fs};
     // Only the archive crosses process boundaries. Each worker reconstructs
     // the game resources, original map data and event dispatcher independently.
     if let Ok(stage) = env::var(STAGE) {
@@ -285,11 +285,18 @@ fn goblinwatch_round_trip() {
                 fs::hard_link(&next, path.with_file_name("looted.mm6")).unwrap();
                 copies.0.push(next);
             }
-            "return" => turn_in(world),
+            "return" => turn_in(world, &path.with_file_name("rewarded.mm6")),
             _ => panic!("unknown Goblinwatch stage {stage}"),
         }
         return;
     }
+    with_returned_party(|_| {});
+}
+
+/// Keep all checkpoint archives alive until the downstream campaign has
+/// finished reading map deltas from the returned party's backing file.
+pub(super) fn with_returned_party(continue_with: impl FnOnce(ActiveSave)) {
+    use std::{env, fs, process::Command};
     let mut copies = Copies::default();
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::new_campaign(&assets).unwrap();
@@ -326,7 +333,8 @@ fn goblinwatch_round_trip() {
     let first = checkpoint(&mut w, &dir);
     drop(w);
     let looted = dir.join("looted.mm6");
-    copies.0.extend([first.clone(), looted.clone()]);
+    let rewarded = dir.join("rewarded.mm6");
+    copies.0.extend([first.clone(), looted.clone(), rewarded.clone()]);
     let test = concat!(module_path!(), "::goblinwatch_round_trip")
         .split_once("::")
         .unwrap()
@@ -346,6 +354,9 @@ fn goblinwatch_round_trip() {
             String::from_utf8_lossy(&result.stderr)
         );
     }
+    let save = ActiveSave::from_file(rewarded).unwrap();
+    assert!(save.party.characters.iter().all(|c| c.has_award(54)));
+    continue_with(save);
 }
 
 fn solve(mut w: World, copies: &mut Copies) -> World {
@@ -482,7 +493,7 @@ fn coach(w: &mut World, event: u16, destination: &str) -> i32 {
     price
 }
 
-fn turn_in(mut w: World) {
+fn turn_in(mut w: World, rewarded: &std::path::Path) {
     let mut copies = Copies::default();
     assert!(owns(&w, 543));
     assert_eq!(w.resource::<Party>().active, 1);
@@ -568,6 +579,9 @@ fn turn_in(mut w: World) {
         assert!(c.has_award(54));
         assert_eq!(c.experience, xp[i] + 12000);
     }
+    let file = checkpoint(&mut w, rewarded.parent().unwrap());
+    std::fs::hard_link(&file, rewarded).unwrap();
+    copies.0.push(file);
 }
 
 #[test]

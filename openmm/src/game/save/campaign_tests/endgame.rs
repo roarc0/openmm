@@ -219,7 +219,15 @@ fn obtain_ritual(app: &mut App) {
 #[test]
 #[ignore = "uses the installed MM6 campaign data, dungeon archives and NPC scripts"]
 fn quick_start_to_victory() {
-    let mut app = campaign();
+    super::super::goblinwatch::with_returned_party(|save| {
+        let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+        let app = start_in_new_sorpigal(assets, save);
+        assert_eq!(app.world().resource::<WorldState>().map.name.filename(), "oute3.odm");
+        finish_campaign(app);
+    });
+}
+
+fn finish_campaign(mut app: App) {
     app.init_resource::<ScreenLayers>().add_message::<chest::Take>();
     for c in &app.world().resource::<ActiveSave>().party.characters {
         assert!((2..=7).all(|award| !c.has_award(award)));
@@ -252,7 +260,7 @@ fn quick_start_to_victory() {
     assert!(!v.has_qbit(198));
     for c in &app.world().resource::<ActiveSave>().party.characters {
         assert!(
-            [2, 3, 4, 5, 6, 7, 32, 33, 34, 36, 58]
+            [2, 3, 4, 5, 6, 7, 32, 33, 34, 36, 54, 58]
                 .into_iter()
                 .all(|award| c.has_award(award))
         );
