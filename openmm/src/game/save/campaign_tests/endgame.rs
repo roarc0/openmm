@@ -1,27 +1,133 @@
 //! Keep one party across the late campaign. Map travel and boss defeat are
 //! injected at the event boundary. The installed scripts own quest progress.
-use super::super::goblinwatch::take_from_chest;
+use super::super::{
+    actors::{LiveActors, Origin},
+    goblinwatch::take_from_chest,
+};
 use super::*;
 use crate::game::{
+    actors::{KillActorEvent, combat::monster_die_system, loot::Corpses},
     events::{chest, hive::Boss},
-    map::indoor::IndoorLight,
+    map::indoor::{IndoorLight, monster_params},
+    spawn::{SpawnCtx, actor::spawn_actor},
     ui::Ending,
 };
 use crate::screens::runtime::ScreenLayers;
+use bevy::ecs::system::RunSystemOnce;
+use openmm_data::{assets::Actors, blv::Blv, dlv::Dlv};
+
+/// Spawn the installed DLV actors before and after the checkpoint, retaining
+/// their original indices so the death and corpse-removal records match.
+fn spawn_carriers(w: &mut World, roster: &Actors) -> Vec<Entity> {
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+    let mut commands = Commands::new(&mut queue, w);
+    let mut ctx = SpawnCtx {
+        actors: w
+            .resource::<ActiveSave>()
+            .actors_on(&w.resource::<WorldState>().map.name),
+        game_assets: w.resource(),
+        images: &mut default(),
+        meshes: &mut default(),
+        sprite_materials: &mut default(),
+        sprite_cache: &mut default(),
+        billboard_shadows: false,
+        actor_shadows: false,
+    };
+    let bodies = roster
+        .get_actors()
+        .iter()
+        .filter_map(|actor| {
+            let params = monster_params(actor, Origin::Placed(actor.source_index));
+            spawn_actor(&mut commands, &mut ctx, &params, None)
+        })
+        .collect();
+    queue.apply(w);
+    bodies
+}
+
+/// Dispatch lethal hits, reload the unsearched corpses, then search them
+/// through the same inventory and map-removal path as world clicks.
+pub(super) fn recover_loot(app: &mut App, carriers: &[(usize, u16)]) {
+    let w = app.world_mut();
+    let game = w.resource::<GameAssets>();
+    let map = w.resource::<WorldState>().map.name.filename();
+    let blv = Blv::load(game.assets(), &map).unwrap();
+    let dlv = Dlv::new(game.assets(), &map, blv.door_count, blv.doors_data_size).unwrap();
+    assert_eq!(dlv.actors.len(), carriers.len());
+    for &(slot, item) in carriers {
+        assert_eq!(dlv.actors[slot].carried_item, item);
+        assert_eq!(w.resource::<WorldState>().game_vars.item_count(item.into()), 0);
+    }
+    let roster = Actors::from_raw_actors(game.assets(), &map, &dlv.actors, None, game.data()).unwrap();
+    let targets = spawn_carriers(w, &roster);
+    assert_eq!(targets.len(), carriers.len());
+    w.init_resource::<Messages<KillActorEvent>>();
+    for &target in &targets {
+        w.write_message(KillActorEvent(target));
+    }
+    w.run_system_once(monster_die_system).unwrap();
+    w.run_system_once(
+        |mut save: ResMut<ActiveSave>, world: Res<WorldState>, actors: LiveActors| {
+            save.session.actors.record(&world.map.name, &actors);
+        },
+    )
+    .unwrap();
+    for target in targets {
+        w.despawn(target);
+    }
+    reload(app);
+    let w = app.world_mut();
+    let bodies = spawn_carriers(w, &roster);
+    assert_eq!(bodies.len(), carriers.len());
+    w.run_system_once(
+        move |mut corpses: Corpses,
+              mut commands: Commands,
+              assets: Res<GameAssets>,
+              mut save: ResMut<ActiveSave>,
+              mut world: ResMut<WorldState>,
+              party: Res<Party>| {
+            for &body in &bodies {
+                corpses
+                    .search(body, &mut commands, &assets, &mut save, &mut world, &party)
+                    .unwrap();
+            }
+        },
+    )
+    .unwrap();
+    reload(app);
+    assert!(spawn_carriers(app.world_mut(), &roster).is_empty());
+    for &(_, item) in carriers {
+        assert_eq!(
+            app.world().resource::<WorldState>().game_vars.item_count(item.into()),
+            1
+        );
+    }
+}
 
 fn recover_evidence(app: &mut App) {
-    // Start after the six council quests, with both Superior Temple keys.
+    // Start after the six council quests.
     for award in 2..=7 {
         app.world_mut().resource_mut::<ActiveSave>().party.characters[0].update_award(award, true);
     }
-    supply(app, 567);
-    supply(app, 492);
     topic(app, 304, 380, 133, 380);
     topic(app, 4, 101, 177, 102);
     visit(app, "t7.blv");
     assert_eq!(app.world().resource::<WorldState>().game_vars.item_count(485), 1);
-    // Reopening after a trap skips the party selector at T7 step 1.
+    // With no keys the seal summons defenders only on the first attempt.
+    app.world_mut().remove_resource::<chest::Open>();
+    for _ in 0..2 {
+        map_event(app, 40);
+        assert!(!app.world().contains_resource::<chest::Open>());
+        let vars = &app.world().resource::<WorldState>().game_vars;
+        let summons = &vars.summons["t7.blv"];
+        assert_eq!(summons.len(), 2);
+        assert!(summons.iter().all(|group| group.count == 2));
+        assert!(!vars.has_qbit(190));
+    }
+    // A second use after a trap skips T7 step 1's party selector.
+    // Keep both keys together on the active member.
     app.world_mut().resource_mut::<Party>().active = 3;
+    recover_loot(app, &[(0, 567), (1, 492)]);
     take_from_chest(app.world_mut(), 40, 7, 502);
     visit(app, "outd3.odm");
     let v = &app.world().resource::<WorldState>().game_vars;
