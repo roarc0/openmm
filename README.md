@@ -2,7 +2,7 @@
 
 OpenMM is an open-source Rust engine for **Might and Magic VI, VII and VIII** on Windows, Linux and macOS. Play with the original artwork in Classic mode or try Modern mode with dynamic lighting and optional reflective water.
 
-[Download OpenMM](https://github.com/roarc0/openmm/releases) · [Watch the demo](https://www.youtube.com/watch?v=xBLvt3cBPcw) · [Project status](docs/status.md)
+[Download OpenMM](https://github.com/roarc0/openmm/releases) · [Watch the demo](https://www.youtube.com/watch?v=xBLvt3cBPcw) · [Build from source](#build-from-source) · [Project status](docs/status.md)
 
 ## What you can play
 
@@ -33,8 +33,20 @@ You need your own installed copy of the game you want to run. OpenMM reads the o
 
 On Windows, double-clicking `openmm.exe` starts VI. In the VII and VIII previews, choose **New** to explore the starting island or **Load** to pick a map.
 
+## Build from source
+
+Install [Git](https://git-scm.com/) and [Rust via rustup](https://rustup.rs/). On Linux, install the [system dependencies](docs/building.md#system-dependencies) first.
+
+```bash
+git clone https://github.com/roarc0/openmm.git
+cd openmm
+cargo build --release --locked -p openmm
+```
+
+Create `openmm.toml` in the repository root as shown in [Quick start](#quick-start). From that directory, run `cargo run --release --locked -p openmm` for VI. Append `-- --game 7` or `-- --game 8` for the previews.
+
 ## Guides
 
-[Setup and controls](docs/playing.md) · [Build from source](docs/building.md) · [Development guide](docs/README.md) · [Roadmap](docs/todo.md)
+[Setup and controls](docs/playing.md) · [Build options and profiling](docs/building.md) · [Development guide](docs/README.md) · [Roadmap](docs/todo.md)
 
 OpenMM is an independent fan project licensed under [Apache 2.0](LICENSE). Original game data is not included.
