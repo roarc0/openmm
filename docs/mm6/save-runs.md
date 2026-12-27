@@ -26,7 +26,7 @@ Start with disposable source S, a valid local destination A and replacement B wi
 
 ## J8 and SAVE-03 · Exchange real items
 
-1. Start with a partly discharged wand, enchanted equipped ring, a multi-cell item, a hireling and a changed chest. Photograph the paper doll and pack. Record each nonzero modifier, charge count, holder and anchor cell. The [old readbacks](checks.md#paired-route-comparison) lacked charged and enchanted samples.
+1. Start with a partly discharged wand, enchanted equipped ring, a multi-cell item, a hireling and a changed chest. Photograph the paper doll and pack. Record each nonzero modifier, charge count, holder and anchor cell. The [staged readback](checks.md#recovery-and-equipment-readback) covers the wand, ring and pack. Repeat with a hireling and changed chest.
 2. Make a no-action save in the other engine, exit, reopen and compare it with the source. Account for elapsed time before attributing differences. Inspect the hireling and chest separately.
 3. Spend one charge, move the ring to another portrait and rotate through the pack. Save, restart in the first engine and use the wand again. Verify the effect as well as the displayed count. Repeat in reverse with a fresh source.
 4. If UI and native bytes disagree, isolate the first failing step among decoding, runtime ownership, publication and reimport. Compare a native-only copy against a checkpoint with session data. Follow [stale encounter checks](checks.md#native-encounter-reimport) before changing precedence.

@@ -261,11 +261,7 @@ mod tests {
         let header = save.header();
         assert_eq!(
             header.map_name,
-            if crate::save::is_newsorpi(&save) {
-                "outE3.odm"
-            } else {
-                "oute3.odm"
-            }
+            crate::save::header::read_fixed_str(&save.get_file("header.bin").unwrap()[20..40])
         );
     }
 

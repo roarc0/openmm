@@ -244,10 +244,43 @@ fn turn_detection_promotes_visible_monsters_at_the_integer_radius() {
     assert_eq!(w.get::<MonsterAiMode>(edge), Some(&MonsterAiMode::Aggro));
 }
 
+// Quick Start can leave Recovery gear in new.lod. These timelines assume
+// every member spends exactly one point of recovery per initiative tick.
+fn normal_recovery_encounter() -> World {
+    let mut w = setup();
+    let assets = w.resource::<GameAssets>();
+    let mut save = ActiveSave::new_campaign(assets).unwrap();
+    save.finish_creation(assets, true).unwrap();
+    assert!(save.party.characters.iter().all(|c| !c.gear_bonuses().recovery));
+    w.insert_resource(save);
+    w
+}
+
+#[test]
+#[ignore = "uses installed MM6 equipment and monster recovery"]
+fn recovery_ring_advances_only_its_wearer_on_a_goblin_tie() {
+    let mut w = normal_recovery_encounter();
+    let wearer = strike::equipped(w.resource(), 120, 17);
+    w.resource_mut::<ActiveSave>().party.characters[1] = wearer;
+    let id = add(&mut w, "Goblin", 200.);
+    enter_turns(&mut w, 3);
+    w.get_mut::<Actor>(id).unwrap().attack_timer = 2. / 128.;
+    w.run_schedule(FixedUpdate);
+    let delays = w
+        .resource::<ActiveSave>()
+        .party
+        .characters
+        .each_ref()
+        .map(|c| c.recovery_delay);
+    assert_eq!(delays, [1, 0, 1, 1]);
+    assert_eq!(w.resource::<Party>().active, 1);
+    assert!(w.get::<Actor>(id).unwrap().winding.is_none());
+}
+
 #[test]
 #[ignore = "uses the installed MM6 party equipment and monster recovery"]
 fn turn_encounter_stops_for_input_and_resumes_after_pass() {
-    let mut w = setup();
+    let mut w = normal_recovery_encounter();
     let id = add(&mut w, "Goblin", 200.);
     let mut layer = Screen::new("turnbattle");
     layer.kind = ScreenKind::Modal;
@@ -921,7 +954,7 @@ fn tied_enemies_start_together_and_release_on_their_own_animation_ticks() {
 #[test]
 #[ignore = "uses installed MM6 movement and death animation data"]
 fn pursuit_spends_movement_and_death_finishes_while_choosing() {
-    let mut w = setup();
+    let mut w = normal_recovery_encounter();
     let start = w.resource::<GameTime>().ticks();
     let walker = add(&mut w, "Goblin", 1400.);
     w.get_mut::<Actor>(walker).unwrap().move_speed = 150.;

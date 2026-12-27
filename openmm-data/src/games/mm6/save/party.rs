@@ -296,12 +296,22 @@ mod tests {
             assert_eq!((party.year, party.month), (1173, 11));
             assert_eq!((party.gold, party.food, party.bank_gold), (126211, 9, 300000));
             assert_eq!(names, ["Alec", "Joann", "Drako", "Jay"]);
-        } else {
+        } else if crate::save::unnamed_template(&save) {
             assert_eq!(party.position, [-9507, -8711, 161]);
             assert_eq!((party.direction, party.look_angle), (1536, 0));
             assert_eq!((party.year, party.month), (1165, 0));
             assert_eq!((party.gold, party.food, party.bank_gold), (1067, 16, 0));
             assert_eq!(names, ["Roderick", "Alexis", "Serena", "Zoltan"]);
+        } else {
+            let raw = save.get_file("party.bin").unwrap();
+            let field = |at| read_i32(&raw, at);
+            assert_eq!(party.position, [field(0x28), field(0x2c), field(0x30)]);
+            assert_eq!((party.direction, party.look_angle), (field(0x34), field(0x38)));
+            assert_eq!((party.year, party.month), (field(0xa0), field(0xa4)));
+            assert_eq!(
+                (party.gold, party.food, party.bank_gold),
+                (field(0xe0), field(0xbc), field(0xe4))
+            );
         }
         assert!((0..=27).contains(&party.day));
         assert!((0..=23).contains(&party.hour));

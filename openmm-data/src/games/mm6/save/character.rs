@@ -206,6 +206,16 @@ mod tests {
     fn parse_starting_characters() {
         let Some(save) = crate::save::test_save() else { return };
         let party = save.get_file("party.bin").unwrap();
+        if !crate::save::is_newsorpi(&save) && !crate::save::unnamed_template(&save) {
+            for i in 0..4 {
+                let raw = char_slice(&party, i);
+                let member = SaveCharacter::parse(raw);
+                assert!(member.name == crate::save::header::read_fixed_str(&raw[1..17]));
+                assert_eq!((member.sex, member.class), (raw[17], raw[18]));
+                assert_eq!(member.hp, i32::from_le_bytes(raw[0x1414..0x1418].try_into().unwrap()));
+            }
+            return;
+        }
         let (members, first_hp) = if crate::save::is_newsorpi(&save) {
             (
                 [("Alec", 0, 2), ("Joann", 0, 14), ("Drako", 0, 17), ("Jay", 0, 8)],

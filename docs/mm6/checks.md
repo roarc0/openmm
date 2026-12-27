@@ -676,6 +676,16 @@ Run `just gameplay` from the workspace with the installed MM6 data. Select `camp
 
 These routes drive headless systems, not screen coordinates. Goblinwatch opens checkpoints in three new processes so that only the save crosses those boundaries. Other scenarios can use seeded inventories and direct map setup. The victory test carries the same party into the Oracle and Hive. Standalone fixtures cover alternative endings and incoming fire. Later map visits still use scripted positioning.
 
+### Recovery and equipment readback
+
+**K7/K8 regression setup.** On the Windows installation with MM6.exe SHA-256 prefix `b804fda03f56` and new.lod prefix `d9d2ec3acd76`, three template characters wore Recovery gear. At `421e775` the pass and pursuit scenarios assumed normal recovery and failed. Both now start with a fresh campaign. In the separate ring control, four delays start at three ticks. When a goblin becomes ready after two ticks, only the wearer is ready and wins the tie. Run `just gameplay combat`. The original game's interruption timing remains open.
+
+**J8 / SAVE-03, staged no-action exchange.** Using the same installation, the [gear test](../../openmm/src/mm6/game/save/campaign_tests/gear.rs) started a fresh party and replaced the first portrait's gear. A seven-charge wand spent one charge before publication. A +7 Might ring occupied the first ring slot. The pack held a sword anchored at cell 0 with a continuation at 14 and another ring at cell 1.
+
+A private test run retained the first checkpoint and loaded it in an isolated MM6.exe under Proton Experimental. After a native re-save in New Sorpigal, the clock had advanced 1,115 ticks. The independent [native reader](../../scripts/route_state.py) found equal inventory multisets, equipment links and located item fields for all four portraits, including modifier strength, charges, flags and footprints. OpenMM then imported the native save, resolved the wand spell, spent one more charge through the item API and reloaded a checkpoint with five charges and the ring bonus intact.
+
+The permanent campaign regression exercises two OpenMM checkpoint loads. The cross-engine check above was a separate run. A reverse exchange, actual spell impacts, portrait transfers, hirelings and changed chests remain [J8 follow-ups](save-runs.md#j8-and-save-03--exchange-real-items).
+
 ### Native chest records
 
 MM6.exe 0x46CDB9 and 0x48B3AB use 4204 bytes per chest. At 0x41E162 secondary cells store −1 minus the anchor index and 0x41E1C3 writes the one-based item slot. Run `native_chest_writes_only_selected_record_and_rejects_bad_links` and `imported_chest_and_actor_share_one_native_delta` with ignored tests enabled. The latter uses a copy of save000.mm6 and deterministic chest contents. It reads actor HP and remaining items directly from the rewritten OUTE3.DDM and checks the source file byte for byte.

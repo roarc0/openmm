@@ -22,7 +22,7 @@ SCRIPT-01 | Tested | Apply EVT skill changes to the chosen saved character | [C0
 SCRIPT-02 | Tested | Create CD2 object bursts with scripted speeds and collectible items | [C14](checks.md#c14) | campaign_object_bursts_use_evt_speeds_and_drop_cd2_items
 SAVE-01 | Tested | Restore a checkpoint without overwriting its source | [C06](checks.md#c06) | checkpoint_reloads_live_values_without_overwriting_source
 SAVE-02 | Tested | Write a native chest and actor in the same delta | [Actor saves](checks.md#native-actor-checkpoint) | imported_chest_and_actor_share_one_native_delta
-SAVE-03 | Open | Independently compare equipment enchantments, charges and pack locations after MM6 re-save | [Readback limits](checks.md#paired-route-comparison) | -
+SAVE-03 | Open | Verify reverse exchange, live wand use and portrait transfers after the staged equipment re-save | [Equipment readback](checks.md#recovery-and-equipment-readback) | -
 SAVE-04 | Tested | Preserve Q130, the heart, awards and payouts through MM6 re-saves of the temple route | [Readback](checks.md#temple-readback) | goblinwatch_through_abandoned_temple
 SAVE-05 | Tested | Ignore a stale session when MM6 advances all three native clocks | [Reimport](checks.md#native-encounter-reimport) | native_resave_replaces_stale_openmm_encounters
 SAVE-06 | Tested | Export fresh encounter slots to native map deltas for the paired route | [Readback](checks.md#matched-encounter-exports) | route_population_replaces_stale_roll_and_retains_map_tail

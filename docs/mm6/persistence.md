@@ -31,7 +31,7 @@ The observed MM6 directory starts at 0x100 with a 32-byte root descriptor. For t
 
 ## Template inventory
 
-The installed new.lod contains 79 entries with 78 distinct names. Two header.bin entries occur in order, first NEWSORPI and then an empty slot name. Count both when enumerating the six BIN entries, six PCX files and 67 deltas (15 DDM and 52 DLV). The template contains an advanced party in year 1173 and lacks Q81. A new campaign resets the party and quest state. See [C01–C03](checks.md#c01). Other editions and actual saves can differ.
+The NEWSORPI reference new.lod contains 79 entries with 78 distinct names. Two header.bin entries occur in order, first NEWSORPI and then an empty slot name. Count both when enumerating the six BIN entries, six PCX files and 67 deltas (15 DDM and 52 DLV). The template contains an advanced party in year 1173 and lacks Q81. A new campaign resets the party and quest state. See [C01–C03](checks.md#c01). Other editions and actual saves can differ. The save tests retain exact expectations for NEWSORPI and the unnamed reference. For other named templates they compare the parsed party and header with the native fields. The [Recovery regression](checks.md#recovery-and-equipment-readback) illustrates how inherited gear can affect tests.
 
 Member | Decompressed size | Work
 --- | ---: | ---

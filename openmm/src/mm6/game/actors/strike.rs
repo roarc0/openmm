@@ -515,7 +515,7 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
 }
 
 #[cfg(test)]
-fn equipped(assets: &GameAssets, id: u16, special: u8) -> openmm_data::save::character::SaveCharacter {
+pub(super) fn equipped(assets: &GameAssets, id: u16, special: u8) -> openmm_data::save::character::SaveCharacter {
     use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
     let mut member = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
     member.skills.fill(1);
