@@ -180,6 +180,33 @@ pub struct Cast {
     pub sound: u32,
     pub effect: Option<Effect>,
 }
+impl Cast {
+    /// 0x422c56 charges the prepared cost on a curse failure and replaces
+    /// the normal delay. Check once after target selection.
+    pub fn fails_curse(&mut self, conditions: u32, roll: impl FnOnce() -> u64) -> bool {
+        if SaveCharacter::curse_fails(conditions, roll) {
+            self.recovery = 100;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[test]
+fn curse_failure_keeps_cost_and_replaces_delay() {
+    for (conditions, roll, failed, delay) in [(0, 49, false, 60), (1, 49, true, 100), (1, 50, false, 60)] {
+        let mut cast = Cast {
+            cost: 5,
+            recovery: 60,
+            sound: 0,
+            effect: Some(Effect::Food(1)),
+        };
+        assert_eq!(cast.fails_curse(conditions, || roll), failed);
+        assert_eq!((cast.cost, cast.recovery), (5, delay));
+    }
+}
+
 impl CastingTable {
     /// 45D995 reads the casting sound and advances one entry for the hit.
     /// 45CFFE skips Spark and Toxic Cloud impacts against scenery.
@@ -247,16 +274,24 @@ impl CastingTable {
             })
     }
 
+    pub fn prepare_wand(&self, id: usize) -> Option<Cast> {
+        self.prepare_item(id, 8, 0)
+    }
+
     pub fn prepare_scroll(&self, id: usize) -> Option<Cast> {
+        self.prepare_item(id, 5, 2)
+    }
+
+    fn prepare_item(&self, id: usize, level: i16, rank: usize) -> Option<Cast> {
         if id == 0 {
             return None;
         }
         let row = self.0.get(id)?;
         Some(Cast {
             cost: 0,
-            recovery: recovery(id, row.recovery[2], 5),
+            recovery: recovery(id, row.recovery[rank], level),
             sound: row.sound,
-            effect: effect(id, 5, 2),
+            effect: effect(id, level, rank),
         })
     }
     pub fn prepare(&self, caster: &SaveCharacter, id: usize) -> Option<Cast> {

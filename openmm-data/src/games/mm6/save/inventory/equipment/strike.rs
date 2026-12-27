@@ -1,6 +1,9 @@
 //! Base physical damage (0x47e410, 0x47ead0) and equipment delay (0x481a80).
 use super::*;
-use crate::assets::progression::Growth;
+use crate::assets::{
+    monsters::{combat::Combat, resist::Damage},
+    progression::Growth,
+};
 
 #[test]
 #[ignore = "uses installed MM6 items and executable"]
@@ -60,6 +63,10 @@ pub struct WeaponDamage {
     base: i32,
     demon: i32,
     dragon: i32,
+    elements: [(u8, u8); 2],
+    drains: i16,
+    explosive: bool,
+    force: bool,
 }
 
 impl WeaponDamage {
@@ -67,12 +74,99 @@ impl WeaponDamage {
     // Might and Heroism. 0x47eb40 uses the same special bonuses for bows.
     fn add_weapon(&mut self, amount: i32, id: u16, special: u32) {
         self.base = self.base.saturating_add(amount);
+        self.explosive |= special == 3 || id == 405;
+        self.drains += i16::from(matches!(special, 16 | 41) || id == 400);
+        // VI 0x430fba..0x431287. The elemental addend bypasses resistance,
+        // even on physical immunity (MM6R I10 intentionally changes this).
+        let range = match (id, special) {
+            (415 | 420, _) => (20, 20),
+            (416, _) => (30, 30),
+            (_, 4..=6) => {
+                let tier = special as u8 - 3;
+                (3 * tier, 4 * tier)
+            }
+            (_, 7..=9) => {
+                let tier = special as u8 - 6;
+                (2 * tier, 5 * tier)
+            }
+            (_, 10..=12) => {
+                let tier = special as u8 - 9;
+                (tier, 6 * tier)
+            }
+            (_, 13) => (5, 5),
+            (_, 14) => (8, 8),
+            (_, 15) => (12, 12),
+            (_, 46) => (10, 20),
+            _ => (0, 0),
+        };
+        let index = usize::from(self.elements[0].0 != 0);
+        self.elements[index] = range;
         if id == 402 || special == 39 {
             self.demon = self.demon.saturating_add(amount);
         }
         if id == 402 || special == 40 {
             self.dragon = self.dragon.saturating_add(amount);
         }
+    }
+
+    /// Separate the resisted hit from the unresisted addend. Only the former
+    /// contributes to drain, flinch and the attacker's hit reaction.
+    pub fn on_hit(
+        self,
+        enemy: Option<Combat>,
+        kind: Damage,
+        conditions: u32,
+        stone: bool,
+        mut roll: impl FnMut() -> u64,
+    ) -> (i16, i16) {
+        let physical = if stone {
+            0
+        } else {
+            let raw = self.against(enemy.map_or(0, |e| e.monster_id));
+            let amount = crate::save::rest::fatigue::outgoing_damage(conditions, raw);
+            enemy.map_or(amount, |e| e.resist(kind, amount, &mut roll))
+        };
+        (physical, self.elemental(roll))
+    }
+
+    fn elemental(self, mut roll: impl FnMut() -> u64) -> i16 {
+        self.elements
+            .into_iter()
+            .map(|(low, high)| {
+                i16::from(low)
+                    + if high == low {
+                        0
+                    } else {
+                        (roll() % u64::from(high - low + 1)) as i16
+                    }
+            })
+            .sum()
+    }
+
+    pub fn explodes(self) -> bool {
+        self.explosive
+    }
+
+    pub fn drain(self, physical: i16, remaining_hp: i16) -> i16 {
+        if remaining_hp > 0 {
+            self.drains * (physical / 5)
+        } else {
+            0
+        }
+    }
+
+    /// VI 0x43137b..0x431419. A resisted Force hit still gives the ordinary push.
+    pub fn impulse(self, damage: i16, max_hp: i16, enemy: Option<Combat>, roll: impl FnOnce() -> u64) -> (i16, i16) {
+        let force = damage > 0 && self.force && enemy.is_none_or(|e| e.accepts_magic(roll()));
+        (Self::push(damage, max_hp, force), if force { 20 } else { 0 })
+    }
+
+    fn push(damage: i16, max_hp: i16, force: bool) -> i16 {
+        if damage <= 0 {
+            return 0;
+        }
+        let parts = 20 * i32::from(damage) / i32::from(max_hp.max(1));
+        if force { 500 } else { 50 * parts.min(10) as i16 }
     }
 
     pub fn against(self, monster_id: u16) -> i16 {
@@ -98,6 +192,42 @@ impl From<i16> for WeaponDamage {
 const SWINGS: [u32; 9] = [83, 81, 84, 85, 78, 80, 71, 83, 67];
 
 impl SaveCharacter {
+    /// 0x430ec2, 0x431531 and 0x422c56 test the Cursed condition.
+    pub fn curse_fails(mask: u32, roll: impl FnOnce() -> u64) -> bool {
+        mask & 1 != 0 && roll() % 100 < 50
+    }
+
+    /// MM6 0x429fab. Use the installed spell token except for two overrides.
+    pub fn wand_spell(&self, db: &ItemsTable) -> Option<usize> {
+        let item = self.inspect_item(Location::Worn(Slot::MainHand))?;
+        let info = db.get(item.id)?;
+        if item.broken() || item.charges() == 0 || !info.equip_stat.eq_ignore_ascii_case("weaponw") {
+            return None;
+        }
+        let spell = match item.id {
+            153 => 86,
+            154 => 90,
+            _ => info.mod1.strip_prefix(['S', 's'])?.parse().ok()?,
+        };
+        (1..=99).contains(&spell).then_some(spell)
+    }
+
+    /// Return the removed item ID only when the last charge was spent.
+    pub fn spend_charge(&mut self, db: &ItemsTable) -> Option<u16> {
+        self.wand_spell(db)?;
+        let slot = Slot::MainHand;
+        let item = self.inspect_item(Location::Worn(slot))?;
+        let at = ITEMS + self.link(slot)? * ITEM_SIZE;
+        let left = item.charges() - 1;
+        if left > 0 {
+            self.raw[at + 16..at + 20].copy_from_slice(&left.to_le_bytes());
+            return None;
+        }
+        self.raw[at..at + ITEM_SIZE].fill(0);
+        self.raw[slot.offset()..slot.offset() + 4].fill(0);
+        Some(item.id)
+    }
+
     /// An intact main-hand ancient weapon takes priority over an equipped bow.
     pub fn has_blaster(&self) -> bool {
         self.inspect_item(Location::Worn(Slot::MainHand))
@@ -226,6 +356,8 @@ impl SaveCharacter {
             return None;
         }
         if !ranged && !blaster {
+            // 0x43137b scans all worn slots for Force, only on melee.
+            damage.force = self.has_worn_special(24);
             damage.base = damage
                 .base
                 .saturating_add(growth.effect(self, 0))
@@ -459,5 +591,101 @@ fn weapon_and_shield_mastery_change_damage_and_defense() {
         c.raw[ITEMS + FLAGS] |= 2;
         assert_eq!(c.armor_class(db, growth, Default::default()), 0);
         assert_eq!(c.damage_range(db, growth, Default::default(), false), Some((1, 1)));
+    }
+}
+
+#[test]
+fn wands_use_installed_spell_numbers_and_clear_the_last_link() {
+    let db = ItemsTable::parse(
+        "a\nb\n135\tx\tTest\t0\tWeaponW\tx\ts4\n153\tx\tTest\t0\tWeaponW\tx\tS1\n154\tx\tTest\t0\tWeaponW\tx\tS2",
+    )
+    .unwrap();
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    c.raw[Slot::MainHand.offset()] = 1;
+    c.raw[ITEMS + 16] = 2;
+    for (id, spell) in [(135, 4), (153, 86), (154, 90)] {
+        c.raw[ITEMS] = id;
+        assert_eq!(c.wand_spell(&db), Some(spell));
+    }
+    c.raw[ITEMS + FLAGS] = 2;
+    assert_eq!(c.wand_spell(&db), None);
+    assert_eq!(c.spend_charge(&db), None);
+    c.raw[ITEMS + FLAGS] = 0;
+    assert_eq!(c.spend_charge(&db), None);
+    assert_eq!(c.wand_spell(&db), Some(90));
+    assert_eq!(c.spend_charge(&db), Some(154));
+    assert_eq!(c.equipped(Slot::MainHand), None);
+    assert_eq!(c.wand_spell(&db), None);
+}
+
+#[test]
+fn powers_roll_per_hand_and_only_drain_survivors() {
+    let mut hit = WeaponDamage::default();
+    hit.add_weapon(10, 1, 10);
+    hit.add_weapon(5, 400, 0);
+    assert_eq!(hit.elemental(|| 0), 1);
+    assert_eq!(hit.elemental(|| 5), 6);
+    assert_eq!(hit.drain(15, 1), 3);
+    assert_eq!(hit.drain(15, 0), 0);
+    assert_eq!(WeaponDamage::push(10, 100, false), 100);
+    assert_eq!(WeaponDamage::push(10, 100, true), 500);
+    assert_eq!(WeaponDamage::push(99, 100, false), 500);
+    assert_eq!(WeaponDamage::push(0, 100, true), 0);
+    for (id, special) in [(42, 3), (405, 0)] {
+        let mut shot = WeaponDamage::default();
+        shot.add_weapon(2, id, special);
+        assert!(shot.explodes());
+    }
+    assert!(!hit.explodes());
+}
+
+#[test]
+fn curse_half_open_boundary_preserves_healthy_random_stream() {
+    assert!(!SaveCharacter::curse_fails(2, || panic!("healthy")));
+    assert!(SaveCharacter::curse_fails(1, || 49));
+    assert!(!SaveCharacter::curse_fails(1, || 50));
+}
+
+#[test]
+#[ignore = "uses the installed MM6 monster resistances"]
+fn elemental_weapon_damage_bypasses_immunity_and_stone() {
+    let a = crate::assets::test_lod().expect("installed MM6 required");
+    let immune = a.data().monsters.get("Beholder", 1).unwrap().combat();
+    assert_eq!(immune.resist(Damage::Cold, 3, || 0), 0);
+    let force = WeaponDamage {
+        force: true,
+        ..Default::default()
+    };
+    assert_eq!(force.impulse(10, 100, Some(immune), || 0), (100, 0));
+    assert_eq!(force.impulse(10, 100, Some(Combat::default()), || 0), (500, 20));
+    let mut weapon = WeaponDamage::default();
+    weapon.add_weapon(10, 1, 4);
+    for enemy in [None, Some(immune)] {
+        assert_eq!(weapon.on_hit(enemy, Damage::Physical, 0, false, || 0).1, 3);
+        assert_eq!(weapon.on_hit(enemy, Damage::Physical, 0, true, || 0), (0, 3));
+        assert_eq!(
+            WeaponDamage::from(10).on_hit(enemy, Damage::Physical, 0, true, || 0),
+            (0, 0)
+        );
+    }
+}
+
+#[test]
+#[ignore = "uses the installed MM6 wand definitions"]
+fn all_installed_wands_prepare_without_mana_or_learned_spells() {
+    let a = crate::assets::test_lod().expect("installed MM6 required");
+    let db = a.data().items_table.as_ref().unwrap();
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    c.raw[Slot::MainHand.offset()] = 1;
+    c.raw[ITEMS + 16] = 1;
+    for id in 135..=159 {
+        c.raw[ITEMS] = id;
+        let spell = c.wand_spell(db).unwrap_or_else(|| panic!("wand {id}"));
+        let cast = a.data().casting.prepare_wand(spell).unwrap();
+        assert_eq!(cast.cost, 0);
+        assert!(
+            cast.recovery > 0 && cast.effect.is_some_and(|e| !e.needs_portrait()),
+            "wand {id}, spell {spell}"
+        );
     }
 }
