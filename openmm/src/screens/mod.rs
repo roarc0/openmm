@@ -17,6 +17,7 @@ mod loader;
 mod options;
 mod portrait_meters;
 mod portrait_status;
+mod prologue;
 pub(crate) mod property_source;
 mod reference;
 mod reveal;

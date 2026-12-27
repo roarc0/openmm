@@ -100,7 +100,12 @@ pub(super) fn spawn_image_element(
 
     let default_tex = img.texture_for_state("default").unwrap_or("").to_string();
     let is_dynamic = default_tex.contains('$');
-    let default_handle = if !default_tex.is_empty() && !is_dynamic {
+    let default_handle = if img.bindings.get("source").is_some_and(|s| s == "prologue") {
+        let name = default_tex.strip_prefix("icons/").unwrap_or(&default_tex);
+        ui_assets.get_or_load_transformed(name, &format!("{name}@prologue"), game_assets, images, cfg, |canvas| {
+            super::prologue::compose(game_assets, canvas)
+        })
+    } else if !default_tex.is_empty() && !is_dynamic {
         load_texture_with_transparency(
             &default_tex,
             &img.transparent_color,
@@ -334,6 +339,12 @@ pub(super) fn spawn_image_element(
                 }
 
                 match binding {
+                    Some("prologue") => {
+                        inner.insert(super::prologue::Prologue {
+                            height: h,
+                            elapsed: default(),
+                        });
+                    }
                     Some("compass") => {
                         inner.insert(CompassBinding);
                     }

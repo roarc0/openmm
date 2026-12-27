@@ -23,6 +23,16 @@
             bindings: {},
         )),
         Image((
+            id: "prologue",
+            position: (64.0, 104.0),
+            size: (512.0, 900.0),
+            crop_w: 512.0,
+            crop_h: 320.0,
+            z: 2,
+            states: {"default": (texture: "icons/Seg_scrl.pcx")},
+            bindings: {"source": "prologue"},
+        )),
+        Image((
             id: "create_party",
             position: (74.0, 434.0),
             size: (218.0, 40.0),
