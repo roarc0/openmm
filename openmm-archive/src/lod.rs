@@ -5,7 +5,6 @@ use std::{borrow::Cow, collections::HashMap, error::Error, path::Path};
 
 mod write;
 pub use write::LodWriter;
-pub(crate) use write::publish;
 #[cfg(test)]
 mod tests;
 
@@ -62,7 +61,7 @@ fn text(field: &[u8]) -> Result<&str, std::str::Utf8Error> {
     std::str::from_utf8(&field[..field.iter().position(|&b| b == 0).unwrap_or(field.len())])
 }
 
-pub(crate) fn key(name: &str) -> Cow<'_, str> {
+fn key(name: &str) -> Cow<'_, str> {
     if name.is_ascii() && !name.bytes().any(|b| b.is_ascii_uppercase()) {
         Cow::Borrowed(name)
     } else {

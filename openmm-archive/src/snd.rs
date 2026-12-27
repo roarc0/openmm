@@ -8,7 +8,7 @@ use std::{
 
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 
-use crate::assets::provider::archive::{Archive, ArchiveEntry};
+use crate::{Archive, ArchiveEntry};
 
 pub fn try_read_string(data: &[u8]) -> Option<String> {
     let len = data.iter().position(|&x| x == 0).unwrap_or(data.len());
@@ -324,7 +324,7 @@ impl SndWriter {
 #[cfg(test)]
 mod tests {
     use super::{SndArchive, SndWriter};
-    use crate::assets::provider::archive::Archive;
+    use crate::Archive;
 
     /// Tiny valid PCM WAV (silence) for round-trip tests.
     fn tiny_pcm_wav() -> Vec<u8> {

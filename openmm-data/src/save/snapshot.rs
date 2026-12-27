@@ -1,8 +1,7 @@
 //! Build a complete slot in memory, then publish a validated file without
 //! ever opening the input archive or an existing destination for writing.
 use super::{SaveFile, SaveHeader, SaveParty, npc::SavedNpc};
-use crate::assets::provider::archive::lod::publish;
-use std::{error::Error, io::Write, path::Path};
+use std::{error::Error, path::Path};
 
 type NativeChunks = Vec<(&'static str, Vec<u8>)>;
 
@@ -71,21 +70,15 @@ impl SaveFile {
     }
 
     pub(super) fn publish_borrowed(self, dest: &Path, updates: &[(&str, &[u8])]) -> Result<(), Box<dyn Error>> {
-        let bytes = self.lod.into_patched(updates)?;
-        publish(
-            dest,
-            false,
-            |tmp| {
-                let check = Self::open(tmp)?;
-                for &(name, expected) in updates {
-                    if check.lod.member(name) != Some(expected) {
-                        return Err(format!("save verification failed for {name}").into());
-                    }
+        self.lod.export_verified(dest, updates, |tmp| {
+            let check = Self::open(tmp)?;
+            for &(name, expected) in updates {
+                if check.lod.member(name) != Some(expected) {
+                    return Err(format!("save verification failed for {name}").into());
                 }
-                Ok(())
-            },
-            |w| Ok(w.write_all(&bytes)?),
-        )
+            }
+            Ok(())
+        })
     }
 }
 

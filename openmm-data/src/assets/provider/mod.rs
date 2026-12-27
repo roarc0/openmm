@@ -4,7 +4,9 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub mod archive;
+pub use openmm_archive as archive;
+#[cfg(test)]
+mod archive_tests;
 
 pub use self::archive::lod::{LodArchive, Version};
 pub use self::archive::smk::SmkArchive;
@@ -457,7 +459,7 @@ impl Assets {
     }
 
     pub fn get_lod(&self, name: &str) -> Option<&LodArchive> {
-        self.lods.get(archive::lod::key(name).as_ref())
+        self.lods.get(name).or_else(|| self.lods.get(&name.to_lowercase()))
     }
 
     /// Retrieve an already-opened SND archive by stem name (e.g. `"audio"` for `Audio.snd`).

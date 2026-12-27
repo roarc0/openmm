@@ -1,6 +1,10 @@
-# openmm-data crate structure
+# Native archives and game data
 
-The library handles MM6 game data and single-directory MM6–8 LOD containers without Bevy.
+`openmm-archive` owns single-directory LOD containers, sound archives, video
+indexes and bounded zlib decoding. `openmm-data` re-exports the existing API
+and interprets game-specific content such as MM6 maps, sprites, compressed
+member headers and save structures. Both libraries work independently of Bevy.
+The engine continues to open the installed archives directly.
 
 ## Reading and writing archives
 
@@ -11,6 +15,21 @@ Use `Assets::asset_bytes` for routed lookups and `Archive::get_file` for an owne
 Raw members include compression headers. `SaveFile::chunk` borrows uncompressed
 bytes and owns decoded data. Use `LodData::pack_like(original)` after editing a
 decoded MM6 member to retain its size convention and opaque 48-byte header fields.
+
+For editor tools, export a copy of the original container to a **new path**.
+Supply raw bytes including any required member header. No conversion or
+intermediate asset database is required.
+
+```rust
+use openmm_archive::LodArchive;
+use std::path::Path;
+
+fn export(source: &Path, output: &Path, member: &str, bytes: &[u8])
+    -> Result<(), Box<dyn std::error::Error>>
+{
+    LodArchive::open(source)?.export(output, &[(member, bytes)])
+}
+```
 
 For a new archive, use `LodWriter::new(Version::MM6).with_root("chapter")`,
 `add_file` and `save_new` or `into_bytes`. New names take 1–15 UTF-8 bytes and
@@ -61,7 +80,10 @@ Installed-data tests return early when the installation is absent, including
 when explicitly enabled with `--include-ignored`. Rust reports those early
 returns as passing tests. Missing data therefore provides no compatibility evidence.
 
-Run `cargo test -p openmm-data --lib` without game files. Optional archive
+Run `cargo test -p openmm-archive -p openmm-data --lib` without game files.
+To measure raw lookup time, run
+`cargo run --release -p openmm-archive --example lod_reads -- /path/to/SPRITES.LOD`.
+Optional archive
 checks use `OPENMM_PATH_MM6`, `OPENMM_PATH_MM7` and `OPENMM_PATH_MM8`.
 Run `cargo run -p openmm-data --example lod_roundtrip -- /path/to/Data`
 to rebuild each archive in memory and compare every member by ordinal.
@@ -69,7 +91,7 @@ Fresh archives regenerate directory metadata. Use patching for preservation.
 
 ## Top-level modules
 
-- `assets/provider/archive/lod.rs` — shared LOD index and writer
+- `openmm-archive/src/lod.rs` — shared LOD index and writer
 - `lod_data.rs` — raw LOD entry data helpers
 - `odm.rs` — Outdoor map parser (heightmap, tiles, models, billboards, spawn points), `mm6_to_bevy()` coordinate helper
 - `blv.rs` — Indoor map parser (BLV): vertices, faces, sectors, BSP nodes, lights, decorations, doors

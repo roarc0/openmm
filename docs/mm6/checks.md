@@ -692,7 +692,7 @@ for 9,188 raw members across SPRITES (4,314), BITMAPS (1,958), icons (2,703),
 Games (134) and new (79). Compare names and bytes by ordinal because new.lod
 contains a duplicate. Counts apply to this installation.
 
-Run `cargo test -p openmm-data --lib -- archive::lod save::snapshot` for
+Run `cargo test -p openmm-archive -p openmm-data --lib -- lod:: archive_tests save::snapshot` for
 directory offsets, truncated records, shared payloads, duplicate names,
 opaque metadata, save time, trailing bytes and destination protection.
 These checks cover OpenMM readback. Original-executable reload remains open.

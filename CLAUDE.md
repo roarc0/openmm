@@ -24,9 +24,10 @@ Uses mold linker for fast linking (`.cargo/config.toml`). Install: `pacman -S mo
 
 ## Architecture
 
-Cargo workspace with two crates:
+The Cargo workspace contains three crates.
 
-- **`openmm-data`** — Library for reading MM6 data formats: LOD archives, ODM (outdoor maps), BSP models, tile tables, palettes, sprites/billboards, images. we should not include openmm here.
+- **`openmm-archive`** — Native LOD, SND and VID archive access and shared compression
+- **`openmm-data`** — Game-specific maps, models, tables, palettes, images and saves, independent of the engine
 - **`openmm`** — Bevy 0.20 game engine application
   - `game/map/` — indoor (BLV), outdoor (ODM), collision, coords, spatial index
   - `game/state/` — WorldState, GameVariables, GameTime
@@ -69,7 +70,7 @@ When any doc is added, renamed, or removed in `docs/`, update the Documentation 
 
 ### Rule 3: No hardcoded magic numbers or inline data tables
 
-Never hardcode format-specific constants, range boundaries, enum mappings, or data tables inline in game code. All format knowledge belongs in the `openmm-data` crate as proper parsing functions that expose clean APIs. Game code should call a function (e.g., `dtile.tileset_for_tile(id)`) — never re-derive format logic with raw ranges or magic numbers. If the data comes from a binary file, the parser owns the logic.
+Never hardcode format-specific constants, range boundaries, enum mappings, or data tables inline in game code. Archive layouts belong in `openmm-archive`. Game-specific format knowledge belongs in `openmm-data`. Both expose parsing functions to callers. Game code should call a function (e.g., `dtile.tileset_for_tile(id)`) — never re-derive format logic with raw ranges or magic numbers. If the data comes from a binary file, the parser owns the logic.
 
 Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validates the action and reports the outcome. Keep variable sounds driven by the original game tables.
 

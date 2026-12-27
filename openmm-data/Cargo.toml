@@ -5,6 +5,7 @@ edition.workspace = true
 authors.workspace = true
 
 [dependencies]
+openmm-archive = { path = "../openmm-archive" }
 bitflags = { version = "2.13.2", features = ["serde"] }
 byteorder = "1.5.1"
 encoding_rs = "0.8.44"

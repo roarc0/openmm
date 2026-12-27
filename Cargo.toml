@@ -1,7 +1,7 @@
 [workspace]
 
 resolver = "2"
-members = ["openmm-data", "openmm"]
+members = ["openmm-archive", "openmm-data", "openmm"]
 
 [workspace.package]
 version = "0.0.2"

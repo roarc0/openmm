@@ -1,0 +1,14 @@
+[package]
+name = "openmm-archive"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Native Might and Magic archive readers and writers"
+
+[dependencies]
+byteorder = "1.5.1"
+flate2 = "1.1.11"
+log = "0.4.35"
+
+[lints]
+workspace = true

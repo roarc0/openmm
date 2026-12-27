@@ -124,6 +124,22 @@ impl LodWriter {
 }
 
 impl LodArchive {
+    /// Export edits to a new file without replacing an existing path.
+    pub fn export(self, path: impl AsRef<Path>, updates: &[(&str, &[u8])]) -> Result<(), Box<dyn Error>> {
+        self.export_verified(path, updates, |_| Ok(()))
+    }
+
+    /// Validate the staged file with a format-specific reader before making it visible.
+    pub fn export_verified(
+        self,
+        path: impl AsRef<Path>,
+        updates: &[(&str, &[u8])],
+        verify: impl FnOnce(&Path) -> Result<(), Box<dyn Error>>,
+    ) -> Result<(), Box<dyn Error>> {
+        let bytes = self.into_patched(updates)?;
+        publish(path.as_ref(), false, verify, |w| Ok(w.write_all(&bytes)?))
+    }
+
     /// Replace the first match or append a new member. The last update to a name wins.
     /// Consumes the source so fixed-size edits can reuse its allocation.
     pub fn into_patched(mut self, updates: &[(&str, &[u8])]) -> Result<Vec<u8>, Box<dyn Error>> {
@@ -197,7 +213,7 @@ impl LodArchive {
     }
 }
 
-pub(crate) fn publish(
+fn publish(
     path: &Path,
     replace: bool,
     verify: impl FnOnce(&Path) -> Result<(), Box<dyn Error>>,

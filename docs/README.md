@@ -43,6 +43,6 @@ Keep the game clock and authoritative rules in simulation. Send compact inputs s
 
 1. Pick one [status](status.md) row. Write the smallest observable pass condition and one failure case. Check the revision and other worktrees before relying on an implementation.
 2. Identify the edition, original source, fixture and expected outcome independently of the Rust implementation. Record uncertainty. Keep proprietary assets and personal saves out of Git.
-3. Reproduce a bug with a failing test. Put binary layouts and edition-specific tables in `openmm-data`. Keep rules callable by input, AI and events through the same simulation path. UI presents results.
+3. Reproduce a bug with a failing test. Put native archive layouts in `openmm-archive` and game-specific records and tables in `openmm-data`. Keep rules callable by input, AI and events through the same simulation path. UI presents results.
 4. Run the focused regression, then `just test` and `just lint`. Run the relevant installed-data tests explicitly. Compare against the original where the claim requires it. Record skips and mismatches.
 5. Update the mechanics page, check record and affected status row in the same change. Add a decision only for a durable choice. After integration, rerun affected checks against the merged revision. Reopen a row when contrary evidence appears.
