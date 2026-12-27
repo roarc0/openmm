@@ -104,3 +104,16 @@ Remaining bytes | Intrinsic bonuses, expression state, travel beacons and unknow
 5. **Leave.** Snapshot original actor slots and dynamically created actors, HP, AI, buffs, dead/looted state, items on ground, open chests, remaining traps, doors, changes to faces and lights, map variables, discovery, timestamps and refill counters. Update the old map before changing current map. Resolve pending projectiles and held items by original policy.
 6. **Save.** Take a consistent snapshot between actions. Patch a temporary slot, validate it by reopening, and replace the destination only on success. Preserve recoverable old data through an interrupted write. Keep manual, quick and automatic slots distinct. Implement overwrite confirmation, full disk, read-only path and invalid archive handling.
 7. **Prove interoperability.** Test original→OpenMM, unchanged load→save, single-field edits, full party changes, map round trip, quicksave, death, travel, reload after process exit, then OpenMM→original on copies. Compare unchanged bytes and semantic fields separately. No destructive tests on the user's original saves.
+
+## Generated treasure
+
+Windows VI b804fda03f56 rolls unrestricted level-six artifact candidates
+at 0x448a97, then uses ordinary equipment generation at 0x448b6d.
+A duplicate candidate falls back to normal treasure. The party can discover
+up to 13 random artifacts. Discovery bytes live at party.bin offset 0x15b.
+
+Chest slots and pending corpse rewards keep complete generated records,
+including charges and modifiers. Legacy pending item IDs remain readable.
+A scripted reward without storage reserves an artifact only on delivery.
+Cross-check with MM6R 590da7fb item generation. Live save interchange with
+an unclaimed reward remains to be checked.

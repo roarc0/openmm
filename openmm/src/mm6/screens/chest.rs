@@ -39,7 +39,9 @@ fn center(size: u32) -> i64 {
 fn original_chest_art_and_item_pixels() {
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let map = openmm_data::utils::MapName::try_from("d01.blv").unwrap();
-    let mut chest = Chest::load(assets.assets(), None, &map, 1, |_| 0).unwrap();
+    use openmm_data::save::party::{PARTY_BIN_SIZE, SaveParty};
+    let mut party = SaveParty::parse(&[0; PARTY_BIN_SIZE]);
+    let mut chest = Chest::load(assets.assets(), &mut party, None, &map, 1, |_| 0).unwrap();
     let item = chest.items().next().unwrap();
     for picture in 0..8 {
         chest.picture = picture;

@@ -939,7 +939,7 @@ fn shop_repairs_then_identifies_loot_once_per_quote() {
     let mut app = service_app();
     let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
     let assets = app.world().resource::<GameAssets>().assets();
-    assert!(c.receive_loot(assets, 2));
+    assert!(c.receive_loot(assets, openmm_data::save::inventory::rewards::LootItem::Fixed(2)));
     let item = c.pack_item(0).unwrap();
     assert!(!item.identified());
     // Use a covered cell below the anchor for both quotes and purchases.

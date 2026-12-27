@@ -173,7 +173,8 @@ fn check_body_search(button: Option<GamepadButton>, family: &str, variant: u8) {
     let mut entity = app.world_mut().entity_mut(body);
     let position = entity.get::<Transform>().unwrap().translation;
     entity.insert((Visibility::default(), GlobalTransform::from_translation(position)));
-    entity.get_mut::<Actor>().unwrap().pending_loot = Some((301, false));
+    entity.get_mut::<Actor>().unwrap().pending_loot =
+        Some((openmm_data::save::inventory::rewards::LootItem::Fixed(301), false));
     assert!(entity.contains::<ActorDead>());
     let mut sheet = entity.get_mut::<SpriteSheet>().unwrap();
     let (w, h) = sheet.state_dimensions[3];

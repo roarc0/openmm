@@ -1,11 +1,11 @@
 //! EVT quest items and random treasure. The map scripts select either a fixed ID
 //! or one category and one RNDITEMS treasure level.
-use super::{FLAGS, ITEM_SIZE, SaveCharacter, Stock};
+use super::{FLAGS, ITEM_SIZE, SaveCharacter, Stock, equipment::Failure};
 use crate::{Assets, assets::items::ItemInfo};
 #[test]
 #[ignore = "uses the installed item pictures and treasure tables"]
 fn reward_roundtrip_and_random_category() {
-    let Some(a) = crate::test_lod() else { return };
+    let a = crate::test_lod().expect("installed MM6 archives");
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
     assert!(c.receive_item(&a, 475));
     let mut saved = SaveCharacter::parse(&c.to_bytes());
@@ -23,17 +23,39 @@ fn reward_roundtrip_and_random_category() {
         "Sword"
     );
 }
+/// Older OpenMM checkpoints store only an ID on an uncollected corpse.
+/// Retain that shape for fixed drops. Generated drops include all modifiers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum LootItem {
+    Fixed(u16),
+    Generated([u8; ITEM_SIZE]),
+}
+
+impl LootItem {
+    pub fn id(self) -> u16 {
+        match self {
+            Self::Fixed(id) => id,
+            Self::Generated(record) => super::number(&record).unwrap_or_default(),
+        }
+    }
+}
+
+fn plain(id: u16) -> [u8; ITEM_SIZE] {
+    let mut record = [0; ITEM_SIZE];
+    record[..2].copy_from_slice(&id.to_le_bytes());
+    record
+}
+
 impl SaveCharacter {
     pub fn receive_item(&mut self, a: &Assets, id: u16) -> bool {
-        self.receive(a, id, true)
+        let mut record = plain(id);
+        record[FLAGS] = 1;
+        self.receive_loot(a, LootItem::Generated(record))
     }
 
-    /// Random monster drops need appraisal unless their difficulty is zero.
-    pub fn receive_loot(&mut self, a: &Assets, id: u16) -> bool {
-        self.receive(a, id, false)
-    }
-
-    fn receive(&mut self, a: &Assets, id: u16, known: bool) -> bool {
+    pub fn receive_loot(&mut self, a: &Assets, item: LootItem) -> bool {
+        let id = item.id();
         if id == 0 {
             return false;
         }
@@ -43,11 +65,91 @@ impl SaveCharacter {
         let Some(icon) = a.lod().item_icon(&info.pic_file) else {
             return false;
         };
-        let mut record = [0; ITEM_SIZE];
-        record[..2].copy_from_slice(&id.to_le_bytes());
-        record[FLAGS] = u8::from(known || info.id_rep_st == 0);
+        let record = match item {
+            LootItem::Fixed(id) => {
+                let mut record = plain(id);
+                record[FLAGS] = u8::from(info.id_rep_st == 0);
+                record
+            }
+            LootItem::Generated(record) => record,
+        };
         self.insert_item(&record, Stock::footprint(icon.width(), icon.height()))
             .is_some()
+    }
+}
+
+/// MM6.exe 0x448b40–0x448d26 builds the same record for merchants and
+/// unrestricted treasure. Shops always identify their stock.
+pub(super) fn generate(
+    a: &Assets,
+    id: u16,
+    level: u8,
+    roll: &mut impl FnMut(usize) -> usize,
+) -> Option<[u8; ITEM_SIZE]> {
+    let info = a.data().items_table.as_ref()?.get(id)?;
+    let mut record = plain(id);
+    record[FLAGS] = u8::from(info.id_rep_st == 0);
+    if info.equip_stat.eq_ignore_ascii_case("WeaponW") {
+        let charges = info.mod2.checked_add(roll(6) as i32)?;
+        record[16..20].copy_from_slice(&charges.to_le_bytes());
+    } else if level > 1 && id <= 134 {
+        super::magic::roll_treasure_bonus(&mut record, a, info, level, roll)?;
+    }
+    Some(record)
+}
+
+// One byte per artifact in party.bin, beginning at Party + 0x15B.
+const FOUND: std::ops::Range<usize> = 0x15b..0x15b + 30;
+
+impl super::SaveParty {
+    /// 0x448a97–0x448af7: roll a single candidate. Duplicates fall through
+    /// to regular treasure even when other artifacts are still available.
+    fn artifact(&mut self, level: u8, kind: u8, roll: &mut impl FnMut(usize) -> usize) -> Option<u16> {
+        if level != 6 || kind != 0 {
+            return None;
+        }
+        let history = &mut self.raw[FOUND];
+        let slot = roll(history.len());
+        if roll(100) >= 5 || history[slot] != 0 || history.iter().filter(|&&v| v != 0).count() >= 13 {
+            return None;
+        }
+        history[slot] = 1;
+        Some(400 + slot as u16)
+    }
+
+    /// The chest or corpse owns the roll immediately, even if all packs are full.
+    pub(crate) fn roll_treasure(
+        &mut self,
+        a: &Assets,
+        level: u8,
+        kind: u8,
+        roll: &mut impl FnMut(usize) -> usize,
+    ) -> Option<[u8; ITEM_SIZE]> {
+        if let Some(id) = self.artifact(level, kind, roll) {
+            return Some(plain(id));
+        }
+        let id = treasure(a, level, kind, &mut *roll)?;
+        generate(a, id, level, roll)
+    }
+
+    /// A scripted reward has no backing container. Only reserve a discovery
+    /// if there is actually room to accept the reward.
+    pub fn give_treasure(
+        &mut self,
+        a: &Assets,
+        first: usize,
+        level: u8,
+        kind: u8,
+        mut roll: impl FnMut(usize) -> usize,
+    ) -> Result<u16, Failure> {
+        let history: [u8; 30] = self.raw[FOUND].try_into().unwrap();
+        let item = LootItem::Generated(self.roll_treasure(a, level, kind, &mut roll).ok_or(Failure::Invalid)?);
+        let len = self.characters.len();
+        if (0..len).any(|i| self.characters[(first + i) % len].receive_loot(a, item)) {
+            return Ok(item.id());
+        }
+        self.raw[FOUND].copy_from_slice(&history);
+        Err(Failure::Occupied)
     }
 }
 /// Jump table 0x44882b switches between equipment class and skill group.
@@ -114,5 +216,61 @@ impl super::SaveParty {
                 _ => 0,
             })
             .sum()
+    }
+}
+
+#[test]
+fn random_artifacts_use_native_history_and_respect_the_cap() {
+    let mut party = super::SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+    assert_eq!(party.artifact(5, 0, &mut |_| panic!()), None);
+    assert_eq!(party.artifact(6, 40, &mut |_| panic!()), None);
+    assert_eq!(party.artifact(6, 0, &mut |_| 5), None);
+    for slot in 0..13 {
+        let mut roll = |n| if n == 30 { slot } else { 4 };
+        assert_eq!(party.artifact(6, 0, &mut roll), Some(400 + slot as u16));
+        party = super::SaveParty::parse(&party.to_bytes());
+        assert_eq!(party.to_bytes()[0x15b + slot], 1);
+        assert_eq!(party.artifact(6, 0, &mut roll), None);
+    }
+    assert_eq!(party.artifact(6, 0, &mut |n| if n == 30 { 29 } else { 0 }), None);
+    party.start_campaign();
+    assert_eq!(party.artifact(6, 0, &mut |n| if n == 30 { 29 } else { 0 }), Some(429));
+}
+
+#[test]
+#[ignore = "uses the installed treasure and item tables"]
+fn scripted_artifact_waits_for_inventory_space() {
+    let a = crate::test_lod().expect("installed MM6 archives");
+    let mut party = super::SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+    let empty = party.characters[2].clone();
+    for c in &mut party.characters {
+        c.raw[super::GRID..super::GRID + super::COLS * super::ROWS * 4].fill(1);
+    }
+    assert_eq!(party.give_treasure(&a, 1, 6, 0, |_| 0), Err(Failure::Occupied));
+    assert_eq!(party.raw[FOUND.start], 0);
+    party.characters[2] = empty;
+    assert_eq!(party.give_treasure(&a, 1, 6, 0, |_| 0), Ok(400));
+    assert_eq!(party.raw[FOUND.start], 1);
+    assert_eq!(party.characters[2].pack_item(0).unwrap().id, 400);
+}
+
+#[test]
+#[ignore = "uses the installed treasure and item tables"]
+fn every_weighted_equipment_type_survives_bonus_rolls() {
+    let a = crate::test_lod().expect("installed MM6 archives");
+    let db = a.data().items_table.as_ref().unwrap();
+    for level in 1..=6 {
+        let mut seen = std::collections::BTreeSet::new();
+        for (id, _) in a.lod().item_weights(level).unwrap() {
+            let item = db.get(id).unwrap();
+            if !seen.insert(&item.equip_stat) {
+                continue;
+            }
+            for draw in [0, 20, 50, 70, 90, 99] {
+                let record = generate(&a, id, level, &mut |n| draw % n)
+                    .unwrap_or_else(|| panic!("missing item {id}, tier {level}, roll {draw}"));
+                assert_eq!(super::number(&record), Some(id));
+            }
+        }
     }
 }

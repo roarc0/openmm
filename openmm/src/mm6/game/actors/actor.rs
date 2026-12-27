@@ -28,7 +28,7 @@ pub struct Actor {
     pub(super) route: super::ai::Route,
     pub(crate) decision_delay: f32,
     pub(crate) winding: Option<openmm_data::assets::monsters::combat::Choice>,
-    pub(crate) pending_loot: Option<(u16, bool)>,
+    pub(crate) pending_loot: Option<(openmm_data::save::inventory::rewards::LootItem, bool)>,
     pub(crate) credited: bool,
     pub name: String,
     pub hp: i16,

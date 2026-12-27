@@ -9,7 +9,7 @@ use crate::{
 #[test]
 #[ignore = "installed MM6 shop tables"]
 fn refill_is_atomic_persistent_and_independent() {
-    let Some(a) = crate::test_lod() else { return };
+    let a = crate::test_lod().expect("installed MM6 archives");
     let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
     let mut extra = 0;
     let day = MINS_PER_DAY * TICKS_PER_MINUTE;
@@ -122,7 +122,6 @@ impl SaveParty {
 }
 
 fn generate(a: &Assets, rule: &Generator, roll: &mut impl FnMut(usize) -> usize) -> Option<[u8; ITEM_SIZE]> {
-    let mut record = [0; ITEM_SIZE];
     let (id, level) = match *rule {
         Generator::Books { first, schools, count } => {
             let school = first + if schools > 1 { roll(schools) } else { 0 };
@@ -140,14 +139,7 @@ fn generate(a: &Assets, rule: &Generator, roll: &mut impl FnMut(usize) -> usize)
             id => (id, 0),
         },
     };
-    let info = a.data().items_table.as_ref()?.get(id)?;
-    record[..2].copy_from_slice(&id.to_le_bytes());
+    let mut record = super::rewards::generate(a, id, level, roll)?;
     record[FLAGS] = 1;
-    if info.equip_stat.eq_ignore_ascii_case("WeaponW") {
-        let charges = info.mod2.checked_add(roll(6) as i32)?;
-        record[16..20].copy_from_slice(&charges.to_le_bytes());
-    } else if level > 1 && id <= 134 {
-        super::magic::roll_treasure_bonus(&mut record, a, info, level, roll)?;
-    }
     Some(record)
 }
