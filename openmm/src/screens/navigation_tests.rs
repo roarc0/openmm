@@ -458,7 +458,8 @@ fn game_options_offer_save_load_and_confirm_destructive_choices() {
     assert_eq!(save.keys["Enter"], ["SaveGame()"]);
     for i in 0..7 {
         let row = save.elements.iter().find(|e| e.id() == format!("slot_{i}")).unwrap();
-        assert_eq!(row.on_click(), [format!(r#"SelectSave("{i}")"#)]);
+        let hit = save.elements.iter().find(|e| e.id() == format!("select_{i}")).unwrap();
+        assert_eq!(hit.on_click(), [format!(r#"SelectSave("{i}")"#)]);
         assert_eq!(row.as_text().unwrap().color, format!("$saveslot[{i}].color"));
     }
 }

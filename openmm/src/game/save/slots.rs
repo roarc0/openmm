@@ -149,12 +149,10 @@ impl SaveManager {
             } else {
                 name
             }
+        } else if let Some(editor) = &self.editor {
+            editor.empty.clone()
         } else {
-            if self.editor.is_some() {
-                "Empty".to_string()
-            } else {
-                String::new()
-            }
+            String::new()
         }
     }
 
@@ -174,6 +172,9 @@ impl SaveManager {
         if self.editor.is_some() {
             if self.absolute_selected != Some(index) {
                 self.reset_edit();
+            } else {
+                // In the original picker a second click edits the existing name.
+                self.begin_edit(true);
             }
             self.absolute_selected = Some(index);
             return false;
@@ -210,7 +211,11 @@ impl PropertySource for SaveSlotSource {
             } else {
                 String::new()
             }),
-            "preview" => self.selected_preview.clone(),
+            "preview" => Some(
+                self.selected_preview
+                    .clone()
+                    .unwrap_or_else(|| "saveslot:preview:".into()),
+            ),
             "location" => Some(self.selected_location.clone()),
             "time" => Some(self.selected_time.0.clone()),
             "date" => Some(self.selected_time.1.clone()),
@@ -336,11 +341,22 @@ fn double_click_is_timed_and_preserves_the_discovered_path() {
 // MM6.exe 0x44e247–0x44e2b7 scans save000 through save039.
 const SLOT_COUNT: usize = 40;
 
-#[derive(Default)]
 struct Editor {
-    entries: Vec<Option<usize>>,
+    entries: [Option<usize>; SLOT_COUNT],
+    empty: String,
     draft: Option<String>,
     confirming: bool,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self {
+            entries: [None; SLOT_COUNT],
+            empty: "Empty".into(),
+            draft: None,
+            confirming: false,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -357,12 +373,12 @@ impl Destination {
 }
 
 impl SaveManager {
-    pub(crate) fn begin_save(&mut self) {
+    pub(crate) fn begin_save(&mut self, text: &openmm_data::global_text::GlobalText) {
         self.refresh();
-        let mut editor = Editor {
-            entries: vec![None; SLOT_COUNT],
-            ..default()
-        };
+        let mut editor = Editor::default();
+        if let Some(empty) = text.get(openmm_data::global_text::Label::EmptyBeacon) {
+            editor.empty = empty.into();
+        }
         for (index, save) in self.saves.iter().enumerate() {
             let slot = save.slot.to_ascii_lowercase();
             let local = slot.strip_prefix("openmm-slot-");
@@ -398,6 +414,18 @@ impl SaveManager {
         }
     }
 
+    pub(crate) fn move_selection(&mut self, delta: isize) {
+        let Some(last) = self.count().checked_sub(1) else {
+            return;
+        };
+        let next = self
+            .absolute_selected
+            .map_or(self.offset, |i| i.saturating_add_signed(delta).min(last));
+        self.offset = self.offset.clamp((next + 1).saturating_sub(VISIBLE_SLOTS), next);
+        self.select(next - self.offset, 0.);
+        self.last_click = None;
+    }
+
     fn reset_edit(&mut self) {
         if let Some(editor) = &mut self.editor {
             editor.draft = None;
@@ -405,24 +433,31 @@ impl SaveManager {
         }
     }
 
-    fn edit(&mut self, text: Option<&str>) {
-        let Some(index) = self.absolute_selected else { return };
-        let existing = self
-            .file_index(index)
-            .map(|i| self.headers[i].save_name.clone())
-            .unwrap_or_default();
-        let Some(editor) = &mut self.editor else { return };
+    fn begin_edit(&mut self, repeated_click: bool) -> Option<&mut String> {
+        let index = self.absolute_selected?;
+        let source = self.file_index(index);
+        let editor = self.editor.as_mut()?;
         editor.confirming = false;
+        Some(editor.draft.get_or_insert_with(|| match source {
+            Some(i) => self.headers[i].save_name.clone(),
+            // The original copies the displayed Empty label into the text field.
+            None if repeated_click => editor.empty.clone(),
+            None => String::new(),
+        }))
+    }
+
+    fn edit(&mut self, text: Option<&str>) {
         if let Some(text) = text {
-            // The first printable key replaces the selected slot name.
+            // Enter often contributes a carriage return as well as a key event.
+            // That text must not disarm an outstanding overwrite confirmation.
             for c in text.chars().filter(|c| !c.is_control()) {
-                let draft = editor.draft.get_or_insert_default();
+                let Some(draft) = self.begin_edit(false) else { return };
                 if draft.chars().count() < 19 {
                     draft.push(c);
                 }
             }
-        } else {
-            editor.draft.get_or_insert(existing).pop();
+        } else if let Some(draft) = self.begin_edit(false) {
+            draft.pop();
         }
     }
 
@@ -476,6 +511,11 @@ fn named_slots_edit_scroll_and_never_treat_double_click_as_load() {
     };
     assert!(!slots.select(0, 1.));
     assert!(!slots.select(0, 1.1));
+    slots.edit(Some("t"));
+    assert_eq!(slots.get_slot_text(0), "Emptyt_");
+    for _ in 0..6 {
+        slots.edit(None);
+    }
     slots.edit(Some("Road to Goblinwatch!"));
     assert_eq!(slots.get_slot_text(0), "Road to Goblinwatch_");
     slots.edit(None);
@@ -491,4 +531,50 @@ fn named_slots_edit_scroll_and_never_treat_double_click_as_load() {
     assert_eq!(destination.name, "Janice");
     assert_eq!(destination.stem(), "openmm-slot-039");
     assert!(!destination.overwrite);
+}
+
+#[test]
+fn save_confirmation_belongs_to_the_current_name_and_slot() {
+    let mut editor = Editor::default();
+    editor.entries[0] = Some(0);
+    let mut slots = SaveManager {
+        editor: Some(editor),
+        headers: vec![openmm_data::save::header::SaveHeader {
+            save_name: "Castle".into(),
+            ..default()
+        }],
+        absolute_selected: Some(0),
+        ..Default::default()
+    };
+    slots.select(0, 0.1);
+    assert_eq!(slots.get_slot_text(0), "Castle_");
+    slots.edit(Some("Tower"));
+    assert_eq!(slots.get_slot_text(0), "CastleTower_");
+    assert!(slots.confirm().is_none());
+    slots.move_selection(1);
+    slots.move_selection(-1);
+    assert!(slots.confirm().is_none());
+    slots.edit(Some("\r"));
+    let saved = slots.confirm().unwrap();
+    assert!(saved.overwrite);
+    assert_eq!(saved.name, "Castle");
+}
+
+#[test]
+fn save_keyboard_selection_tracks_the_seven_visible_rows() {
+    let mut slots = SaveManager {
+        editor: Some(Editor::default()),
+        absolute_selected: Some(0),
+        ..default()
+    };
+    slots.move_selection(-1);
+    assert_eq!(slots.absolute_selected, Some(0));
+    for _ in 0..50 {
+        slots.move_selection(1);
+    }
+    assert_eq!((slots.offset, slots.absolute_selected), (33, Some(39)));
+    for _ in 0..7 {
+        slots.move_selection(-1);
+    }
+    assert_eq!((slots.offset, slots.absolute_selected), (32, Some(32)));
 }

@@ -797,6 +797,7 @@ pub(super) fn process_pending_actions(
                                 &mut actions,
                             );
                         }
+                        params.ui_assets.invalidate_save_preview(&destination.stem());
                         commands.run_system_cached_with(crate::game::save::write::checkpoint, destination);
                     }
                 }
@@ -866,6 +867,7 @@ pub(super) fn process_pending_actions(
                         crate::game::save::try_load_save(&mut commands, path);
                     }
                 }
+                Action::MoveSaveSelection(delta) => params.save_manager.move_selection(delta),
                 Action::SaveScrollUp => {
                     params.save_manager.scroll_up();
                 }
@@ -1012,7 +1014,7 @@ pub(super) fn process_pending_actions(
                         if !in_game || params.layers.top_modal_id() != Some("ingame_menu_options") {
                             continue;
                         }
-                        params.save_manager.begin_save();
+                        params.save_manager.begin_save(&params.game_assets.data().text);
                     } else if id == "menu_load" {
                         params.save_manager.refresh();
                     }
