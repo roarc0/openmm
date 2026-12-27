@@ -221,6 +221,23 @@ fn checkpoint(w: &mut World, dir: &std::path::Path) -> std::path::PathBuf {
     write::write_checkpoint(dir, save, w.resource(), w.resource(), w.resource(), &transform, 0.).unwrap()
 }
 
+/// Only the opt-in paired route exports files. Use the actual archive writer
+/// without removing the live dungeon doors or running another game tick.
+fn export(w: &World, name: &str) {
+    let Some(root) = std::env::var_os("OPENMM_ROUTE_EXPORT") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(root);
+    let mut save = w.resource::<ActiveSave>().clone();
+    if let Some(doors) = w.get_resource::<BlvDoors>() {
+        save.record_doors(&w.resource::<CurrentMap>().0, doors);
+    }
+    let feet = Transform::from_translation(save.spawn_position).with_rotation(Quat::from_rotation_y(save.spawn_yaw));
+    let path = write::write_checkpoint(&dir, &save, w.resource(), w.resource(), w.resource(), &feet, 0.).unwrap();
+    std::fs::hard_link(&path, dir.join(format!("{name}.mm6"))).unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
 fn reload(mut w: World, copies: &mut Copies) -> World {
     let dir = std::env::temp_dir().join(format!(
         "openmm-goblinwatch-{}-{}",
@@ -305,11 +322,13 @@ pub(super) fn with_returned_party(continue_with: impl FnOnce(ActiveSave)) {
     save.finish_creation(&assets, true).unwrap();
     let mut w = start(save, assets);
     assert!(!owns(&w, 489));
+    export(&w, "new-sorpigal");
     let hall = walk::to_town(&mut w);
     assert_eq!(speak_at(&mut w, hall), 3);
     topic(&mut w, 3, 4);
     assert!(w.resource::<WorldState>().game_vars.has_qbit(83));
     assert!(owns(&w, 489));
+    export(&w, "janice-key");
     topic(&mut w, 4, 5);
     assert!(w.resource::<WorldState>().game_vars.has_qbit(83));
     assert_eq!(w.resource::<NpcProfile>().topics[0].0, 4);
@@ -321,6 +340,7 @@ pub(super) fn with_returned_party(continue_with: impl FnOnce(ActiveSave)) {
     assert!(!owns(&w, 489));
     assert!(w.resource::<WorldState>().game_vars.has_qbit(300));
     cross(&mut w, "d01.blv");
+    export(&w, "goblinwatch");
     inside::enter(&mut w);
     assert_eq!(w.resource::<WorldState>().game_vars.map_vars[0], 1);
     assert_eq!(pose(&w, 55), DoorState::Closing);
@@ -409,6 +429,7 @@ fn solve(mut w: World, copies: &mut Copies) -> World {
         assert_eq!(pose(&w, id), DoorState::Closed, "door {id}");
     }
     inside::loot_and_return(&mut w, keypad);
+    export(&w, "vault-code");
     assert!(owns(&w, 543));
     assert!(
         w.resource::<ActiveSave>().party.characters[1]
@@ -527,6 +548,7 @@ fn turn_in(mut w: World, rewarded: &std::path::Path) {
     let vars = &w.resource::<WorldState>().game_vars;
     assert_eq!(vars.gold, before.gold + 2000);
     assert_eq!(vars.reputation, before.reputation + 50);
+    export(&w, "janice-reward");
     assert_eq!(vars.npc_locations[&296], 0);
     assert_eq!(vars.npc_locations[&43], 486);
     assert!(!vars.has_qbit(83));
@@ -550,6 +572,7 @@ fn turn_in(mut w: World, rewarded: &std::path::Path) {
     assert!(w.resource::<WorldState>().game_vars.has_qbit(84));
     let stable = ironfist::outbound(&mut w);
     let outward = coach(&mut w, stable, "outd3.odm");
+    export(&w, "castle-ironfist");
     let temple = ironfist::to_temple(&mut w);
     local(&mut w, temple);
     cross(&mut w, "t1.blv");
