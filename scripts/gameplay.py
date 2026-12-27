@@ -6,7 +6,8 @@ import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+from mm6_fixtures import ROOT, installation, route_environment
+
 # Use unique test names so moving a test between Rust modules is harmless.
 ROUTES = {
     "campaign": [
@@ -125,9 +126,15 @@ def main():
     parser.add_argument("route", nargs="?", choices=["all", "goblinwatch", *ROUTES], default="all")
     parser.add_argument("--report", type=Path, help="Create a new JSON result file")
     args = parser.parse_args()
+    try:
+        root = installation(campaign=args.route in ("campaign", "all"))
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
+    env = route_environment()
+    env["OPENMM_PATH_MM6"] = str(root)
     binary = test_binary()
     cwd = ROOT / "openmm"
-    listing = subprocess.check_output([binary, "--list"], cwd=cwd, text=True)
+    listing = subprocess.check_output([binary, "--list"], cwd=cwd, text=True, env=env)
     names = [s.removesuffix(": test") for s in listing.splitlines() if s.endswith(": test")]
     results = []
     for group, cases in ROUTES.items():
@@ -145,7 +152,7 @@ def main():
                 try:
                     run = subprocess.run(
                         [binary, "--exact", matches[0], "--include-ignored", "--show-output"],
-                        cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                         text=True, errors="replace", timeout=120,
                     )
                     duels = [line.removeprefix("HIVE DUEL ") for line in run.stdout.splitlines()

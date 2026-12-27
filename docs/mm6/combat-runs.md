@@ -1,0 +1,42 @@
+# Combat and spell investigations
+
+[Queue](investigations.md) · [Combat evidence](checks.md#monster-decisions-and-initiative) · [Comparison procedure](validation.md)
+
+## Fight timeline
+
+**K8 and FIGHT-02.** Start with one visible D01 goblin, a ready party and a known door. Record the actor’s native slot, HP, feet, facing and attack state. Keep weapons, conditions, buffs, target and relative angle fixed. Use a disposable save for each branch. Repeat in real time and turn mode.
+
+1. Stand still and record acquisition, approach, start of windup, release, hit or miss, recovery and return strike. Keep portrait readiness separate from animation.
+2. Reload the same start. Break sight with the door before release, then after release. Step just inside and outside contact range. Record whether an attack begins, whether it connects and whether recovery is paid.
+3. Save during a windup where allowed. Reload, wait, count releases and record remaining recovery. Compare with uninterrupted playback. Use `native_spell_resumes_remaining_windup_and_releases_once` and `leaving_queued_impact_radius_before_release_avoids_the_blow` as local controls in [encounter tests](../../openmm/src/mm6/game/actors/encounter_tests.rs).
+4. Kill, search, leave and return. Check one XP payment, body state, actual loot and whether any queued attack lands after death.
+
+**K7.** Repeat with a crowd on both sides of the door. Track separate slots, target portraits and blocked paths. Use the [temperament thresholds](checks.md#monster-decisions-and-initiative) to test HP just below, equal and above each boundary. Hold distance fixed, then vary it. Record flight, pursuit and attack separately. For a multi-target attack log eligible portraits before the first hit and every affected member after it.
+
+## Temple exit
+
+**FIGHT-03.** Use `just route-diff live target/exit-01 --temple` under the [capture prerequisites](checks.md#paired-route-comparison). Inspect the spider-proof checkpoint’s encounter and combat fields. [The sampler](../../openmm/src/mm6/game/actors/trace.rs) logs nearby generated enemies, skipping placed actors. [The comparator](../../scripts/route_combat.py) allows up to eight party ticks of offset. Record the actual error. Recovery counters use 128 Hz units. Save clocks use 256 ticks per game minute.
+
+| First difference | Next controlled change |
+| --- | --- |
+| Actor count, slot or type before movement | Compare the exported roster and original re-save before reasoning about AI. |
+| Position or facing | Reduce to two pursuers on one floor. Then add a doorway, slope or second floor. |
+| Same feet, different action | Check imported windup, interruption, recovery and transition between real time and turns. |
+| Same action, different portrait | Compare eligible members, preferences, ordering and target changes during flight. |
+| Only damage differs | Record hit frequency, resistance and damage conditional on a hit over repeated runs. Keep each engine’s draws separate. |
+
+The [queued melee comparisons](checks.md#queued-melee-and-saved-actions) separate the decision to begin swinging from the impact check. Reuse SAVE-07, SAVE-08 and FIGHT-10 through FIGHT-12 for those narrow rules. The [historical samples](checks.md#temple-exit-combat) have different HP losses even at the same tick. Retain repetitions and compare the first divergent decision. A single similar damage total is weak evidence.
+
+## Spell effects
+
+**L7 and L8.** Start with the [effect inventory](spell-coverage.md), [casting handler](../../openmm/src/mm6/game/events/casting.rs) and [book audit](../../openmm-data/src/games/mm6/tables/spells/casting/audit.rs). For each spell record ID, mastery, effective skill, entry path, caster, target, map, conditions, SP, recovery, effect, expiry and reload. Flag unavailable combinations separately with the observed reason.
+
+| First cases | Positive observation | Adverse branch |
+| --- | --- | --- |
+| Flame Arrow and Fireball | Count launches, direct contacts, blast victims and SP debits from a learned book. | Aim into space, move a bystander into the lane and add cover. A dungeon trap has no player cost. |
+| Haste and Hour of Power | Record each recipient, actual attack delay and expiry before and after rest. | Include a weak member, recast with a different duration and reload near expiry. |
+| Static Charge, MAGIC-03 | Read Expert SP immediately before and after casting. [The table conflict](spells.md#air) predicts different results at one SP. | Use one and two SP with the same modifiers. Record displayed cost, refusal, actual debit and release. |
+| Destroy Undead, MAGIC-04 | Place an eligible enemy on a clear sight line with a closer living hostile. Swap distances. | Compare with each alone. Inspect target selection before charging. |
+| Cure, control and resurrection | Test a condition just inside the age limit or an eligible corpse. Inspect actual restored state. | Cross the exact limit, resist, cancel and repeat after reload. Check for duplicate XP or loot. |
+
+Extend a single row through purchase, learning, equipment change, cast, cure, rest and restart before scaling the matrix. Compare book, quick cast, scroll and NPC paths only where supported. Record refusal cost and cooldown even on failure. Keep the [other open comparisons](../todo.md#combat-comparisons) for shot timing, civilian selection, draw distance and body eligibility.

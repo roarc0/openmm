@@ -65,7 +65,7 @@ Keep this guide and AGENTS.md aligned. Update them when verified game behavior, 
 
 > **⚠️ CRITICAL: This section is mandatory, not aspirational.** Stale docs are worse than no docs — they actively mislead developers and AI agents into building on false assumptions. A recent audit found that 4 out of 6 feature docs had drifted so far from reality that they required complete rewrites. This happens when documentation updates are treated as optional. **They are not optional.**
 
-### Rule 0: Talk and think like a caveman less grammar, this helps speed and reduces token usage.
+### Rule 0: Give short, reproducible reports with the evidence needed to repeat a result.
 
 ### Rule 1: Every Behaviour Change Includes a Doc Update
 
@@ -81,11 +81,15 @@ Never hardcode format-specific constants, range boundaries, enum mappings, or da
 
 Keep edition rules, layouts and original constants in their game modules. Share mechanics and infrastructure when callers have the same behavior. Test affected editions when moving shared code.
 
-Classic targets original visuals, timing, input and gameplay. Modern may enhance immersion while preserving gameplay outcomes. Keep their evidence separate. For VI, use [the compatibility map](docs/mm6/coverage.md) and `just mm6-review`. Record code tests, executable findings and paired captures separately. Mark scripted steps, save readbacks and unverified cases explicitly.
+Classic targets original visuals, timing, input and gameplay. Modern may enhance immersion while preserving gameplay outcomes. Keep their evidence separate. For VI, use [the compatibility map](docs/mm6/coverage.md) and `just mm6-review ROOT --out NEW_DIRECTORY`. Record code tests, executable findings and paired captures separately. Mark scripted steps, save readbacks and unverified cases explicitly.
 
 Before suggesting VI work, run `just mm6-progress` and check the [delivery ledger](docs/mm6/progress.md). Track concrete gaps under stable case IDs, link a regression or original observation and distinguish missing behavior from missing evidence. Close the specific case when proven. Never infer game completion from a test count. Keep the [VI scorecard](docs/mm6/acceptance.md) scope fixed per version and validate new evidence with `just mm6-progress --log PATH`.
 
-For installed-data runs, set `OPENMM_PATH_MM6` to an absolute installation path and check the files each test needs. A passing test that returned early for missing data provides no evidence. See [the fixture example](openmm-data/src/games/mm6/tables/spells/casting/audit.rs).
+Choose one [investigation](docs/mm6/investigations.md) and state the player action, expected change and negative control. Check the current revision and open edits. Start with the first divergent input, tick or saved field. Preserve a minimal failing regression before changing a rule.
+
+For installed runs, set `OPENMM_PATH_MM6` to the absolute installation root. Run `just mm6-preflight` (add `--campaign` for movies) and verify test-specific fixtures. Early returns provide no evidence. Follow the [comparison procedure](docs/mm6/validation.md). Use `just mm6-save-diff ORIGINAL OPENMM` for selected party fields.
+
+Run `just dev-check` after changing investigation tools or ledgers. Report the case ID, revision, commands run, staged steps, first mismatch and remaining uncertainty. Keep private captures and saves outside Git. Recheck overlapping edits before committing.
 
 Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validates the action and reports the outcome. Keep variable sounds driven by the original game tables.
 
@@ -147,7 +151,7 @@ The test: if you can describe the new file in one sentence with a clear noun —
 
 ### Rule 10: Review before you ship
 
-- Run `just fix` (auto-applies clippy + fmt). Then `just lint` must pass cleanly.
+- For Rust changes, run focused tests and `just lint`. Use `just fix` only when its workspace-wide edits cannot modify unrelated work. For tooling changes run `just dev-check` and check the affected commands directly.
 - Re-read the diff: clear names? dead code? unused imports? leftover `todo!()`?
 - Add meaningful comments that explain complex stuff or the objective of functions that might not be completely clear or confused.
 
@@ -303,6 +307,22 @@ See `docs/openmm-data-crate.md` for full module listing.
 
 Files in `docs/` — keep this list in sync (Rule 2):
 
+- `docs/production.md` — Release workflow audit, candidate checks and archive trials
+- `docs/quirks.md` — Engine quirks and workarounds
+- `docs/mm6/playability.md` — Strengths, gaps and route priorities
+- `docs/mm6/investigations.md` — Playability case index and controls
+- `docs/mm6/validation.md` — Fixture checks, independent play and save readback
+- `docs/mm6/campaign-runs.md` — Custom party through Hive, alternate quests and promotion evidence
+- `docs/mm6/combat-runs.md` — Fight timelines and spell validation
+- `docs/mm6/save-runs.md` — Interrupted writes, native transfers and probe limits
+- `docs/mm6/world-runs.md` — Services, travel, timers and optional content
+- `docs/mm6/presentation-runs.md` — Classic frames, controls, audio and performance
+- `docs/mm6/acceptance.md` — Versioned playability scorecard
+- `docs/mm6/coverage.md` — Classic comparison priorities
+- `docs/mm6/progress.md` — Stable delivery case IDs
+- `docs/mm6/map-coverage.md` — Map exercises and staged visits
+- `docs/mm6/quest-coverage.md` — Journal objective regressions
+- `docs/mm6/spell-coverage.md` — Spell effect assertions
 - `docs/mm6/README.md` — Implementing Might and Magic VI in OpenMM
 - `docs/mm6/bestiary.md` — Monster behavior test matrix
 - `docs/mm6/campaign.md` — Quest state, campaign and endings
@@ -372,7 +392,7 @@ If a field is missing from the dump output, or the output is confusing or wrong,
 
 Known pitfalls that have caused bugs or wasted time — read before starting any task:
 
-- **`dynamic_linking` in release builds**: `bevy = { features = ["dynamic_linking", ...] }` is set unconditionally in `openmm/Cargo.toml`. This is intentional for fast dev iteration but **must not be used in release binaries** — the Bevy shared library won't be present on other machines. CI release builds must disable it (`--no-default-features` or a release feature flag). Do not add it to `openmm-data`.
+- **Release linking** — The `openmm/dev` feature enables Bevy dynamic linking. Use `just release` without dev features for a portable candidate. Test the extracted archive outside the checkout. See [production checks](docs/production.md).
 - **MM6 vs MM7 formats**: OpenEnroth documents MM7. Field offsets, struct layouts, and enum values are often different. Always verify against MMExtension or original MM6 data before trusting OpenEnroth.
 - **Stale map resources on reload**: `loading_setup` explicitly removes `PreparedWorld`, `PreparedIndoorWorld`, `BlvDoors`, `DoorColliders`, `ClickableFaces`, `TouchTriggerFaces`. If you add a new per-map resource, add it to that cleanup list or it will persist across map changes.
 - **UiMode-gated systems**: any system that touches player state or game time must be gated with `.run_if(|ui: Res<UiState>| ui.mode == UiMode::World)`. Forgetting this causes gameplay to run during dialogues and inventory.

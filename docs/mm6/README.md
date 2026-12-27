@@ -1,5 +1,7 @@
 # Implementing Might and Magic VI in OpenMM
 
+[Playability review](playability.md) · [Investigation queue](investigations.md) · [MM6.exe comparisons](validation.md) · [Production readiness](../production.md)
+
 [Playability scorecard](acceptance.md) · [Open work](progress.md) · Run `just mm6-progress --gaps` to list missing evidence.
 
 The goal is a complete campaign using the player's MM6 installation. The first useful milestone is **a quest that survives a save, an excursion and a reload**. The second is **one entire dungeon played without debug kills**. Both exercise more of the engine than another isolated screen or spell.

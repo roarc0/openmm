@@ -144,3 +144,24 @@ def compare(original, openmm):
 
     visit("", original, openmm)
     return differences
+
+
+def main():
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(description="Compare selected native MM6 party fields without writing saves.")
+    parser.add_argument("original", type=Path)
+    parser.add_argument("openmm", type=Path)
+    parser.add_argument("--strict", action="store_true", help="exit 1 for any reported difference")
+    args = parser.parse_args()
+    try:
+        differences = compare(read_save(args.original), read_save(args.openmm))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(json.dumps(differences, indent=2))
+    return int(args.strict and bool(differences))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

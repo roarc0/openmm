@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 
-from gameplay import ROOT, test_binary
+from gameplay import test_binary
+from mm6_fixtures import ROOT, installation, route_environment
 from route_report import write_page
 from route_state import read_save, compare as state_diff
 
@@ -55,11 +56,9 @@ def check_temple(folder):
 
 def export(folder, route=ROUTE):
     folder.mkdir(parents=True)
-    env = os.environ.copy()
+    env = route_environment()
     if "OPENMM_PATH_MM6" in env:
         env["OPENMM_PATH_MM6"] = str(Path(env["OPENMM_PATH_MM6"]).resolve())
-    for name in ("OPENMM_GOBLINWATCH_STAGE", "OPENMM_GOBLINWATCH_CHECKPOINT"):
-        env.pop(name, None)
     env["OPENMM_ROUTE_EXPORT"] = str(folder.resolve())
     test = "goblinwatch_through_abandoned_temple" if "abandoned-temple" in route else "goblinwatch_round_trip"
     subprocess.run([test_binary(), "--exact", f"mm6::game::save::goblinwatch::{test}",
@@ -125,6 +124,14 @@ def main():
         sub.add_argument("--temple", action="store_true", help="Include the Abandoned Temple and Buford hand-in")
     args = parser.parse_args()
     route = TEMPLE_ROUTE if args.temple else ROUTE
+    if args.command in ("export", "live"):
+        try:
+            game = installation()
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        if args.out.resolve().is_relative_to(game):
+            parser.error("Choose an output directory outside the MM6 installation")
+        os.environ["OPENMM_PATH_MM6"] = str(game)
     if args.command == "export":
         export(args.out, route)
         return

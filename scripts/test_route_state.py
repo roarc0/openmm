@@ -106,3 +106,28 @@ class Checkpoint(unittest.TestCase):
                      archive(self.party[:-1])]:
             with self.assertRaises(ValueError):
                 self.read(data)
+
+
+class SaveDiffCommand(unittest.TestCase):
+    def test_strict_diff_is_read_only_and_reports_fields(self):
+        import json
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            left, right = Path(tmp) / "original.mm6", Path(tmp) / "openmm.mm6"
+            party = bytearray(64720)
+            original = archive(party)
+            pack_into("<i", party, 224, 25)
+            changed = archive(party)
+            left.write_bytes(original)
+            right.write_bytes(changed)
+            command = [sys.executable, "-B", route_state.__file__, str(left), str(right), "--strict"]
+            run = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1, run.stderr)
+            self.assertEqual(json.loads(run.stdout), [{"field": "gold", "original": 0, "openmm": 25}])
+            self.assertEqual((left.read_bytes(), right.read_bytes()), (original, changed))
+            right.write_bytes(original)
+            self.assertEqual(subprocess.check_output(command, text=True).strip(), "[]")
+            right.write_bytes(b"bad")
+            self.assertEqual(subprocess.run(command, capture_output=True).returncode, 2)

@@ -2,6 +2,31 @@
 
 Start with [compatibility status](status.md) for priorities. This page holds implementation ideas and supporting work. Before taking a task, check the current branch for newer work. Close a task by linking the test, trace or decision that resolves it.
 
+## VI playability priorities
+
+[Strengths and gaps](mm6/playability.md) · [Investigation queue](mm6/investigations.md) · [MM6.exe procedure](mm6/validation.md)
+
+Use the IDs below to find the acceptance criteria. Investigate before changing a rule. A missing regression alone does not establish a missing feature.
+
+- [ ] **A7, A8, J7** — [Create, interrupt and resume](mm6/save-runs.md). Verify four distinct characters after a cold start. Preserve the last good slot and reject stale previews during rapid saves.
+- [ ] **B7, B8, C8** — [Walk both letter branches and the opening dungeons](mm6/campaign-runs.md#opening-quests). Retain real enemies, proof acquisition, a restart and a repeat hand-in. Record the first player action that requires assistance.
+- [ ] **K7, K8, FIGHT-03** — [Compare a fight by action](mm6/combat-runs.md#fight-timeline). Start with one target and one interruption before testing a crowd. Repeat the temple exit after the native windup changes.
+- [ ] **D7, D8, E7, E8, N7** — Follow an item, a hireling and a promotion from purchase or recruitment through use and reload. Test shared training time, honorary awards and failed transactions against [town controls](mm6/world-runs.md#town-services).
+- [ ] **G6–G8, M7–M8, MAGIC-05** — [Trace all portal destinations and map returns](mm6/world-runs.md#travel). Verify pitch and expiry on imported beacons. Exercise travel, defeat and return with the same party.
+- [ ] **F7, F8, LOOT-03** — [Count CD1 summons and timer firings](mm6/world-runs.md#traps-and-timers). Export dynamic CD2 items to native records and pick them up exactly once in MM6.
+- [ ] **H7, H8, I7, I8, END-01** — [Remove campaign shortcuts](mm6/campaign-runs.md#promotions-and-council) one at a time. Recover real carrier loot, enter all crystal dungeons, traverse the Hive and compare score, failure and credits.
+- [ ] **N8** — [Cover the fifteen journal gaps](mm6/campaign-runs.md#optional-objectives). Begin with Nicolai, a rescue with full hire slots and the last statuette after restart.
+- [ ] **WORLD-03, ECON-02** — [Investigate the Arena and Circus](mm6/world-runs.md#optional-activities). Trace reachable dialogue, eligibility, rewards and repeat visits before deciding what needs implementation.
+- [ ] **O7, O8, P5–P8** — [Replay focus loss, device changes, lighting and discovery](mm6/presentation-runs.md). Compare gameplay outcomes and frame times at several caps and aspect ratios.
+
+## Production engineering
+
+See [production review](production.md) for the current workflow and acceptance checks.
+
+- [ ] Reproduce the disabled lint and test jobs in a clean, data-free checkout. Separate synthetic checks from installed tests. Enable passing checks for proposed changes and verify a deliberate failure blocks the build.
+- [ ] Build locked release candidates once per target. Validate contents, launch outside the checkout and publish only after every target passes. Test a failed target without publishing.
+- [ ] Test upgrades and fallback using disposable older saves. Keep a digest manifest, support matrix and recovery instructions with each candidate.
+
 ## Combat comparisons
 
 These [open cases](mm6/progress.md) describe code paths to reproduce. The linked tests cover nearby behavior. They do not establish the original outcome for these cases.
@@ -14,8 +39,12 @@ These [open cases](mm6/progress.md) describe code paths to reproduce. The linked
 
 ## Agent testing
 
-- [ ] Make [the route runner](../scripts/gameplay.py) resolve the installation before launching Cargo and pass an absolute `OPENMM_PATH_MM6` to child tests. Check required files per route. Test a relative path from the workspace root, missing archives and a missing executable. A fixture failure should identify the missing path before any PASS line.
-- [ ] Extend the [spell checks](mm6/spell-coverage.md) through the [casting handler](../openmm/src/mm6/game/events/casting.rs). Start with Flame Arrow, Fireball and Haste at each mastery. Drive the spellbook action, assert SP and recovery once, then advance to impact or expiry and assert the effect. Report the first failing spell, mastery, target and tick. Keep table checks and staged effects separate.
+- [x] [Check route fixtures before Cargo](../scripts/test_mm6_fixtures.py), resolve relative paths and reject route exports inside the installation. Use `just mm6-preflight --campaign`.
+- [x] Compare [two native saves](mm6/save-runs.md#what-the-probe-can-see) without a full route using `just mm6-save-diff ORIGINAL OPENMM --strict`. [Regression](../scripts/test_route_state.py).
+- [ ] Add a strict installed-test mode that fails on skipped fixtures inside Rust tests. Prove a missing executable or optional table cannot be reported as a successful assertion. Keep data-free tests runnable.
+- [ ] Save a private run manifest alongside route reports with revision, dirty state, fixture digests, exact commands, effective pose, input source and staged steps. Retain the first mismatching checkpoint and a minimal replay.
+- [ ] Trace actual event callers before prioritizing stub handlers. Report map, event, original step and selected actor. Distinguish an unreachable command from a reachable no-op and a failed persistence check.
+- [ ] **L7, L8** — Extend the [spell checks](mm6/spell-coverage.md) through the [casting handler](../openmm/src/mm6/game/events/casting.rs). Start with Flame Arrow, Fireball and Haste at each mastery. Drive the spellbook action, assert SP and recovery once, then advance to impact or expiry and assert the effect. Report the first failing spell, mastery, target and tick. Keep table checks and staged effects separate.
 
 ## Save safety and diagnostics
 

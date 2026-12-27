@@ -112,7 +112,7 @@ help:
 
 # Headless installed-data regressions. Optional route: campaign, goblinwatch, world, combat, town.
 gameplay *args:
-    python3 scripts/gameplay.py "$@"
+    python3 -B scripts/gameplay.py "$@"
 
 # Compare the opening route. Add --temple for the Abandoned Temple detour.
 route-diff *args:
@@ -129,3 +129,16 @@ mm6-review *args:
 # Summarize VI evidence and optionally cross-check a Cargo test log.
 mm6-progress *args:
     python3 -B scripts/mm6_progress.py "$@"
+
+# Check installed VI inputs and print executable and template fingerprints.
+mm6-preflight *args:
+    python3 -B scripts/mm6_fixtures.py "$@"
+
+# Test local development tools without installed game data (Linux, Pillow).
+dev-check:
+    python3 -B -m unittest discover -s scripts
+    python3 -B scripts/mm6_progress.py
+
+# Compare two native saves without requiring a complete route or installed game.
+mm6-save-diff *args:
+    python3 -B scripts/route_state.py "$@"

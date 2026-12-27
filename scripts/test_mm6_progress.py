@@ -34,3 +34,20 @@ class ProgressTests(unittest.TestCase):
                         text.replace(names[1], names[0])]:
             with self.assertRaises(ValueError):
                 progress.mm6_scorecard.checklist(invalid)
+
+    def test_investigations_cover_unlinked_scorecard_checks(self):
+        base = progress.DOCS / "mm6"
+        cases = progress.mm6_scorecard.scorecard(base)["Playability"]
+        queue = (base / "investigations.md").read_text(encoding="utf-8")
+        planned = [key for row in progress.mm6_scorecard.rows(queue, r"^\| [A-P][1-8] ") for key in row[1].split()]
+        self.assertEqual(len(planned), len(set(planned)), "Duplicate investigation")
+        self.assertLessEqual(set(planned), {key for key, _, _ in cases})
+        self.assertLessEqual({key for key, _, test in cases if test == "-"}, set(planned))
+
+    def test_project_guide_indexes_each_feature_doc_once(self):
+        root = progress.DOCS.parent
+        guide = (root / "CLAUDE.md").read_text(encoding="utf-8").split("## Documentation Index", 1)[1]
+        for folder in (progress.DOCS, progress.DOCS / "mm6"):
+            for path in folder.glob("*.md"):
+                entry = f"- `{path.relative_to(root).as_posix()}`"
+                self.assertEqual(guide.count(entry), 1, entry)
