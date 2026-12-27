@@ -382,6 +382,12 @@ MM6.exe 0x47B910 uses integer hours and minutes. Darkness goes from 60/60 to 0/6
 
 Run `installed_classic_sky_colors` with ignored tests enabled, `classic_uses_whole_minutes_across_twilight_and_clock_jumps`, `classic_water_takes_priority_over_file_and_cli_opt_in` and `reflective_water_shares_terrain_geometry_and_only_masks_land`. Check the New Sorpigal pier with reflections requested at 05:30, 06:00, 12:00, 20:30 and 21:00, then switch Classic → Modern → Classic without reloading. The checks cover OpenMM renders and static evidence. Native palette quantization, night distance shading, gradient placement, daily sky selection and paired original captures remain open.
 
+## Rest and illness
+
+At 0x484D83 a completed rest clears the secondary modifier fields, including temporary attack, damage and HP/SP bonuses at character +0x1570 through +0x157B. At 0x484DC4 sleep, weakness, fear, drunkenness and unconsciousness clear before choosing the primary condition. Endurance is scaled at 0x484F16 and the spell point limit computed at 0x484FFB. Poison or disease then divides the resulting vitals by two, three or four. Check the same limits on reload and after temple treatment.
+
+Run sleep_removes_temporary_combat_modifiers_without_erasing_age_or_adjacent_fields and sleep_uses_remaining_illness_for_maxima_before_dividing_vitals with installed data. A level ten paladin aged 25 with base Endurance and Personality 20 wakes with severe disease, 7/28 HP and 7/28 SP.
+
 ## Real-time clock
 
 At 0x420EC0 MM6.exe calls GetTickCount through 0x4B9080 and converts milliseconds to 128 Hz. 0x453B01 updates the timer at 0x4D5180. During normal play 0x453B50 calls 0x4880A0, which adds the delta at 0x4D519C to the 64-bit time at 0x908D08. 0x4880E4 multiplies the tick count by the float at 0x4B9374 (0.234375 game seconds per tick). This gives 256 ticks per game minute and 48 real minutes per game day.
