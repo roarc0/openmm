@@ -7,10 +7,7 @@ use std::{
 use byteorder::{LittleEndian, ReadBytesExt};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    assets::enums::{ModelFaceAttributes, PolygonType},
-    utils::try_read_string_block,
-};
+use crate::assets::enums::{ModelFaceAttributes, PolygonType};
 
 /// Convert an MM6 16.16 fixed-point face normal `[nx, ny, nz]` into a
 /// right-handed Y-up float vector for the renderer (axis swap + /65536 unscale).
@@ -422,10 +419,24 @@ impl BSPNode {
     }
 }
 
+// Field padding can contain bytes from the previous name. Never read beyond the field.
+fn model_string<const N: usize>(cursor: &mut Cursor<&[u8]>) -> Result<String, Box<dyn Error>> {
+    let mut field = [0u8; N];
+    cursor.read_exact(&mut field)?;
+    let bytes = field.split(|b| *b == 0).next().unwrap_or_default();
+    Ok(match std::str::from_utf8(bytes) {
+        Ok(name) => name.into(),
+        Err(_) => encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned(),
+    })
+}
+
 const MODEL_NAME_MAX_SIZE: usize = 32;
 const TEXTURE_NAME_MAX_SIZE: usize = 10;
 
-pub(super) fn read_bsp_models(cursor: &mut Cursor<&[u8]>, count: usize) -> Result<Vec<BSPModel>, Box<dyn Error>> {
+pub(crate) fn read_bsp_models(cursor: &mut Cursor<&[u8]>, count: usize) -> Result<Vec<BSPModel>, Box<dyn Error>> {
+    if count > (cursor.get_ref().len().saturating_sub(cursor.position() as usize)) / 188 {
+        return Err("truncated outdoor model headers".into());
+    }
     let mut models: Vec<BSPModel> = Vec::with_capacity(count);
     for header in read_bsp_model_headers(cursor, count)? {
         models.push(read_bsp_model(cursor, header)?);
@@ -434,6 +445,13 @@ pub(super) fn read_bsp_models(cursor: &mut Cursor<&[u8]>, count: usize) -> Resul
 }
 
 fn read_bsp_model(cursor: &mut Cursor<&[u8]>, header: BSPModelHeader) -> Result<BSPModel, Box<dyn Error>> {
+    let remaining = cursor.get_ref().len().saturating_sub(cursor.position() as usize);
+    let bytes = i64::from(header.vertex_count) * 12
+        + i64::from(header.faces_count) * 320
+        + i64::from(header.bsp_nodes_count) * 24;
+    if header.vertex_count < 0 || header.faces_count < 0 || header.bsp_nodes_count < 0 || bytes > remaining as i64 {
+        return Err("invalid outdoor model counts".into());
+    }
     let mut model = BSPModel {
         vertices: Vec::with_capacity(header.vertex_count as usize),
         faces: Vec::with_capacity(header.faces_count as usize),
@@ -453,13 +471,16 @@ fn read_bsp_model(cursor: &mut Cursor<&[u8]>, header: BSPModelHeader) -> Result<
         cursor.read_exact(unsafe {
             std::slice::from_raw_parts_mut(&mut face as *mut _ as *mut u8, std::mem::size_of::<BSPModelFace>())
         })?;
+        if face.vertices_count as usize > MAX_FACE_VERTICES_COUNT {
+            return Err("invalid outdoor face vertex count".into());
+        }
         model.faces.push(face);
     }
     for _i in 0..model.header.faces_count {
         model.face_order_indices.push(cursor.read_i16::<LittleEndian>()?);
     }
     for _i in 0..model.header.faces_count {
-        let texture_name: String = try_read_string_block(cursor, TEXTURE_NAME_MAX_SIZE)?;
+        let texture_name: String = model_string::<TEXTURE_NAME_MAX_SIZE>(cursor)?;
         model.texture_names.push(texture_name);
     }
     model.indices = decode_indices(&model);
@@ -487,8 +508,8 @@ fn read_bsp_model_headers(cursor: &mut Cursor<&[u8]>, count: usize) -> Result<Ve
 
 fn read_bsp_model_header(cursor: &mut Cursor<&[u8]>) -> Result<BSPModelHeader, Box<dyn Error>> {
     let mut header = BSPModelHeader {
-        name: try_read_string_block(cursor, MODEL_NAME_MAX_SIZE)?,
-        name2: try_read_string_block(cursor, MODEL_NAME_MAX_SIZE)?,
+        name: model_string::<MODEL_NAME_MAX_SIZE>(cursor)?,
+        name2: model_string::<MODEL_NAME_MAX_SIZE>(cursor)?,
         attributes: cursor.read_i32::<LittleEndian>()?,
         vertex_count: cursor.read_i32::<LittleEndian>()?,
         ..Default::default()

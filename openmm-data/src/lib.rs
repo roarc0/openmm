@@ -10,6 +10,7 @@ pub mod assets;
 pub use assets::provider::Assets;
 pub use assets::*;
 
+pub mod games;
 pub mod generator;
 pub mod save;
 pub mod utils;

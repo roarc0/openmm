@@ -136,6 +136,8 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(skip_logo, "Skip logos", Toggle),
             field!(skip_intro, "Skip intro", Toggle),
             field!(path_mm6, "MM6 folder", Text),
+            field!(path_mm7, "MM7 folder", Text),
+            field!(path_mm8, "MM8 folder", Text),
             Field {
                 key: "map",
                 label: "Start map",

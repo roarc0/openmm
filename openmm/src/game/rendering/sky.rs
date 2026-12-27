@@ -132,7 +132,7 @@ fn spawn_sky(
 
 /// Build a flat horizontal plane mesh for the sky.
 /// Coordinates are relative to the camera. The underside faces the player.
-fn build_sky_plane(size: f32, uv_repeat: f32) -> Mesh {
+pub(crate) fn build_sky_plane(size: f32, uv_repeat: f32) -> Mesh {
     let half = size / 2.0;
     let height = SKY_HEIGHT_ABOVE_CAMERA;
     let positions = vec![

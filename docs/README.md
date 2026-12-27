@@ -12,7 +12,7 @@
 | VII · For Blood and Honor | Identify an owned reference build, load one map and party, run a dialogue and round-trip one disposable save. | Give VII its own campaign, rules, presentation and verification records. |
 | VIII · Day of the Destroyer | Identify a reference build, load one map and exercise roster changes across a restart. | Verify VIII's party lifecycle, content and full campaign independently. |
 
-VI is the active target. VII and VIII are planned. Use real differences from the next installation to decide which abstractions to share. A successful VI test establishes a VI result only.
+VI is the active target. VII and VIII support read-only outdoor previews. Use real differences from the next installation to decide which abstractions to share. A successful VI test establishes a VI result only.
 
 ## What should feel original?
 

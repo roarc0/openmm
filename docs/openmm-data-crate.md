@@ -95,6 +95,38 @@ Run `cargo run -p openmm-data --example lod_roundtrip -- /path/to/Data`
 to rebuild each archive in memory and compare every member by ordinal.
 Fresh archives regenerate directory metadata. Use patching for preservation.
 
+## Extract and inspect an installation
+
+Run `just extract 6`, `just extract 7`, `just extract 8` or `just extract all`.
+The extractor reads the original LOD files directly. The default destination
+is `data/dump/mm6`, `data/dump/mm7` or `data/dump/mm8`. For another pass,
+choose a fresh parent directory with `just extract 7 data/second-dump`.
+Existing output folders are protected. The command uses the `OPENMM_PATH_MM*`
+environment variables or the workspace installation folders.
+
+Each archive has a directory of original members prefixed by ordinal.
+`members.jsonl` records the source name, layout, ordinal, output name and byte
+length. `decoded/` also holds unwrapped TXT, BIN, BLV and ODM data where the
+wrapper is recognized. `outdoors.json` lists the map file, display name,
+terrain texture names, model count and model triangle count. Generated data
+is local and ignored by Git. The engine does not read it at startup.
+
+`games/mm6`, `games/mm7` and `games/mm8` define per-installation metadata.
+`games/outdoor.rs` reads the common parts of outdoor maps. VI uses icons.lod
+for MapStats and DTile, VII uses events.lod, and English VIII uses EnglishT.lod.
+VII has an older MapStats copy in icons.lod that omits most filenames.
+
+The outdoor grid begins at byte 176 in VI and VII and 180 in VIII. Three
+128×128 byte grids hold heights, tile IDs and attributes. VII and VIII then
+store a u32 normal count, two triangle distances and two u16 indices per cell,
+and 12 bytes per normal before the model count. Model headers are 188 bytes.
+The viewer uses the native images and the shared BSP geometry reader.
+The camera starts above a dense group of buildings, independently of party spawns.
+
+VII and VIII maps use a 16-byte wrapper marked `mvii` at +4 with compressed
+and expanded sizes at +8 and +12. English VIII tables also use a 96-byte
+wrapper with sizes at +68 and +88. The reader validates lengths before use.
+
 ## Top-level modules
 
 - `openmm-archive/src/lod.rs` — shared LOD index and writer

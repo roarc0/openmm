@@ -6,7 +6,7 @@
 
 Play **Might and Magic VI** with your original game data. OpenMM is an independent, open-source engine in Rust. You can keep the classic look or try dynamic lighting, smoother terrain and reflective water.
 
-VI is playable and in development. You can create a party, explore, fight, talk to NPCs and save local checkpoints. Full campaigns and save interchange with the original game still need verification. VII and VIII are planned.
+VI is playable and in development. You can create a party, explore, fight, talk to NPCs and save local checkpoints. Full campaigns and save interchange with the original game still need verification. VII and VIII have [read-only outdoor previews](#select-a-game).
 
 [Download OpenMM](https://github.com/roarc0/openmm/releases) · [Watch the demo](https://www.youtube.com/watch?v=xBLvt3cBPcw) · [Check what works](docs/status.md) · [Build from source](#build-from-source)
 
@@ -144,6 +144,34 @@ A compositor can still limit presentation to the monitor refresh rate. Check
 for a flat frame time before attributing a performance limit to the renderer.
 
 ## Running the Game
+
+### Select a game
+
+Run these commands from the workspace with the original installations in
+`data/mm6`, `data/mm7` and `data/mm8`. Only the selected installation is needed.
+Set `path_mm6`, `path_mm7` or `path_mm8` in the config file to use another
+location. The matching `OPENMM_PATH_MM6`, `OPENMM_PATH_MM7` or `OPENMM_PATH_MM8`
+environment variable takes precedence.
+
+```bash
+just run --game 6               # VI, the default game
+just run --game 7               # Emerald Island
+just run --game 8               # Dagger Wound Island
+just run --game 7 --map out02   # Harmondale
+just run --game 8 --map out02   # Ravenshore
+```
+
+**VII and VIII are outdoor previews.** Fly with WASD, use Q/E to descend or
+climb, hold Shift to move faster and use the arrow keys or right-drag to
+look around. Home resets the view. Esc exits. These modes load terrain and
+building models directly from the game archives. Parties, actors, decorations,
+events, indoor maps and saves are still pending for VII and VIII.
+
+For the [original Windows games](#launching-the-original-windows-games-on-linux),
+use `just run-og`. For [archive extraction](docs/openmm-data-crate.md#extract-and-inspect-an-installation),
+use `just extract 7` or `just extract all`. Extraction is optional.
+
+### Run a built executable
 
 After building, run the executable:
 

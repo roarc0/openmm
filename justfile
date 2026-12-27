@@ -78,6 +78,10 @@ lint: fmt-check clippy
 test-ci:
     bash scripts/test_ci.sh
 
+# Extract original LODs and index the outdoor maps of one or all installations
+extract game="all" output="data/dump":
+    cargo run -p openmm-data --bin extract_game -- "$1" "$2"
+
 dump: dump_assets dump_sounds dump_saves dump_vid
 
 dump_assets:

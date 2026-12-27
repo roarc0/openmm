@@ -14,6 +14,7 @@ pub(crate) mod assets;
 pub(crate) mod editor;
 pub(crate) mod game;
 pub(crate) mod prepare;
+mod preview;
 pub(crate) mod screens;
 pub(crate) mod system;
 
@@ -35,7 +36,14 @@ pub struct GamePlugin;
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         let cfg = GameConfig::load();
-        if std::env::var_os(openmm_data::ENV_OPENMM_PATH_MM6).is_none() {
+        if cfg.game != openmm_data::games::Game::Mm6 {
+            app.insert_resource(cfg)
+                .add_plugins((EngineConfigPlugin, preview::PreviewPlugin));
+            return;
+        }
+        if std::env::var_os(openmm_data::ENV_OPENMM_PATH_MM6).is_none()
+            && (cfg.path_mm6 != "./mm6" || std::path::Path::new("./mm6").is_dir())
+        {
             unsafe {
                 std::env::set_var(openmm_data::ENV_OPENMM_PATH_MM6, &cfg.path_mm6);
             }

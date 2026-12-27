@@ -5,14 +5,18 @@ use std::path::PathBuf;
 use bevy::log::warn;
 use bevy::prelude::Resource;
 use clap::Parser;
+use openmm_data::games::Game;
 use serde::{Deserialize, Serialize};
 
 const CONFIG_PATH: &str = "openmm.toml";
 
 /// Command-line arguments — override config file values.
 #[derive(Parser, Debug)]
-#[command(name = "openmm", about = "Open-source Might and Magic VI engine")]
+#[command(name = "openmm", about = "OpenMM — VI gameplay and VII/VIII outdoor previews")]
 struct Cli {
+    /// 6 for the full engine, 7 or 8 for a read-only outdoor map viewer
+    #[arg(long, default_value = "6", value_name = "6|7|8")]
+    game: Game,
     /// Show or bypass the welcome screen on a normal menu launch
     #[arg(long)]
     welcome: Option<bool>,
@@ -260,6 +264,8 @@ struct ConfigFile {
     open_world: Option<bool>,
     weather: Option<Weather>,
     path_mm6: Option<String>,
+    path_mm7: Option<String>,
+    path_mm8: Option<String>,
     map: Option<String>,
     log_level: Option<String>,
     skip_intro: Option<bool>,
@@ -333,6 +339,10 @@ pub struct GameConfig {
     pub startup_marker: Option<PathBuf>,
     /// Path to the MM6 install root. The engine reads data from `path_mm6/data`.
     pub path_mm6: String,
+    pub path_mm7: String,
+    pub path_mm8: String,
+    #[serde(skip)]
+    pub game: Game,
     pub map: Option<String>,
     /// Save file to load (name without .mm6), e.g. "autosave1"
     #[serde(skip)]
@@ -450,6 +460,9 @@ impl Default for GameConfig {
             config_path: PathBuf::from(CONFIG_PATH),
             startup_marker: None,
             path_mm6: "./mm6".into(),
+            path_mm7: "data/mm7".into(),
+            path_mm8: "data/mm8".into(),
+            game: Game::Mm6,
             map: None,
             save: None,
             log_level: "info".into(),
@@ -606,7 +619,14 @@ impl GameConfig {
             config_path: config_path.clone(),
             startup_marker: Some(marker),
             path_mm6: resolve!(None::<String>, file_cfg.path_mm6, d.path_mm6),
-            map: cli.map.or(file_cfg.map).or(d.map),
+            path_mm7: file_cfg.path_mm7.unwrap_or(d.path_mm7),
+            path_mm8: file_cfg.path_mm8.unwrap_or(d.path_mm8),
+            game: cli.game,
+            map: if cli.game == Game::Mm6 {
+                cli.map.or(file_cfg.map).or(d.map)
+            } else {
+                cli.map
+            },
             save: cli.save,
             log_level: resolve!(cli.log_level, file_cfg.log_level, d.log_level),
             skip_intro: resolve!(cli.skip_intro, file_cfg.skip_intro, d.skip_intro),
@@ -1058,4 +1078,25 @@ fn outdoor_streaming_requires_modern_even_after_a_profile_switch() {
         cfg.apply_profile(profile);
         assert_eq!(cfg.streaming(), profile == Profile::Modern);
     }
+}
+
+#[test]
+fn game_selection_keeps_mm6_map_defaults_out_of_other_campaigns() {
+    let path = PathBuf::from("options.toml");
+    let resolve = |args: &[&str]| {
+        let file = GameConfig::decode(&path, "map = 'oute3'\npath_mm7 = 'seven'\npath_mm8 = 'eight'").unwrap();
+        GameConfig::resolve(Cli::try_parse_from(args).unwrap(), file, path.clone())
+    };
+    let default = resolve(&["openmm"]);
+    assert_eq!(default.game, Game::Mm6);
+    assert_eq!(default.map.as_deref(), Some("oute3"));
+    let seven = resolve(&["openmm", "--game", "7"]);
+    assert_eq!(seven.game, Game::Mm7);
+    assert_eq!(seven.path_mm7, "seven");
+    assert_eq!(seven.map, None);
+    let eight = resolve(&["openmm", "--game", "mm8", "--map", "out02"]);
+    assert_eq!(eight.game, Game::Mm8);
+    assert_eq!(eight.path_mm8, "eight");
+    assert_eq!(eight.map.as_deref(), Some("out02"));
+    assert!(Cli::try_parse_from(["openmm", "--game", "9"]).is_err());
 }

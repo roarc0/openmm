@@ -769,3 +769,25 @@ against `data/mm7/DATA` and `data/mm8/Data`. In VIII, 406 of 3,450 EnglishD.lod
 records have no NUL in their first 16 bytes. Check that the entire name
 `hammerhands_character-portrait.wav` resolves. The four base archives in VIII
 and all five VII archives use classic container layouts.
+
+## OpenMM outdoor previews
+
+`games::outdoor::tests::installed_campaigns_load_independently` loads terrain
+and building geometry for 15 VI, 13 VII and 14 VIII outdoor maps in the local
+English installations. Run `cargo test -p openmm-data --lib games::` with
+the installation paths set. See [extraction](../openmm-data-crate.md#extract-and-inspect-an-installation).
+
+Visually checked New Sorpigal in VI gameplay and the following previews with
+`--game 7` and `--game 8`. A forward camera movement and Esc exit were checked
+on each preview. The initial magenta shoreline pixels now sample WtrTyl.
+
+Game | Map | Place | Building models
+---|---|---|---:
+VII | out01.odm | Emerald Island | 98
+VII | out02.odm | Harmondale | 114
+VIII | out01.odm | Dagger Wound Island | 128
+VIII | out02.odm | Ravenshore | 121
+
+With `OPENMM_PATH_MM7` pointing to an absent folder, the viewer returned
+status 1 and reported the selected path. VI startup and save handling are
+separate from the preview plugin. These checks cover static outdoor rendering.
