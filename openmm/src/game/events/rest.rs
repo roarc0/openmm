@@ -227,6 +227,7 @@ pub(crate) struct Site<'w, 's> {
     player: Query<'w, 's, (&'static Transform, &'static PlayerPhysics), With<Player>>,
     sounds: Option<MessageWriter<'w, crate::game::sound::effects::PlayUiSoundEvent>>,
     enemies: CampActors<'w, 's>,
+    occupied: Query<'w, 's, (), With<Actor>>,
 }
 impl Site<'_, '_> {
     fn cost(&self, flying: bool) -> Result<i32, Label> {

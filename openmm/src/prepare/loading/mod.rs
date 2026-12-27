@@ -687,7 +687,10 @@ fn build_preload_queue(
             game_assets.assets(),
             &load_request.map_name.to_string(),
             game_assets.data(),
-            active_save.spawn_seed(&load_request.map_name),
+            active_save.spawn_plan(
+                &load_request.map_name,
+                progress.resolved_actors.as_ref().map_or(0, |a| a.get_actors().len()),
+            ),
         )
         .ok()
     } else {

@@ -48,8 +48,9 @@ impl Site<'_, '_> {
                 center: [point.x as i32, -point.z as i32, point.y as i32],
                 seed: rng.next_u64() as u32,
             };
-            if !camp.resolve(&map, assets.assets()).ok()?.get_actors().is_empty() {
-                return Some(camp);
+            let count = camp.resolve(&map, assets.assets()).ok()?.get_actors().len();
+            if count > 0 {
+                return openmm_data::provider::monster::pack_fits(self.occupied.iter().len(), count).then_some(camp);
             }
         }
         None

@@ -37,7 +37,10 @@ pub(super) fn step_build_models_indoor(
             &map_key,
             game_assets.data(),
             game_assets.assets(),
-            active_save.spawn_seed(&load_request.map_name),
+            active_save.spawn_plan(
+                &load_request.map_name,
+                dlv_result.as_ref().map_or(0, |d| d.actors.len()),
+            ),
         )
         .ok()
     } else {
