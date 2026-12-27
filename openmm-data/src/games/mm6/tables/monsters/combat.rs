@@ -95,6 +95,13 @@ impl Dice {
 impl MonsterStats {
     pub fn combat(&self) -> Combat {
         let hostile = self.hostile_type != 0;
+        let primary = Dice::parse(&self.atk1_damage);
+        let secondary = Dice::parse(&self.atk2_damage).map(|mut dice| {
+            // 0x446C6B selects the second count and sides. The common
+            // return at 0x446CA5 always adds the first attack's bonus.
+            dice.bonus = primary.map_or(0, |first| first.bonus);
+            dice
+        });
         Combat {
             treasure: super::loot::Treasure::parse(self),
             gear_attack: crate::save::inventory::equipment::gear_attack::GearAttack::parse(
@@ -116,8 +123,8 @@ impl MonsterStats {
             // MM6.exe 0x45cf5c, monster families susceptible to Destroy Undead.
             undead: matches!(self.id.saturating_sub(1) / 3, 24 | 31 | 51),
             bonus: super::bonus::Bonus::parse(&self.bonus_type, self.level),
-            primary: Attack::new(self, &self.atk1_type, &self.atk1_missile, &self.atk1_damage),
-            secondary: Attack::new(self, &self.atk2_type, &self.atk2_missile, &self.atk2_damage),
+            primary: Attack::new(self, &self.atk1_type, &self.atk1_missile, primary),
+            secondary: Attack::new(self, &self.atk2_type, &self.atk2_missile, secondary),
             chance: self.atk1_chance,
         }
     }
@@ -303,10 +310,10 @@ pub enum Attack {
 impl Attack {
     /// 0x431D8F and 0x43201F select the primary or secondary damage kind
     /// independently of the object used for delivery (0x404F60).
-    fn new(stats: &MonsterStats, kind: &str, name: &str, dice: &str) -> Option<Self> {
+    fn new(stats: &MonsterStats, kind: &str, name: &str, dice: Option<Dice>) -> Option<Self> {
         let hit = Hit {
             level: stats.level,
-            dice: Dice::parse(dice)?,
+            dice: dice?,
             resistance: match kind.to_ascii_lowercase().as_str() {
                 "phys" | "ener" => None,
                 "fire" => Some(0),
@@ -418,7 +425,7 @@ fn melee_damage_uses_selected_dice_and_target_resistance() {
     c.base_stats.fill(13);
     c.grant_personal(Personal::Shield, 1, 1, 100);
     let attack = |name: &str, roll| data.monsters.get(name, 1).unwrap().combat().attack(roll).unwrap();
-    for (name, slot, base) in [("Ghost", 4, 12), ("Ooze", 3, 6), ("Medusa", 4, 16), ("Cobra", 3, 12)] {
+    for (name, slot, base) in [("Ghost", 4, 12), ("Ooze", 3, 6), ("Medusa", 4, 16), ("Cobra", 3, 18)] {
         let strike = attack(name, 0);
         assert!(matches!(strike, Attack::Melee(_)));
         assert_eq!(strike.damage(&c, 0, growth, 1, 1, || 0), None);
@@ -435,7 +442,7 @@ fn melee_damage_uses_selected_dice_and_target_resistance() {
         );
     }
     assert_eq!(attack("Cobra", 20).damage(&c, 0, growth, 1, 1, || 5), Some(9));
-    assert_eq!(attack("Dwarf", 19).damage(&c, 0, growth, 1, 1, || 5), Some(24));
+    assert_eq!(attack("Dwarf", 19).damage(&c, 0, growth, 1, 1, || 5), Some(20));
     assert_eq!(attack("Dwarf", 20).damage(&c, 0, growth, 1, 1, || 5), Some(12));
     let fire = attack("ElemFire", 99);
     assert!(!fire.checks_armor());
@@ -525,4 +532,17 @@ fn installed_enemy_choices_cover_all_profiles() {
     let mut rolls = [40, 29].into_iter();
     assert_eq!(archer.choose(true, || rolls.next().unwrap()), Choice::Secondary);
     assert_eq!(archer.choose(false, || 30), Choice::Primary);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 monster table"]
+fn secondary_missile_uses_primary_flat_bonus() {
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
+    let archer = assets.data().monsters.get("Archer", 2).unwrap().combat();
+    let Attack::Projectile(shot) = archer.weapon(Choice::Secondary).unwrap() else {
+        panic!("expected fire arrow")
+    };
+    assert_eq!(shot.hit.dice.bounds(false), (5, 20)); // 3d6 + primary 2
 }
