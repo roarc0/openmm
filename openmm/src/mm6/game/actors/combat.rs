@@ -65,8 +65,9 @@ impl Plugin for ActorCombatPlugin {
                 FixedUpdate,
                 (
                     monster_attack_system.run_if(
-                        turns::simulation
-                            .or_else(|round: Option<Res<Round>>| round.is_some_and(|r| matches!(r.step, Step::Enemy))),
+                        turns::simulation.or_else(|round: Option<Res<Round>>| {
+                            round.is_some_and(|r| matches!(r.step, Step::Enemy(_)))
+                        }),
                     ),
                     dying_to_dead_system.run_if(crate::mm6::game::ui::combat_view),
                 )
@@ -180,7 +181,7 @@ fn monster_attack_system(
     let player_pos = player_tf.translation;
     let turn_based = match timing.phase() {
         Step::Move(_) => return,
-        Step::Combat(_) | Step::Enemy => true,
+        Step::Combat(_) | Step::Enemy(_) => true,
         Step::Waiting => false,
     };
     // Source slots are stable across map reloads and ECS archetype changes.
@@ -193,7 +194,7 @@ fn monster_attack_system(
         let Ok((_, transform, mut actor, mut anim_state, enemy, mode, _)) = actors.get_mut(id) else {
             continue;
         };
-        if timing.phase() == Step::Enemy && actor.winding.is_none() {
+        if matches!(timing.phase(), Step::Enemy(_)) && actor.winding.is_none() {
             continue;
         }
         let Some(elapsed) = timing.elapsed(&actor, transform.translation.distance_squared(player_pos)) else {
@@ -231,7 +232,7 @@ fn monster_attack_system(
 
         // A windup plays in wall time. Only the shared initiative clock
         // spends recovery, including on the frame that releases a blow.
-        if !matches!(timing.phase(), Step::Enemy) {
+        if !matches!(timing.phase(), Step::Enemy(_)) {
             actor.attack_timer = (actor.attack_timer - dt).max(0.);
             actor.decision_delay = (actor.decision_delay - dt).max(0.);
         }

@@ -86,7 +86,7 @@ pub(crate) enum Step {
     Move(u16),
     Combat(u16),
     // All pending actions animate together while initiative is held.
-    Enemy,
+    Enemy(u16),
 }
 
 /// Independent message readers can see an attack even when the party
@@ -142,12 +142,17 @@ impl Round {
         self.step = Step::Waiting;
         self.remainder = 0.;
     }
+    fn frame_ticks(&mut self, delta: f32) -> u16 {
+        self.remainder += delta * RECOVERY_PER_SECOND;
+        let ticks = self.remainder as u16;
+        self.remainder -= f32::from(ticks);
+        ticks
+    }
+
     fn advance(&mut self, delta: f32, delay: u16) {
         self.step = Step::Waiting;
         if self.movement > 0 {
-            self.remainder += delta * RECOVERY_PER_SECOND;
-            let ticks = self.remainder as u16;
-            self.remainder -= f32::from(ticks);
+            let ticks = self.frame_ticks(delta);
             let n = self.movement.min(ticks);
             self.movement -= n;
             if n > 0 {
@@ -178,7 +183,7 @@ pub(crate) fn fixed_step(
     }
     // A missile from a shorter action must not stall its peers.
     if round.movement == 0 && enemies.animating(clock.ticks()) {
-        round.step = Step::Enemy;
+        round.step = Step::Enemy(round.frame_ticks(time.delta_secs()));
         return;
     }
     if round.movement > 0 {
@@ -212,7 +217,7 @@ pub(crate) fn fixed_step(
         round.dispatch = Some(if round.budget == ACTION_TICKS {
             0.
         } else {
-            time.delta_secs()
+            f32::from(round.frame_ticks(time.delta_secs())) / RECOVERY_PER_SECOND
         });
     }
     round.advance(time.delta_secs(), next.min(delay as u16));
@@ -402,5 +407,31 @@ pub(crate) fn update(
         && let Some(i) = party.ready_in_order(&delays, paused)
     {
         party.active = i;
+    }
+}
+
+#[test]
+fn thirty_hz_turn_matches_native_indoor_and_outdoor_strides() {
+    use openmm_data::assets::monsters::behavior::turn_stride;
+    for (x, y, expected) in [
+        (1., 0., [226, 0]),
+        (-1., 0., [-241, 0]),
+        (1., 1., [162, 162]),
+        (3., 2., [192, 128]),
+    ] {
+        let mut round = Round::default();
+        round.begin();
+        let mut pos = [0, 0];
+        for _ in 0..15 {
+            round.advance(1. / 30., 0);
+            let Step::Move(ticks) = round.step else {
+                panic!("movement ended early")
+            };
+            let [dx, dy, _] = turn_stride(150, false, true, ticks, [x, y, 0.]);
+            pos[0] += dx;
+            pos[1] += dy;
+        }
+        assert_eq!(round.movement, 0);
+        assert_eq!(pos, expected);
     }
 }

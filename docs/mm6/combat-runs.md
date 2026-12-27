@@ -22,6 +22,7 @@ The following controls used isolated x86 emulation of the installed MM6.exe rout
 | Control | Observed result |
 | --- | --- |
 | Indoor and outdoor pursuit, four ticks, base speed 150 | +14 along X, −15 in reverse, (+10, +10) diagonally. Sixteen identical steps give +224 or −240 with no obstacle or stop. |
+| Speed 150 over a full 30 Hz movement phase, eleven four-tick and four five-tick updates | +226 along X, −241 in reverse, (+162, +162) diagonally and (+192, +128) for a 3 to 2 heading. Rounding applies on every update. |
 | Four ticks along +X, Slow at speed 151, then normal speed 400 | +6 and +30 respectively. Slow halves base speed before pursuit doubles it. The turn multiplier precedes the 1,000 speed cap. |
 | Delays 1, 1, 2 with 100 ticks left at `0x40677A` | Delays become 0, 0, 1 with 99 ticks left. Recovery 90 gives 90 and 180 when the second actor has Slow. |
 | Two due slots with injected melee and missile durations 8 and 12 at `0x406A13` | Both start together. The release paths are reached on the second and third four-tick updates. The probe intercepted attack selection and stopped at release, before damage. |
