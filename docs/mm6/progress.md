@@ -67,7 +67,7 @@ FIGHT-11 | Tested | Use saved attack dice with the primary flat bonus at impact 
 FIGHT-12 | Tested | Separate the queued melee impact radius from swing initiation | [Queued melee](checks.md#queued-melee-and-saved-actions) | queued_melee_range_is_independent_of_swing_initiation
 MAGIC-01 | Tested | Learn 99 books and check mastery costs, recovery and sound data | [Spells](spells.md#player-casting) | all_spellbooks_match_native_mastery_costs_recovery_and_sounds
 MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards | [Ice Blast](checks.md#ice-blast) | ice_blast_splits_on_contact_and_only_shards_deal_damage
-MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -
+MAGIC-03 | Verified | Match Expert Static Charge SP debit at one, two and seven starting SP on Windows build b804fda03f56 | [Native debit](checks.md#spell-costs-and-beacon-expiry) | static_charge_debits_the_executable_cost_at_each_mastery
 MAGIC-04 | Open | Check Destroy Undead with a nearer living enemy and a visible undead target | [Reproduction](../todo.md#combat-comparisons) | -
 MAGIC-05 | Open | Compare pitched beacon recall on the same and another map and check fractional expiry | [Beacon](world-runs.md#travel) | -
 MAGIC-06 | Tested | Preserve signed pitch when placing, reading and recalling a beacon without changing Town Portal | [Executable and headless recall](checks.md#beacon-pitch) | beacon_restores_camera_through_both_event_paths

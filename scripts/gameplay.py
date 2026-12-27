@@ -72,6 +72,7 @@ ROUTES = {
         "sleep_is_bounded_by_duration_and_independent_of_fps",
     ],
     "combat": [
+        "static_charge_debits_the_executable_cost_at_each_mastery",
         "recovery_ring_advances_only_its_wearer_on_a_goblin_tie",
         "a_charged_wand_uses_the_attack_command_and_no_spell_points",
         "carnage_hits_visible_bystanders_without_harming_the_party",
