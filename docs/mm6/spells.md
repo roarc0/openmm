@@ -50,7 +50,7 @@ ID | Spell | Res field | SP text | SP exe | Delay | Test
 ID | Spell | Res field | SP text | SP exe | Delay | Test
 --- | --- | --- | --- | --- | --- | ---
 12 | Wizard Eye | none | 1, 1, 1 | 1, 1, 1 | 60, 60, 60 | Map detection
-13 | Static Charge | Elec | 2, 1, 0 | 2, 2, 0 | 100, 90, 90 | SP conflict
+13 | Static Charge | Elec | 2, 1, 0 | 2, 2, 0 | 100, 90, 90 | [Expert debit](checks.md#spell-costs-and-beacon-expiry)
 14 | Protection from Electricity | none | 3, 3, 3 | 3, 3, 3 | 120, 120, 120 | Electrical resistance
 15 | Sparks | Elec | 4, 4, 4 | 4, 4, 4 | 110, 100, 90 | Bounce lifetime
 16 | Feather Fall | none | 5, 5, 5 | 5, 5, 5 | 120, 120, 120 | Landing immunity
@@ -175,6 +175,6 @@ ID | Spell | Res field | SP text | SP exe | Delay | Test
 98 | Armageddon | Magic | 150, 150, 150 | 150, 150, 150 | 250, 250, 250 | Map-wide consequences
 99 | Dark Containment | Magic | 200, 200, 200 | 200, 200, 200 | 300, 300, 300 | Special availability
 
-**Regression case** · Static Charge (13) has Expert SP 1 in the text and 2 in the executable. Verify the untouched game and patch behavior separately. Check actual before/after SP, not just the tooltip. The mere presence of a row, especially 99, does not establish player availability.
+**Regression case** · Static Charge (13) has Expert SP 1 in the text and 2 in the executable. The [installed Windows build](checks.md#spell-costs-and-beacon-expiry) spent two SP at Expert. Verify other patches separately. The mere presence of a row, especially 99, does not establish player availability.
 
 Enchant Item and Golden Touch use a backpack picker and validate the item again on cast. The native handlers at 0x4254c3 and 0x4286bc constrain IDs, existing bonuses, value, mastery, failure and breakage. STDITEMS and SPCITEMS supply slot weights and values. The native valuation function at 0x448610 adds 100 per ordinary bonus point or applies a special multiplier/addition. Special enchantment combat effects and the exact bonus distribution still need verification.

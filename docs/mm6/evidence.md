@@ -52,7 +52,7 @@ Lines 189945–189964, 190354 | Travel menu | Route selector, repeat filtering a
 
 ## Open compatibility questions
 
-- Does this particular build change baked-in spell costs during startup? Static Charge differs between two sources.
+- Do other patches change baked-in spell costs during startup? [Expert Static Charge](checks.md#spell-costs-and-beacon-expiry) followed the executable table on the tested build.
 - Which template fields does new-game setup clear or override? Inspect Q81, initial inventory, bank, map state and time.
 - Which map and script records are unreachable, and what do the three unknown opcodes do?
 - Which formulas depend on original integer overflow, rounding or bugs? Track a compatibility option only after measuring the difference.

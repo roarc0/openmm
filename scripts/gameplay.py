@@ -11,6 +11,11 @@ from mm6_fixtures import ROOT, check_output, installation, route_environment
 # Use unique test names so moving a test between Rust modules is harmless.
 ROUTES = {
     "campaign": [
+        "worn_wand_ring_and_pack_survive_checkpoint",
+        "beacon_restores_camera_through_both_event_paths",
+        "master_town_portal_routes_all_six_choices_through_map_events",
+        "beacon_keeps_partial_minutes_across_checkpoint_and_expires_at_the_exact_tick",
+        "beacon_rechecks_expiry_before_spending_mana_or_queueing_travel",
         "installed_party_creation_defaults",
         "creation_stat_columns_and_load_calendar_stay_separate",
         "load_preview_uses_two_calendar_lines",
@@ -67,6 +72,10 @@ ROUTES = {
         "sleep_is_bounded_by_duration_and_independent_of_fps",
     ],
     "combat": [
+        "static_charge_debits_the_executable_cost_at_each_mastery",
+        "recovery_ring_advances_only_its_wearer_on_a_goblin_tie",
+        "a_charged_wand_uses_the_attack_command_and_no_spell_points",
+        "carnage_hits_visible_bystanders_without_harming_the_party",
         "goblinwatch_ambush_survives_combat_and_checkpoint",
         "turn_encounter_stops_for_input_and_resumes_after_pass",
         "tied_enemies_start_together_and_release_on_their_own_animation_ticks",
@@ -98,6 +107,12 @@ ROUTES = {
         "equipping_and_stowing_arthur_refreshes_maximum_health_without_healing",
     ],
     "town": [
+        "native_topics_recover_only_missing_items_and_renew_once_per_month",
+        "native_topics_bounty_kill_credit_pays_only_once",
+        "native_topics_arena_declines_early_claim_and_prevents_double_payment",
+        "sleep_dispatches_nicolai_departure_once",
+        "throne_entry_serves_a_sentence_at_the_reputation_boundary",
+        "shop_repairs_then_identifies_loot_once_per_quote",
         "native_services_use_the_live_world_and_existing_transition_queue",
         "oracle_exit_requires_the_live_cube_quest_and_uses_the_control_center_spawn",
         "changing_pupil_refreshes_an_open_lesson_before_acceptance",

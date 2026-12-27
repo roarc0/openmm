@@ -18,7 +18,7 @@ ID | Spell | Regression | Scope and remaining check
 10 | Inferno | visible_spells_burst_once_per_actor_within_depth | Per-target burst and depth. Check damage through cover.
 11 | Incinerate | direct_spell_damage_bounds_at_each_mastery | Skill four damage bounds before resistance at all ranks. Check damage range against a resistant enemy.
 12 | Wizard Eye | learned_party_buffs_expire_on_the_expected_minute | Learned cast, mastery and expiry minute. Compare revealed markers across mastery levels and expiry.
-13 | Static Charge | direct_spell_damage_bounds_at_each_mastery | Skill four damage bounds before resistance at all ranks. [Mana debit](checks.md#spell-costs-and-beacon-expiry) at all ranks. Compare Expert cost in live MM6.
+13 | Static Charge | direct_spell_damage_bounds_at_each_mastery | Skill four damage bounds before resistance at all ranks. [Mana debit](checks.md#spell-costs-and-beacon-expiry) at all ranks. Expert debit matched live MM6 at one, two and seven starting SP.
 14 | Protection from Electricity | protection_spells_write_only_their_resistance_until_expiry | Resistance slot, power, mastery and expiry. Check electrical damage before and after expiry.
 15 | Sparks | sparks_rebound_without_impact_then_expire | Projectile bounces and expires. The [fan test](checks.md#fan-spell-trajectories) covers launch angles. Check actor contact.
 16 | Feather Fall | learned_party_buffs_expire_on_the_expected_minute | Learned cast, mastery and expiry minute. Compare landing damage with and without the buff.

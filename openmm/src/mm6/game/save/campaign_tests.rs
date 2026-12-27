@@ -4,6 +4,7 @@ mod awards;
 mod battle;
 mod council;
 mod endgame;
+mod gear;
 mod handoffs;
 mod healing;
 mod hive;

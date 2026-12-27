@@ -140,8 +140,13 @@ mod tests {
         let header = SaveHeader::parse(&data);
         let (name, stem) = if crate::save::is_newsorpi(&save) {
             ("NEWSORPI", "outE3")
-        } else {
+        } else if crate::save::unnamed_template(&save) {
             ("", "oute3")
+        } else {
+            assert!(header.save_name == read_fixed_str(&data[..20]));
+            assert!(header.map_name == read_fixed_str(&data[20..40]));
+            assert!(header.map_stem().eq_ignore_ascii_case("oute3"));
+            return;
         };
         assert_eq!(header.save_name, name);
         assert_eq!(header.map_name, format!("{stem}.odm"));
