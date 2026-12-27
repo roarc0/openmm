@@ -35,6 +35,11 @@ impl OccluderFaces {
         }
     }
 
+    #[cfg(any(test, feature = "perf_log"))]
+    pub(crate) fn face_count(&self) -> usize {
+        self.fixed.faces.len() + self.panels.faces.len()
+    }
+
     pub(super) fn set_panels(&mut self, faces: Vec<OccluderFaceInfo>) {
         self.panels = FaceGrid::new(faces);
     }
@@ -196,7 +201,9 @@ fn indoor_map_samples_the_first_face_and_respects_closed_panels() {
     let mut walls = OccluderFaces::new(vec![wall(-2300.), wall(-1500.)]);
     assert_eq!(walls.visible_face(Vec3::ZERO, Vec3::NEG_Z, 10000.), Some(1));
     walls.set_panels(vec![wall(-500.)]);
+    assert_eq!(walls.face_count(), 3);
     assert_eq!(walls.visible_face(Vec3::ZERO, Vec3::NEG_Z, 10000.), None);
     walls.set_panels(vec![]);
+    assert_eq!(walls.face_count(), 2);
     assert_eq!(walls.visible_face(Vec3::ZERO, Vec3::NEG_Z, 10000.), Some(1));
 }

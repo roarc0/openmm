@@ -40,6 +40,31 @@ pub(crate) fn bevy_to_mm6_position(pos: Vec3) -> [i32; 3] {
 
 const SESSION_ENTRY: &str = "openmm.ron";
 
+/// Minimal native source for checkpoint tests in a checkout without game data.
+#[cfg(test)]
+fn test_template(dir: &std::path::Path) -> PathBuf {
+    use openmm_data::{
+        LodWriter, Version,
+        save::{header::HEADER_SIZE, party::PARTY_BIN_SIZE},
+    };
+
+    std::fs::create_dir(dir).unwrap();
+    let source = dir.join("source.mm6");
+    let mut header = SaveHeader::parse(&[0; HEADER_SIZE]);
+    header.map_name = "oute3.odm".into();
+    // NPC 1 needs a nonzero portrait for the save reader to retain the row.
+    let mut npcs = vec![0; 400 * 0x3c];
+    npcs[0x3c + 4] = 1;
+    LodWriter::new(Version::MM6)
+        .add_file("header.bin", header.to_bytes().to_vec())
+        .add_file("party.bin", vec![0; PARTY_BIN_SIZE])
+        .add_file("npcdata.bin", npcs)
+        .add_file("d01.dlv", vec![0; 1024])
+        .save(&source)
+        .unwrap();
+    source
+}
+
 /// Fields with no native writer yet travel in one extra archive entry.
 /// Original saves omit it and initialize the same defaults as a fresh game.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]

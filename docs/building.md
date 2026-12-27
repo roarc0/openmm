@@ -12,6 +12,11 @@ Install Rust via [rustup](https://rustup.rs/). The repository pins Rust 1.101.0.
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
+The toolchain file includes rustfmt and Clippy. Cargo uses resolver 3 and
+shares common versions in the root `[workspace.dependencies]` table. Run
+`cargo update` when refreshing dependencies and commit the reviewed lockfile.
+The release recipes and CI builds use `--locked` to detect drift.
+
 ### System Dependencies
 
 **Linux (Debian/Ubuntu):**
