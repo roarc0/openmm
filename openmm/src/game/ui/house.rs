@@ -14,6 +14,7 @@ pub(crate) enum Service {
     Browse(Stock),
     Food { days: i32, price: i32 },
     Travel { route: usize, price: i32 },
+    EnterMap,
     FixPrices,
     Train,
     Pack(ItemService),
