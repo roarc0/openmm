@@ -22,7 +22,7 @@ pub fn try_read_string(data: &[u8]) -> Option<String> {
 pub struct SndArchive {
     entries: Vec<ArchiveEntry>,
     lookup: HashMap<String, usize>,
-    data: Vec<u8>,
+    data: std::sync::Arc<Vec<u8>>,
     _offsets: Vec<usize>,
 }
 
@@ -89,7 +89,7 @@ impl SndArchive {
         let archive = Self {
             entries,
             lookup,
-            data,
+            data: data.into(),
             _offsets,
         };
 

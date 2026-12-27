@@ -27,30 +27,19 @@ pub struct PreparedSubMesh {
 }
 
 pub(crate) fn terrain_mesh(odm_data: OdmData) -> Mesh {
-    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    let mut mesh = build_textured_mesh(odm_data.positions, odm_data.normals, odm_data.uvs);
     mesh.insert_indices(Indices::U32(odm_data.indices));
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, odm_data.positions);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, odm_data.normals);
-    mesh.duplicate_vertices();
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, odm_data.uvs);
-    _ = mesh.generate_tangents();
-
     mesh
 }
 
-/// Build a render-only triangle mesh from positions, normals, and UVs.
+/// Terrain and model materials use vertex normals for lighting and shadow bias.
+/// Add tangents only for materials that sample a tangent-space map.
 pub(crate) fn build_textured_mesh(positions: Vec<[f32; 3]>, normals: Vec<[f32; 3]>, uvs: Vec<[f32; 2]>) -> Mesh {
     let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
 
-    mesh
-}
-
-pub(crate) fn lit_mesh(positions: Vec<[f32; 3]>, normals: Vec<[f32; 3]>, uvs: Vec<[f32; 2]>) -> Mesh {
-    let mut mesh = build_textured_mesh(positions, normals, uvs);
-    _ = mesh.generate_tangents();
     mesh
 }
 
@@ -101,7 +90,7 @@ pub(crate) fn prepare_models(
                 .textured_meshes(&sizes)
                 .into_iter()
                 .map(|tm| PreparedSubMesh {
-                    mesh: lit_mesh(tm.positions, tm.normals, tm.uvs),
+                    mesh: build_textured_mesh(tm.positions, tm.normals, tm.uvs),
                     texture: textures.get(&tm.texture_name).cloned(),
                     material: material(&tm.texture_name),
                     texture_name: tm.texture_name,
@@ -124,4 +113,23 @@ fn repeated_surfaces_decode_once_and_keep_original_dimensions() {
         texture_sizes(&textures),
         HashMap::from([("stone".to_owned(), (32, 16))])
     );
+}
+
+#[test]
+fn terrain_upload_preserves_indexed_lighting_inputs() {
+    let normals = vec![[0., 1., 0.]; 4];
+    let mesh = terrain_mesh(OdmData {
+        positions: vec![[0., 0., 0.], [1., 0., 0.], [0., 0., 1.], [1., 0., 1.]],
+        normals: normals.clone(),
+        indices: vec![0, 2, 3, 0, 3, 1],
+        uvs: vec![[0., 0.], [1., 0.], [0., 1.], [1., 1.]],
+    });
+    assert_eq!(mesh.count_vertices(), 4);
+    assert_eq!(mesh.indices().unwrap().len(), 6);
+    assert_eq!(
+        mesh.attribute(Mesh::ATTRIBUTE_NORMAL).unwrap().as_float3().unwrap(),
+        normals
+    );
+    assert!(mesh.contains_attribute(Mesh::ATTRIBUTE_UV_0));
+    assert!(!mesh.contains_attribute(Mesh::ATTRIBUTE_TANGENT));
 }

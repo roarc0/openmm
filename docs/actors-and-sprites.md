@@ -227,6 +227,7 @@ attributes: u16
 
 - `distance_culling` — hides entities beyond `cfg.draw_distance`; runs before sprite updates.
 - `billboard_face_camera` — skips entities with `SpriteSheet` (those are handled by `update_sprite_sheets`).
+- Static scenery copies on parked maps share one visibility and change check per map. A crossing, reveal or new child refreshes the group. Turning in place can skip the copies when all are outside the 96-unit blend. Camera translation still uses the original yaw and 128 rotation bins. Interactive sprites stay on the individual update path.
 - Billboard orientation uses blended yaw: very close uses camera-parallel (`-camera_forward`) for stability, farther away uses camera-position facing (`atan2(camera - sprite)`) for classic panning feel.
 - `FacingYaw` component — for directional decorations (e.g. ships) whose sprite depends on camera angle; distinct from `Actor.facing_yaw` which drives live rotation.
 

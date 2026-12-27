@@ -97,7 +97,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 - [Custom party through Hive, alternate quests and promotion evidence](mm6/campaign-runs.md)
 - [Fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md)
-- [Classic frames, controls, audio, map loading workers and performance](mm6/presentation-runs.md)
+- [Classic frames, controls, audio, map loading, streaming and frame times](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)
 - [Services, hireling portraits, travel, timers and optional content](mm6/world-runs.md)
 
@@ -132,13 +132,13 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### Engine reference
 
-- [Crate boundaries, runtime conventions and data debugging](engine.md)
-- [Actor/NPC/monster sprite system, DSFT resolution, variants, caching, wander AI, interaction](actors-and-sprites.md)
+- [Crate boundaries, archive access, terrain meshes and runtime conventions](engine.md)
+- [Actor/NPC/monster sprite system, DSFT resolution, billboard updates, caching, wander AI, interaction](actors-and-sprites.md)
 - [WorldState, GameVariables, Party, MapEvents, save system](game-state.md)
 - [HUD camera, compact layout, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
 - [LoadRequest, pipeline steps, PreparedWorld, spawn priorities](loading-pipeline.md)
 - [Full openmm-data crate module listing](openmm-data-crate.md)
 - [PlayerSettings, camera, movement defaults, input, gravity, collision, slopes, doors, drowning](player-physics.md)
 - [Engine quirks and workarounds](quirks.md)
-- [SoundManager, events, music, footsteps, spatial audio](sound-system.md)
+- [SoundManager, events, music playback and caching, footsteps, spatial audio](sound-system.md)
 - [Tile table format, tileset enums, atlas generation](terrain-tileset.md)

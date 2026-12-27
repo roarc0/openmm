@@ -4441,6 +4441,7 @@ dependencies = [
  "clap",
  "image",
  "openmm-data",
+ "rodio",
  "ron",
  "serde",
  "serde_json",

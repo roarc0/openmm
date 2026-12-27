@@ -72,6 +72,7 @@ impl AlphaMask {
 type Directions = [Handle<SpriteMaterial>; 5];
 type Masks = [Arc<AlphaMask>; 5];
 pub(crate) type SpriteFrames = (Vec<Directions>, Vec<Masks>, f32, f32);
+pub(crate) type SpriteGroups = HashMap<(String, bool), SpriteFrames>;
 type DecorationFrame = (Directions, Masks, f32, f32);
 
 /// Cache complete groups so repeated frames and groups longer than six
@@ -80,7 +81,7 @@ type DecorationFrame = (Directions, Masks, f32, f32);
 pub struct SpriteCache {
     hit_roots: HashMap<u16, Option<String>>,
     scales: HashMap<String, f32>,
-    groups: HashMap<(String, bool), SpriteFrames>,
+    pub(crate) groups: SpriteGroups,
     decorations: HashMap<(String, bool), DecorationFrame>,
     pub(crate) animations: HashMap<(String, u16, bool), SpriteFrames>,
 }

@@ -175,7 +175,7 @@ fn perf_report(
     time: Res<Time>,
     mut state: ResMut<PerfState>,
     mut counters: ResMut<PerfCounters>,
-    audio_q: Query<Entity, With<AudioPlayer<AudioSource>>>,
+    audio_q: Query<Entity, With<PlaybackSettings>>,
     point_lights: Query<Entity, With<PointLight>>,
     world_entities: Query<Entity, With<WorldEntity>>,
     sprites: Query<&Visibility, With<crate::mm6::game::sprites::loading::SpriteSheet>>,

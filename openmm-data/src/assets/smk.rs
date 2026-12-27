@@ -71,8 +71,8 @@ pub struct SmkDecoder {
 
 impl SmkDecoder {
     /// Create a decoder from raw SMK bytes.
-    pub fn new(data: Vec<u8>) -> Result<Self, SmkError> {
-        let mut inner = Smk::open_memory(&data)?;
+    pub fn new(data: impl AsRef<[u8]>) -> Result<Self, SmkError> {
+        let mut inner = Smk::open_memory(data.as_ref())?;
 
         let info = inner.info();
         let frame_count = info.frame_count;
@@ -108,6 +108,12 @@ impl SmkDecoder {
             started: false,
             done: false,
         })
+    }
+
+    /// Restart a looping clip using the decoder's existing frame data.
+    pub fn rewind(&mut self) {
+        self.started = false;
+        self.done = false;
     }
 
     /// Decode and return the next frame as RGBA pixels (`width * height * 4` bytes).
@@ -172,7 +178,7 @@ impl SmkDecoder {
     /// and wraps the result in a minimal RIFF/WAV header.  Returns `None` if the
     /// SMK has no audio track or decoding fails.
     pub fn extract_audio_wav(smk_bytes: &[u8]) -> Option<Vec<u8>> {
-        let mut dec = Self::new(smk_bytes.to_vec()).ok()?;
+        let mut dec = Self::new(smk_bytes).ok()?;
         let info = dec.audio?;
         let mut pcm: Vec<u8> = Vec::new();
         // Menu preloading needs only the soundtrack. Avoid decoding and
@@ -214,24 +220,22 @@ fn build_wav(pcm: &[u8], channels: u8, sample_rate: u32, bitdepth: u8) -> Vec<u8
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::provider::archive::Archive;
-    use crate::assets::provider::archive::smk::SmkArchive;
+    #[test]
+    #[ignore = "requires installed MM6 video archives"]
+    fn building_video_rewinds_without_another_archive_read() {
+        let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+        let mut clip = SmkDecoder::new(assets.get_smk("d01").unwrap()).unwrap();
+        let first = clip.next_frame().unwrap();
+        while clip.advance() {}
+        clip.rewind();
+        assert!(first == clip.next_frame().unwrap());
+    }
 
     #[test]
+    #[ignore = "requires installed MM6 video archives"]
     fn smk_decoder_reads_3dologo() {
-        let data_path = crate::get_data_path();
-        let vid_path = std::path::Path::new(&data_path).join("Anims/Anims2.vid");
-        if !vid_path.exists() {
-            eprintln!("test: MM6 Anims not found — skipping");
-            return;
-        }
-        let archive = SmkArchive::open(&vid_path).expect("open Anims2.vid");
-        let bytes = archive
-            .list_files()
-            .iter()
-            .find(|e| e.name.eq_ignore_ascii_case("3dologo"))
-            .and_then(|e| archive.get_file(&e.name))
-            .expect("3dologo not found in Anims2.vid");
+        let assets = crate::Assets::new(crate::get_data_path()).unwrap();
+        let bytes = assets.get_smk("3dologo").unwrap();
 
         let audio_only = SmkDecoder::extract_audio_wav(&bytes);
         let mut dec = SmkDecoder::new(bytes).expect("SmkDecoder::new");

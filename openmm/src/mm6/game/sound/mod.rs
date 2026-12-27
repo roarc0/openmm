@@ -16,8 +16,8 @@ pub struct SoundManager {
     pub dsounds: DSounds,
     pub snd_archive: SndArchive,
     cache: HashMap<u32, Handle<AudioSource>>,
-    /// Cache for generic tracks like music or video audio, by string name.
-    track_cache: HashMap<String, Handle<AudioSource>>,
+    /// Compressed map tracks, keyed by name.
+    track_cache: HashMap<String, Handle<music::Track>>,
     /// Sound IDs that failed to load — never retry or re-warn.
     failed: HashSet<u32>,
 }
@@ -107,12 +107,12 @@ impl SoundManager {
     }
 
     /// Retrieve or read music bytes for a track, caching the Bevy handle.
-    pub fn get_music(
+    fn get_music(
         &mut self,
         track: &str,
         game_assets: &GameAssets,
-        audio_sources: &mut Assets<AudioSource>,
-    ) -> Option<Handle<AudioSource>> {
+        audio_sources: &mut Assets<music::Track>,
+    ) -> Option<Handle<music::Track>> {
         let key = format!("music/{}", track);
         if let Some(handle) = self.track_cache.get(&key) {
             return Some(handle.clone());
@@ -121,7 +121,7 @@ impl SoundManager {
         if let Some(bytes) = game_assets.music_bytes(track)
             && !bytes.is_empty()
         {
-            let handle = audio_sources.add(AudioSource { bytes: bytes.into() });
+            let handle = audio_sources.add(music::Track(bytes.into()));
             self.track_cache.insert(key, handle.clone());
             return Some(handle);
         }

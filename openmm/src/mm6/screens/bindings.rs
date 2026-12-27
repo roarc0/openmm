@@ -190,9 +190,9 @@ fn house_interior(
                     .as_ref()
                     .and_then(|p| p.movie.as_deref())
                     .and_then(|name| assets.smk_bytes(name))
-                    && let Ok(decoder) = openmm_data::assets::SmkDecoder::new(bytes.clone())
+                    && let Ok(decoder) = openmm_data::assets::SmkDecoder::new(bytes)
                 {
-                    let playback = super::video::playback(&mut images, bytes, decoder);
+                    let playback = super::video::playback(&mut images, decoder);
                     node.image = playback.image_handle.clone();
                     commands.entity(entity).insert(playback);
                     continue;

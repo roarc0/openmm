@@ -25,15 +25,15 @@ pub fn spawn_bsp_models(
     images: &mut Assets<Image>,
     cfg: &crate::system::config::GameConfig,
 ) {
-    let mut textures = crate::shared::model_textures::ModelTextures::new(cfg);
-    if let Some(batch) = prepared.textures.take() {
-        for (name, (native, filtered)) in batch.models {
-            textures.warm(images, cfg, name, native, filtered);
-        }
-    }
+    let mut textures = if let Some(mut batch) = prepared.textures.take() {
+        batch.upload(images, cfg, usize::MAX);
+        batch.uploaded
+    } else {
+        crate::shared::model_textures::ModelTextures::new(cfg)
+    };
     let model_sampler = crate::mm6::assets::sampler_for_filtering(&cfg.models_filtering);
     commands.entity(terrain_entity_id).with_children(|parent| {
-        for (model_index, model) in prepared.models.iter().enumerate() {
+        for (model_index, model) in std::mem::take(&mut prepared.models).into_iter().enumerate() {
             let mut model_entity = parent.spawn((
                 Name::new(format!("model_{}", model.name)),
                 Transform::default(),
@@ -41,22 +41,22 @@ pub fn spawn_bsp_models(
             ));
 
             model_entity.with_children(|model_parent| {
-                for sub in &model.sub_meshes {
-                    let mut mat = sub.material.clone();
-                    if let Some(ref tex) = sub.texture {
+                for sub in model.sub_meshes {
+                    let mut mat = sub.material;
+                    if let Some(tex) = sub.texture {
                         mat.base_color_texture = Some(if is_bsp_water_texture(&sub.texture_name) {
-                            let mut img = tex.clone();
+                            let mut img = tex;
                             img.sampler = model_sampler.clone();
                             images.add(img)
                         } else {
-                            textures.get(images, &sub.texture_name, tex, cfg, false)
+                            textures.get(images, &sub.texture_name, &tex, cfg, false)
                         });
                     }
-                    let mesh_handle = meshes.add(sub.mesh.clone());
+                    let mesh_handle = meshes.add(sub.mesh);
                     let sub_marker = BspSubMesh {
                         root: terrain_entity_id,
                         model_index: model_index as u32,
-                        face_indices: sub.face_indices.clone(),
+                        face_indices: sub.face_indices,
                         texture_name: sub.texture_name.clone(),
                     };
                     if is_bsp_water_texture(&sub.texture_name)

@@ -399,22 +399,25 @@ impl OdmData {
         }
         let normals = Self::compute_smooth_normals(&positions, ext_w_u, ext_d_u);
 
-        // Build indices and UVs
+        // A tile has four unique atlas corners. Neighboring tiles may select
+        // different atlas regions, but both triangles share the same diagonal.
         let quad_count = (ext_w_u - 1) * (ext_d_u - 1);
-        let mut indices: Vec<u32> = Vec::with_capacity(quad_count * 6);
-        let mut uvs: Vec<[f32; 2]> = Vec::with_capacity(quad_count * 6);
-        let ext_w_u32 = ext_w_u as u32;
+        let mut mesh = Self {
+            positions: Vec::with_capacity(quad_count * 4),
+            normals: Vec::with_capacity(quad_count * 4),
+            indices: Vec::with_capacity(quad_count * 6),
+            uvs: Vec::with_capacity(quad_count * 4),
+        };
 
         for d in 0..(ext_d_u - 1) {
             for w in 0..(ext_w_u - 1) {
-                let i = (d * ext_w_u + w) as u32;
+                let i = d * ext_w_u + w;
                 let tl = i;
                 let tr = i + 1;
-                let bl = i + ext_w_u32;
-                let br = i + ext_w_u32 + 1;
+                let bl = i + ext_w_u;
+                let br = i + ext_w_u + 1;
 
                 let corners = [tl, tr, bl, br];
-                let diagonal = crate::terrain::Diagonal::shortest(corners.map(|i| positions[i as usize][1]));
 
                 // Map back to original tile coords (clamped) for UV lookup
                 let orig_tw = (w as i32 - west).clamp(0, orig_w as i32 - 2) as usize;
@@ -422,19 +425,24 @@ impl OdmData {
                 let tile_index = orig_td * orig_w + orig_tw;
                 let (uv_tl, uv_tr, uv_bl, uv_br) = Self::tile_uvs(tile_table, odm.tile_map[tile_index]);
 
-                let coords = [uv_tl, uv_tr, uv_bl, uv_br];
-                for triangle in diagonal.triangles() {
-                    indices.extend(triangle.map(|i| corners[i]));
-                    uvs.extend(triangle.map(|i| coords[i]));
-                }
+                mesh.push_tile(
+                    corners.map(|i| positions[i]),
+                    corners.map(|i| normals[i]),
+                    [uv_tl, uv_tr, uv_bl, uv_br],
+                );
             }
         }
+        mesh
+    }
 
-        Self {
-            positions,
-            normals,
-            indices,
-            uvs,
+    fn push_tile(&mut self, positions: [[f32; 3]; 4], normals: [[f32; 3]; 4], uvs: [[f32; 2]; 4]) {
+        let base = self.positions.len() as u32;
+        let diagonal = crate::terrain::Diagonal::shortest(positions.map(|v| v[1]));
+        self.positions.extend(positions);
+        self.normals.extend(normals);
+        self.uvs.extend(uvs);
+        for triangle in diagonal.triangles() {
+            self.indices.extend(triangle.map(|i| base + i as u32));
         }
     }
 
@@ -508,6 +516,27 @@ impl OdmData {
 mod tests {
     use super::*;
     use crate::assets::test_lod;
+
+    #[test]
+    fn tile_indices_keep_winding_normals_and_independent_atlas_corners() {
+        let mut mesh = OdmData {
+            positions: vec![],
+            normals: vec![],
+            uvs: vec![],
+            indices: vec![],
+        };
+        let normals = [[0., 1., 0.], [1., 0., 0.], [0., 0., 1.], [0., -1., 0.]];
+        let uv = [[0., 0.], [0.5, 0.], [0., 1.], [0.5, 1.]];
+        let first = [[0., 0., 0.], [1., 0., 0.], [0., 1., 1.], [1., 0., 1.]];
+        let second = [[1., 0., 0.], [2., 0., 0.], [1., 0., 1.], [2., 1., 1.]];
+        mesh.push_tile(first, normals, uv);
+        mesh.push_tile(second, normals, uv);
+        assert_eq!(mesh.indices, [0, 2, 3, 0, 3, 1, 4, 6, 5, 5, 6, 7]);
+        assert_eq!(mesh.positions, [first, second].concat());
+        assert_eq!(mesh.normals, normals.repeat(2));
+        assert_eq!(mesh.uvs, uv.repeat(2));
+        assert_ne!(mesh.uvs[1], mesh.uvs[4]);
+    }
 
     #[test]
     fn get_map_works() {

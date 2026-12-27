@@ -72,7 +72,11 @@ fn position(world: &mut World, root: Entity, map: &OdmName, center: &OdmName) {
 /// Keep trees and other scenery visible without adding dormant triggers,
 /// collision, lights or monster slots to the active ECS queries.
 #[derive(Component)]
-struct Scenery(Entity);
+pub(crate) struct Scenery(pub(crate) Entity);
+
+/// Immutable local placement under the translated map root. Only yaw changes.
+#[derive(Component)]
+pub(crate) struct SceneryCopy;
 
 pub(super) fn prepare_scenery(world: &mut World) {
     use crate::mm6::game::sprites::{Billboard, material::SpriteMaterial};
@@ -106,6 +110,7 @@ pub(super) fn prepare_scenery(world: &mut World) {
                 mesh.clone(),
                 material.clone(),
                 Billboard,
+                SceneryCopy,
                 bevy::light::NotShadowReceiver,
             )
         })
@@ -281,7 +286,6 @@ impl Continent {
         restore_occluder_faces(world);
         restore_model_textures(world);
         restore_spawn_progress(world);
-        scene.prepared.models = Vec::new();
         if let Some(pending) = world.remove_resource::<lazy_spawn::PendingSpawns>() {
             *world.get_mut::<Visibility>(scene.root.0).unwrap() = Visibility::Hidden;
             return Some(PartialScene {
