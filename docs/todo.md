@@ -19,7 +19,7 @@ Use the IDs below to find the acceptance criteria. Investigate before changing a
 - [ ] **G6–G8, M7–M8, MAGIC-05** — [Trace all portal destinations and map returns](mm6/world-runs.md#travel). Verify pitch and expiry on imported beacons. Exercise travel, defeat and return with the same party.
 - [ ] **F7, F8** — [Count CD1 summons and timer firings](mm6/world-runs.md#traps-and-timers).
 - [x] **LOOT-03** — [Export CD2 drops to DLV and check pickup after native reload](mm6/checks.md#darkmoor-native-drops).
-- [ ] **H7, H8, I7, I8, END-01** — [Remove campaign shortcuts](mm6/campaign-runs.md#promotions-and-council) one at a time. Recover real carrier loot, enter all crystal dungeons, traverse the Hive and compare score, failure and credits.
+- [ ] **H7, H8, I7, I8, END-01** — [Remove campaign shortcuts](mm6/campaign-runs.md#promotions-and-council) one at a time. [Track each pickup](mm6/campaign-runs.md#campaign-pickup-tracker), walk to the carriers with retaliation enabled, enter all crystal dungeons, traverse the Hive and compare score, failure and credits.
 - [ ] **N8** — [Cover the fifteen journal gaps](mm6/campaign-runs.md#optional-objectives). Begin with Nicolai, a rescue with full hire slots and the last statuette after restart.
 - [ ] **WORLD-03, ECON-02** — [Investigate the Arena and Circus](mm6/world-runs.md#optional-activities). Trace reachable dialogue, eligibility, rewards and repeat visits before deciding what needs implementation.
 - [ ] **O7, O8, P5–P8** — [Replay focus loss, device changes, lighting and discovery](mm6/presentation-runs.md). Compare gameplay outcomes and frame times at several caps and aspect ratios.

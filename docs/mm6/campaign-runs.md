@@ -4,6 +4,21 @@
 
 Use one continuing party for the main route and separate disposable branches for failure cases. Keep normal saves and deaths in the record. When bypassing a blocker to investigate downstream behavior, label every later stop reached through that bypass as staged.
 
+## Campaign pickup tracker
+
+**END-01 remains staged.** The installed [victory run](checks.md#campaign-pickups) follows one Quick Start party. The table distinguishes how it gets each item from how it reaches the room. Keep the first failed action and the last working checkpoint when replacing a shortcut. A passing pickup alone cannot close H7, H8 or I8.
+
+| Stop | What the run exercises | What still needs ordinary controls |
+| --- | --- | --- |
+| Opening and D02 | Walk to the Spider Queen, fight, press Space for the proof and return to Buford | C8 and QUEST-07. Repeat with random encounters active and restart outside |
+| Council | Take Kilburn’s shield through a scripted chest event. Aim at the Forge chest with E. Search the Devil’s Outpost corpse with Space after reload. Check all six awards | H8. Start with the outdoor shield chest, then walk to the Forge and fight the Outpost carrier with retaliation |
+| T7 evidence | Search both carriers after reload, open the seal with E and deliver the evidence | H8. Fight through the guards and repeat with the keys in separate packs |
+| Four crystals | Use Space on each installed crystal sprite. Check inventory across reload, repeat the script and consume each crystal at the Oracle | H7. Walk from each entrance with enemies active. Aim at the sockets instead of selecting their events |
+| Pyramid and Control Center | Open the two key chests, cube chest and selected weapon caches with E. Equip and reload | H8 and LOOT-07. Navigate the locks, learn Blaster through the room and compare adjacent chest selection |
+| Ritual and Hive | Invoke the Ironfist pickup event and exchanges directly. Fight the Reactor and Queen from the staged approach | I7 and I8. Find the ritual ingredients in play, traverse the Hive, fight reinforcements and compare both exits |
+
+Longfang is a separate promotion check under QUEST-06. It uses the same corpse search and reload checks without making the promotion a campaign prerequisite.
+
 ## Custom start
 
 **A7 and A8.** Make all four characters distinguishable by choosing different portraits, names, attributes and optional skills. Capture each creation panel, then the character sheets at first control. Verify which member owns the letter and inspect Q81, resources and clock. Change the active portrait, enter town, save from the menu, quit the process and reopen that named save.
@@ -30,8 +45,8 @@ With the same party, [visit Buford](../../openmm/src/mm6/game/save/goblinwatch/b
 | Stop | Replace this setup | Check before continuing |
 | --- | --- | --- |
 | Council | Direct map visits, topics and supplied proofs | Withhold the last award, expose the traitor, then earn the missing award. Repeat in another order. Check advice and admission after reload. |
-| T7 evidence | Close-range carriers and direct chest activation | Trigger the seal twice without keys, defeat carriers in place, split the keys across portraits and try again with both together. Confirm the evidence and consumed keys. |
-| Oracle | Direct crystal triggers at T6/32, CD1/59, CD2/57 and CD3/62 | Reach each trigger under pressure. Track items 550–553 and flags 191–194 through a return visit. Install in a different order and revisit each socket. |
+| T7 evidence | Close-range fights and staged views of both bodies and the seal | Trigger the seal twice without keys, defeat carriers in place, split the keys across portraits and try again with both together. Confirm the evidence and consumed keys. |
+| Oracle | Staged views of T6/32, CD1/59, CD2/57 and CD3/62 | Reach each trigger under pressure. Track items 550–553 and flags 191–194 through a return visit. Install in a different order and revisit each socket. |
 | Pyramid and Control Center | Direct visits and selected cache slots | Obtain the cube, check the Oracle exit before and after access, learn Blaster and equip from the cache. Try a full pack and recover without losing a weapon. |
 
 ## Hive and results

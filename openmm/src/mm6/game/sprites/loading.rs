@@ -556,7 +556,7 @@ fn load_sprite_with_palette_offset(
 /// Works with Actor entities (NPCs/monsters) and directional decorations (FacingYaw).
 /// Only processes visible entities within draw distance. Skips material swap when
 /// the displayed (state, frame, direction) hasn't changed.
-pub(super) fn update_sprite_sheets(
+pub(in crate::mm6::game) fn update_sprite_sheets(
     round: Option<Res<crate::mm6::game::player::party::turns::Round>>,
     time: Res<Time>,
     cfg: Res<crate::system::config::GameConfig>,

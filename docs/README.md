@@ -95,7 +95,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### VI investigation procedures
 
-- [Custom party through Hive, alternate quests and promotion evidence](mm6/campaign-runs.md)
+- [Campaign pickup tracker](mm6/campaign-runs.md#campaign-pickup-tracker) · [Custom party through Hive, alternate quests and promotion evidence](mm6/campaign-runs.md)
 - [Fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md)
 - [Classic frames, controls, audio and performance](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)

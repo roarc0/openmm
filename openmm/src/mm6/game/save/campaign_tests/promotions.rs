@@ -261,7 +261,7 @@ fn longfang_proof_marks_the_quest_until_humphrey_receives_it() {
     choose(&mut app, 4, 16, 23);
     visit(&mut app, "zddb01.blv");
     assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(185));
-    endgame::recover_loot(&mut app, &[(0, 455)]);
+    pickups::recover_loot(&mut app, &[(0, 455)]);
     visit(&mut app, "outd3.odm");
     let vars = &app.world().resource::<WorldState>().game_vars;
     assert!(vars.has_qbit(185) && vars.has_qbit(89));

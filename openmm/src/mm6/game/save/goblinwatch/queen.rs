@@ -81,7 +81,13 @@ pub(super) fn defeat(w: &mut World, walker: &mut walk::Walker) {
                     .zip(xp)
                     .any(|(m, old)| m.experience > old)
             );
-            fight::search(w, target);
+            w.entity_mut(target).insert(Visibility::Inherited);
+            let feet = tf.translation - Vec3::Y * w.get::<Actor>(target).unwrap().sprite_half_height;
+            super::super::expedition::interact(
+                w,
+                Transform::from_translation(eye).looking_at(feet, Vec3::Y),
+                KeyCode::Space,
+            );
             assert!(owns(w, PROOF));
             assert_eq!(w.resource::<WorldState>().game_vars.item_count(PROOF.into()), 1);
             assert!(w.get::<Actor>(target).is_none());

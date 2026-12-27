@@ -8,6 +8,7 @@ mod handoffs;
 mod healing;
 mod hive;
 mod oracle;
+mod pickups;
 mod promotions;
 mod training;
 
