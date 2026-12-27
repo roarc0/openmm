@@ -98,8 +98,18 @@ impl From<i16> for WeaponDamage {
 const SWINGS: [u32; 9] = [83, 81, 84, 85, 78, 80, 71, 83, 67];
 
 impl SaveCharacter {
+    /// An intact main-hand ancient weapon takes priority over an equipped bow.
+    pub fn has_blaster(&self) -> bool {
+        self.inspect_item(Location::Worn(Slot::MainHand))
+            .is_some_and(|item| matches!(item.id, 64 | 65) && !item.broken())
+    }
+
     pub fn weapon_sound(&self, items: &ItemsTable, ranged: bool) -> u32 {
-        let slot = if ranged { Slot::Bow } else { Slot::MainHand };
+        let slot = if ranged && !self.has_blaster() {
+            Slot::Bow
+        } else {
+            Slot::MainHand
+        };
         self.intact(slot, items)
             .and_then(|item| SWINGS.get(item.gear_skill()? + 1))
             .copied()
@@ -120,7 +130,7 @@ impl SaveCharacter {
             .expect("unarmed melee is always available");
         self.attack_recovery(delay, minutes)
     }
-    /// Returns damage and recovery ticks. A distant target requires a functional bow.
+    /// Returns damage and recovery ticks. A ranged strike requires an intact bow or blaster.
     pub fn strike(
         &self,
         items: &ItemsTable,
@@ -174,7 +184,12 @@ impl SaveCharacter {
         };
         let mut damage = WeaponDamage::default();
         let mut weapon = None;
-        let slots: &[Slot] = if ranged {
+        // Both character-sheet ranges use the main-hand weapon dice for
+        // blasters (0x47ee15), without Might, Heroism or off-hand damage.
+        let blaster = self.has_blaster();
+        let slots: &[Slot] = if blaster {
+            &[Slot::MainHand]
+        } else if ranged {
             &[Slot::Bow]
         } else {
             &[Slot::MainHand, Slot::OffHand]
@@ -197,7 +212,7 @@ impl SaveCharacter {
         if ranged && weapon.is_none() {
             return None;
         }
-        if !ranged {
+        if !ranged && !blaster {
             damage.base = damage
                 .base
                 .saturating_add(growth.effect(self, 0))
@@ -237,11 +252,22 @@ impl SaveCharacter {
 impl SaveCharacter {
     /// 0x47e270 and 0x47e810 use Accuracy, weapon skill and attack bonuses.
     pub fn attack_bonus(&self, items: &ItemsTable, growth: &Growth, ranged: bool) -> i32 {
-        let slot = if ranged { Slot::Bow } else { Slot::MainHand };
-        let index = if ranged { 0x1574 } else { 0x1570 };
+        // 0x47e82c redirects blasters to the main-hand attack modifier.
+        let bow = ranged && !self.has_blaster();
+        let slot = if bow { Slot::Bow } else { Slot::MainHand };
+        let index = if bow { 0x1574 } else { 0x1570 };
         let bonus = self
             .intact(slot, items)
-            .and_then(|item| Some(i32::from(self.skills[item.gear_skill()?] & 63).saturating_add(item.mod2)))
+            .and_then(|item| {
+                let skill = self.skills[item.gear_skill()?];
+                // 0x483ac3 forces bit 6 before extracting the multiplier.
+                let factor = if matches!(item.id, 64 | 65) {
+                    (skill | 0x40) >> 6
+                } else {
+                    1
+                };
+                Some((i32::from(skill & 63) * i32::from(factor)).saturating_add(item.mod2))
+            })
             .unwrap_or_default();
         growth
             .effect(self, 5)
@@ -306,4 +332,41 @@ fn dagger_mastery_rolls_per_hand_and_arrows_keep_their_enchantment() {
     assert!(c.roll_attack(items, growth, true, || 0).is_none());
     assert_eq!(arrow.against(31), 10);
     assert_eq!(arrow.against(30), 5);
+}
+
+#[test]
+#[ignore = "uses installed MM6 blasters and recovery table"]
+fn blaster_replaces_bow_at_every_range_until_broken() {
+    let a = crate::assets::test_lod().unwrap();
+    let growth = a.data().growth.as_ref().unwrap();
+    let items = a.data().items_table.as_ref().unwrap();
+    for (id, low, high, bonus) in [(64u8, 11, 23, 8), (65, 17, 37, 12)] {
+        let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+        c.base_stats.fill(13);
+        c.skills.fill(1);
+        for weapon in [42, id] {
+            let mut record = [0; ITEM_SIZE];
+            record[0] = weapon;
+            c.insert_item(&record, (1, 1)).unwrap();
+            c.equip(c.pack_item(0).unwrap(), items, None).unwrap();
+        }
+        let mut c = SaveCharacter::parse(&c.to_bytes());
+        assert!(c.has_blaster());
+        c.raw[0x1570] = 2;
+        c.raw[0x1572] = 10;
+        for ranged in [false, true] {
+            assert_eq!(c.damage_range(items, growth, ranged), Some((low, high)));
+            assert_eq!(c.strike(items, growth, ranged, || 0), Some((low, 30)));
+            assert_eq!(c.weapon_sound(items, ranged), 67);
+            for (skill, accuracy) in [(8, 8), (0x48, 8), (0x88, 24)] {
+                c.skills[7] = skill;
+                assert_eq!(c.attack_bonus(items, growth, ranged), bonus + accuracy + 2);
+            }
+        }
+        let hand = c.link(Slot::MainHand).unwrap();
+        c.raw[ITEMS + hand * ITEM_SIZE + FLAGS] |= 2;
+        assert!(!c.has_blaster());
+        assert_eq!(c.strike(items, growth, true, || 0), Some((5, 100)));
+        assert_eq!(c.weapon_sound(items, true), 71);
+    }
 }
