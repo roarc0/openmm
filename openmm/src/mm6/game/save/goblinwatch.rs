@@ -3,6 +3,7 @@ mod buford;
 mod fight;
 mod inside;
 mod ironfist;
+mod population;
 mod queen;
 mod sorpigal;
 mod temple;
@@ -239,7 +240,7 @@ fn export(w: &World, name: &str) {
     }
     let feet = Transform::from_translation(save.spawn_position).with_rotation(Quat::from_rotation_y(save.spawn_yaw));
     let path = write::write_checkpoint(&dir, &save, w.resource(), w.resource(), w.resource(), &feet, 0.).unwrap();
-    std::fs::hard_link(&path, dir.join(format!("{name}.mm6"))).unwrap();
+    population::export(w, &save, &path, &dir.join(format!("{name}.mm6"))).unwrap();
     std::fs::remove_file(path).unwrap();
 }
 

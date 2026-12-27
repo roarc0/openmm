@@ -1,4 +1,4 @@
-//! Patch existing native slots only. Never infer a writable offset from a name scan.
+//! Native MM6 map deltas. Never infer a writable offset from a name scan.
 use super::{file::SaveFile, inventory::chest::Chest};
 use crate::assets::{
     actor_enums::{AIState, ActorAnimation},
@@ -74,6 +74,20 @@ fn patch(
     let records = data
         .get_mut(offset + 4..)?
         .get_mut(..count.checked_mul(ACTOR_SIZE_MM6)?)?;
+    apply_updates(records, updates)?;
+    for &(id, chest) in chests {
+        // Older OpenMM saves may have only the anchor and no secondary
+        // links. Keep their original native row and authoritative RON.
+        chest.patch_native(&mut data, !indoor, id);
+    }
+    if matches!(kind, CompressionKind::None) {
+        return Some(data);
+    }
+    LodData { kind, data }.pack_like(raw).ok()
+}
+
+fn apply_updates(records: &mut [u8], updates: &[ActorUpdate]) -> Option<()> {
+    let count = records.len() / ACTOR_SIZE_MM6;
     for update in updates {
         if update.slot >= count {
             return None;
@@ -97,16 +111,11 @@ fn patch(
             row[0xa2..0xa4].copy_from_slice(&(ActorAnimation::Dead as u16).to_le_bytes());
         }
     }
-    for &(id, chest) in chests {
-        // Older OpenMM saves may have only the anchor and no secondary
-        // links. Keep their original native row and authoritative RON.
-        chest.patch_native(&mut data, !indoor, id);
-    }
-    if matches!(kind, CompressionKind::None) {
-        return Some(data);
-    }
-    LodData { kind, data }.pack_like(raw).ok()
+    Some(())
 }
+
+mod population;
+pub use population::Population;
 
 #[test]
 fn indoor_slot_update_rejects_truncation_and_preserves_tail() {

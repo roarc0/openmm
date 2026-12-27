@@ -48,7 +48,7 @@ pub(super) type LiveActors<'w, 's> = Query<
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub(super) struct Refill {
-    day: u64,
+    pub(super) day: u64,
     pub(super) generation: u32,
     #[serde(default)]
     complete_packs: bool,
@@ -161,26 +161,38 @@ impl History {
 
     pub(super) fn native_updates(&self) -> impl Iterator<Item = (&str, Vec<openmm_data::save::actors::ActorUpdate>)> {
         self.0.iter().filter_map(|(map, rows)| {
-            let updates: Vec<_> = rows
-                .iter()
-                .filter_map(|(origin, row)| {
-                    let Origin::Placed(slot) = *origin else { return None };
-                    let [x, y, z] = row.position;
-                    let feet = [x, -z, y - row.half_height?];
-                    if !feet.iter().all(|v| (i16::MIN as f32..=i16::MAX as f32).contains(v)) {
-                        return None;
-                    }
-                    Some(openmm_data::save::actors::ActorUpdate {
-                        slot,
-                        hp: row.hp,
-                        position: feet.map(|v| v.round() as i16),
-                        alerted: row.alerted,
-                        removed: row.removed,
-                    })
-                })
-                .collect();
+            let updates = Self::slot_updates(rows, None);
             (!updates.is_empty()).then_some((map.as_str(), updates))
         })
+    }
+
+    pub(super) fn slot_updates(rows: &MapActors, placed: Option<usize>) -> Vec<openmm_data::save::actors::ActorUpdate> {
+        rows.iter()
+            .filter_map(|(origin, row)| {
+                let slot = match *origin {
+                    Origin::Placed(i) => i,
+                    Origin::Generated(i) => placed?.checked_add(i)?,
+                    _ => return None,
+                };
+                let [x, y, z] = row.position;
+                let feet = [x, -z, y - row.half_height?];
+                if !feet.iter().all(|v| (i16::MIN as f32..=i16::MAX as f32).contains(v)) {
+                    return None;
+                }
+                Some(openmm_data::save::actors::ActorUpdate {
+                    slot,
+                    hp: row.hp,
+                    position: feet.map(|v| v.round() as i16),
+                    alerted: row.alerted,
+                    removed: row.removed,
+                })
+            })
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn maps(&self) -> impl Iterator<Item = &String> {
+        self.0.keys()
     }
 
     pub(super) fn record(&mut self, map: &MapName, actors: &LiveActors) {

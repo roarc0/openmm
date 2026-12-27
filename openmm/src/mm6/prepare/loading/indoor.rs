@@ -397,7 +397,7 @@ fn resolve_indoor_spawn(blv: &Blv, load_request: &LoadRequest, game_assets: &Gam
 
 // 0x455E1B..0x455E5F rejects a new sector, missing floor or a
 // vertical displacement greater than 1024. Use the same geometry as movement.
-fn valid_spawn(
+pub(crate) fn valid_spawn(
     scene: &crate::mm6::game::map::collision::BuildingColliders,
     sector: impl Fn(usize) -> Option<u16>,
     center: [i32; 3],

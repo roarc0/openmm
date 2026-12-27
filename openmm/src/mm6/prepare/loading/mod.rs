@@ -1,7 +1,7 @@
 //! Map loading pipeline — step-based loader that parses, builds, and preloads map data.
 mod helpers;
 pub(crate) use helpers::indoor_material;
-mod indoor;
+pub(crate) mod indoor;
 mod outdoor;
 pub(crate) mod prefetch;
 use std::sync::Arc;
