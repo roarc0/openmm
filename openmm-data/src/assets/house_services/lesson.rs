@@ -105,9 +105,9 @@ pub struct Lesson {
 pub struct Pupil {
     pub class: u8,
     pub conditions: u32,
-    pub attributes: [i16; 7],
+    pub attributes: [i32; 7],
     pub reputation: i32,
-    pub party_experience: i64,
+    pub fame: i32,
     pub skill: u8,
     pub honors: u32,
     pub blaster: bool,
@@ -209,7 +209,7 @@ impl Lesson {
             24 => rank >= 7 && endurance >= 30,
             26 => rank >= 7 && luck >= 30,
             // Native 0x49708e checks fame directly, despite the trainer's rank text.
-            27 => pupil.party_experience / 1000 >= 200,
+            27 => pupil.fame >= 200,
             _ => false,
         };
         eligible.then_some(rank | 0x80).ok_or(261)

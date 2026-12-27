@@ -55,7 +55,7 @@ pub(crate) fn update(
     if delta == 0 && !layers.is_changed() && !party.is_changed() && !save.is_changed() {
         return;
     }
-    use openmm_data::save::buffs::{PartyBuff, Personal};
+    use openmm_data::save::buffs::PartyBuff;
     let now = clock.total_minutes();
     let m = &party.members[party.active];
     let c = &save.party.characters[party.active];
@@ -66,23 +66,23 @@ pub(crate) fn update(
         ..default()
     };
     use openmm_data::assets::global_text::Label::*;
+    let current = party.current_attributes(&save, party.active, now);
+    let gear = c.gear_bonuses();
     for (i, key) in [Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck]
         .into_iter()
         .enumerate()
     {
-        lines.stats.push(format!(
-            "{}    {} / {}",
-            label(key),
-            i32::from(m.base_attrs[i])
-                + i32::from(m.attr_bonuses[i])
-                + i32::from(c.personal(Personal::STATS[i], now).unwrap_or_default()),
-            m.base_attrs[i]
-        ));
+        lines
+            .stats
+            .push(format!("{}    {} / {}", label(key), current[i], m.base_attrs[i]));
     }
     for (key, value) in [
         (HitPoints, format!("{} / {}", m.hp, m.max_hp)),
         (SpellPoints, format!("{} / {}", m.sp, m.max_sp)),
-        (Level, (i32::from(m.level) + i32::from(c.level_bonus())).to_string()),
+        (
+            Level,
+            (i32::from(m.level) + i32::from(c.level_bonus()) + i32::from(gear.level)).to_string(),
+        ),
         (Experience, m.experience.to_string()),
         (SkillPoints, m.skill_points.to_string()),
         (
@@ -102,6 +102,7 @@ pub(crate) fn update(
             label(key),
             i32::from(m.resistances[i])
                 + i32::from(m.resistance_bonuses[i])
+                + i32::from(gear.resistances[i])
                 + i32::from(
                     save.party
                         .buff(PartyBuff::PROTECTIONS[i], now)

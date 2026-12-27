@@ -21,6 +21,30 @@ pub struct Party {
 }
 
 impl Party {
+    /// 0x485510 sums the low dwords of party experience before signed division.
+    pub(crate) fn fame(&self) -> i32 {
+        self.members
+            .iter()
+            .fold(0_i32, |sum, m| sum.wrapping_add(m.experience as i32))
+            / 1000
+    }
+
+    pub(crate) fn current_attributes(
+        &self,
+        save: &crate::game::save::ActiveSave,
+        index: usize,
+        minutes: u64,
+    ) -> [i32; 7] {
+        let m = &self.members[index];
+        save.party.characters[index].current_attributes(
+            m.base_attrs,
+            m.attr_bonuses,
+            m.conditions,
+            minutes,
+            save.party.hireling_luck(&save.npcs),
+        )
+    }
+
     /// Resolve a target to a list of member indices.
     pub(crate) fn target_indices(&self, target: EvtTargetCharacter) -> Vec<usize> {
         match target {

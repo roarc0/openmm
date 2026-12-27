@@ -200,8 +200,15 @@ pub(crate) fn handle(
         };
         if ui.mode == UiMode::NpcDialogue {
             if let Some(npc) = npc.as_deref_mut()
-                && let Some(reaction) =
-                    super::guild::dialogue(action, npc, &mut save, &mut state.game_vars, &assets, &mut party)
+                && let Some(reaction) = super::guild::dialogue(
+                    action,
+                    npc,
+                    &mut save,
+                    &mut state.game_vars,
+                    &assets,
+                    &mut party,
+                    clock.total_minutes(),
+                )
             {
                 reactions.write(reaction);
                 settle(state.game_vars.gold, &mut sfx);

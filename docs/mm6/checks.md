@@ -434,6 +434,12 @@ MM6 0x49C221 and 0x49CA81 skip unknown-to-class and already acquired skills, zer
 
 MM6 0x4A55BF and 0x4A576F check service flags before merchant acceptance. Keep refused items visible and issue reactions 76 or 79 without charging or removing them. Exercise shop_rejections_leave_backpack_and_gold_unchanged and verify the updated item after repair or identification.
 
+### Live trainer requirements
+
+The event comparisons at 0x4402CB–0x44031F and master trainers at 0x496DEB and 0x496E82 call the same current stat functions. At 0x47D960–0x47E262, age scales the base before the primary condition, truncating twice. The rows at 0x4C2844 and 0x4C27B4 store Accuracy before Speed. Apply flat bonuses, equipment, active spells and hired Luck professions afterward. Light and Dark compare effective reputation including hirelings (0x496FAF and 0x496FCD). The fame check at 0x49709D uses the same wrapped total as Quick Reference.
+
+Run `sword_might_counts_an_active_spell_but_not_an_expired_one` and `mace_master_rechecks_might_at_payment_and_saves_only_one_lesson` with ignored tests enabled. Check a temporary point of Might at the New Sorpigal sword and at the Master Mace fee prompt. Repeat after expiration and reload. Combat-derived stats and hit point recalculation require separate comparisons.
+
 ### Speaker eligibility and regional news
 
 MM6 0x419774, 0x4197AA and 0x4197E6 test profession, recruitment and news separately. Compare the same conversation after a portrait switch and after loading. Fixed NPCs keep the full news slot at npcdata.bin + 0x38 per record (0x43BC20). Generated residents use a stable selection by identity and region. See npc_news_roundtrips_full_slot_without_touching_topics and npc_dialogue_rebinds_advice_and_preserves_script_replies.
