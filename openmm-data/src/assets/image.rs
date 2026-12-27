@@ -239,11 +239,11 @@ fn raw_to_image_buffer<P>(
     pixel_converter: impl Fn(u8, &[u8; 3]) -> P,
     width: u32,
     height: u32,
-) -> Result<ImageBuffer<P, Vec<P::Subpixel>>, Box<dyn Error>>
+) -> Result<ImageBuffer<P, Vec<u8>>, Box<dyn Error>>
 where
     P: image::Pixel<Subpixel = u8> + 'static,
 {
-    let mut image_buffer = ImageBuffer::<P, Vec<P::Subpixel>>::new(width, height);
+    let mut image_buffer = ImageBuffer::<P, Vec<u8>>::new(width, height);
     let pixel_count = (width * height) as usize;
     if data.len() < pixel_count {
         return Err(format!("data too short: {} < {}", data.len(), pixel_count).into());

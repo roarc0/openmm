@@ -20,10 +20,10 @@ impl Display for OdmName {
     }
 }
 
-impl TryFrom<&str> for OdmName {
-    type Error = String;
+impl std::str::FromStr for OdmName {
+    type Err = String;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let x = value.as_bytes().get(3).copied().ok_or("invalid map name")? as char;
         let y = value.as_bytes().get(4).copied().ok_or("invalid map name")? as char;
 
@@ -31,6 +31,14 @@ impl TryFrom<&str> for OdmName {
         let y = Self::validate_y(y).ok_or("invalid map y coordinate")?;
 
         Ok(Self { x, y })
+    }
+}
+
+impl TryFrom<&str> for OdmName {
+    type Error = String;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
     }
 }
 
