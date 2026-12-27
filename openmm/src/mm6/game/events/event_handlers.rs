@@ -7,7 +7,7 @@ use openmm_data::utils::MapName;
 use crate::mm6::GameState;
 use crate::mm6::assets::GameAssets;
 use crate::mm6::game::actors::npc_dialogue;
-use crate::mm6::game::map::coords::{mm6_position_to_bevy, mm6_to_bevy_yaw};
+use crate::mm6::game::map::coords::{mm6_position_to_bevy, mm6_to_bevy_pitch, mm6_to_bevy_yaw};
 use crate::mm6::game::optional::OptionalWrite;
 use crate::mm6::game::sound::SoundManager;
 use crate::mm6::game::sound::effects::PlayUiSoundEvent;
@@ -198,6 +198,7 @@ pub(super) struct Destination<'a> {
     pub map_name: &'a str,
     pub position: [i32; 3],
     pub direction: i32,
+    pub beacon_pitch: Option<i32>,
 }
 
 /// Handle MoveToMap: same-map teleport or cross-map transition.
@@ -207,6 +208,7 @@ pub(super) fn handle_move_to_map(
         map_name,
         position: [x, y, z],
         direction,
+        beacon_pitch,
     }: Destination,
     event_queue: &mut EventQueue,
     feedback: &mut EventFeedback,
@@ -226,7 +228,17 @@ pub(super) fn handle_move_to_map(
             feedback.ui_sound.try_write(PlayUiSoundEvent { sound_id: s.sound_id });
         }
         if let Ok(mut tf) = entities.player.single_mut() {
-            apply_teleport(&mut tf, [x, y, z], direction, entities.player_settings.eye_height);
+            let eye = entities.player_settings.eye_height;
+            if let Some(pitch) = beacon_pitch {
+                tf.translation = Vec3::from(mm6_position_to_bevy(x, y, z)) + Vec3::Y * eye;
+                tf.rotation = Quat::from_rotation_y(mm6_to_bevy_yaw(direction));
+                if let Ok(mut camera) = entities.camera.single_mut() {
+                    camera.rotation = Quat::from_rotation_x(mm6_to_bevy_pitch(pitch));
+                }
+                transition.active_save.party.look_angle = pitch;
+            } else {
+                apply_teleport(&mut tf, [x, y, z], direction, eye);
+            }
             info!("MoveToMap same-map teleport: pos={:?}", tf.translation);
         }
         event_queue.clear();
@@ -259,6 +271,10 @@ pub(super) fn handle_move_to_map(
 
     transition.active_save.spawn_position = Vec3::from(pos);
     transition.active_save.spawn_yaw = yaw;
+    transition.active_save.pending_beacon_pitch = beacon_pitch;
+    if let Some(pitch) = beacon_pitch {
+        transition.active_save.party.look_angle = pitch;
+    }
     transition.active_save.update_map(&target);
 
     commands.insert_resource(LoadRequest {

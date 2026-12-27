@@ -3,12 +3,31 @@ use super::{SaveParty, character::SaveCharacter};
 use crate::{Assets, assets::provider::Archive, utils::time::TICKS_PER_MINUTE};
 
 #[test]
+fn beacon_preserves_imported_signed_pitch_when_replaced() {
+    let mut party = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
+    let c = &mut party.characters[0];
+    for pitch in [112i16, -83, 0] {
+        let row = &mut c.raw[START..START + STRIDE];
+        row[22..24].copy_from_slice(&pitch.to_le_bytes());
+        let d = decode_beacon(&row[8..]);
+        let before = c.to_bytes();
+        assert!(c.place_beacon(1, 17, &d, 120));
+        let saved = c.to_bytes();
+        let start = START + STRIDE;
+        assert_eq!(&saved[start + 22..start + 24], &pitch.to_le_bytes());
+        assert_eq!(saved[..start], before[..start]);
+        assert_eq!(saved[start + STRIDE..], before[start + STRIDE..]);
+    }
+}
+
+#[test]
 fn beacon_roundtrip_preserves_adjacent_records_and_expires() {
     let mut p = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
     let dest = Destination {
         map: "d01.blv".into(),
         position: [-55, 95, -3],
         direction: 512,
+        pitch: -85,
     };
     let c = &mut p.characters[2];
     assert!(c.place_beacon(4, 17, &dest, 120));
@@ -16,7 +35,11 @@ fn beacon_roundtrip_preserves_adjacent_records_and_expires() {
     let bytes = c.to_bytes();
     assert_eq!(&bytes[0x1616..0x1618], &17u16.to_le_bytes());
     let mut copy = SaveCharacter::parse(&bytes);
-    assert_eq!(copy.beacon(4, 119), Some((17, [-55, 95, -3], 512, 120)));
+    let (map, d, expiry) = copy.beacon(4, 119).unwrap();
+    assert_eq!(
+        (map, d.position, d.direction, d.pitch, expiry),
+        (17, [-55, 95, -3], 512, -85, 120)
+    );
     assert!(copy.beacon(4, 120).is_none());
     assert!(copy.beacon(3, 0).is_none());
     copy.reset_progression();
@@ -42,6 +65,7 @@ fn portals_are_in_button_order_and_beacon_map_is_zero_based() {
     );
     assert_eq!(p.0[0].1.position, [-9705, -6858, 161]);
     assert_eq!(p.0[0].1.direction, 1536);
+    assert!(p.0.iter().all(|(_, d)| d.pitch == 0));
     assert_eq!(map_slot(&a, "oute3.odm"), Some(39));
     let mut party = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
     p.visit(&mut party, "outb2.odm");
@@ -72,6 +96,7 @@ pub struct Destination {
     pub map: String,
     pub position: [i32; 3],
     pub direction: i32,
+    pub pitch: i16,
 }
 #[derive(Default)]
 pub struct Portals(pub Vec<(u8, Destination)>);
@@ -127,6 +152,14 @@ fn decode(row: &[u8], map: String) -> Destination {
         map,
         position: std::array::from_fn(|i| i32::from_le_bytes(row[i * 4..i * 4 + 4].try_into().unwrap())),
         direction: i16::from_le_bytes([row[12], row[13]]) as i32,
+        pitch: 0,
+    }
+}
+fn decode_beacon(row: &[u8]) -> Destination {
+    // MM6.exe 0x42E28F and 0x42E342 sign-extend the word after yaw.
+    Destination {
+        pitch: i16::from_le_bytes([row[14], row[15]]),
+        ..decode(row, String::new())
     }
 }
 pub(crate) fn map_slot(a: &Assets, map: &str) -> Option<u16> {
@@ -152,13 +185,14 @@ impl SaveCharacter {
             chunk.copy_from_slice(&value.to_le_bytes());
         }
         row[20..22].copy_from_slice(&(d.direction as i16).to_le_bytes());
+        row[22..24].copy_from_slice(&d.pitch.to_le_bytes());
         row[26..].copy_from_slice(&map.to_le_bytes());
         true
     }
     pub fn mark(&mut self, assets: &Assets, slot: usize, d: &Destination, expires: u64) -> bool {
         map_slot(assets, &d.map).is_some_and(|map| self.place_beacon(slot, map, d, expires))
     }
-    fn beacon(&self, slot: usize, now: u64) -> Option<(u16, [i32; 3], i32, u64)> {
+    fn beacon(&self, slot: usize, now: u64) -> Option<(u16, Destination, u64)> {
         if slot >= COUNT {
             return None;
         }
@@ -167,11 +201,11 @@ impl SaveCharacter {
         if end <= now {
             return None;
         }
-        let d = decode(&row[8..], String::new());
-        Some((u16::from_le_bytes([row[26], row[27]]), d.position, d.direction, end))
+        let d = decode_beacon(&row[8..]);
+        Some((u16::from_le_bytes([row[26], row[27]]), d, end))
     }
     pub fn recall(&self, assets: &Assets, slot: usize, now: u64) -> Option<(Destination, u64)> {
-        let (idx, position, direction, end) = self.beacon(slot, now)?;
+        let (idx, destination, end) = self.beacon(slot, now)?;
         let map = assets
             .get_lod("games")?
             .list_files()
@@ -181,13 +215,6 @@ impl SaveCharacter {
         if !map.ends_with(".odm") && !map.ends_with(".blv") {
             return None;
         }
-        Some((
-            Destination {
-                map,
-                position,
-                direction,
-            },
-            end - now,
-        ))
+        Some((Destination { map, ..destination }, end - now))
     }
 }

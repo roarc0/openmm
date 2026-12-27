@@ -315,7 +315,7 @@ fn explicit_map_does_not_inherit_an_unrelated_checkpoint_position() {
     assert!(!saved_spawn_matches(&oracle, &oracle, Vec3::ZERO));
 }
 
-fn spawn_player(
+pub(super) fn spawn_player(
     controls: Option<Res<crate::mm6::game::controls::ControlSettings>>,
     world: Res<crate::mm6::game::state::WorldState>,
     current: Res<crate::mm6::game::map::CurrentMap>,
@@ -325,15 +325,22 @@ fn spawn_player(
     colliders: Option<Res<BuildingColliders>>,
     settings: Res<PlayerSettings>,
     cfg: Res<crate::system::config::GameConfig>,
-    active_save: Res<ActiveSave>,
+    mut active_save: ResMut<ActiveSave>,
 ) {
     let is_indoor = indoor.is_some();
 
     // A CLI map override can coexist with an autosave from a different scene.
     // MoveToMap updates both the destination and position before loading.
     let has_save_pos = saved_spawn_matches(&current.0, &active_save.map_name, active_save.spawn_position);
+    let beacon = active_save
+        .pending_beacon_pitch
+        .take()
+        .filter(|_| current.0 == active_save.map_name);
     // Resolve spawn position
-    let (start_x, start_y, start_z, start_yaw) = if let Some(ref _indoor) = indoor {
+    let (start_x, start_y, start_z, start_yaw) = if beacon.is_some() {
+        let pos = active_save.spawn_position;
+        (pos.x, pos.y + settings.eye_height, pos.z, active_save.spawn_yaw)
+    } else if let Some(ref _indoor) = indoor {
         // Indoor: prefer save position if non-zero (loading a save),
         // otherwise use start_points (MoveToMap / console load).
         let pos = active_save.spawn_position;
@@ -401,7 +408,11 @@ fn spawn_player(
     let turning = controls
         .as_ref()
         .map_or(crate::mm6::game::controls::Turning::Profile, |c| c.turning);
-    let start_yaw = turning.loaded_yaw(&cfg, start_yaw);
+    let start_yaw = if beacon.is_some() {
+        start_yaw
+    } else {
+        turning.loaded_yaw(&cfg, start_yaw)
+    };
     info!(
         "Player spawn: pos=({:.1}, {:.1}, {:.1}) yaw={:.1}deg indoor={}",
         start_x,
@@ -420,11 +431,11 @@ fn spawn_player(
         InGame,
     ));
 
-    let pitch = if has_save_pos {
-        crate::mm6::game::map::coords::mm6_to_bevy_pitch(active_save.party.look_angle)
-    } else {
-        0.
-    };
+    let pitch = crate::mm6::game::map::coords::mm6_to_bevy_pitch(
+        beacon
+            .or_else(|| has_save_pos.then_some(active_save.party.look_angle))
+            .unwrap_or_default(),
+    );
     player_entity.with_children(|parent| {
         let mut cam = parent.spawn((
             Name::new("player_camera"),

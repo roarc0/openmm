@@ -78,7 +78,7 @@ impl Drop for Checkpoints {
     }
 }
 
-fn campaign() -> App {
+pub(crate) fn campaign() -> App {
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::new_campaign(&assets).unwrap();
     save.finish_creation(&assets, true).unwrap();
@@ -105,7 +105,7 @@ fn campaign_from_save(assets: GameAssets, save: ActiveSave) -> App {
     boot(&mut app, save);
     app
 }
-fn reload(app: &mut App) {
+pub(crate) fn reload(app: &mut App) {
     reload_at(app, &Transform::default(), 0.);
 }
 

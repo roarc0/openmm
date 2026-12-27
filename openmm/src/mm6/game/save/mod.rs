@@ -145,6 +145,8 @@ pub struct ActiveSave {
     pub spawn_position: Vec3,
     /// Spawn yaw in Bevy radians.
     pub spawn_yaw: f32,
+    /// Consumed on map entry. Even a level beacon at the origin is explicit.
+    pub(crate) pending_beacon_pitch: Option<i32>,
     /// Current map parsed from the header.
     pub map_name: MapName,
 }
@@ -230,6 +232,7 @@ impl ActiveSave {
             npcs: save_file.npcs().unwrap_or_default(),
             spawn_position,
             spawn_yaw,
+            pending_beacon_pitch: None,
             map_name,
         })
     }
@@ -274,4 +277,4 @@ pub fn try_load_save(commands: &mut Commands, path: PathBuf) -> bool {
 }
 
 #[cfg(test)]
-mod campaign_tests;
+pub(crate) mod campaign_tests;

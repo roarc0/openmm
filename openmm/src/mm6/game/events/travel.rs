@@ -1,12 +1,14 @@
 //! Travel spells hand off map transitions to the normal EVT queue.
 //! A destination picker submits a second cast for validation and payment.
 mod picker;
+#[cfg(test)]
+mod tests;
 use super::{EventQueue, casting};
 use crate::mm6::{
     assets::GameAssets,
     game::{
         player::{
-            Player, PlayerPhysics, PlayerSettings,
+            Player, PlayerCamera, PlayerPhysics, PlayerSettings,
             party::{Party, creation::SplitMix64},
         },
         save::{ActiveSave, bevy_to_mm6_direction, bevy_to_mm6_position},
@@ -35,6 +37,7 @@ pub(crate) struct Picker {
 #[derive(SystemParam)]
 pub(crate) struct Travel<'w, 's> {
     player: Query<'w, 's, (&'static Transform, &'static mut PlayerPhysics), With<Player>>,
+    camera: Query<'w, 's, &'static Transform, With<PlayerCamera>>,
     settings: Option<Res<'w, PlayerSettings>>,
     queue: Option<ResMut<'w, EventQueue>>,
     picker: Option<ResMut<'w, Picker>>,
@@ -111,10 +114,14 @@ impl Travel<'_, '_> {
                     let (Ok((tf, _)), Some(settings)) = (self.player.single(), self.settings.as_ref()) else {
                         return false;
                     };
+                    let Ok(camera) = self.camera.single() else { return false };
                     let d = Destination {
                         map,
                         position: bevy_to_mm6_position(tf.translation - Vec3::Y * settings.eye_height),
                         direction: bevy_to_mm6_direction(tf.rotation.to_euler(EulerRot::YXZ).0),
+                        pitch: crate::mm6::game::map::coords::bevy_to_mm6_pitch(
+                            camera.rotation.to_euler(EulerRot::YXZ).1,
+                        ) as i16,
                     };
                     return save.party.characters[caster].mark(
                         assets.assets(),
@@ -158,17 +165,22 @@ impl Travel<'_, '_> {
         } else {
             d.map
         };
-        queue.push_single(GameEvent::MoveToMap {
+        let movement = GameEvent::MoveToMap {
             x,
             y,
             z,
             direction: d.direction,
-            pitch: 0,
+            pitch: d.pitch.into(),
             vertical_speed: 0,
             house_id: 0,
             icon: 0,
             map_name,
-        });
+        };
+        if is_portal {
+            queue.push_single(movement);
+        } else {
+            queue.push_beacon(movement);
+        }
         true
     }
 }

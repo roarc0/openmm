@@ -3,8 +3,10 @@ use std::collections::VecDeque;
 use openmm_data::evt::{EvtFile, EvtStep, GameEvent};
 
 /// An event sequence — a list of steps from one event_id, executed as a script.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct EventSequence {
+    /// A recalled pose is absolute. EVT moves use zero for omitted axes.
+    pub beacon: bool,
     pub origin: Option<bevy::prelude::Vec3>,
     pub decoration: Option<usize>,
     pub event_id: Option<u16>,
@@ -42,6 +44,7 @@ impl EventQueue {
                 decoration,
                 steps: steps.clone(),
                 entry: 0,
+                ..Default::default()
             });
         }
     }
@@ -53,12 +56,18 @@ impl EventQueue {
 
     /// Enqueue a single synthesized event (not from an EvtFile).
     pub fn push_single(&mut self, event: GameEvent) {
+        self.push_command(event, false);
+    }
+
+    pub(crate) fn push_beacon(&mut self, movement: GameEvent) {
+        self.push_command(movement, true);
+    }
+
+    fn push_command(&mut self, event: GameEvent, beacon: bool) {
         self.sequences.push_back(EventSequence {
-            origin: None,
-            decoration: None,
-            entry: 0,
-            event_id: None,
+            beacon,
             steps: vec![EvtStep { step: 0, event }],
+            ..Default::default()
         });
     }
 
@@ -68,11 +77,10 @@ impl EventQueue {
             && entry < steps.len()
         {
             self.sequences.push_back(EventSequence {
-                origin: None,
-                decoration: None,
                 event_id: Some(event_id),
                 steps: steps.clone(),
                 entry,
+                ..Default::default()
             });
         }
     }
@@ -80,24 +88,19 @@ impl EventQueue {
     // A modal click may run one explicit dialogue sequence while map triggers stay paused.
     pub fn speak_to(&mut self, npc_id: i32) {
         self.dialogue = Some(EventSequence {
-            origin: None,
-            decoration: None,
-            entry: 0,
-            event_id: None,
             steps: vec![EvtStep {
                 step: 0,
                 event: GameEvent::SpeakNPC { npc_id },
             }],
+            ..Default::default()
         });
     }
 
     pub fn select_topic(&mut self, id: u16, global: &EvtFile) {
         self.dialogue = global.events.get(&id).map(|steps| EventSequence {
-            origin: None,
-            decoration: None,
-            entry: 0,
             event_id: Some(id),
             steps: steps.clone(),
+            ..Default::default()
         });
     }
 
@@ -143,14 +146,12 @@ mod tests {
     fn overlay_feedback_does_not_consume_map_script_steps() {
         let mut queue = EventQueue::default();
         queue.sequences.push_back(EventSequence {
-            origin: None,
-            decoration: None,
-            entry: 0,
             event_id: Some(7),
             steps: vec![EvtStep {
                 step: 4,
                 event: GameEvent::PlaySound { sound_id: 1 },
             }],
+            ..Default::default()
         });
         queue.push_single(GameEvent::SpeakNPC { npc_id: 5 });
         queue.push_single(GameEvent::Hint {

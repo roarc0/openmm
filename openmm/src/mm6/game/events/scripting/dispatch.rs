@@ -69,6 +69,15 @@ pub(crate) struct MapEntityParams<'w, 's> {
     pub decorations: Query<'w, 's, (Entity, &'static DecorationInfo)>,
     pub actors: Query<'w, 's, (&'static mut Actor, &'static mut Visibility)>,
     pub player: Query<'w, 's, &'static mut Transform, With<crate::mm6::game::player::Player>>,
+    pub camera: Query<
+        'w,
+        's,
+        &'static mut Transform,
+        (
+            With<crate::mm6::game::player::PlayerCamera>,
+            Without<crate::mm6::game::player::Player>,
+        ),
+    >,
     pub player_settings: Res<'w, crate::mm6::game::player::PlayerSettings>,
 }
 
@@ -181,6 +190,7 @@ pub(crate) fn process_events(
                     map_name: &passage.map_name,
                     position: passage.position,
                     direction: passage.direction,
+                    beacon_pitch: None,
                 },
                 &mut event_queue,
                 &mut feedback,
@@ -473,6 +483,7 @@ pub(crate) fn process_events(
                 y,
                 z,
                 direction,
+                pitch,
                 map_name,
                 house_id,
                 icon,
@@ -500,6 +511,7 @@ pub(crate) fn process_events(
                         map_name,
                         position: [*x, *y, *z],
                         direction: *direction,
+                        beacon_pitch: sequence.beacon.then_some(*pitch),
                     },
                     &mut event_queue,
                     &mut feedback,
