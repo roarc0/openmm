@@ -364,7 +364,7 @@ pub(crate) fn handle(
                         }
                         Effect::Cure { mask, minutes, .. } => {
                             let affected = member.conditions & mask != 0;
-                            saved.cure(&mut member.conditions, mask, now, minutes);
+                            saved.cure_at_tick(&mut member.conditions, mask, clock.ticks(), minutes);
                             if affected && member.conditions & mask == 0 && matches!(id, 53 | 55 | 64) {
                                 member.conditions |= 2;
                                 if id != 64 {

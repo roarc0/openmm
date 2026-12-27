@@ -316,7 +316,7 @@ impl Incoming<'_, '_> {
                 let member = &mut self.party.members[i];
                 let saved = &mut self.save.party.characters[i];
                 saved.sp = i32::from(member.sp);
-                if saved.apply_monster_bonus(effect, &mut member.conditions, now) {
+                if saved.apply_monster_bonus_at_tick(effect, &mut member.conditions, self.clock.ticks()) {
                     member.hp = saved.hp.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
                     member.sp = saved.sp as i16;
                     let (animation, sound_id) = effect.feedback();

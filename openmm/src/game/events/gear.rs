@@ -224,7 +224,7 @@ pub(crate) fn handle(
                     let c = &mut save.party.characters[to];
                     c.hp = m.hp.into();
                     c.sp = m.sp.into();
-                    if !c.drink(id, &mut m.conditions, m.max_hp, m.max_sp, clock.total_minutes()) {
+                    if !c.drink_at_tick(id, &mut m.conditions, m.max_hp, m.max_sp, clock.ticks()) {
                         ui.footer.set_status("No effect", 2., time.elapsed_secs_f64());
                         continue;
                     }
