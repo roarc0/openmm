@@ -4,7 +4,7 @@ use super::*;
 use crate::mm6::game::{
     interaction::clickable::FaceInfo,
     map::{
-        collision::{BuildingColliders, TerrainHeightMap, WaterMap, build_outdoor_colliders, probe_ground_height},
+        collision::{BuildingColliders, TerrainHeightMap, WaterMap, build_outdoor_colliders, support_height},
         coords::mm6_fixed_normal_to_bevy,
     },
 };
@@ -60,7 +60,7 @@ pub(super) fn walk(w: &mut World, origin: Vec2, route: impl Iterator<Item = Vec2
     let pos = w.resource::<ActiveSave>().spawn_position;
     assert!(pos.xz().distance(origin) < 14., "unexpected departure point {pos:?}");
     let height = w.resource::<PlayerSettings>().eye_height;
-    let ground = probe_ground_height(&map.height_map, Some(&walls), pos.x, pos.z);
+    let ground = support_height(&map.height_map, Some(&walls), pos);
     w.insert_resource(walls);
     w.insert_resource(TerrainHeightMap {
         heights: map.height_map.to_vec(),
