@@ -8,6 +8,7 @@ use super::runtime::{ScreenActions, ScreenLayer, ScreenLayers};
 use super::ui_assets::UiAssets;
 use super::{Screen, ScreenElement, ScreenKind, load_screen};
 use crate::assets::GameAssets;
+use crate::game::actors::DefeatPhase;
 use crate::game::optional::OptionalWrite;
 use crate::game::ui;
 use crate::system::config::GameConfig;
@@ -111,13 +112,19 @@ pub(super) fn menu_screen_setup(
 #[derive(Resource)]
 pub(super) struct MapOverlay(Vec<(Node, ImageNode, ZIndex)>);
 
+// Cropped map pixels live under a clip node. Never capture just their floating arrow.
+type OverlayRoots = (Without<ChildOf>, Without<super::bindings::ArrowBinding>);
+
 pub(super) fn capture_map_overlay(
     mut commands: Commands,
     request: Option<Res<crate::prepare::loading::LoadRequest>>,
-    nodes: Query<(&ScreenLayer, &Node, &ImageNode, &ZIndex, &Visibility), Without<ChildOf>>,
+    phase: Option<Res<DefeatPhase>>,
+    nodes: Query<(&ScreenLayer, &Node, &ImageNode, &ZIndex, &Visibility), OverlayRoots>,
 ) {
-    if request.is_none() {
-        return; // Restoring a saved session uses the startup screen.
+    // MM6 0x453FA4 selects the full loading screen on defeat, even though
+    // the respawn destination is an explicit map request.
+    if request.is_none() || phase.as_deref() == Some(&DefeatPhase::Returning) {
+        return;
     }
     let frame = nodes
         .iter()
@@ -131,7 +138,7 @@ pub(super) fn capture_map_overlay(
     commands.insert_resource(MapOverlay(frame));
 }
 
-/// Loading from the menu uses the full animation. Travel has its own progress bar.
+/// Session starts and defeat use the full animation. Travel has its own progress bar.
 pub(super) fn loading_screen_setup(
     overlay: Option<ResMut<MapOverlay>>,
     mut commands: Commands,
@@ -505,4 +512,13 @@ fn map_loading_captures_only_the_visible_panel_when_leaving_game() {
     }
     switch(&mut app, GameState::Loading);
     assert_eq!(app.world().resource::<MapOverlay>().0.len(), 1);
+
+    app.world_mut().remove_resource::<MapOverlay>();
+    switch(&mut app, GameState::Game);
+    app.insert_resource(DefeatPhase::Returning);
+    switch(&mut app, GameState::Loading);
+    assert!(
+        !app.world().contains_resource::<MapOverlay>(),
+        "defeat needs full loading artwork"
+    );
 }

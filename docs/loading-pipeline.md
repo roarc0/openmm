@@ -2,8 +2,10 @@
 
 ## Startup and travel
 
-Starting or restoring a session uses the full `loading` screen. When play
-ends with a pending `LoadRequest`, the screen system keeps a still copy of
+Starting or restoring a session uses the full `loading` screen. After the
+defeat movie, a return from another map uses the same artwork. A party
+already in New Sorpigal moves directly to the recovery point.
+For ordinary travel with a pending `LoadRequest`, the screen system keeps a still copy of
 visible HUD and passage image nodes. The `map_loading` screen puts the
 compact `bardata` frame and a 113-pixel progress strip over those images.
 The strip follows the pipeline step. The previous world, input targets and

@@ -957,3 +957,24 @@ fn active_character_tabs_use_highlight_art_and_award_arrows_scroll() {
         assert_ne!(arrow.texture_for_state("default"), arrow.texture_for_state("clicked"));
     }
 }
+
+#[test]
+fn chest_keeps_the_hud_map_without_world_controls() {
+    let all = screens();
+    let chest = &all["chest"];
+    assert_eq!(chest.kind, ScreenKind::Modal);
+    let board = chest
+        .elements
+        .iter()
+        .find(|e| e.id() == "contents")
+        .unwrap()
+        .as_image()
+        .unwrap();
+    assert_eq!(board.position, (8., 8.));
+    assert_eq!(board.size, (460., 344.));
+    for id in ["minimap_back", "minimap", "icons/MAPDIR2", "icons/COMPASS"] {
+        assert!(all["ingame"].elements.iter().any(|e| e.id() == id), "{id}");
+        assert!(!all["playing"].elements.iter().any(|e| e.id() == id));
+    }
+    assert!(!chest.keys.contains_key("A"));
+}
