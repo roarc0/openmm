@@ -109,6 +109,10 @@ help:
 gameplay *args:
     python3 scripts/gameplay.py "$@"
 
+# Export or compare the New Sorpigal, Goblinwatch and Castle Ironfist checkpoints.
+route-diff *args:
+    python3 scripts/route_diff.py "$@"
+
 # Compare two frames or visible windows in MM6 coordinates (requires Pillow).
 visual *args:
     python3 scripts/visual.py "$@"
