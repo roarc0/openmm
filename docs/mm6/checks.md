@@ -400,6 +400,12 @@ The installed DOBJLIST marks Sparks and Flare for bouncing. MM6.exe 0x4625B2 and
 
 MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at speed 1000, advancing 45 degrees per shard. 0x45CB71 converts a shard to effect 3091 and dispatches damage. Run `ice_blast_splits_on_contact_and_only_shards_deal_damage` and `installed_spell_missile_and_impact_graphics`. Compare crowd hits and wall contact points in live play.
 
+## Outdoor spell trajectories
+
+In MM6.exe the player shower paths at 0x423D39 and 0x424AB3 use a 2048-unit fallback and vary the launch height by a roll under 1000 above 2500. Death Blossom uses one third of standing height and a 45° pitch at 0x426615–0x4266B7. The mm6r reference describes the meteor deflection at 0x45C984, 0x463629 and 0x46375D. OpenMM integrates gravity continuously within each frame and tests the straight segment between positions.
+
+Run the installed tests under `projectile::outdoor`. `outdoor_spells_launch_without_targets_and_burst_on_terrain` casts all three into empty space at Normal mastery over flat ground. `targeted_meteor_glances_off_before_ground_damage` keeps the vertical meteor, moves it just above a target and checks that damage waits for the terrain impact. `native_damage_rolls` checks shot counts and indoor restrictions at all three ranks. Paired live footage, building collisions and exact frame timing remain unchecked.
+
 ## Armageddon countdown
 
 0x4299E1–0x429A73 checks location, a mastery limit of one to three daily casts per caster and one shared countdown of 256 ticks. 0x401857–0x4019B9 resolves Magic damage on expiry, skipping petrified and paralyzed actors. Run `armageddon_is_shared_persistent_and_map_local` and `armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds`. The session stores pending damage.

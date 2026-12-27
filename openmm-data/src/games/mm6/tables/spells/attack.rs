@@ -10,7 +10,14 @@ fn native_damage_rolls() {
     assert_eq!(damage(90, 9), 65);
     assert_eq!(damage(97, 24), 100);
     assert_eq!(Attack::new(32, 2, 1).unwrap().shots(), 1);
-    assert_eq!(Attack::new(9, 2, 1).unwrap().shots(), 12);
+    for id in [9, 22, 43] {
+        for (rank, count) in [8, 12, 16].into_iter().enumerate() {
+            let attack = Attack::new(id, 2, rank).unwrap();
+            assert_eq!(attack.shots(), if id == 43 { 1 } else { count });
+            assert!(!attack.allowed(true, 12));
+            assert!(attack.allowed(false, 12));
+        }
+    }
     assert!(Attack::new(84, 2, 1).unwrap().all_visible());
     assert_eq!(damage(24, 2), 6);
     assert_eq!(damage(30, 0), 9);

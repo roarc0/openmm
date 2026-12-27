@@ -52,12 +52,18 @@ impl super::Actor {
         }
         self.alert();
         self.hp = self.hp.saturating_sub(damage).max(0);
-        // 0x4037BD protects attack actions and the current recoil. Death
-        // notifications come from the common kill handler.
-        if self.hp == 0 || self.winding.is_some() || self.attack_anim_remaining > 0. || self.hit_remaining > 0. {
+        if !self.flinch(victim, profile, commands) {
             return false;
         }
         commands.trigger(super::aggression::Alert(victim));
+        true
+    }
+
+    pub(super) fn flinch(&mut self, victim: Entity, profile: Option<&CombatProfile>, commands: &mut Commands) -> bool {
+        // 0x4037BD protects attack actions and the current recoil.
+        if self.hp == 0 || self.winding.is_some() || self.attack_anim_remaining > 0. || self.hit_remaining > 0. {
+            return false;
+        }
         if let Some(profile) = profile {
             self.hit_remaining =
                 f32::from(profile.0.animation_ticks[3]) / openmm_data::save::character::RECOVERY_PER_SECOND;

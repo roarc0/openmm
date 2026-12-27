@@ -1,6 +1,7 @@
 //! Shared free-flight simulation for arrows, monster missiles and player spells.
 //! A shot retains a launch direction, never a homing reference to a victim.
 pub(crate) mod ground;
+pub(crate) mod outdoor;
 mod trail;
 #[cfg(test)]
 use super::target::CombatCover;
@@ -246,21 +247,30 @@ pub(crate) fn raise_rocks(
     }
 }
 
-fn spawn_flight(commands: &mut Commands, id: i16, from: Vec3, velocity: Vec3, remaining: f32, payload: Payload) {
-    commands.spawn((
-        InGame,
-        Transform::from_translation(from),
-        Flight {
-            velocity,
-            remaining,
-            payload,
-        },
-        Visual {
-            id,
-            incoming: matches!(payload, Payload::Monster(..) | Payload::Trap(_)),
-            age: 0.,
-        },
-    ));
+fn spawn_flight(
+    commands: &mut Commands,
+    id: i16,
+    from: Vec3,
+    velocity: Vec3,
+    remaining: f32,
+    payload: Payload,
+) -> Entity {
+    commands
+        .spawn((
+            InGame,
+            Transform::from_translation(from),
+            Flight {
+                velocity,
+                remaining,
+                payload,
+            },
+            Visual {
+                id,
+                incoming: matches!(payload, Payload::Monster(..) | Payload::Trap(_)),
+                age: 0.,
+            },
+        ))
+        .id()
 }
 
 #[derive(Component)]
@@ -368,13 +378,23 @@ type MovingShots<'w, 's> = Query<
         &'static mut Visual,
         Option<&'static mut Flight>,
         Has<DropItem>,
+        Option<&'static mut outdoor::ArcFlight>,
     ),
 >;
 
 #[derive(bevy::ecs::system::SystemParam)]
 struct FlightScene<'w, 's> {
     settings: Res<'w, PlayerSettings>,
-    actors: Query<'w, 's, (Entity, &'static Actor, &'static GlobalTransform)>,
+    actors: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static mut Actor,
+            &'static GlobalTransform,
+            Option<&'static damage::CombatProfile>,
+        ),
+    >,
     player: Query<'w, 's, &'static Transform, (With<Player>, Without<Visual>)>,
     walls: Option<ResMut<'w, OccluderFaces>>,
     terrain: Option<Res<'w, TerrainHeightMap>>,
@@ -406,7 +426,7 @@ fn advance(
 ) {
     let FlightScene {
         settings,
-        actors,
+        mut actors,
         player,
         mut walls,
         terrain,
@@ -415,7 +435,7 @@ fn advance(
         mut impacts,
     } = scene;
     let table = &assets.data().projectiles;
-    for (entity, mut tf, mut visual, flight, drop_item) in &mut shots {
+    for (entity, mut tf, mut visual, flight, drop_item, mut arc) in &mut shots {
         let Some(obj) = table.get(visual.id) else {
             commands.entity(entity).despawn();
             continue;
@@ -438,7 +458,7 @@ fn advance(
             continue;
         }
         // 4625B2 and 462EA4 subtract five velocity units per 128 Hz tick.
-        let gravity = if ballistic {
+        let gravity = if ballistic || arc.is_some() {
             5. * 128.
         } else if scripted && !obj.flags.contains(Flags::NO_GRAVITY) {
             settings.gravity
@@ -450,7 +470,7 @@ fn advance(
         f.velocity += acceleration * dt;
         let heading = delta.normalize_or_zero();
         let step = delta.length().min(f.remaining);
-        if scripted && obj.flags.contains(Flags::TEMPORARY) && visual.age >= obj.seconds() {
+        if (arc.is_some() || (scripted && obj.flags.contains(Flags::TEMPORARY))) && visual.age >= obj.seconds() {
             f.remaining = 0.;
         }
         let (mut length, mut normal) = if let Some(walls) = &mut walls
@@ -484,7 +504,10 @@ fn advance(
                 length = t;
             }
         } else if !scripted {
-            for (id, actor, at) in &actors {
+            for (id, actor, at, _) in &actors {
+                if arc.as_ref().is_some_and(|flight| flight.ignores(id)) {
+                    continue;
+                }
                 if actor.hp <= 0 || (!actor.hostile && !matches!(f.payload, Payload::Weapon(_) | Payload::Spell(_))) {
                     continue;
                 }
@@ -499,6 +522,13 @@ fn advance(
         tf.translation += length * heading;
         if let Some(trails) = trails.as_mut() {
             trails.emit(&mut commands, obj, start, tf.translation, previous_age, visual.age);
+        }
+        if let (Some(flight), Some(id)) = (arc.as_mut(), target)
+            && let Ok((_, mut actor, at, profile)) = actors.get_mut(id)
+        {
+            flight.deflect(id, tf.translation - at.translation(), &mut f.velocity);
+            actor.flinch(id, profile, &mut commands);
+            continue;
         }
         f.remaining -= length;
         if !party_hit && target.is_none() && f.remaining > 0. {

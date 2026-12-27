@@ -4,7 +4,7 @@ use crate::mm6::game::actors::projectile::{self, Arrival, Payload};
 use crate::mm6::game::{
     actors::damage::{CombatProfile, wound},
     map::collision::{BuildingColliders, TerrainHeightMap},
-    player::Player,
+    player::{Player, PlayerSettings},
 };
 use bevy::ecs::system::SystemParam;
 use openmm_data::assets::spells::{SpellInfo, attack::Attack};
@@ -31,6 +31,7 @@ pub(crate) struct Impact<'w, 's> {
     pub(super) targets: ParamSet<'w, 's, (CombatTargets<'w, 's>, Victims<'w, 's>)>,
     sounds: Option<MessageWriter<'w, crate::mm6::game::sound::effects::PlayOnceSoundEvent>>,
     pub(super) commands: Commands<'w, 's>,
+    settings: Option<Res<'w, PlayerSettings>>,
     terrain: Option<Res<'w, TerrainHeightMap>>,
     buildings: Option<Res<'w, BuildingColliders>>,
     pub(super) player: Query<'w, 's, &'static Transform, With<Player>>,
@@ -79,6 +80,29 @@ impl Impact<'_, '_> {
             bonus,
             conditions: party.members[caster].conditions,
         };
+        if matches!(spell.index, 9 | 22 | 43) {
+            let object = data.projectiles.get(data.projectiles.spell(spell.index)?)?;
+            let forward = player.forward().with_y(0.).normalize_or_zero();
+            let eye = self
+                .settings
+                .as_ref()
+                .map_or_else(|| PlayerSettings::default().eye_height, |s| s.eye_height);
+            let feet = origin - Vec3::Y * eye;
+            if spell.index == 43 {
+                projectile::outdoor::blossom(&mut self.commands, object, feet, forward, shot);
+            } else {
+                let target = self.targets.p0().nearest();
+                let center = if let Some(target) = target {
+                    let victims = self.targets.p1();
+                    let (_, actor, at, _) = victims.actors.get(target).ok()?;
+                    at.translation() - Vec3::Y * actor.sprite_half_height
+                } else {
+                    feet + forward * 2048.
+                };
+                projectile::outdoor::shower(&mut self.commands, object, center, attack.shots(), shot, rng);
+            }
+            return Some(spell.name.clone());
+        }
         let visible = if attack.all_visible() {
             self.targets.p0().visible()
         } else {
@@ -88,7 +112,7 @@ impl Impact<'_, '_> {
             (None, origin)
         } else {
             let missile = data.projectiles.spell(spell.index);
-            let free_aim = missile.is_some() && !attack.undead_only() && !matches!(spell.index, 9 | 22);
+            let free_aim = missile.is_some() && !attack.undead_only();
             let (target, forward) = if free_aim {
                 self.targets.p0().aim(None, player)
             } else {
@@ -108,12 +132,8 @@ impl Impact<'_, '_> {
             if let Some(id) = missile {
                 let count = attack.shots();
                 for i in 0..count {
-                    let (from, to) = trajectory(origin, point, spell.index, i, count);
-                    if matches!(spell.index, 9 | 22) {
-                        projectile::launch(&mut self.commands, data, id, from, to, Payload::Spell(shot));
-                    } else {
-                        projectile::launch_party(&mut self.commands, data, id, from, to, Payload::Spell(shot), caster);
-                    }
+                    let (from, to) = trajectory(origin, point, i, count);
+                    projectile::launch_party(&mut self.commands, data, id, from, to, Payload::Spell(shot), caster);
                 }
                 return Some(spell.name.clone());
             }
@@ -235,12 +255,8 @@ impl Impact<'_, '_> {
     }
 }
 
-/// Approximate spread. Use odd symmetric fans for bolts, a disk for falling barrages.
-fn trajectory(origin: Vec3, point: Vec3, spell: u16, i: usize, count: usize) -> (Vec3, Vec3) {
-    if matches!(spell, 9 | 22) {
-        let offset = Quat::from_rotation_y(i as f32 * 2.399963) * Vec3::X * 512. * (i as f32 / count as f32).sqrt();
-        return (point + offset + Vec3::Y * 1800., point + offset);
-    }
+/// Approximate symmetric fan for direct shots.
+fn trajectory(origin: Vec3, point: Vec3, i: usize, count: usize) -> (Vec3, Vec3) {
     let from = origin - Vec3::Y * 20.;
     let angle = (i as f32 - (count - 1) as f32 * 0.5) * 0.07;
     (from, from + Quat::from_rotation_y(angle) * (point - from))

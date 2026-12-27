@@ -14,7 +14,7 @@ ID | Spell | Regression | Scope and remaining check
 6 | Fireball | dungeon_fireball_waits_for_contact_and_uses_no_party_resources | Dungeon impact and party damage. Check player cast.
 7 | Ring of Fire | ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis | Bystander aggression and cover. Check radius boundary.
 8 | Fire Blast | - | Count launched projectiles and hits at each mastery.
-9 | Meteor Shower | - | Expert shot count alone is asserted. Check actual impacts.
+9 | Meteor Shower | targeted_meteor_glances_off_before_ground_damage | A staged meteor glances off a monster and damages it on ground impact. Compare live spread.
 10 | Inferno | - | Compare damage to visible and occluded enemies.
 11 | Incinerate | - | Check damage range against a resistant enemy.
 12 | Wizard Eye | - | Compare revealed markers across mastery levels and expiry.
@@ -27,7 +27,7 @@ ID | Spell | Regression | Scope and remaining check
 19 | Jump | - | Check height and landing near an obstacle.
 20 | Implosion | - | Check damage range and resistance.
 21 | Fly | flight_flag_is_distinct_from_the_fly_spell | Seeded flight buff and airborne state survive reload and expire. Check takeoff.
-22 | Starburst | - | Check outdoor projectile impacts across mastery levels.
+22 | Starburst | outdoor_spells_launch_without_targets_and_burst_on_terrain | Eight untargeted stars reach flat terrain. Check impacts near buildings.
 23 | Awaken | - | Check sleep age boundaries for each party member.
 24 | Cold Beam | native_damage_rolls | Fixed roll yields six damage. Check live resistance.
 25 | Protection from Cold | - | Check cold damage before and after expiry.
@@ -48,7 +48,7 @@ ID | Spell | Regression | Scope and remaining check
 40 | Stone to Flesh | - | Check petrification age limits and recovery.
 41 | Rock Blast | - | Check rebound and detonation near a wall.
 42 | Turn to Stone | - | Check resistance and duration of immobilization.
-43 | Death Blossom | - | Check outdoor burst pattern and hit count.
+43 | Death Blossom | outdoor_spells_launch_without_targets_and_burst_on_terrain | Fixed launch angle and landing distance. Compare blast radii across mastery levels.
 44 | Mass Distortion | native_damage_rolls | Level four against 100 HP yields 33 damage. Check other HP values.
 45 | Spirit Arrow | - | Check projectile contact with an eligible target.
 46 | Bless | basic_target_expert_party_and_combined_effects | Basic buff affects one member and expires. Check party cast.
