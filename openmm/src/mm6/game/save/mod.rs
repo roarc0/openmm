@@ -25,17 +25,31 @@ use openmm_data::utils::MapName;
 use std::error::Error;
 use std::path::PathBuf;
 
+use crate::mm6::game::map::coords::mm6_position_to_bevy;
 pub(crate) use crate::mm6::game::map::coords::{bevy_to_mm6_direction, mm6_to_bevy_yaw};
 
 /// Convert MM6 position [x, y, z] to Bevy Vec3.
-/// MM6: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6.
-fn mm6_to_bevy_position(mm6: &[i32; 3]) -> Vec3 {
-    Vec3::new(mm6[0] as f32, mm6[2] as f32, -(mm6[1] as f32))
+fn mm6_to_bevy_position(&[x, y, z]: &[i32; 3]) -> Vec3 {
+    Vec3::from(mm6_position_to_bevy(x, y, z))
 }
 
 /// Convert Bevy Vec3 back to MM6 position [x, y, z].
 pub(crate) fn bevy_to_mm6_position(pos: Vec3) -> [i32; 3] {
     [pos.x as i32, -(pos.z as i32), pos.y as i32]
+}
+
+#[test]
+fn party_feet_roundtrip_through_the_shared_map_axes() {
+    for feet in [
+        [0, 0, 0],
+        [-22_528, 19_200, -640],
+        [12_345, -6_789, 4_321],
+        [-1, -1, -1],
+    ] {
+        let pos = mm6_to_bevy_position(&feet);
+        assert_eq!(pos, Vec3::new(feet[0] as f32, feet[2] as f32, -(feet[1] as f32)));
+        assert_eq!(bevy_to_mm6_position(pos), feet);
+    }
 }
 
 const SESSION_ENTRY: &str = "openmm.ron";
