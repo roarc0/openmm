@@ -1,5 +1,6 @@
 //! Exercise the real dialogue queue, dispatcher and checkpoint path together.
 mod attributes;
+mod awards;
 mod council;
 mod endgame;
 mod handoffs;
@@ -231,6 +232,45 @@ fn direct_letter_delivery_searches_every_pack() {
     }
 }
 
+fn fix_prices(app: &mut App) {
+    use crate::game::{
+        events::houses::{HouseAction, handle},
+        ui::{HouseProfile, house::Service},
+    };
+    app.add_message::<HouseAction>()
+        .add_systems(Update, handle.after(process_events));
+    // Reach each stable via its own outdoor map script, including both Free Haven branches.
+    for (house_id, (map, event)) in (48..=56).zip([
+        ("oute3.odm", 15),
+        ("outd3.odm", 8),
+        ("outc2.odm", 14),
+        ("outc2.odm", 16),
+        ("outc3.odm", 8),
+        ("outd1.odm", 10),
+        ("outc1.odm", 31),
+        ("outb1.odm", 8),
+        ("outb2.odm", 10),
+    ]) {
+        visit(app, map);
+        map_event(app, event);
+        let house = app.world().resource::<HouseProfile>();
+        assert_eq!(house.id, house_id);
+        let slot = house
+            .services
+            .iter()
+            .position(|row| matches!(row.action, Service::FixPrices) && row.label == "Price Fixing")
+            .unwrap();
+        app.world_mut().write_message(HouseAction::Choose(slot));
+        app.update();
+        let house = app.world().resource::<HouseProfile>();
+        assert!(house.services[slot].label.is_empty());
+        assert!(house.reply.as_deref().unwrap().contains("Loretta"));
+        let vars = &app.world().resource::<WorldState>().game_vars;
+        assert!(vars.has_qbit(house_id as i32 + 99));
+        assert_eq!(vars.has_qbit(117), house_id == 56);
+    }
+}
+
 #[test]
 #[ignore = "uses the installed GLOBAL.EVT and campaign template"]
 fn stable_reward_changes_on_the_31st_midnight() {
@@ -240,37 +280,7 @@ fn stable_reward_changes_on_the_31st_midnight() {
         topic(&mut app, 14, 79, 94, 80);
         reload(&mut app);
         topic(&mut app, 14, 80, 95, 80);
-        use crate::game::{
-            events::houses::{HouseAction, handle},
-            ui::{HouseProfile, house::Service},
-        };
-        app.add_message::<HouseAction>()
-            .add_systems(Update, handle.after(process_events));
-        for house_id in 48..=56 {
-            if house_id == 52 {
-                reload(&mut app);
-            }
-            app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
-            app.world_mut()
-                .resource_mut::<EventQueue>()
-                .push_single(openmm_data::evt::GameEvent::SpeakInHouse { house_id });
-            app.update();
-            let house = app.world().resource::<HouseProfile>();
-            assert_eq!(house.id, house_id);
-            let slot = house
-                .services
-                .iter()
-                .position(|row| matches!(row.action, Service::FixPrices) && row.label == "Price Fixing")
-                .unwrap();
-            app.world_mut().write_message(HouseAction::Choose(slot));
-            app.update();
-            let house = app.world().resource::<HouseProfile>();
-            assert!(house.services[slot].label.is_empty());
-            assert!(house.reply.as_deref().unwrap().contains("Loretta"));
-            let vars = &app.world().resource::<WorldState>().game_vars;
-            assert!(vars.has_qbit(house_id as i32 + 99));
-            assert_eq!(vars.has_qbit(117), house_id == 56);
-        }
+        fix_prices(&mut app);
         app.world_mut().resource_mut::<GameTime>().advance_hours(hours);
         reload(&mut app);
         topic(&mut app, 14, 80, 96, 81);
