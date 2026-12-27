@@ -102,11 +102,12 @@ pub(super) fn prepare_scenery(world: &mut World) {
             &Transform,
             &Mesh3d,
             &MeshMaterial3d<SpriteMaterial>,
+            Has<bevy::light::NotShadowCaster>,
         )>()
         .iter(world)
         .filter(|(parent, info, ..)| parent.parent() == root && !info.hidden)
-        .map(|(_, _, tf, mesh, material)| {
-            (
+        .map(|(_, _, tf, mesh, material, no_shadow)| {
+            let copy = (
                 ChildOf(group),
                 *tf,
                 mesh.clone(),
@@ -114,11 +115,16 @@ pub(super) fn prepare_scenery(world: &mut World) {
                 Billboard,
                 SceneryCopy,
                 bevy::light::NotShadowReceiver,
-            )
+            );
+            (copy, no_shadow)
         })
         .collect();
-    for object in objects {
-        world.spawn(object);
+    // Keep the source decoration's `billboard_shadows` choice.
+    for (object, no_shadow) in objects {
+        let mut copy = world.spawn(object);
+        if no_shadow {
+            copy.insert(bevy::light::NotShadowCaster);
+        }
     }
 }
 
@@ -389,4 +395,46 @@ impl Continent {
             start.elapsed()
         );
     }
+}
+
+#[test]
+fn scenery_copies_keep_the_billboard_shadow_choice() {
+    use crate::mm6::game::interaction::DecorationInfo;
+    use bevy::light::NotShadowCaster;
+    let mut world = World::new();
+    let root = world.spawn_empty().id();
+    world.insert_resource(Root(root));
+    let decoration = |world: &mut World, declist_id| {
+        world
+            .spawn((
+                ChildOf(root),
+                DecorationInfo {
+                    global_event: None,
+                    hidden: false,
+                    event_id: 0,
+                    position: Vec3::ZERO,
+                    billboard_index: 0,
+                    declist_id,
+                    half_w: 0.,
+                    half_h: 0.,
+                    mask: None,
+                    display_name: None,
+                },
+                Transform::from_xyz(declist_id as f32, 0., 0.),
+                Mesh3d::default(),
+                MeshMaterial3d::<crate::mm6::game::sprites::material::SpriteMaterial>::default(),
+            ))
+            .id()
+    };
+    decoration(&mut world, 1);
+    let flat = decoration(&mut world, 2);
+    world.entity_mut(flat).insert(NotShadowCaster);
+    prepare_scenery(&mut world);
+    let mut copies = world.query_filtered::<(&Transform, Has<NotShadowCaster>), With<SceneryCopy>>();
+    let mut found: Vec<_> = copies
+        .iter(&world)
+        .map(|(tf, off)| (tf.translation.x as i32, off))
+        .collect();
+    found.sort();
+    assert_eq!(found, [(1, false), (2, true)]);
 }

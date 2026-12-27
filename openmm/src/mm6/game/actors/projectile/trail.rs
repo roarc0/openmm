@@ -120,6 +120,8 @@ pub(super) fn render(
                         Billboard,
                         Mesh3d(art.mesh.clone()),
                         MeshMaterial3d(material),
+                        bevy::light::NotShadowCaster,
+                        bevy::light::NotShadowReceiver,
                     ))
                     .id(),
             );
