@@ -106,6 +106,10 @@ fn campaign_from_save(assets: GameAssets, save: ActiveSave) -> App {
     app
 }
 fn reload(app: &mut App) {
+    reload_at(app, &Transform::default(), 0.);
+}
+
+fn reload_at(app: &mut App, camera: &Transform, eye_height: f32) {
     let w = app.world();
     let dir = std::env::temp_dir().join(format!(
         "openmm-campaign-{}-{}",
@@ -118,8 +122,8 @@ fn reload(app: &mut App) {
         w.resource(),
         w.resource(),
         w.resource(),
-        &Transform::default(),
-        0.,
+        camera,
+        eye_height,
     )
     .unwrap();
     let save = ActiveSave::from_file(file.clone()).unwrap();

@@ -27,6 +27,7 @@ ROUTES = {
         "council_admission_requires_each_of_the_six_awards_after_exposure",
         "six_council_objectives_share_one_party",
         "quick_start_to_victory",
+        "expedition_pays_for_recovery_once",
         "candelabra_removal_survives_reload_without_replacing_the_letter_topic",
         "harp_delivery_leaves_the_flute_and_unrelated_topic_in_place",
         "silver_helm_redirects_another_resident_after_payment",
@@ -157,7 +158,7 @@ def main():
             if duels:
                 results[-1]["hive_duels"] = duels
                 for duel in duels:
-                    print(f"  Separate combat trial — {duel}", flush=True)
+                    print(f"  Campaign combat — {duel}", flush=True)
             if error:
                 print(error, file=sys.stderr)
     failed = sum(bool(row["error"]) for row in results)

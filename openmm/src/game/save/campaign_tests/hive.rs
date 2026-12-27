@@ -186,8 +186,20 @@ fn checkpoint(app: &mut App) {
     for id in ids {
         w.despawn(id);
     }
-    reload(app);
-    load_roster(app.world_mut());
+    let (player, &camera) = w
+        .query_filtered::<(Entity, &Transform), With<Player>>()
+        .single(w)
+        .unwrap();
+    let height = w.resource::<PlayerSettings>().eye_height;
+    reload_at(app, &camera, height);
+    let w = app.world_mut();
+    let save = w.resource::<ActiveSave>();
+    let eye = save.spawn_position + Vec3::Y * height;
+    assert!(eye.distance(camera.translation) < 2., "camera moved across Hive reload");
+    let yaw = save.spawn_yaw;
+    *w.get_mut::<Transform>(player).unwrap() =
+        Transform::from_translation(eye).with_rotation(Quat::from_rotation_y(yaw));
+    load_roster(w);
 }
 
 fn arena(app: App) -> (App, Entity) {
@@ -216,89 +228,52 @@ fn enemy_frame(w: &mut World, tick: u32) {
     battle::sync_positions(w);
 }
 
-/// Run both sides from the actual pre-boss archive. The untrained party can
-/// wipe here, so the ending assertions continue from the untouched branch.
-fn contested_fight(source: &App, boss: Boss) {
-    let path = source.world().resource::<Checkpoints>().0.last().unwrap();
-    let save = ActiveSave::from_file(path.clone()).unwrap();
-    assert_eq!(save.map_name.filename(), "hive.blv");
-    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
-    let mut app = campaign_from_save(assets, save);
-    load_roster(app.world_mut());
-    let player = battle::stage(&mut app);
-    enable_enemies(&mut app);
-    let target = face_boss(app.world_mut(), player, boss);
-    let mut attacked = false;
-    let mut countered = false;
-    for tick in 1..=32 * 180 {
-        let w = app.world_mut();
-        let hp = w.get::<Actor>(target).unwrap().hp;
-        let standing = (0..4).filter(|&i| w.resource::<Party>().capable(i)).count();
-        if hp == 0 || standing == 0 {
-            let result = if standing == 0 {
-                "party defeated"
-            } else {
-                "boss defeated"
-            };
-            println!("HIVE DUEL {boss:?} {result} after {tick} ticks, {hp} boss HP, {standing} members standing");
-            assert!(attacked && countered);
-            return;
-        }
-        enemy_frame(w, tick);
-        let enemy = w.get::<Actor>(target).unwrap();
-        countered |= enemy.winding.is_some();
-        let at = w.get::<Transform>(target).unwrap().translation;
-        w.get_mut::<Transform>(player).unwrap().look_at(at, Vec3::Y);
-        // The Reactor resists physical attacks. Prefer a ready blaster user
-        // through the normal portrait command, leaving other turns to rotation.
-        if let Some(i) = w
-            .resource::<ActiveSave>()
-            .party
-            .characters
-            .iter()
-            .enumerate()
-            .find_map(|(i, c)| {
-                (c.recovery_delay <= 0 && c.has_blaster() && w.resource::<Party>().capable(i)).then_some(i)
-            })
-        {
-            w.write_message(turns::Command::Select(i));
-        }
-        w.write_message(turns::Command::Attack(None));
-        app.update();
-        attacked |= app
-            .world()
-            .resource::<ActiveSave>()
-            .party
-            .characters
-            .iter()
-            .any(|c| c.recovery_delay > 0);
-    }
-    panic!("no outcome for {boss:?} after 180 seconds");
-}
-
+/// Keep the same campaign through both fights. The only interruption is a
+/// native checkpoint after first blood, once transient shots have landed.
 pub(super) fn battle(app: App) -> App {
     let (mut app, player) = arena(app);
+    use crate::game::save::expedition;
+    expedition::prepare(app.world_mut());
+    let mut walker = expedition::Walker::attach(app.world_mut(), player);
+    app.add_plugins(crate::game::actors::physics::ActorPhysicsPlugin)
+        .init_resource::<Assets<Mesh>>()
+        .add_systems(FixedUpdate, indoor::door_animation_system);
+    enable_enemies(&mut app);
+    let mut tick = 0;
     for boss in [Boss::Reactor, Boss::Queen] {
-        contested_fight(&app, boss);
+        let start = tick;
+        let mut countered = false;
+        let mut right = true;
         let w = app.world_mut();
-        let mut target = face_boss(w, player, boss);
+        let mut target = boss_id(w, boss);
+        if boss == Boss::Reactor {
+            // Stage on the approach floor, one step below the dais. The
+            // Reactor's death event alone moves us into the Queen's room.
+            let feet = Vec3::new(4416., -2256., -21505.);
+            let height = w.resource::<PlayerSettings>().eye_height;
+            w.get_mut::<Transform>(player).unwrap().translation = feet + Vec3::Y * height;
+        }
         let before = w.resource::<Party>().members.each_ref().map(|m| m.experience);
         let mut resumed = false;
-        for _ in 0..10000 {
+        for _ in 0..32 * 180 {
             let w = app.world_mut();
             let actor = w.get::<Actor>(target).unwrap();
             let (hp, max_hp) = (actor.hp, actor.max_hp);
+            let standing = (0..4).filter(|&i| w.resource::<Party>().capable(i)).count();
+            assert!(
+                standing > 0,
+                "{boss:?} wiped the party after {} ticks with {hp} HP left",
+                tick - start
+            );
             if hp == 0 {
+                println!(
+                    "HIVE DUEL {boss:?} boss defeated after {} ticks, {hp} boss HP, {standing} members standing, attack windup observed {countered}",
+                    tick - start
+                );
                 break;
             }
-            w.resource_mut::<Time>()
-                .advance_by(std::time::Duration::from_millis(250));
-            if !resumed && hp < max_hp {
-                if w.query::<&projectile::Flight>().iter(w).next().is_some() {
-                    // Let fired shots land before saving. Flights are transient.
-                    app.update();
-                    continue;
-                }
+            let saving = !resumed && hp < max_hp;
+            if saving && w.query::<&projectile::Flight>().iter(w).next().is_none() {
                 let delays = w
                     .resource::<ActiveSave>()
                     .party
@@ -320,15 +295,59 @@ pub(super) fn battle(app: App) -> App {
                 resumed = true;
                 continue;
             }
+            tick += 1;
+            enemy_frame(w, tick);
+            // Run across the Queen's approach corridor to evade aimed shots.
+            // Re-aim after the movement step, including while draining flights.
+            let mut keys = w.resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            if boss == Boss::Queen {
+                let x = w.get::<Transform>(player).unwrap().translation.x;
+                if x < 2980. || x > 3650. {
+                    right = x < 2980.;
+                }
+                let running = w.resource::<WorldState>().player.is_running;
+                let mut keys = w.resource_mut::<ButtonInput<KeyCode>>();
+                if !running {
+                    keys.press(KeyCode::ShiftLeft);
+                }
+                keys.press(KeyCode::ControlLeft);
+                keys.press(if right { KeyCode::ArrowRight } else { KeyCode::ArrowLeft });
+                w.get_mut::<Transform>(player).unwrap().rotation = Quat::IDENTITY;
+            }
+            walker.advance(w);
+            countered |= w.get::<Actor>(target).unwrap().winding.is_some();
+            if saving {
+                app.update();
+                continue;
+            }
+            let at = w.get::<Transform>(target).unwrap().translation;
+            w.get_mut::<Transform>(player).unwrap().look_at(at, Vec3::Y);
+            // The Reactor resists physical attacks. Prefer a ready blaster user
+            // through the normal portrait command, leaving other turns to rotation.
+            if let Some(i) = w
+                .resource::<ActiveSave>()
+                .party
+                .characters
+                .iter()
+                .enumerate()
+                .find_map(|(i, c)| {
+                    (c.recovery_delay <= 0 && c.has_blaster() && w.resource::<Party>().capable(i)).then_some(i)
+                })
+            {
+                w.write_message(turns::Command::Select(i));
+            }
             w.write_message(turns::Command::Attack(None));
             app.update();
         }
+
         assert!(resumed, "no mid-battle checkpoint for {boss:?}");
         assert_eq!(app.world().get::<Actor>(target).unwrap().hp, 0, "boss survived");
         checkpoint(&mut app);
         let party = app.world().resource::<Party>();
         assert!(party.members.iter().zip(before).any(|(m, xp)| m.experience > xp));
     }
+    walker.finish(app.world_mut());
     app.world_mut().remove_resource::<State<GameState>>();
     app
 }

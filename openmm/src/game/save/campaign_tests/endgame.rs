@@ -1,5 +1,5 @@
 //! Keep one party from Quick Start through victory. Later map visits are
-//! scripted. The party fights quest carriers and both bosses at close range.
+//! scripted. The party fights the Hive bosses with earned gear and training.
 use super::super::{
     actors::{LiveActors, Origin},
     goblinwatch::take_from_chest,
