@@ -120,7 +120,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 ### VI mechanics
 
 - [Quest state, campaign and endings](mm6/campaign.md)
-- [Combat, monster AI and spellcasting](mm6/combat.md)
+- [Combat, monster AI and spellcasting](mm6/combat.md) · [Imported dungeon encounters](mm6/checks.md#imported-dungeon-encounters)
 - [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair)
 - [Event execution and compatibility defects](mm6/events.md)
 - [Party, character development and training](mm6/party.md)

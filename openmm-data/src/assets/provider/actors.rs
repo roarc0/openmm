@@ -305,6 +305,11 @@ impl Actors {
         }
     }
 
+    /// Generated packs follow the fixed DLV slots. Removed actors leave holes.
+    pub fn retain_fixed_slots(&mut self, count: usize) {
+        self.actors.retain(|a| a.source_index < count);
+    }
+
     pub fn get_actors(&self) -> &[Actor] {
         &self.actors
     }

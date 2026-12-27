@@ -33,8 +33,12 @@ pub(super) fn step_build_models_indoor(
     let dlv_result = openmm_data::dlv::Dlv::new(game_assets.assets(), &map_key, blv.door_count, blv.doors_data_size);
     // A native save contains both fixed actors and rolled encounters. The
     // installation DLV contains only the fixed slots alongside BLV encounters.
-    let saved = super::try_load_actors_from_save(active_save, &map_key, snapshot.as_ref(), game_assets);
-    let encounters = if saved.is_none() {
+    let mut saved = super::try_load_actors_from_save(active_save, &map_key, snapshot.as_ref(), game_assets);
+    let rebuild = active_save.rebuilt_indoor(&load_request.map_name) && dlv_result.is_ok();
+    if rebuild && let (Some(roster), Ok(base)) = (&mut saved, &dlv_result) {
+        roster.retain_fixed_slots(base.actors.len());
+    }
+    let encounters = if saved.is_none() || rebuild {
         openmm_data::assets::Monsters::load_for_blv_seeded(
             &blv.spawn_points,
             &map_key,
@@ -532,6 +536,12 @@ fn goblinwatch_transfers_render_data_and_keeps_door_geometry() {
     w.init_resource::<Time>();
     w.run_system_once(indoor::spawn_indoor_world).unwrap();
     w.run_system_once(indoor::door_animation_system).unwrap();
+    let live = w
+        .query::<&crate::mm6::game::actors::Actor>()
+        .iter(&w)
+        .filter(|a| a.hp > 0 && a.hostile)
+        .count();
+    assert!(live > 0, "fresh Goblinwatch must spawn hostile actors");
     let prepared = w.resource::<PreparedIndoorWorld>();
     assert!(prepared.models.is_empty() && prepared.door_face_meshes.is_empty());
     assert_eq!(prepared.door_collision_geometry.len(), geometry);

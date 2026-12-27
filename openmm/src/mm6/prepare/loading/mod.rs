@@ -235,7 +235,7 @@ fn loading_setup(
     if let Some(source) = source {
         world_state.game_vars.cross_map(source, &map_name);
     }
-    let crossing = load_request.is_some() && source.is_some_and(|from| from != &map_name);
+    let crossing = (load_request.is_some() || map_name.is_indoor()) && source.is_some_and(|from| from != &map_name);
     if let Some(info) = assets.data().mapstats.get(&map_name.filename()) {
         active_save.enter_encounter_map(&map_name, game_time.total_minutes(), info.respawn_days, crossing);
     }

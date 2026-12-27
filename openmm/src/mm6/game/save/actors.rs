@@ -54,7 +54,34 @@ pub(super) struct Refill {
     complete_packs: bool,
 }
 
+impl Refill {
+    // Native indoor deltas store the last population day after the refill count.
+    // Older OpenMM imports tracked first entry instead. Prefer the native day
+    // until we have actually replaced that roster.
+    pub(super) fn import_day(&mut self, delta: &[u8]) {
+        if self.generation == 0
+            && let Some(bytes) = delta.get(4..8)
+        {
+            self.day = u64::from(u32::from_le_bytes(bytes.try_into().unwrap()));
+        }
+    }
+
+    fn due(&self, day: u64, interval: u16) -> bool {
+        self.day == 0 || (day as u32).wrapping_sub(self.day as u32) >= u32::from(interval)
+    }
+}
+
 impl ActiveSave {
+    pub(crate) fn rebuilt_indoor(&self, map: &MapName) -> bool {
+        !self.session.fresh_maps
+            && map.is_indoor()
+            && self
+                .session
+                .refills
+                .get(&map.filename())
+                .is_some_and(|r| r.generation != 0)
+    }
+
     pub(crate) fn spawn_plan(&self, map: &MapName, placed: usize) -> openmm_data::provider::monster::SpawnPlan {
         let key = map.filename();
         let legacy_slots = !self.session.refills.get(&key).is_some_and(|r| r.complete_packs)
@@ -78,18 +105,21 @@ impl ActiveSave {
         let key = map.filename();
         let day = minutes / 1440 + 1;
         let refill = self.session.refills.entry(key.clone()).or_default();
-        if refill.day == 0 {
+        let imported = !self.session.fresh_maps && map.is_indoor();
+        if refill.day == 0 && !imported {
             refill.complete_packs = !self.session.actors.has_generated(&key);
             refill.day = day;
             return false;
         }
-        if !self.session.fresh_maps || !crossing || day.saturating_sub(refill.day) < u64::from(interval) {
+        if !crossing || (!self.session.fresh_maps && !imported) || !refill.due(day, interval) {
             return false;
         }
         refill.day = day;
         self.session.ambushes.remove(&key);
-        self.session.collected.remove(&key);
-        self.session.drops.remove(&key);
+        if !imported {
+            self.session.collected.remove(&key);
+            self.session.drops.remove(&key);
+        }
         refill.complete_packs = true;
         refill.generation = refill.generation.wrapping_add(1);
         // Keep placed quest actors, EVT summons, doors and quest progress.

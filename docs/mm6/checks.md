@@ -1207,3 +1207,11 @@ Run the following headless checks with the installed MM6 data after preflight.
 - `water_walk_has_one_indicator_and_only_animates_on_water` seeds the buff and checks land, open water, SP depletion, restored mana and expiry. The boots hold while the buff is present without usable SP. They disappear at expiry.
 
 A live comparison of the shoreline, sound mix and portrait timing with the original game remains open.
+
+## Imported dungeon encounters
+
+M7/M8 and P5. VI 0x48BEBE compares the unsigned difference between the one-based day and the DLV day at byte 4 with the map interval. A zero day also triggers a refill. MM6R checks map age in World::refillDue. OpenMM previously accepted a stale native actor table indefinitely. On entry after expiry, keep the fixed slots and rebuild the BLV packs. Same-map reloads do not trigger this. OpenMM stores the new generation and subsequent damage in its session. This does not rebuild the original game's entire native map delta.
+
+Run the installed tests imported_dungeon_uses_native_day_until_refilled and goblinwatch_transfers_render_data_and_keeps_door_geometry. Check one day before expiry, the exact deadline, a same-map load, a second visit after saving and a subsequent refill. A disposable imported checkpoint produced no living hostiles in Goblinwatch before the change and a populated encounter after it. A more recently populated dungeon kept its roster.
+
+Enhanced lighting raises indirect light and the indoor sprite tint. Classic and daylight retain their previous values. Compare dark corners, a lit doorway and Torch Light in motion before considering P5 closed.

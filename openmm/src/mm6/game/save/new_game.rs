@@ -26,12 +26,15 @@ impl ActiveSave {
     /// Stable per-map streams preserve generated actor indices across map
     /// transitions. Old saves omit this seed and use the original slot order.
     pub(crate) fn spawn_seed(&self, map: &MapName) -> Option<u32> {
-        self.session.spawn_seed.map(|seed| {
-            let generation = self.session.refills.get(&map.filename()).map_or(0, |r| r.generation);
-            map.filename().bytes().fold(seed.wrapping_add(generation), |state, b| {
-                state.wrapping_mul(16777619) ^ u32::from(b.to_ascii_lowercase())
+        self.session
+            .spawn_seed
+            .or_else(|| self.rebuilt_indoor(map).then_some(0))
+            .map(|seed| {
+                let generation = self.session.refills.get(&map.filename()).map_or(0, |r| r.generation);
+                map.filename().bytes().fold(seed.wrapping_add(generation), |state, b| {
+                    state.wrapping_mul(16777619) ^ u32::from(b.to_ascii_lowercase())
+                })
             })
-        })
     }
 
     pub(crate) fn new_campaign(assets: &GameAssets) -> Result<Self, Box<dyn std::error::Error>> {
