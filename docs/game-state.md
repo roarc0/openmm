@@ -39,8 +39,9 @@ keep the configured range. The game clock and campaign seed make a map's
 roll repeatable. A native save's recorded fog takes priority for that map
 and period. See [Classic weather evidence](mm6/checks.md#classic-weather).
 
-Enhanced keeps the six-hour clear, overcast and fog forecast with a 30-minute
-transition. Neither style changes encounter or travel rules. Scripted snow
+Enhanced selects a forecast every six game hours with a 50% chance of clear
+skies, 25% overcast and 25% fog. Transitions take 30 game minutes.
+Neither style changes encounter or travel rules. Scripted snow
 remains independent. The [console](console.md) can temporarily override
 the outdoor condition without modifying the style or graphics profile.
 Old files map `clear` to Classic and `auto`, `fog` and `overcast` to Enhanced.
