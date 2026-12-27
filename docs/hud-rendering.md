@@ -17,9 +17,15 @@ geometry stay in place. The normal screen handlers pause while the draft is
 open. First launch uses the same panel before starting the normal sequence.
 
 The egui panel uses the installed calendar texture and Book font. The normal
-game registers the primary egui context explicitly on the welcome and menu
-cameras. The separate world inspector and editor paths keep their own setup.
-The `bevy_ui` feature draws egui above the title artwork.
+game registers the primary egui context explicitly on the welcome, menu and
+in-game HUD cameras. The `bevy_ui` feature draws egui above the current screen.
+The player camera remains separate.
+
+F1 → Advanced and the `settings` command hide the console while the sheet
+owns input. Returning restores the prompt and history. Options → Advanced
+works with the console disabled and returns directly to Options. Saving
+updates the runtime mouse look, running and wireframe modes only if those
+preferences changed. Temporary gameplay toggles survive unrelated edits.
 
 Search by label or configuration key. Turn pages with the category buttons or
 controller bumpers. Scroll with the wheel or move through rows with the D-pad.
@@ -34,7 +40,7 @@ file. Clearing the start map removes its key. Window and startup settings may
 need a restart. The two flight preferences are stored but currently unused by
 movement. The legacy `capslock_toggle_mouse_look` key controls F3.
 
-`debug_play_area` controls the outdoor boundary gizmos independently of `debug` and `console`. The in-game Settings panel and the left bracket shortcut update the same configuration field.
+`debug_play_area` controls the outdoor boundary gizmos independently of `debug` and `console`. The Advanced panel and the left bracket shortcut update the same configuration field.
 
 ## HUD Elements
 

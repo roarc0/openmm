@@ -17,7 +17,7 @@ use crate::mm6::game::rendering::viewport::viewport_inner_rect;
 use crate::mm6::game::save::ActiveSave;
 use crate::mm6::game::state::WorldState;
 use crate::mm6::screens::debug::hud::DebugHud;
-use crate::mm6::screens::ui_assets::UiAssets;
+use crate::mm6::screens::{ui_assets::UiAssets, welcome};
 use crate::system::config::GameConfig;
 use openmm_data::utils::MapName;
 
@@ -29,22 +29,11 @@ const MAX_OUTPUT_LINES: usize = 50;
 pub(super) const NEEDS_RELOAD: &str = "(run 'reload' to apply)";
 const CONSOLE_HEIGHT_FRACTION: f32 = 0.6;
 
-fn dropdown_size(settings: bool, width: f32, height: f32) -> (f32, f32) {
-    if settings {
-        // Keep the landscape visible while comparing sky and lighting changes.
-        (width.min(445.), height.min(264.))
-    } else {
-        (width, height * CONSOLE_HEIGHT_FRACTION)
-    }
-}
-
 /// Console state resource.
 #[derive(Resource, Default)]
 pub struct ConsoleState {
     pub open: bool,
-    settings: bool,
     request: Option<panel::Action>,
-    notice: Option<String>,
     previous_cursor: Option<(bevy::window::CursorGrabMode, bool)>,
     pub input: String,
     history: Vec<String>,
@@ -86,12 +75,11 @@ impl Plugin for ConsolePlugin {
             .add_systems(
                 Update,
                 (
-                    panel::interact,
+                    panel::interact.run_if(not(welcome::is_open)),
                     toggle_console,
                     panel::shortcut,
                     console_input,
                     update_console_ui,
-                    panel::refresh,
                     panel::frame_stats,
                     toggle_debug_hud,
                     sync_config_to_scene,
@@ -112,22 +100,32 @@ fn toggle_console(
     mut state: ResMut<ConsoleState>,
     mut commands: Commands,
     existing: Query<Entity, With<ConsoleUI>>,
+    advanced: Option<Res<welcome::Advanced>>,
     mut cursors: Query<&mut bevy::window::CursorOptions, With<PrimaryWindow>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     cfg: Res<GameConfig>,
     ui_assets: Res<UiAssets>,
 ) {
-    let request = state.request;
-    let toggle = (console_toggle_pressed(&keys) && cfg.console) || request.is_some();
-    let escape_close = keys.just_pressed(KeyCode::Escape) && state.open;
-    if !toggle && !escape_close {
+    if advanced.is_some() {
         return;
     }
-
+    let request = state.request;
+    let open_advanced = request == Some(panel::Action::Open);
+    // Options opens Advanced without a command prompt. Once the sheet closes,
+    // release input and the cursor back to Options.
+    let finished = state.open && existing.is_empty();
+    let toggle = console_toggle_pressed(&keys) && (cfg.console || state.open);
+    if request.is_none() && !finished && !toggle && !(state.open && keys.just_pressed(KeyCode::Escape)) {
+        return;
+    }
     state.request = None;
+    if open_advanced {
+        welcome::open(&mut commands);
+        if state.open {
+            return;
+        }
+    }
     state.open = !state.open;
-    state.settings = request == Some(panel::Action::Open);
-    state.notice = None;
     if let Ok(mut cursor) = cursors.single_mut() {
         if state.open {
             state.previous_cursor = Some((cursor.grab_mode, cursor.visible));
@@ -139,10 +137,13 @@ fn toggle_console(
         }
     }
 
+    if open_advanced {
+        return;
+    }
     if state.open {
         let Ok(window) = windows.single() else { return };
         let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
-        let (vp_w, console_h) = dropdown_size(state.settings, vp_w, vp_h);
+        let console_h = vp_h * CONSOLE_HEIGHT_FRACTION;
 
         commands
             .spawn((
@@ -166,7 +167,7 @@ fn toggle_console(
                 InGame,
             ))
             .with_children(|parent| {
-                panel::spawn(parent, cfg.console);
+                panel::spawn(parent);
                 parent.spawn((
                     Name::new("console_output"),
                     Text::new(""),
@@ -204,6 +205,7 @@ fn toggle_console(
 
 /// Handle keyboard input when console is open.
 fn console_input(
+    advanced: Option<Res<welcome::Advanced>>,
     mut state: ResMut<ConsoleState>,
     keys: Res<ButtonInput<KeyCode>>,
     mut keyboard_events: MessageReader<KeyboardInput>,
@@ -218,7 +220,7 @@ fn console_input(
     mut game_time: ResMut<crate::mm6::game::state::GameTime>,
     mut speed_mul: ResMut<crate::mm6::game::player::SpeedMultiplier>,
 ) {
-    if !state.open || state.settings {
+    if !state.open || advanced.is_some() {
         keyboard_events.clear();
         return;
     }
@@ -420,7 +422,7 @@ fn execute_command(
         "cycle" | "sun" | "flicker" => commands::cmd_sky(state, cfg, command, arg),
         "profile" => commands::cmd_profile(state, cfg, arg),
         "weather" => commands::cmd_weather(state, cfg, game_time, arg),
-        "settings" if arg.is_empty() => state.settings = true,
+        "settings" if arg.is_empty() => state.request = Some(panel::Action::Open),
         "settings" if parts.len() == 2 && arg == "save" => commands::cmd_save_cfg(state, cfg),
         "save_cfg" => commands::cmd_save_cfg(state, cfg),
         "time" => commands::cmd_time(state, game_time, &parts),
@@ -483,7 +485,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  speed <N>        - Set turn speed",
     "  sens <N>         - Set mouse sensitivity",
     "  time             - Show current in-game date/time",
-    "  settings         - Open world settings",
+    "  settings         - Open Advanced",
     "  profile [classic|modern|custom]",
     "  cycle [on|off]   - Follow game time or hold noon",
     "  flicker [on|off] - Animate torch and flame lights",
@@ -542,6 +544,7 @@ pub(super) fn parse_coords(s: &str) -> Option<[f32; 3]> {
 // --- UI update ---
 
 fn update_console_ui(
+    advanced: Option<Res<welcome::Advanced>>,
     state: Res<ConsoleState>,
     mut last_gen: Local<u64>,
     mut output_q: Query<&mut Text, (With<ConsoleOutput>, Without<ConsolePrompt>)>,
@@ -557,8 +560,13 @@ fn update_console_ui(
 
     if let Ok(window) = windows.single() {
         let (left, top, vp_w, vp_h) = viewport_inner_rect(window, &cfg, &ui_assets);
-        let (vp_w, console_h) = dropdown_size(state.settings, vp_w, vp_h);
+        let console_h = vp_h * CONSOLE_HEIGHT_FRACTION;
         for mut node in console_q.iter_mut() {
+            node.display = if advanced.is_some() {
+                Display::None
+            } else {
+                Display::Flex
+            };
             node.left = Val::Px(left);
             node.top = Val::Px(top);
             node.width = Val::Px(vp_w);
@@ -589,6 +597,39 @@ fn toggle_debug_hud(state: Res<ConsoleState>, cfg: Res<GameConfig>, mut debug_q:
         if node.display != display {
             node.display = display;
         }
+    }
+}
+
+/// Update runtime toggles only when their preferences were edited. F3, CapsLock
+/// and wireframe commands can temporarily differ from the saved preferences.
+pub(in crate::mm6::screens) fn apply_preferences(
+    In(previous): In<GameConfig>,
+    cfg: Res<GameConfig>,
+    mut mode: ResMut<crate::mm6::game::player::MouseLookEnabled>,
+    mut world: ResMut<WorldState>,
+    mut wireframe: ResMut<WireframeConfig>,
+    mut console: ResMut<ConsoleState>,
+    layers: Res<crate::mm6::screens::runtime::ScreenLayers>,
+) {
+    if !cfg.console {
+        console.request = Some(panel::Action::Close);
+    }
+    if cfg.mouse_look != previous.mouse_look {
+        mode.0 = cfg.mouse_look;
+        if !layers.has_modal() {
+            use bevy::window::CursorGrabMode;
+            console.previous_cursor = Some(if mode.0 {
+                (CursorGrabMode::Confined, false)
+            } else {
+                (CursorGrabMode::None, true)
+            });
+        }
+    }
+    if cfg.always_run != previous.always_run {
+        world.player.is_running = cfg.always_run;
+    }
+    if cfg.wireframe != previous.wireframe {
+        wireframe.global = cfg.wireframe;
     }
 }
 
@@ -729,4 +770,115 @@ fn ssao_uses_world_units_and_releases_only_its_own_prepasses() {
         assert!(!camera.contains::<ScreenSpaceAmbientOcclusion>() && !camera.contains::<NormalPrepass>());
         assert_eq!(camera.contains::<DepthPrepass>(), water);
     }
+}
+
+#[test]
+fn advanced_preserves_dropdown_input_and_works_without_the_console() {
+    use crate::mm6::screens::welcome;
+    use bevy::window::{CursorGrabMode, CursorOptions};
+    let mut app = App::new();
+    app.init_resource::<ConsoleState>()
+        .init_resource::<GameConfig>()
+        .init_resource::<UiAssets>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .add_systems(Update, (toggle_console, update_console_ui).chain());
+    let window = app
+        .world_mut()
+        .spawn((
+            Window::default(),
+            PrimaryWindow,
+            CursorOptions {
+                grab_mode: CursorGrabMode::Confined,
+                visible: false,
+                ..default()
+            },
+        ))
+        .id();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::F1);
+    app.update();
+    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+    let dropdown = app
+        .world_mut()
+        .query_filtered::<Entity, With<ConsoleUI>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut state = app.world_mut().resource_mut::<ConsoleState>();
+        state.input = "weather".into();
+        state.request = Some(panel::Action::Open);
+    }
+    app.update();
+    assert!(welcome::is_open(app.world()));
+    assert_eq!(app.world().get::<Node>(dropdown).unwrap().display, Display::None);
+    assert!(app.world().get::<CursorOptions>(window).unwrap().visible);
+    // Escape belongs to the panel while it covers the console.
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Escape);
+    app.update();
+    assert!(app.world().resource::<ConsoleState>().open);
+    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+    welcome::close(&mut app.world_mut().commands());
+    app.world_mut().flush();
+    app.update();
+    assert_eq!(app.world().get::<Node>(dropdown).unwrap().display, Display::Flex);
+    assert_eq!(app.world().resource::<ConsoleState>().input, "weather");
+    app.world_mut().resource_mut::<ConsoleState>().request = Some(panel::Action::Close);
+    app.update();
+    assert!(!app.world().get::<CursorOptions>(window).unwrap().visible);
+
+    app.world_mut().resource_mut::<GameConfig>().console = false;
+    app.world_mut().resource_mut::<ConsoleState>().request = Some(panel::Action::Open);
+    app.update();
+    assert!(welcome::is_open(app.world()));
+    assert!(
+        app.world_mut()
+            .query_filtered::<Entity, With<ConsoleUI>>()
+            .iter(app.world())
+            .next()
+            .is_none()
+    );
+    welcome::close(&mut app.world_mut().commands());
+    app.world_mut().flush();
+    app.update();
+    assert!(!app.world().resource::<ConsoleState>().open);
+    assert!(!app.world().get::<CursorOptions>(window).unwrap().visible);
+}
+
+#[test]
+fn advanced_applies_changed_controls_and_preserves_temporary_toggles() {
+    use crate::mm6::{game::player::MouseLookEnabled, screens::runtime::ScreenLayers};
+    use bevy::window::CursorGrabMode;
+    let mut world = World::new();
+    let mut cfg = GameConfig {
+        mouse_look: true,
+        always_run: true,
+        wireframe: false,
+        ..default()
+    };
+    world.init_resource::<ConsoleState>();
+    world.init_resource::<WorldState>();
+    world.init_resource::<ScreenLayers>();
+    world.insert_resource(MouseLookEnabled(false));
+    world.insert_resource(WireframeConfig {
+        global: true,
+        ..default()
+    });
+    world.insert_resource(cfg.clone());
+    world.run_system_cached_with(apply_preferences, cfg.clone()).unwrap();
+    assert!(!world.resource::<MouseLookEnabled>().0);
+    assert!(world.resource::<WireframeConfig>().global);
+    cfg.mouse_look = false;
+    cfg.wireframe = true;
+    cfg.always_run = false;
+    world.run_system_cached_with(apply_preferences, cfg).unwrap();
+    assert!(world.resource::<MouseLookEnabled>().0);
+    assert!(world.resource::<WorldState>().player.is_running);
+    assert!(!world.resource::<WireframeConfig>().global);
+    assert_eq!(
+        world.resource::<ConsoleState>().previous_cursor,
+        Some((CursorGrabMode::Confined, false))
+    );
 }

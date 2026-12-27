@@ -210,6 +210,7 @@ pub(super) fn game_screen_setup(
             clear_color: ClearColorConfig::None,
             ..default()
         },
+        bevy_egui::PrimaryEguiContext,
         bevy::ui::IsDefaultUiCamera,
         ScreenLayer("__camera__".into()),
     ));

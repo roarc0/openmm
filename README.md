@@ -47,7 +47,7 @@ Click **Save** or press **Enter**. After the intro, choose **New** to create a p
 
 To reopen it, choose **Advanced** below **Exit** on the main menu or press **A**. The previous **S** shortcut still works. On a controller, move with the D-pad, select with **A** and cancel with **B**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
 
-While playing, press **F1** to open the developer menu if the console is enabled. Choose **Settings** there, or use **Options → World settings** with the console off. [See all world settings](#world-settings) · [Controls](#controls)
+While playing, press **F1** to open the developer menu if the console is enabled. Choose **Advanced** there, or use **Options → Advanced** with the console off. [See all world settings](#world-settings) · [Controls](#controls)
 
 ### Use an existing installation
 
@@ -200,8 +200,11 @@ After building, run the executable:
 
 ### World settings
 
-Open **Options → World settings** or **F1 → Settings**. Select a profile, try
-different skies, then use **Save settings** to write the active config.
+Open **Options → Advanced**, **F1 → Advanced** or type `settings` in the
+console. These open the same searchable Advanced panel as the title screen.
+**Save** applies the draft and writes your edits to the active configuration.
+**Cancel** or Escape discards the draft. Either returns to the previous screen.
+Console commands still work for temporary adjustments.
 Both presets follow the original day/night schedule. Dawn starts at 05:00,
 daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
 changes only the lighting. The game clock keeps its normal schedule.
@@ -210,7 +213,7 @@ changes only the lighting. The game clock keeps its normal schedule.
 - **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, smoother sprite edges with MSAA, and automatic weather.
 - **Custom** keeps the current values for individual tuning. Existing configs without a profile keep their settings.
 
-Switching a profile inside World settings changes visuals only. The **Debug HUD** and **Map bounds** buttons match the Developer tab. Press **[** to toggle boundaries during play. Use `debug_play_area = false` in your config or `--debug-play-area false` on launch to hide them.
+Classic and Modern adjust movement and pointer defaults alongside visuals. The Developer category includes **Debug HUD** and **Map boundaries**. Press **[** to toggle boundaries during play. Use `debug_play_area = false` in your config or `--debug-play-area false` on launch to hide them.
 
 The dropdown shows average frame time and FPS. **FPS cap** and **VSync**
 stay independent when switching profiles. For an uncapped comparison, use
@@ -234,7 +237,7 @@ ssao: false
 ssao_radius: 32.0
 ```
 
-In **F1 → Settings**, toggle **Flicker** or **SSAO** live. SSAO adds contact
+In **F1 → Advanced**, change **Torch flicker** or **Ambient occlusion** and save. SSAO adds contact
 shading and can cost substantial frame time. It starts off and stays independent
 of the profile. Try `ssao 32` in the console and compare with `ssao off`.
 

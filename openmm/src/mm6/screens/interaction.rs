@@ -833,7 +833,7 @@ pub(super) fn process_pending_actions(
                 }
                 Action::Advanced => {
                     if *state.get() == crate::mm6::GameState::Menu {
-                        super::welcome::open_from_menu(&mut commands);
+                        super::welcome::open(&mut commands);
                     }
                 }
                 Action::Quit => {

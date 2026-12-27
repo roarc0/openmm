@@ -35,7 +35,7 @@ impl Plugin for DebugHudPlugin {
             .add_systems(
                 Update,
                 (
-                    super::debug_input,
+                    super::debug_input.run_if(not(crate::mm6::screens::welcome::is_open)),
                     tick_fps_history,
                     (
                         super::cpu_usage::update_cpu_stats_system,

@@ -1,4 +1,4 @@
-//! Advanced runs on the existing menu camera. Only first launch needs a title backdrop.
+//! Advanced shares the active title or HUD camera. Only first launch needs a title backdrop.
 use super::{fonts::GameFonts, ui_assets::UiAssets};
 use crate::mm6::{
     GameState,
@@ -13,7 +13,7 @@ mod settings;
 pub(super) use art::menu_button;
 
 #[derive(Resource)]
-struct Advanced {
+pub(super) struct Advanced {
     draft: GameConfig,
     section: usize,
     search: String,
@@ -67,17 +67,22 @@ pub(super) fn is_open(world: &World) -> bool {
 
 pub(super) fn register(app: &mut App) {
     if !app.is_plugin_added::<EguiPlugin>() {
-        app.insert_resource(EguiGlobalSettings {
-            auto_create_primary_context: false,
-            ..default()
-        })
-        .add_plugins(EguiPlugin::default());
+        app.add_plugins(EguiPlugin::default());
     }
-    app.add_systems(OnEnter(GameState::Welcome), first_launch)
+    // Explicit contexts keep egui off the player camera, including with the inspector enabled.
+    app.world_mut()
+        .resource_mut::<EguiGlobalSettings>()
+        .auto_create_primary_context = false;
+    app.add_systems(OnExit(GameState::Game), |mut commands: Commands| close(&mut commands))
+        .add_systems(OnEnter(GameState::Welcome), first_launch)
         .add_systems(EguiPrimaryContextPass, show.run_if(is_open));
 }
 
-pub(super) fn open_from_menu(commands: &mut Commands) {
+pub(super) fn close(commands: &mut Commands) {
+    commands.remove_resource::<Advanced>();
+}
+
+pub(super) fn open(commands: &mut Commands) {
     commands.run_system_cached(|mut commands: Commands, cfg: Res<GameConfig>| {
         commands.insert_resource(Advanced::new(&cfg));
     });
@@ -149,10 +154,13 @@ fn show(
                 advanced.error = Some("Could not save. Check the configuration file.".into());
                 return;
             }
-            *cfg = advanced.draft.clone();
+            let previous = std::mem::replace(&mut *cfg, advanced.draft.clone());
+            if *state.get() == GameState::Game {
+                commands.run_system_cached_with(super::debug::console::apply_preferences, previous);
+            }
         }
     }
-    commands.remove_resource::<Advanced>();
+    close(&mut commands);
     if *state.get() == GameState::Welcome {
         next.set(GameState::Menu);
     }
@@ -164,7 +172,7 @@ fn advanced_keeps_the_existing_menu_camera() {
     app.init_resource::<NextState<GameState>>()
         .init_resource::<GameConfig>();
     let camera = app.world_mut().spawn(Camera2d).id();
-    open_from_menu(&mut app.world_mut().commands());
+    open(&mut app.world_mut().commands());
     app.world_mut().flush();
     assert!(matches!(
         app.world().resource::<NextState<GameState>>(),
