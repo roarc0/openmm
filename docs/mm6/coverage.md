@@ -1,6 +1,6 @@
 # MM6 Classic compatibility map
 
-[Project tracker](../status.md) · [Verification records](checks.md) · [Original data and edition](evidence.md)
+[Delivery ledger](progress.md) · [Project tracker](../status.md) · [Verification records](checks.md) · [Original data and edition](evidence.md)
 
 **Classic targets the original game.** Compare rendering, timing, input, feedback and outcomes. Modern can add atmosphere, lighting and effects. Review Modern separately for readability, performance and unchanged gameplay outcomes. A Modern screenshot cannot close a Classic discrepancy.
 
@@ -17,7 +17,7 @@ Code review at `d27b9e5`. The visual column includes historical captures from be
 | Spells and conditions | [Power and timing](checks.md#spell-power-and-timing), [area targets](checks.md#area-spell-targets) and [rest](checks.md#rest-and-illness) cover subsets. | No complete paired spell matrix. | Start with one bolt, area spell and lasting buff. Record target, SP, recovery, effect frames, sound, expiry and reload. |
 | Services, NPCs and items | [Dialogue](checks.md#npc-dialogue-layout), [inspection](checks.md#right-click-inspection) and [temples](checks.md#sleep-deprivation-and-temple-healing) have examples. | [Shop](checks.md#new-sorpigal-shop-comparison) and inspection samples only. | Change active member, try the same service with and without prerequisites, compare quote and refusal, then save and reopen. |
 | Menus and party panels | [Menu checks](checks.md#live-menu-comparison) and [party checks](checks.md#classic-party-panels-and-map) cover selected states. | Historical changed pixels include Load 0.88%, Create Party 6.86%, Stats 13.01%. | Repeat with selected save, matched gear, pointer focus and animation phase. |
-| Media and feedback | [Building audio](checks.md#building-audio) and [portrait feedback](checks.md#ground-pickups-and-portrait-feedback) have targeted checks. The generic EVT PlayVideo dispatch only warns. | Audio and transitions need timed comparisons. | Establish which installed records reach that branch before prioritizing it. Check skip, pause and input return separately. |
+| Media and feedback | [Building audio](checks.md#building-audio) and [portrait feedback](checks.md#ground-pickups-and-portrait-feedback) have targeted checks. The generic EVT PlayVideo dispatch only warns. Its presence does not establish a missing effect in the installed campaign. | Audio and transitions need timed comparisons. | Establish which installed records reach that branch before prioritizing it. Check skip, pause and input return separately. |
 | Start and skills | Verified [starting resources](checks.md#c01), [initial bits](checks.md#c02), [placement](checks.md#c03) and [raising a learned skill](checks.md#c04). | These are rule checks. Independent starts still differ in inventories and XP. | Trace starter rolls before classifying random differences as bugs. |
 
 ## Repeatable review

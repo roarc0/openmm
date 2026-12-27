@@ -125,3 +125,7 @@ visual *args:
 # Compare matching Classic screenshots by region in a local HTML report.
 mm6-review *args:
     python3 -B scripts/mm6_review.py "$@"
+
+# Summarize VI evidence and optionally cross-check a Cargo test log.
+mm6-progress *args:
+    python3 -B scripts/mm6_progress.py "$@"

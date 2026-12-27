@@ -86,6 +86,19 @@ Record how XP is distributed and whether an incapacitated character receives the
 
 **Stable deadline.** MM6.exe at 0x44108E and 0x441EC0 stores the clock in party.bin at 0x5BEC through 0x5C1B. Subtract clears it at 0x4429C9. Compare at 0x44036C uses the difference between calendar days. Run `six_quest_clocks_count_midnights_and_survive_party_bin` and `stable_reward_changes_on_the_31st_midnight`. The latter runs G79, reloads, verifies G80 rejects an incomplete quest, supplies Q117 to isolate the deadline and runs G80 across both sides of midnight. The reward drops from 25,000 to 5,000 gold. Visiting the nine stables remains a separate check.
 
+## Delivery ledger audit
+
+At `87f204e`, ran the workspace library tests with installed data and an isolated copy of the 583,514-byte backup MM6 template. All 869 workspace library tests reported success, including 24 distinct named regressions in the [initial ledger](progress.md). Some tests can return early without fixtures. Keep the fixture identity with the result.
+
+```sh
+cargo test --locked --workspace --lib -- --include-ignored > target/mm6-tests.log && just mm6-progress --log target/mm6-tests.log
+```
+
+- **UI-02** · `prepare/build_indoor.rs::map_edges` filters invisible faces. `screens/indoor_map.rs` draws the remaining edges when loading the map. `screens/map_book.rs::texture` returns the unmasked source for indoor maps. No per-party discovery mask enters this path. Compare a first D01 entry with an explored save before implementing reveal rules.
+- **LOOT-02** · `game/actors/projectile.rs` creates collectible EVT objects with no native slot. Placed objects in `projectile/ground.rs` have a slot. The [summoned object check](events.md#summoned-objects) covers creation, not the original lifetime. Save before collecting a CD2 sword, reload, then leave and return. Record both outcomes before changing persistence.
+- **END-01** · A passing [victory regression](#council-through-hive-regression) still uses staged steps. Retain the staged label until continuous input covers those steps.
+- **Scope** · The [runtime audit](events.md#runtime-audit) separates installed opcodes from unused generic handler stubs. Do not treat a warning in an unused arm as a confirmed missing quest.
+
 ## Finding a regression to extend
 
 These are local tests. Use the test name as a Cargo filter, for example `cargo test --workspace --lib mm6_calendar_and_party_clock_agree -- --include-ignored`. Check that the named test actually ran. Add a numbered record when an independent reference is available.

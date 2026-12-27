@@ -1,0 +1,46 @@
+# MM6 delivery ledger
+
+[Compatibility map](coverage.md) · [Area status](../status.md#vi-tracker) · [Evidence](checks.md)
+
+Run `just mm6-progress` for current counts and open work. Use `just mm6-progress --log PATH` to check named tests against the output of a successful installed-data `cargo test --locked --workspace --lib -- --include-ignored` run. Verify the fixture paths first. Cargo can print success for a test that returned early without game data.
+
+**What the numbers mean.** Area status covers the 20 VI rows of the existing tracker. START and SKILL are narrow rules. FIGHT is a whole system. Counting rows measures review coverage, not how much game is finished. The cases below are an expandable acceptance list, not a random sample. Do not combine them into a completion percentage.
+
+**Keep the case ID when updating evidence.** Verified requires the [tracker standard](../status.md#reading-and-updating-this-page). Tested means a named local check exists. Staged means the harness supplies a step. Difference is an observed discrepancy that needs a fresh matched comparison. Missing identifies a specific absent path. Open means we lack evidence either way. Add a row when discovering a separate gap. Change its state only with evidence for that exact scope. Keep verified and tested cases closed to implementation work unless a regression or new discrepancy appears.
+
+Case | State | Acceptance case or remaining work | Evidence | Local regression
+---|---|---|---|---
+START-01 | Verified | Reset starting resources and clock | [C01](checks.md#c01) | reset_campaign_discards_developer_progress
+START-02 | Verified | Set both initial quest flags | [C02](checks.md#c02) | reset_campaign_discards_developer_progress
+START-03 | Verified | Place Quick Start party at the original position and yaw | [C03](checks.md#c03) | quick_start_is_not_the_previous_campaign
+START-04 | Open | Separate random starter rolls from XP and inventory mismatches on independent starts | [Route](checks.md#paired-route-comparison) | -
+SKILL-01 | Verified | Pay rank plus one, retain mastery and stop at 60 | [C04](checks.md#c04) | spending_skill_points_preserves_mastery_and_stops_at_sixty
+DATA-01 | Tested | Read and reconstruct the native save template without altering the input | [Archive checks](checks.md#lod-and-save-round-trips) | native_snapshot_roundtrip
+EVT-01 | Tested | Reproduce 14,477 records across 68 selected scripts, including duplicate labels | [C05](checks.md#c05) | original_scripts_keep_every_record_in_source_order
+SCRIPT-01 | Tested | Apply EVT skill changes to the chosen saved character | [C05](checks.md#c05) | evt_skill_changes_follow_target_and_saved_slot
+SCRIPT-02 | Tested | Create CD2 object bursts with scripted speeds and collectible items | [C14](checks.md#c14) | campaign_object_bursts_use_evt_speeds_and_drop_cd2_items
+SAVE-01 | Tested | Restore a checkpoint without overwriting its source | [C06](checks.md#c06) | checkpoint_reloads_live_values_without_overwriting_source
+SAVE-02 | Tested | Write a native chest and actor in the same delta | [Actor saves](checks.md#native-actor-checkpoint) | imported_chest_and_actor_share_one_native_delta
+SAVE-03 | Open | Independently compare equipment enchantments, charges and pack locations after MM6 re-save | [Readback limits](checks.md#paired-route-comparison) | -
+TIME-01 | Tested | Preserve fractional time across calendar jumps | [Clock](checks.md#real-time-clock) | native_real_time_preserves_half_minutes_and_calendar_jumps
+QUEST-01 | Tested | Withhold the letter and block both rewards | [C07](checks.md#c07) | missing_letter_blocks_both_rewards
+QUEST-02 | Tested | Retain letter quest state through two reloads | [C07](checks.md#c07) | letter_quest_survives_two_checkpoint_loads
+QUEST-03 | Open | Independently earn the vault code in both games and compare first and repeated hand-in after reload | [Route](checks.md#paired-route-comparison) | -
+NPC-01 | Tested | Restore a recruited NPC after movement and reload | [NPCs](checks.md#npc-dialogue-layout) | recruited_npc_remembers_move_and_returns_after_reload
+ECON-01 | Tested | Preserve sold stock up to the refill boundary | [Services](checks.md#c20) | browsing_keeps_purchases_sold_until_the_first_minute_past_refill
+PARTY-01 | Tested | Rest removes temporary conditions and applies illness penalties | [Rest](checks.md#rest-and-illness) | rest_removes_only_temporary_conditions_and_penalizes_illness
+LOOT-01 | Tested | Prevent duplicate stable pickups on map staging | [Pickups](checks.md#ground-pickups-and-portrait-feedback) | staging_does_not_duplicate_stable_pickups
+LOOT-02 | Missing | No checkpoint record for uncollected EVT drops. Compare CD2 events 35 and 36 across reload before deciding the intended lifetime | [Drops](events.md#summoned-objects) | -
+WORLD-01 | Tested | Move door collision for both movement and rays | [Door checks](checks.md#weapon-and-cover-checks) | door_events_move_the_same_barrier_for_bodies_and_rays
+AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
+FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery
+FIGHT-02 | Open | Match one Goblinwatch attack, interruption, recovery and return strike in both real time and turn mode | [Combat](checks.md#monster-decisions-and-initiative) | -
+MAGIC-01 | Tested | Learn 99 books and check mastery costs, recovery and sound data | [Spells](spells.md#player-casting) | all_spellbooks_match_native_mastery_costs_recovery_and_sounds
+MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards | [Ice Blast](checks.md#ice-blast) | ice_blast_splits_on_contact_and_only_shards_deal_damage
+MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -
+UI-01 | Tested | Select map arrow by facing and blink the book marker independently | [Map](checks.md#classic-party-panels-and-map) | map_arrows_follow_player_on_hud_and_in_book
+UI-02 | Missing | Indoor map has no per-party reveal mask. Check unseen corridors at first entry, after walking and after reload | [Map source](../../openmm/src/mm6/screens/indoor_map.rs) | -
+UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -
+GPU-01 | Difference | Match Goblinwatch wall edges at fixed effective pose, then measure wall brightness with identical Torch Light state | [Frames](checks.md#classic-frame-review) | -
+MEDIA-01 | Tested | Trigger hurt speech on landing after a long fall | [Feedback](checks.md#ground-pickups-and-portrait-feedback) | a_long_fall_plays_the_hurt_voice_only_on_landing
+END-01 | Staged | Remove late scripted travel, staged carriers and simulated movie completion from the victory proof | [Victory](checks.md#council-through-hive-regression) | quick_start_to_victory

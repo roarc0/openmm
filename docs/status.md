@@ -23,6 +23,8 @@ See the [MM6 compatibility map](mm6/coverage.md) for separate implementation and
 
 ## VI tracker
 
+Run `just mm6-progress` for the [case ledger](mm6/progress.md) and remaining work. See the [baseline audit](mm6/checks.md#delivery-ledger-audit). The two verified rows cover four starting and skill rules only.
+
 Use the [regression index](mm6/checks.md#finding-a-regression-to-extend) to find tests by tracker ID.
 
 ID | State | Working scope or evidence | Next comparison
