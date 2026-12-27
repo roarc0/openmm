@@ -66,7 +66,7 @@ A saved MM6 skill is a byte. Use the low six bits for rank, 0x40 for Expert and 
 - [ ] Exercise Staff, Sword, Dagger, Axe, Spear, Bow, Mace and Blaster individually. Test two-handed handling, offhand permissions, shield conflicts, speed, critical/special effects and bow projectiles.
 - [ ] Exercise Shield, Leather, Chain and Plate at every mastery. Armor contribution and delay reduction require separate checks.
 - [ ] Test all nine school skills against learnable books, spell mastery, SP, duration, damage and access to Light/Dark teaching.
-- [ ] Implement Identify, Merchant, Repair, Bodybuilding, Meditation, Perception, Diplomacy, Disarm Traps and Learning in their consuming systems. Audit the actual availability of Thievery before adding it. A skill name in the table alone does not establish a working mechanic.
+- [ ] Replay the [skill audit](skills.md) checks through a live save and reload, including street persuasion, chest blasts and shop quotes. Thievery has no class or teacher.
 
 ## Promotions, aging and conditions
 

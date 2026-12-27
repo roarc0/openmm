@@ -64,6 +64,8 @@ pub struct GameVariables {
     /// Party item counts: item_id → count. Backing store for CheckItemsCount / RemoveItems.
     #[serde(skip)]
     pub items: std::collections::HashMap<i32, i32>,
+    /// A generated resident ID is only unique on its own map.
+    pub street_moods: std::collections::HashMap<(String, i32), openmm_data::save::party::diplomacy::Mood>,
     /// NPC greeting overrides: npc_id → greeting_id (set by SetNPCGreeting).
     pub npc_greetings: std::collections::HashMap<i32, i32>,
     /// NPC location overrides: npc_id → map_id (set by MoveNPC).
@@ -166,6 +168,7 @@ impl Default for GameVariables {
             total_circus_prize: 0,
             npc_topics: std::collections::HashMap::new(),
             items: std::collections::HashMap::new(),
+            street_moods: Default::default(),
             npc_greetings: std::collections::HashMap::new(),
             npc_locations: std::collections::HashMap::new(),
             npc_group_news: std::collections::HashMap::new(),

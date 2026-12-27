@@ -143,18 +143,19 @@ pub(super) fn attack(
         || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
         |t| t.total_minutes(),
     );
+    let skills = save.party.combat_skills(&save.npcs);
     let attacker = save.party.characters[i].empowered(minutes);
     // MM6.exe 0x42a32c fires a bow without a selected actor. With no
     // functional bow, the same input swings into empty space.
     let mut roll = || rng.next_u64();
     let blaster = attacker.has_blaster();
     let shot = if ranged || blaster {
-        attacker.roll_attack(db, growth, true, &mut roll)
+        attacker.roll_attack(db, growth, skills, true, &mut roll)
     } else {
         None
     };
     let fire = shot.is_some();
-    let Some((damage, delay)) = shot.or_else(|| attacker.roll_attack(db, growth, false, roll)) else {
+    let Some((damage, delay)) = shot.or_else(|| attacker.roll_attack(db, growth, skills, false, roll)) else {
         return;
     };
     let recovery = attacker.attack_recovery(delay, minutes);
@@ -168,7 +169,7 @@ pub(super) fn attack(
             sound_id: attacker.weapon_sound(db, fire),
         });
     }
-    let bonus = attacker.attack_bonus(db, growth, fire);
+    let bonus = attacker.attack_bonus(db, growth, skills, fire);
 
     let blow = Blow {
         kind: if blaster { Damage::Energy } else { Damage::Physical },
@@ -192,6 +193,13 @@ pub(super) fn attack(
                 from + forward * distance
             });
             projectile::launch_party(spawn, data, id, from, aim, Payload::Weapon(blow), i);
+            // 0x422ca6 sets the volley size before charging recovery once.
+            if !blaster
+                && attacker.skills[openmm_data::skills::Skill::Bow as usize] & 0x80 != 0
+                && let Some((damage, _)) = attacker.roll_attack(db, growth, skills, true, || rng.next_u64())
+            {
+                projectile::launch_party(spawn, data, id, from, aim, Payload::Weapon(Blow { damage, ..blow }), i);
+            }
         }
     } else if !ranged && let Some((target, (mut actor, tf, enemy))) = victim {
         strikes.resolve(target, &mut actor, tf, enemy, blow);

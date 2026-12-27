@@ -7,6 +7,25 @@ mod school;
 mod strike;
 pub use strike::WeaponDamage;
 mod wounds;
+
+/// Effective ranks from followers. These never affect training or recovery.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CombatSkills {
+    pub(crate) weapon: i32,
+    pub(crate) armor: i32,
+}
+
+impl crate::save::party::SaveParty {
+    /// VI 0x483930 applies each profession once before mastery.
+    pub fn combat_skills(&self, npcs: &[crate::save::npc::SavedNpc]) -> CombatSkills {
+        let has = |job| i32::from(self.has_profession(npcs, job));
+        let armor = 2 * has(46);
+        CombatSkills {
+            weapon: 2 * has(15) + 3 * has(16) + armor,
+            armor,
+        }
+    }
+}
 use super::*;
 use crate::assets::items::{ItemInfo, ItemsTable};
 

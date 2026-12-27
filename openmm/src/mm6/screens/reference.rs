@@ -94,10 +94,11 @@ pub(super) fn update(
         col[3] = m.hp.to_string();
         col[4] = m.sp.to_string();
         if let (Some(db), Some(growth)) = (&data.items_table, &data.growth) {
-            col[5] = c.armor_class(db, growth).to_string();
+            let skills = save.party.combat_skills(&save.npcs);
+            col[5] = c.armor_class(db, growth, skills).to_string();
             for (row, ranged) in [(6, false), (8, true)] {
-                col[row] = format!("{:+}", c.attack_bonus(db, growth, ranged));
-                if let Some((lo, hi)) = c.damage_range(db, growth, ranged) {
+                col[row] = format!("{:+}", c.attack_bonus(db, growth, skills, ranged));
+                if let Some((lo, hi)) = c.damage_range(db, growth, skills, ranged) {
                     col[row + 1] = if lo == hi {
                         lo.to_string()
                     } else {

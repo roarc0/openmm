@@ -294,7 +294,8 @@ impl Incoming<'_, '_> {
         };
         let now = self.clock.total_minutes();
         let c = self.save.party.protected(i, now);
-        let armor = c.armor_class(db, growth);
+        let skills = self.save.party.combat_skills(&self.save.npcs);
+        let armor = c.armor_class(db, growth, skills);
         if let Some(amount) = source.damage(&c, armor, growth, now, divisor, || rng.next_u64()) {
             let reaction = wound(&mut self.party, &mut self.save, i, amount, self.clock.total_minutes());
             self.reactions.write(reaction);

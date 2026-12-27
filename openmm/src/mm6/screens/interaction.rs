@@ -904,6 +904,14 @@ pub(super) fn process_pending_actions(
                         continue;
                     };
                     use crate::mm6::game::events::houses::HouseAction;
+                    if npc.refused() {
+                        if let Action::NpcTopic(index) = action {
+                            params
+                                .hire_commands
+                                .write(crate::mm6::game::ui::npc_dialogue::hire::Command::Persuade(index));
+                        }
+                        continue;
+                    }
                     if npc.follower.is_some() && matches!(action, Action::NpcTopic(0)) {
                         params
                             .hire_commands
