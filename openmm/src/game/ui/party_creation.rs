@@ -9,6 +9,8 @@
 
 use bevy::ecs::message::MessageReader;
 use bevy::prelude::*;
+use openmm_data::save::inventory::starting::CREATION_POINTS;
+use std::sync::Arc;
 
 use crate::game::player::party::Party;
 use crate::game::player::party::creation;
@@ -40,7 +42,7 @@ impl Default for PartyCreationState {
             editing: None,
             message: String::new(),
             selected_attribute: [Attribute::default(); 4],
-            bonus_points: 52,
+            bonus_points: CREATION_POINTS,
             chosen_skills: [[None; 2]; 4],
         }
     }
@@ -57,6 +59,7 @@ struct PartyMemberSource {
     member: PartyMember,
     selected_attribute: Attribute,
     class_base_attrs: [i16; 7],
+    skill_names: Arc<[String]>,
     /// Which optional skill slots have been filled (indices into class_available_skills).
     chosen_skills: [Option<usize>; 2],
 }
@@ -139,7 +142,7 @@ impl PropertySource for PartyMemberSource {
                 Some(
                     skills
                         .get(idx)
-                        .map(|s| s.to_string())
+                        .map(|s| self.skill_names[*s as usize].clone())
                         .unwrap_or_else(|| "None".to_string()),
                 )
             }
@@ -151,7 +154,7 @@ impl PropertySource for PartyMemberSource {
                     Some(ai) => Some(
                         avail
                             .get(ai)
-                            .map(|s| s.to_string())
+                            .map(|s| self.skill_names[*s as usize].clone())
                             .unwrap_or_else(|| "None".to_string()),
                     ),
                     None => Some("None".to_string()),
@@ -180,7 +183,10 @@ impl PropertySource for PartyMemberSource {
             | "av_skill_7" | "av_skill_8" => {
                 let idx: usize = path[9..].parse().ok()?;
                 let avail = creation::class_available_skills(m.class);
-                Some(avail.get(idx).map(|s| s.to_string()).unwrap_or_default())
+                // The available grid abbreviates multi-word labels like
+                // "Body Building" and "Disarm Trap" to the first word.
+                let name = &self.skill_names[*avail.get(idx)? as usize];
+                Some(name.split_whitespace().next().unwrap_or_default().to_owned())
             }
             // Color for available skill: cyan if already chosen, white otherwise
             "av_skill_0_color" | "av_skill_1_color" | "av_skill_2_color" | "av_skill_3_color" | "av_skill_4_color"
@@ -219,11 +225,18 @@ pub fn update_party_creation_registry(
     state: Res<State<crate::GameState>>,
     party: Res<Party>,
     creation_state: Res<PartyCreationState>,
+    assets: Res<crate::assets::GameAssets>,
+    mut labels: Local<Option<Arc<[String]>>>,
     mut registry: ResMut<crate::screens::PropertyRegistry>,
 ) {
     if !state.is_changed() && !party.is_changed() && !creation_state.is_changed() {
         return;
     }
+    let names = labels.get_or_insert_with(|| {
+        (0..crate::game::player::party::member::SKILL_COUNT)
+            .map(|i| assets.data().text.skill_name(i).unwrap_or_default().to_owned())
+            .collect()
+    });
     for (i, member) in party.members.iter().enumerate() {
         let mut member = member.clone();
         if i == creation_state.active_member
@@ -232,6 +245,7 @@ pub fn update_party_creation_registry(
             member.name = format!("{draft}_");
         }
         registry.register(Box::new(PartyMemberSource {
+            skill_names: Arc::clone(names),
             index: i,
             class_base_attrs: creation::class_base_attrs(member.class),
             member,
@@ -247,6 +261,7 @@ pub fn update_party_creation_registry(
     };
     let active_member = &party.members[active];
     registry.register(Box::new(PartyMemberSource {
+        skill_names: Arc::clone(names),
         index: ACTIVE_SOURCE_INDEX,
         class_base_attrs: creation::class_base_attrs(active_member.class),
         member: active_member.clone(),
@@ -571,7 +586,7 @@ pub(crate) fn handle_creation_actions(
         match action {
             Begin => {
                 *cs = PartyCreationState::default();
-                *party = Party::default();
+                *party = Party::for_creation(&assets.data().text);
             }
             Name(i) => {
                 cs.active_member = i;
@@ -657,6 +672,71 @@ fn play_portrait_sound(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires installed MM6.exe and GLOBAL.TXT"]
+    fn installed_party_creation_defaults() {
+        use crate::{assets::GameAssets, screens::PropertyRegistry};
+        let path = std::path::PathBuf::from(openmm_data::get_data_path());
+        let exe = openmm_data::utils::find_path_case_insensitive(path.parent().unwrap(), "MM6.exe").unwrap();
+        let bytes = std::fs::read(exe).unwrap();
+        let assets = GameAssets::new(path).unwrap();
+        let party = Party::for_creation(&assets.data().text);
+        for (i, member) in party.members.iter().enumerate() {
+            assert_eq!(member.class.id(), bytes[[0x85fd8, 0x85fe7, 0x85ff6, 0x86003][i]]);
+            assert_eq!(
+                member.portrait,
+                PortraitId::ALL[usize::from(bytes[[0x8600b, 0x8608e, 0x86114, 0x861ac][i]])]
+            );
+        }
+        for row in 0..6 {
+            let class = Class::from_id(3 * row as u8).unwrap();
+            let mut stats = creation::class_base_attrs(class);
+            stats.swap(4, 5);
+            let start = 0xc2668 + row * 7;
+            assert_eq!(stats.map(|v| v as u8), bytes[start..start + 7]);
+            let codes = &bytes[0xc2694 + row * 31..][..31];
+            let skills = |code| {
+                codes
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(i, &v)| (v == code).then_some(i))
+                    .collect::<Vec<_>>()
+            };
+            assert!(
+                creation::class_starting_skills(class)
+                    .iter()
+                    .map(|&s| s as usize)
+                    .eq(skills(1))
+            );
+            let choices = skills(2);
+            assert_eq!(choices.len(), 9);
+            for (i, &skill) in creation::class_available_skills(class).iter().enumerate() {
+                assert_eq!(skill as usize, choices[(i % 3) * 3 + i / 3]);
+            }
+        }
+        let mut app = App::new();
+        app.insert_resource(assets)
+            .insert_resource(party)
+            .insert_resource(State::new(crate::GameState::Menu))
+            .init_resource::<PartyCreationState>()
+            .init_resource::<PropertyRegistry>()
+            .add_systems(Update, update_party_creation_registry);
+        app.update();
+        let registry = app.world().resource::<PropertyRegistry>();
+        for (path, expected) in [
+            ("creation.bonus_points", "50"),
+            ("member0.name", "Roderick"),
+            ("member0.skill_1", "Spirit Magic"),
+            ("member1.accuracy", "14"),
+            ("member1.speed", "11"),
+            ("member2.skill_1", "Body Magic"),
+            ("member3.skill_1", "Fire Magic"),
+            ("active.av_skill_8", "Disarm"),
+        ] {
+            assert_eq!(registry.resolve(path).as_deref(), Some(expected), "{path}");
+        }
+    }
+
     #[test]
     fn class_changes_cannot_farm_points_from_reduced_stats() {
         let mut cs = PartyCreationState::default();

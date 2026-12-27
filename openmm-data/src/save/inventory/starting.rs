@@ -50,6 +50,32 @@ const QUICK: [Starter; 4] = [
     (Label::Serena, 3, 9, [11, 7, 17, 15, 11, 13, 12], [6, 17, 18, 25]),
     (Label::Zoltan, 6, 7, [11, 17, 7, 15, 13, 13, 9], [2, 12, 14, 25]),
 ];
+/// 485FD7–4861A6 sets the same names, classes and faces as Quick Start.
+/// The editable party has separate attributes and only two fixed skills.
+pub fn creation_roster() -> [(Label, u8, u8); 4] {
+    QUICK.map(|(name, class, face, _, _)| (name, class, face))
+}
+
+/// MM6.exe 4848D8 starts with 50 and sums each base minus current stat.
+pub const CREATION_POINTS: u8 = 50;
+
+/// 4C2668 stores Accuracy then Speed in display order. 483DE6–483DFA
+/// writes those bytes to +28 and +24 respectively in the character record.
+pub fn creation_attributes(class: u8) -> Option<[i16; 7]> {
+    let mut stats = [
+        [14, 7, 7, 14, 11, 11, 9],
+        [7, 9, 14, 11, 11, 7, 14],
+        [7, 14, 9, 11, 7, 14, 11],
+        [14, 7, 14, 11, 11, 9, 7],
+        [9, 14, 7, 11, 14, 11, 7],
+        [7, 14, 14, 11, 7, 11, 9],
+    ]
+    .get(usize::from(class / 3))
+    .copied()?;
+    stats.swap(4, 5);
+    Some(stats)
+}
+
 // 452B4C: skill-indexed jump table. Utility skills handled separately below.
 const TRAINING: [u16; 19] = [
     61, 1, 15, 23, 31, 47, 50, 0, 84, 66, 71, 76, 301, 312, 323, 334, 345, 356, 367,
