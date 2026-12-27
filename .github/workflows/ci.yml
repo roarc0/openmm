@@ -17,15 +17,13 @@ env:
 jobs:
   lint:
     name: Lint
-    if: false
-    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - name: Use the repository toolchain
+        run: rustc -Vv
 
       - name: Install dependencies
         run: |
@@ -38,18 +36,17 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run clippy
-        run: cargo clippy --workspace -- -W clippy::all
+        run: cargo clippy --locked --workspace -- -W clippy::all
 
-  # TODO: tests are broken in CI, fix later (too lazy right now)
   test:
     name: Test
-    if: false
-    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Use the repository toolchain
+        run: rustc -Vv
 
       - name: Install dependencies
         run: |
@@ -59,27 +56,33 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Run tests
-        run: cargo test --all
+        run: cargo test --locked --workspace
 
   build:
     name: Build
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-26.04, windows-latest, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Use the repository toolchain
+        run: rustc -Vv
 
       - name: Install Linux dependencies
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-26.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y clang libasound2-dev libudev-dev pkg-config libwayland-dev libxkbcommon-dev mold
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build
-        run: cargo build --release
+      # Release already builds and links the game on tag pushes.
+      - name: Check the workspace on release tags
+        if: github.event_name == 'push'
+        run: cargo check --locked --workspace --all-targets
+
+      - name: Build on manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: cargo build --locked --release --workspace

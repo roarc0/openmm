@@ -14,7 +14,7 @@ build:
 
 # Build locally without arguments, or push a release tag (e.g. just release v0.1.0)
 release version="":
-    if [ -n "$1" ]; then ./scripts/release.sh "$1"; else cargo build --release -p openmm; fi
+    if [ -n "$1" ]; then ./scripts/release.sh "$1"; else cargo build --locked --release -p openmm; fi
 
 # Check the version and show the commit without tagging or pushing
 release-check version:
@@ -22,7 +22,7 @@ release-check version:
 
 # Optimize for this CPU only
 release-native:
-    RUSTFLAGS="-C target-cpu=native ${RUSTFLAGS:-}" cargo build --release -p openmm
+    RUSTFLAGS="-C target-cpu=native ${RUSTFLAGS:-}" cargo build --locked --release -p openmm
 
 # Run the game, optionally with map=oute3, save=autosave, or CLI flags
 run *args:

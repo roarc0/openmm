@@ -19,8 +19,8 @@ echo "🚀 Running CI locally via act..."
 
 # We run the lint, test, and Linux build jobs explicitly. 
 # (macOS and Windows builds are skipped locally since cross-compiling in Docker requires additional setup).
-act -j lint
-act -j test
-act -j build --matrix os:ubuntu-latest
+act workflow_dispatch -j lint
+act workflow_dispatch -j test
+act workflow_dispatch -j build --matrix os:ubuntu-26.04
 
 echo "✅ All selected CI jobs passed!"
