@@ -1,3 +1,4 @@
+mod baa;
 mod fight;
 mod inside;
 mod ironfist;
@@ -531,7 +532,7 @@ fn turn_in(mut w: World) {
     local(&mut w, temple);
     cross(&mut w, "t1.blv");
     w.resource_mut::<Party>().active = 3;
-    take_from_chest(&mut w, 31, 5, 475);
+    baa::retrieve_chime(&mut w);
     w = reload(w, &mut copies);
     assert!(
         w.resource::<ActiveSave>().party.characters[3]
@@ -545,7 +546,7 @@ fn turn_in(mut w: World) {
             .items()
             .any(|(_, id)| id == 475)
     );
-    local(&mut w, 50);
+    baa::leave(&mut w);
     cross(&mut w, "outd3.odm");
     w.resource_mut::<Party>().active = 0;
     let stable = ironfist::to_coach(&mut w);

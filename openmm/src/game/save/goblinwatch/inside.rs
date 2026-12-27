@@ -7,7 +7,7 @@ use crate::{
     prepare::loading::{LoadingProgress, PreparedIndoorWorld, step_build_models},
 };
 
-fn prepare(w: &mut World) {
+pub(super) fn prepare(w: &mut World) {
     let save = w.resource::<ActiveSave>();
     let request = LoadRequest {
         map_name: save.map_name.clone(),
@@ -36,7 +36,7 @@ fn prepare(w: &mut World) {
     queue.apply(w);
 }
 
-fn pick(w: &mut World, origin: Vec3, ray: Vec3) -> Option<u16> {
+pub(super) fn pick(w: &mut World, origin: Vec3, ray: Vec3) -> Option<u16> {
     let limit = w
         .resource_mut::<indoor::OccluderFaces>()
         .min_hit_t_max(origin, ray, 512.);
@@ -82,19 +82,24 @@ pub(super) fn button(w: &mut World, eye: Vec3, event: u16) {
     local(w, id);
 }
 
-fn aimed_event(w: &mut World, eye: Vec3, event: u16) -> u16 {
+pub(super) fn aimed_event(w: &mut World, eye: Vec3, event: u16) -> u16 {
     // Aim at the original BLV polygon, then let the same
     // reach, occlusion and nearest-polygon checks as a world click decide.
-    let center = w
+    let centers: Vec<_> = w
         .resource::<Faces>()
         .faces
         .iter()
-        .find(|f| f.event_id == event)
-        .unwrap()
-        .center();
-    let hit = pick(w, eye, (center - eye).normalize());
-    assert_eq!(hit, Some(event), "aiming from {eye:?} to {center:?}");
-    hit.unwrap()
+        .filter(|f| f.event_id == event)
+        .map(|f| f.center())
+        .collect();
+    for center in &centers {
+        if let Some(hit) = pick(w, eye, (*center - eye).normalize())
+            && hit == event
+        {
+            return hit;
+        }
+    }
+    panic!("no visible face for {event} from {eye:?}, targets {centers:?}");
 }
 
 const JUNCTION: Vec2 = Vec2::new(601., -4864.);
@@ -132,7 +137,7 @@ pub(super) fn enter(w: &mut World) {
     record(w, keypad, Vec3::X);
 }
 
-fn record(w: &mut World, position: Vec3, facing: Vec3) {
+pub(super) fn record(w: &mut World, position: Vec3, facing: Vec3) {
     let feet = position - Vec3::Y * w.resource::<PlayerSettings>().eye_height;
     let transform = Transform::from_translation(feet).looking_to(facing, Vec3::Y);
     w.resource_mut::<ActiveSave>().update_from_transform(&transform);
@@ -159,6 +164,10 @@ pub(super) fn exit(w: &mut World, from_panel: bool) {
     let hit = pick(w, position, Vec3::NEG_Z);
     assert_eq!(hit, Some(51));
     local(w, hit.unwrap());
+    unload(w);
+}
+
+pub(super) fn unload(w: &mut World) {
     w.remove_resource::<PreparedIndoorWorld>();
     w.remove_resource::<crate::game::map::collision::BuildingColliders>();
     w.remove_resource::<indoor::DoorColliders>();
@@ -208,6 +217,16 @@ pub(super) fn loot_and_return(w: &mut World, keypad: Vec3) {
     retract(w, recess, Vec3::NEG_X, Vec3::new(-2160., recess.y, -4544.), 9);
     let chest = aimed_event(w, recess, 41);
     take_from_chest(w, chest, 1, 543);
+    close_chest(w);
+    for waypoint in [aisle, vault, lower, bend, upper, hall, Vec2::new(601., -6871.)] {
+        walker.towards(w, waypoint);
+    }
+    let back = walker.finish(w);
+    assert_eq!(pick(w, back, Vec3::NEG_Z), Some(51));
+    record(w, back, Vec3::NEG_Z);
+}
+
+pub(super) fn close_chest(w: &mut World) {
     w.remove_resource::<chest::Open>();
     w.resource_mut::<ScreenLayers>().order.retain(|name| name != "chest");
     // Closing a chest must also return mouse capture to the player.
@@ -218,10 +237,4 @@ pub(super) fn loot_and_return(w: &mut World, keypad: Vec3) {
         },
     )
     .unwrap();
-    for waypoint in [aisle, vault, lower, bend, upper, hall, Vec2::new(601., -6871.)] {
-        walker.towards(w, waypoint);
-    }
-    let back = walker.finish(w);
-    assert_eq!(pick(w, back, Vec3::NEG_Z), Some(51));
-    record(w, back, Vec3::NEG_Z);
 }
