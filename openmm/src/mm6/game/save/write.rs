@@ -16,7 +16,12 @@ type SaveResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 #[test]
 fn checkpoint_reloads_live_values_without_overwriting_source() {
-    let source = slots::new_game_template();
+    let dir = std::env::temp_dir().join(format!(
+        "openmm-checkpoint-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_micros()
+    ));
+    let source = super::test_template(&dir);
     let before = fs::read(&source).unwrap();
     let mut save = ActiveSave::from_file(source.clone()).unwrap();
     let mut world = WorldState::default();
@@ -60,11 +65,6 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     save.party.characters[0].recovery_delay = 53;
     let transform =
         Transform::from_xyz(213., 200., -86.).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
-    let dir = std::env::temp_dir().join(format!(
-        "openmm-checkpoint-{}-{}",
-        std::process::id(),
-        chrono::Utc::now().timestamp_micros()
-    ));
     time.advance_minutes(137);
     world.game_vars.last_store_refill = 123456;
     let file = write_checkpoint(&dir, &save, &world, &party, &time, &transform, 150.).unwrap();
@@ -90,9 +90,8 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     assert_eq!((npc.location, npc.topics[1]), (111, 123));
     super::load::populate_state_from_save(&restored, &mut world, &mut party, &mut time);
     assert!(world.game_vars.indoor_exploration["d01.blv"].seen(29));
-    if let Some(delta) = SaveFile::open(&file).unwrap().get_file_ci("d01.dlv") {
-        assert_ne!(delta[8 + 29 / 8] & (0x80 >> (29 % 8)), 0);
-    }
+    let delta = SaveFile::open(&file).unwrap().get_file_ci("d01.dlv").unwrap();
+    assert_ne!(delta[8 + 29 / 8] & (0x80 >> (29 % 8)), 0);
     assert_eq!(party.active, 2);
     assert_eq!(world.game_vars.map_vars[17], 2);
     assert_eq!(
@@ -124,7 +123,8 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     assert_eq!(fs::read(&named).unwrap(), current);
     assert!(check_directory(&dir.join("."), Some(&dir)).is_err());
     fs::remove_file(named).unwrap();
-    assert_eq!(before, fs::read(source).unwrap());
+    assert_eq!(before, fs::read(&source).unwrap());
+    fs::remove_file(source).unwrap();
     fs::remove_file(file).unwrap();
     fs::remove_file(other).unwrap();
     fs::remove_dir(dir).unwrap();

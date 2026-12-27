@@ -1,12 +1,21 @@
 [workspace]
 
-resolver = "2"
+resolver = "3"
 members = ["openmm-archive", "openmm-data", "openmm"]
 
 [workspace.package]
 version = "0.0.2"
 authors = ["Alessandro Rosetti <alessandro.rosetti@gmail.com>"]
 edition = "2024"
+
+[workspace.dependencies]
+byteorder = "1.5.1"
+flate2 = "1.2.0"
+# OpenMM reads and exports PNG. Bevy enables its own texture formats.
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+log = "0.4.35"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 
 # Tests inherit dev. Keep file and line numbers for workspace backtraces.
 [profile.dev]

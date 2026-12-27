@@ -24,7 +24,12 @@ fn monster() -> Actor {
 
 #[test]
 fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
-    let source = super::super::slots::new_game_template();
+    let dir = std::env::temp_dir().join(format!(
+        "openmm-actors-{}-{}",
+        std::process::id(),
+        chrono::Local::now().timestamp_nanos_opt().unwrap()
+    ));
+    let source = super::super::test_template(&dir);
     let mut save = ActiveSave::from_file(source.clone()).unwrap();
     let map = MapName::try_from("oute3.odm").unwrap();
     let dest = MapName::try_from("d01.blv").unwrap();
@@ -71,16 +76,10 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     let mut party = crate::mm6::game::player::party::Party::default();
     let mut clock = crate::mm6::game::state::GameTime::default();
     super::super::load::populate_state_from_save(save, &mut world, &mut party, &mut clock);
-    let dir = std::env::temp_dir().join(format!(
-        "openmm-actors-{}-{}",
-        std::process::id(),
-        chrono::Local::now().timestamp_nanos_opt().unwrap()
-    ));
     let file =
         super::super::write::write_checkpoint(&dir, save, &world, &party, &clock, &Transform::default(), 0.).unwrap();
     let loaded = ActiveSave::from_file(file.clone()).unwrap();
     std::fs::remove_file(file).unwrap();
-    std::fs::remove_dir(dir).unwrap();
     assert_eq!(stream, loaded.spawn_seed(&map));
     let snapshots = loaded.actors_on(&map).unwrap();
     assert_eq!(snapshots[&Origin::Generated(5)].hp, 0);
@@ -99,7 +98,9 @@ fn snapshot_tracks_source_slots_across_transitions_and_isolates_campaigns() {
     assert_eq!(pos, position);
     assert!(mode == MonsterAiMode::Aggro);
     app.world_mut().remove_resource::<LoadRequest>();
-    app.insert_resource(ActiveSave::from_file(source).unwrap());
+    app.insert_resource(ActiveSave::from_file(source.clone()).unwrap());
+    std::fs::remove_file(source).unwrap();
+    std::fs::remove_dir(dir).unwrap();
     app.update();
     assert!(app.world().resource::<ActiveSave>().actors_on(&map).is_none());
     assert!(

@@ -1,9 +1,19 @@
 name: Release
 
 on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/release*"
   push:
     tags:
       - "v*"
+
+# Superseded PR builds can stop. Never cancel a tag publication.
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,7 +29,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-26.04
             target: x86_64-unknown-linux-gnu
             artifact: openmm
             asset: openmm-linux-x86_64.tar.gz
@@ -27,25 +37,27 @@ jobs:
             target: x86_64-pc-windows-msvc
             artifact: openmm.exe
             asset: openmm-windows-x86_64.zip
-          - os: macos-latest
+          - os: macos-26-intel
             target: x86_64-apple-darwin
             artifact: openmm
             asset: openmm-macos-x86_64.tar.gz
-          - os: macos-latest
+          - os: macos-26
             target: aarch64-apple-darwin
             artifact: openmm
             asset: openmm-macos-aarch64.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          persist-credentials: false
+
+      - name: Use the repository toolchain
+        run: |
+          rustup target add ${{ matrix.target }}
+          rustc -Vv
 
       - name: Install Linux dependencies
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y clang libasound2-dev libudev-dev pkg-config libwayland-dev libxkbcommon-dev mold
@@ -60,28 +72,31 @@ jobs:
 
       - name: Set the workspace version from the tag
         shell: bash
-        run: python scripts/release_version.py "$GITHUB_REF_NAME"
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0' }}
+        run: python scripts/release_version.py "$RELEASE_TAG"
 
       - name: Build
         run: cargo build --locked --release -p openmm --bin openmm --target ${{ matrix.target }}
 
-      - name: Create archive (Linux/macOS)
-        if: matrix.os != 'windows-latest'
-        run: |
-          mkdir -p bundle
-          cp target/${{ matrix.target }}/release/${{ matrix.artifact }} bundle/
-          cp -r openmm/assets LICENSE NOTICE bundle/
-          tar czf ${{ matrix.asset }} -C bundle .
+      - name: Ad-hoc sign the macOS binary
+        if: runner.os == 'macOS'
+        run: codesign --force --sign - target/${{ matrix.target }}/release/openmm
 
-      - name: Create archive (Windows)
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
+      - name: Package, extract and launch the download
+        run: python scripts/release_archive.py target/${{ matrix.target }}/release/${{ matrix.artifact }} ${{ matrix.asset }}
+
+      - name: Check Linux runtime dependencies on a clean Ubuntu image
+        if: runner.os == 'Linux'
         run: |
-          New-Item -ItemType Directory -Force -Path bundle
-          Copy-Item target/${{ matrix.target }}/release/${{ matrix.artifact }} bundle/
-          Copy-Item -Recurse openmm/assets bundle/
-          Copy-Item LICENSE, NOTICE bundle/
-          Compress-Archive -Path bundle/* -DestinationPath ${{ matrix.asset }}
+          docker run --rm -v "$PWD/${{ matrix.asset }}:/openmm.tar.gz:ro" ubuntu:26.04 bash -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends libasound2t64 libudev1 libwayland-client0 libxkbcommon0
+            cd /tmp
+            tar xzf /openmm.tar.gz
+            ldd ./openmm
+            ./openmm --help
+          '
 
       - uses: actions/upload-artifact@v4
         with:
@@ -90,8 +105,9 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build-release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
@@ -99,6 +115,10 @@ jobs:
         with:
           pattern: release-*
           merge-multiple: true
+      - name: Generate checksums for the four tested downloads
+        run: |
+          sha256sum openmm-linux-x86_64.tar.gz openmm-windows-x86_64.zip \
+            openmm-macos-x86_64.tar.gz openmm-macos-aarch64.tar.gz > SHA256SUMS
       - name: Publish all platforms together
         uses: softprops/action-gh-release@v2
         with:
@@ -108,12 +128,15 @@ jobs:
             openmm-windows-x86_64.zip
             openmm-macos-x86_64.tar.gz
             openmm-macos-aarch64.tar.gz
+            SHA256SUMS
           body: |
             ## Installation
 
             1. Download the binary for your platform below
-            2. Extract the archive
+            2. Extract the whole archive into a writable folder and keep `assets/` beside the executable
             3. Copy your Might and Magic VI game data files to the `mm6/` directory next to the executable (so they are at `mm6/data/*.lod`)
-            4. Run the executable
+            4. Run `openmm.exe` on Windows or `./openmm` from a terminal on Linux or macOS
+
+            The macOS binaries are ad-hoc signed and are not notarized. See `SHA256SUMS` to verify the download.
 
             See the [README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md) for detailed instructions.

@@ -763,8 +763,9 @@ mod tests {
         set_member_class(&mut party, 0, Class::Paladin(0));
         party.members[0].name = "Alex".into();
         party.members[0].base_attrs[0] = 21;
-        let save = openmm_data::save::SaveFile::open(crate::mm6::game::save::slots::new_game_template()).unwrap();
-        let mut data = save.party();
+        use openmm_data::save::party::{PARTY_BIN_SIZE, SaveParty};
+        let mut data = SaveParty::parse(&vec![0; PARTY_BIN_SIZE]);
+        data.characters[0].name = "Template".into();
         cs.apply_to(&party, &mut data).unwrap();
         let round_trip = openmm_data::save::party::SaveParty::parse(&data.to_bytes());
         let member = &round_trip.characters[0];
