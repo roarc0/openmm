@@ -66,6 +66,7 @@ MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards
 MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -
 MAGIC-04 | Open | Check Destroy Undead with a nearer living enemy and a visible undead target | [Reproduction](../todo.md#combat-comparisons) | -
 MAGIC-05 | Open | Compare pitched beacon recall on the same and another map and check fractional expiry | [Beacon](world-runs.md#travel) | -
+MAGIC-06 | Missing | Preserve signed pitch when placing, reading and recalling a beacon without changing Town Portal | [Executable and code](checks.md#beacon-pitch) | -
 UI-01 | Tested | Select map arrow by facing and blink the book marker independently | [Map](checks.md#classic-party-panels-and-map) | map_arrows_follow_player_on_hud_and_in_book
 UI-02 | Tested | Retain discovered Goblinwatch outlines after turning | [Discovery](checks.md#discovery-and-dropped-items) | goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning
 UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -

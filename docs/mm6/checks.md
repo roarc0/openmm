@@ -11,8 +11,9 @@ From the repository root with an owned installation, substitute the address rang
 ```sh
 sha256sum data/mm6/MM6.exe
 objdump -d -Mintel --no-show-raw-insn --start-address=0x485f59 --stop-address=0x485fa2 data/mm6/MM6.exe
-export OPENMM_PATH_MM6="$PWD/data/mm6/data"
-cargo test --workspace --lib --no-fail-fast -- --include-ignored
+export OPENMM_PATH_MM6="$PWD/data/mm6"
+just mm6-preflight --campaign
+cargo test --locked --workspace --lib --no-fail-fast -- --include-ignored
 ```
 
 At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 named regressions below. The goblin spawn test now uses explicit input states. These totals count Rust tests, including installed-data fixtures. They do not measure campaign coverage.
@@ -1067,3 +1068,16 @@ Distance | Secondary chance | MM6 loss | Classic loss
   members at the exact tick in one run and 14 on member two at −2 ticks
   in another. Positions and attack phases still differ. These samples
   cannot establish a systematic damage multiplier.
+
+## Beacon pitch
+
+**MAGIC-06 · Static comparison.** On the [baseline executable](evidence.md), setting Lloyd’s Beacon copies the word at 0x908CA8 into record offset +0x16 at 0x42E467–0x42E46D. The map-name comparison at 0x42E256 selects between two recall paths. Same-map recall sign-extends that word and writes the party pitch at 0x42E28F–0x42E296. Cross-map recall sign-extends it into the pending transfer at 0x42E342–0x42E346. These addresses are virtual addresses. Recheck with GNU objdump from the repository root.
+
+```sh
+objdump -d -Mintel --no-show-raw-insn --start-address=0x42e241 --stop-address=0x42e34b "$OPENMM_PATH_MM6/MM6.exe"
+objdump -d -Mintel --no-show-raw-insn --start-address=0x42e42c --stop-address=0x42e471 "$OPENMM_PATH_MM6/MM6.exe"
+```
+
+At `a09c173`, [place_beacon](../../openmm-data/src/games/mm6/save/travel.rs) clears the row and writes yaw at +0x14 but leaves pitch zero. The reader returns no pitch and [the transfer](../../openmm/src/mm6/game/events/travel.rs) requests zero. [MoveToMap dispatch](../../openmm/src/mm6/game/events/scripting/dispatch.rs) also drops pitch when constructing [the destination](../../openmm/src/mm6/game/events/event_handlers.rs). Supplying pitch to the command alone would leave the gap in place. Same-map EVT teleportation treats zero coordinates and heading as omitted. Test explicit zero values separately for beacons before sharing that rule. The final camera pose and expiry boundary still need [live checks](world-runs.md#travel).
+
+The synthetic Python test `test_beacons_keep_signed_pitch_and_exact_expiry_per_slot` checks the independent reader, including a negative pitch and a fractional-minute expiry. It does not exercise gameplay. Compare native saves before and after recall with `just mm6-save-diff ORIGINAL OPENMM` and inspect both the member’s beacon and the party pitch.

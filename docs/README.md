@@ -1,6 +1,6 @@
 # OpenMM development guide
 
-[VI playability review](mm6/playability.md) · [Investigation queue](mm6/investigations.md) · [Agent validation workflow](mm6/validation.md) · [Production readiness](production.md)
+[Pick the next VI task](mm6/README.md#pick-the-next-task) · [VI playability review](mm6/playability.md) · [Investigation queue](mm6/investigations.md) · [Agent validation workflow](mm6/validation.md) · [Production readiness](production.md)
 
 **Goal** — Play Might and Magic VI, VII and VIII from the original installations in one maintainable Rust engine. A returning player should recognize the pace, controls, art, sound and consequences of every action. Modern screens and GPUs should make the world easier to see and smoother to explore.
 

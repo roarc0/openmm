@@ -6,6 +6,7 @@ import unittest
 
 from PIL import Image
 
+import mm6_review
 import route_pixels
 
 
@@ -28,6 +29,7 @@ class RoutePixels(unittest.TestCase):
         frame.resize((1280, 960), Image.Resampling.NEAREST).save(self.openmm)
         metrics = route_pixels.compare(self.original, self.openmm, self.diff, tolerance=8)
         json.dumps(metrics)
+        self.assertEqual(metrics["scene"]["region_xyxy"], mm6_review.REGIONS["Scene"])
         self.assertEqual(metrics["changed_pixels"], 5)
         self.assertEqual(metrics["scene"]["changed_pixels"], 2)
         self.assertEqual(metrics["hud"]["changed_pixels"], 3)

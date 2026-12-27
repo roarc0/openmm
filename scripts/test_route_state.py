@@ -60,6 +60,23 @@ class Checkpoint(unittest.TestCase):
         pack_into("<Q", self.party, 152, 1001)
         self.assertEqual(self.read(archive(self.party, b"GameMMVI"))["ticks"], 1001)
 
+    def test_beacons_keep_signed_pitch_and_exact_expiry_per_slot(self):
+        # Last slot of the second member. Leave a stale pose in an empty slot.
+        base = 0x2C4 + 0x161C + 0x158C
+        pack_into("<h", self.party, base + 22, 36)
+        slot = base + 4 * 28
+        pack_into("<Q3i2h2xH", self.party, slot, 2**35 + 17, -55, 95, -3, 512, -150, 17)
+        original = self.read(archive(self.party))
+        self.assertEqual(original["members"][0]["beacons"], {})
+        self.assertEqual(original["members"][1]["beacons"], {
+            "slot5": {"expiry_ticks": 2**35 + 17, "position": [-55, 95, -3],
+                      "yaw": 512, "pitch": -150, "map_index": 17},
+        })
+        pack_into("<h", self.party, slot + 22, 0)
+        self.assertEqual(route_state.compare(original, self.read(archive(self.party))), [
+            {"field": "members[1].beacons.slot5.pitch", "original": -150, "openmm": 0}
+        ])
+
     def test_item_ownership_is_independent_of_allocation(self):
         items = 708 + 324
         links = 708 + 5160

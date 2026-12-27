@@ -2,6 +2,8 @@
 
 Start with [compatibility status](status.md) for priorities. This page holds implementation ideas and supporting work. Before taking a task, check the current branch for newer work. Close a task by linking the test, trace or decision that resolves it.
 
+[Next task by goal](mm6/README.md#pick-the-next-task) · [Production](#production-engineering) · [Tools](#agent-testing) · [Refactors](#engine-structure)
+
 ## VI playability priorities
 
 [Strengths and gaps](mm6/playability.md) · [Investigation queue](mm6/investigations.md) · [MM6.exe procedure](mm6/validation.md)
@@ -12,6 +14,7 @@ Use the IDs below to find the acceptance criteria. Investigate before changing a
 - [ ] **B7, B8, C8** — [Walk both letter branches and the opening dungeons](mm6/campaign-runs.md#opening-quests). Retain real enemies, proof acquisition, a restart and a repeat hand-in. Record the first player action that requires assistance.
 - [ ] **K7, K8, FIGHT-03** — [Compare a fight by action](mm6/combat-runs.md#fight-timeline). Start with one target and one interruption before testing a crowd. Repeat the temple exit after the native windup changes.
 - [ ] **D7, D8, E7, E8, N7** — Follow an item, a hireling and a promotion from purchase or recruitment through use and reload. Test shared training time, honorary awards and failed transactions against [town controls](mm6/world-runs.md#town-services).
+- [ ] **MAGIC-06** — [Preserve beacon pitch](mm6/checks.md#beacon-pitch) in the native slot and recall command. Start with a failing round trip for positive, negative and level pitch. Trace pitch through MoveToMap dispatch to the final camera. Check imported records, adjacent slots, explicit zeros and both recall paths. Keep Town Portal arrivals unchanged.
 - [ ] **G6–G8, M7–M8, MAGIC-05** — [Trace all portal destinations and map returns](mm6/world-runs.md#travel). Verify pitch and expiry on imported beacons. Exercise travel, defeat and return with the same party.
 - [ ] **F7, F8, LOOT-03** — [Count CD1 summons and timer firings](mm6/world-runs.md#traps-and-timers). Export dynamic CD2 items to native records and pick them up exactly once in MM6.
 - [ ] **H7, H8, I7, I8, END-01** — [Remove campaign shortcuts](mm6/campaign-runs.md#promotions-and-council) one at a time. Recover real carrier loot, enter all crystal dungeons, traverse the Hive and compare score, failure and credits.
@@ -59,6 +62,10 @@ These [open cases](mm6/progress.md) describe code paths to reproduce. The linked
 
 Use a regression or profile to choose the next refactor. Keep [simulation and presentation boundaries](decisions.md) intact.
 
+- [ ] **One coordinate conversion.** [The save loader](../openmm/src/mm6/game/save/mod.rs) repeats the X, Z, −Y transform in [shared coordinates](../openmm/src/shared/coords.rs). Route `mm6_to_bevy_position` through `map_position` and construct the vector from the result. Test negative coordinates and round-trip feet before removing duplicate arithmetic. Keep eye height at the camera boundary.
+- [ ] **Shorter module paths.** Use the existing `events::MapEvents` and `state::WorldState` re-exports where callers currently reach through `events::events` or `state::state`. Consider re-exporting `GameVariables` from [state](../openmm/src/mm6/game/state/mod.rs). Check all consumers before making inner modules private. Avoid renaming files just to shorten imports.
+- [ ] **Separate building artwork from map loading.** [events/events.rs](../openmm/src/mm6/game/events/events.rs) loads map events and chooses building panels and backgrounds. Move the panel and image lookup together beside the house UI when next changing that mapping. Keep the event loader responsible for map data. Run `building_variants_share_the_live_panel` and `native_services_use_the_live_world_and_existing_transition_queue`.
+- [ ] **Screen action dispatch.** [interaction.rs](../openmm/src/mm6/screens/interaction.rs) handles hover, key input, button animation and queued actions. Isolate the EVT proxy parser first. Keep action order and modal continuation in one executor. Protect with `scripted_reactions_survive_a_modal_without_resuming_map_events` and `modal_children_receive_input_but_covered_layers_do_not`.
 - [ ] Extract large scripting handlers and variable access from dispatch. Preserve instruction order and immediate results where later branches depend on them.
 - [ ] Separate same-map teleports from transitions. Share tested geometry between collision and picking where edge rules agree.
 - [ ] Separate input mapping, action intent and player movement. Compare fixed-step player and actor motion at several frame rates before changing scheduling.

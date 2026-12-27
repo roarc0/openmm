@@ -6,7 +6,9 @@
 
 `just mm6-save-diff ORIGINAL.mm6 OPENMM.mm6` reads two files without installing or starting either engine. [The independent reader](../../scripts/route_state.py) selects the first matching native header and party entries. It compares map, pose, clock, money, food, reputation, deaths, quest bits, notes and per-member progression, HP, SP, recovery, active condition indices and possessions. A negative grid cell links to an item anchor. Inspect removed and added locations together.
 
-An empty list covers only those fields. It omits faces, names, base attributes, condition timestamps, NPC overrides, active buff details, beacon records, cursor ownership, actor and chest deltas, doors, screenshots and private session data. Inspect the matching record or in-game screen separately. A zero native running clock may be reconstructed from calendar fields. Preserve raw clock evidence when studying time.
+For each member the probe also reports [beacon slots](checks.md#beacon-pitch) with nonzero expiry, including expired records still present. For example, `members[1].beacons.slot5.pitch` is the second member’s fifth slot. Compare signed pitch, yaw, position, raw expiry ticks and Games.lod index. UI availability still needs a separate check.
+
+An empty list covers only those fields. It omits faces, names, base attributes, condition timestamps, NPC overrides, active buff details, beacon thumbnails, cursor ownership, actor and chest deltas, doors, screenshots and private session data. Inspect the matching record or in-game screen separately. A zero native running clock may be reconstructed from calendar fields. Preserve raw clock evidence when studying time.
 
 ## J7 · Interrupt publication
 

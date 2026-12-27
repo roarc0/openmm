@@ -16,6 +16,8 @@ import subprocess
 from PIL import Image, ImageChops, ImageGrab, ImageStat
 
 SIZE = (640, 480)
+# Half-open Classic gameplay bounds shared by route and regional comparisons.
+CLASSIC_SCENE = (8, 8, 468, 352)
 
 
 def rectangle(value):

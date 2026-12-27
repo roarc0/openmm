@@ -1,4 +1,5 @@
 """Checks for the MM6 evidence ledger."""
+import re
 import unittest
 
 import mm6_progress as progress
@@ -19,6 +20,16 @@ class ProgressTests(unittest.TestCase):
                         log + "\ntest b::example ... ok", log + "\ntest result: FAILED", ""]:
             with self.assertRaises(ValueError):
                 progress.check_log(invalid, {"example"})
+
+    def test_each_started_suite_needs_its_own_success_summary(self):
+        empty = "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+        single = "running 1 test\ntest a::example ... ok\n"
+        summary = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+        progress.check_log(empty + single + summary, {"example"})
+        for incomplete in (empty + single, single + empty, single + summary + "running 2 tests\n",
+                           empty + "test a::example ... ok\n", empty + single + "test result: ok."):
+            with self.subTest(log=incomplete), self.assertRaises(ValueError):
+                progress.check_log(incomplete, {"example"})
 
     def test_fixed_scorecard(self):
         sections = progress.mm6_scorecard.scorecard(progress.DOCS / "mm6")
@@ -47,7 +58,6 @@ class ProgressTests(unittest.TestCase):
     def test_project_guide_indexes_each_feature_doc_once(self):
         root = progress.DOCS.parent
         guide = (root / "CLAUDE.md").read_text(encoding="utf-8").split("## Documentation Index", 1)[1]
-        for folder in (progress.DOCS, progress.DOCS / "mm6"):
-            for path in folder.glob("*.md"):
-                entry = f"- `{path.relative_to(root).as_posix()}`"
-                self.assertEqual(guide.count(entry), 1, entry)
+        indexed = re.findall(r"^- `(docs/[^`]+\.md)`", guide, re.M)
+        actual = [path.relative_to(root).as_posix() for path in progress.DOCS.rglob("*.md")]
+        self.assertCountEqual(indexed, actual)

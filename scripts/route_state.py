@@ -82,10 +82,23 @@ def _possessions(raw):
     }
 
 
+def _beacons(raw):
+    """Keep native expiry precision, including expired slots until the game clears them."""
+    record = Struct("<Q3i2h2xH")
+    slots = {}
+    for i in range(5):
+        expiry, x, y, z, yaw, pitch, index = record.unpack_from(raw, 0x158C + i * record.size)
+        if expiry:
+            slots[f"slot{i + 1}"] = dict(expiry_ticks=expiry, position=[x, y, z],
+                                          yaw=yaw, pitch=pitch, map_index=index)
+    return slots
+
+
 def _member(raw):
     points, hp, sp = unpack_from("<3i", raw, 0x1410)
     return {
         "class": raw[0x12],
+        "beacons": _beacons(raw),
         "level": unpack_from("<h", raw, 0x32)[0],
         "xp": unpack_from("<q", raw, 0x1420)[0],
         "hp": hp,

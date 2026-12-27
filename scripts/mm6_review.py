@@ -9,7 +9,7 @@ from PIL import Image, ImageStat
 import visual
 
 REGIONS = {
-    "Scene": (8, 8, 468, 352),
+    "Scene": visual.CLASSIC_SCENE,
     "Minimap": (480, 25, 632, 140),
     "Controls": (480, 148, 632, 469),
     "Party": (8, 372, 468, 472),

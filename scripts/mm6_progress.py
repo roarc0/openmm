@@ -38,9 +38,27 @@ def read_cases(docs=DOCS):
 
 
 def check_log(log, tests):
-    if "test result: ok." not in log or re.search(r"^(?:error[\[:]|test result: FAILED|test .* FAILED)", log, re.M):
-        raise ValueError("Provide a successful Cargo test log")
-    passed = Counter(name.split("::")[-1] for name in re.findall(r"^test (\S+) \.\.\. ok$", log, re.M))
+    # Cargo runs one libtest suite per crate. Only count tests from completed suites.
+    passed = Counter()
+    pending = []
+    running = False
+    completed = False
+    for line in log.splitlines():
+        if re.match(r"error[\[:]|test result: FAILED|test .* FAILED", line):
+            raise ValueError("Provide a successful Cargo test log")
+        if re.fullmatch(r"running \d+ tests?", line):
+            if running or pending:
+                raise ValueError("Missing test summary before next Cargo suite")
+            running = True
+        elif match := re.fullmatch(r"test (\S+) \.\.\. ok", line):
+            pending.append(match[1].split("::")[-1])
+        elif re.match(r"test result: ok\. \d+ passed\b", line):
+            passed.update(pending)
+            pending.clear()
+            running = False
+            completed = True
+    if running or pending or not completed:
+        raise ValueError("Provide a complete Cargo test log ending in a successful test summary")
     bad = sorted(name for name in tests if passed[name] != 1)
     if bad:
         raise ValueError(f"Missing or ambiguous passing tests: {', '.join(bad)}")
