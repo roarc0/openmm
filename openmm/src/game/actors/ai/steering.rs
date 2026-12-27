@@ -90,10 +90,12 @@ impl Navigation<'_> {
             dest = walls.resolve_movement(from, dest, radius, height);
         }
         if let Some(doors) = &self.doors {
-            dest = doors.resolve_movement(from, dest, radius, height);
-            if doors.blocks_entry(dest.x, dest.z, dest.y - height, dest.y, radius) {
-                return from;
-            }
+            // Door walls expect a top position and the distance down to the
+            // feet. An actor transform is at mid-body, unlike the player eye.
+            let top = Vec3::Y * height;
+            let resolved = doors.resolve_movement(from + top, dest + top, radius, height * 2.);
+            dest.x = resolved.x;
+            dest.z = resolved.z;
         }
         // A missing indoor floor is a ledge, not a continuation of the
         // previous platform. Use the same step limit going down as going up.
@@ -130,6 +132,15 @@ impl Navigation<'_> {
         } else {
             snap_actor_y(dest, height, self.terrain.as_deref(), self.buildings.as_deref())
         };
+        // Check the underside of lifting doors at the resolved elevation.
+        // Stepping onto a stair can put the head inside a previously clear slab.
+        if self
+            .doors
+            .as_ref()
+            .is_some_and(|doors| doors.blocks_entry(dest.x, dest.z, y - height, y + height, radius))
+        {
+            return from;
+        }
         if is_passable(actor, from.y, dest, y, self.water.as_deref()) {
             dest.with_y(y)
         } else {

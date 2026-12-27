@@ -311,6 +311,46 @@ fn a_long_chase_step_cannot_skip_a_thin_door() {
 }
 
 #[test]
+#[ignore = "uses the installed monster profile and fixed AI schedule"]
+fn pursuit_waits_for_head_clearance_under_lifting_doors() {
+    use crate::game::map::{
+        collision::{CollisionTriangle, CollisionWall},
+        indoor::DoorColliders,
+    };
+    // The test actor's center is y=0. Either the vertical gate or its
+    // horizontal underside alone must stop it until the whole body fits.
+    let gate = |y: f32, underside: bool| {
+        let a = Vec3::new(400., y, -2000.);
+        let b = a.with_z(2000.);
+        let mut doors = DoorColliders::default();
+        if underside {
+            doors
+                .dynamic_ceilings
+                .push(CollisionTriangle::new(a, b, a - 32. * Vec3::X));
+        } else {
+            doors
+                .walls
+                .push(CollisionWall::new(Vec3::X, 400., &[a, b, a + 500. * Vec3::Y]));
+        }
+        doors
+    };
+    for underside in [false, true] {
+        let mut w = setup();
+        let id = add(&mut w, "Goblin", 600.);
+        let height = w.get::<Actor>(id).unwrap().sprite_half_height;
+        w.get_mut::<Actor>(id).unwrap().move_speed = 24000.;
+        *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
+        w.insert_resource(gate(height - 1., underside));
+        w.run_schedule(FixedUpdate);
+        let at = w.get::<Transform>(id).unwrap().translation;
+        assert!(at.x >= 432. && at.x < 600., "{at:?} underside {underside}");
+        w.insert_resource(gate(height + 1., underside));
+        w.run_schedule(FixedUpdate);
+        assert!(w.get::<Transform>(id).unwrap().translation.x < 400.);
+    }
+}
+
+#[test]
 #[ignore = "uses the installed MM6 peasant profiles"]
 fn faction_alert_hit_and_death_do_not_chain_or_charge_for_witnesses() {
     use crate::game::state::WorldState;
