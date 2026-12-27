@@ -22,6 +22,7 @@ pub struct ActorUpdate {
 #[derive(Default)]
 pub struct MapUpdates<'a> {
     pub actors: Vec<ActorUpdate>,
+    pub outlines: Option<&'a super::exploration::IndoorExploration>,
     pub chests: Vec<(u8, &'a Chest)>,
 }
 
@@ -43,7 +44,7 @@ impl SaveFile {
                     _ => return None,
                 };
                 let raw = self.lod.member(&name)?;
-                let bytes = patch(raw, ext == "blv", &updates.actors, &updates.chests)?;
+                let bytes = patch(raw, ext == "blv", &updates.actors, &updates.chests, updates.outlines)?;
                 Some((name, bytes))
             })
             .collect();
@@ -53,9 +54,18 @@ impl SaveFile {
     }
 }
 
-fn patch(raw: &[u8], indoor: bool, updates: &[ActorUpdate], chests: &[(u8, &Chest)]) -> Option<Vec<u8>> {
+fn patch(
+    raw: &[u8],
+    indoor: bool,
+    updates: &[ActorUpdate],
+    chests: &[(u8, &Chest)],
+    outlines: Option<&super::exploration::IndoorExploration>,
+) -> Option<Vec<u8>> {
     let LodData { kind, mut data } = LodData::try_from(raw).ok()?;
     let offset = if indoor {
+        if let Some(mask) = outlines {
+            mask.write_plane(&mut data)?;
+        }
         Dlv::ACTOR_COUNT_OFFSET
     } else {
         Ddm::outdoor_actor_offset(&data)?
@@ -111,13 +121,16 @@ fn indoor_slot_update_rejects_truncation_and_preserves_tail() {
         alerted: false,
     };
     let changes = std::slice::from_ref(&update);
-    assert!(patch(&bytes[..bytes.len() - 1], true, changes, &[]).is_none());
+    assert!(patch(&bytes[..bytes.len() - 1], true, changes, &[], None).is_none());
     bytes.extend([0xaa, 0xbb]);
-    let changed = patch(&bytes, true, changes, &[]).unwrap();
+    let mut mask = super::exploration::IndoorExploration::default();
+    mask.reveal(13);
+    let changed = patch(&bytes, true, changes, &[], Some(&mask)).unwrap();
+    assert_eq!(changed[9], 4);
     assert!(changed.ends_with(&[0xaa, 0xbb]));
     assert_eq!(
         Dlv::parse_actors(&changed).unwrap()[0].ai_state,
         AIState::Removed as u16
     );
-    assert!(patch(&bytes, true, &[ActorUpdate { slot: 1, ..update }], &[]).is_none());
+    assert!(patch(&bytes, true, &[ActorUpdate { slot: 1, ..update }], &[], None).is_none());
 }

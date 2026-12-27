@@ -76,3 +76,55 @@ fn discovery_merges_saved_planes_and_clips_at_map_edges() {
     assert_eq!(map.visibility(108, 107), Visibility::Hidden);
     assert_eq!(map.visibility(107, 107), Visibility::Clear);
 }
+
+/// Native MM6 indoor automap. The 875-byte DLV plane follows the two
+/// header words (0x44FA21). Both map renderers index original BLV outline
+/// numbers MSB first, including entries skipped because a face is invisible.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndoorExploration(Vec<u8>);
+
+impl IndoorExploration {
+    const BYTES: usize = crate::assets::dlv::Dlv::ACTOR_COUNT_OFFSET - 8;
+
+    pub fn from_delta(data: &[u8]) -> Option<Self> {
+        let bytes = data.get(8..8 + Self::BYTES)?;
+        bytes.iter().any(|b| *b != 0).then(|| Self(bytes.to_vec()))
+    }
+
+    pub fn seen(&self, index: usize) -> bool {
+        self.0.get(index / 8).is_some_and(|b| b & (0x80 >> (index % 8)) != 0)
+    }
+
+    pub fn reveal(&mut self, index: usize) {
+        if index / 8 < Self::BYTES {
+            self.0.resize(Self::BYTES, 0);
+            self.0[index / 8] |= 0x80 >> (index % 8);
+        }
+    }
+
+    pub(super) fn write_plane(&self, data: &mut [u8]) -> Option<()> {
+        let plane = data.get_mut(8..8 + Self::BYTES)?;
+        for (byte, seen) in plane.iter_mut().zip(&self.0) {
+            *byte |= seen;
+        }
+        Some(())
+    }
+}
+
+#[test]
+fn indoor_map_uses_original_outline_slots_and_keeps_other_delta_bytes() {
+    let mut raw = vec![0; 890];
+    raw[7] = 9;
+    raw[8] = 0x40;
+    raw[883] = 1;
+    let mut mask = IndoorExploration::from_delta(&raw).unwrap();
+    assert!(mask.seen(1));
+    for id in [0, 7, 8, 6999, 7000] {
+        mask.reveal(id);
+    }
+    mask.write_plane(&mut raw).unwrap();
+    assert_eq!(&raw[7..10], &[9, 0xc1, 0x80]);
+    assert_eq!(&raw[882..884], &[1, 1]);
+    assert_eq!(IndoorExploration::from_delta(&raw), Some(mask));
+    assert!(IndoorExploration::from_delta(&raw[..882]).is_none());
+}
