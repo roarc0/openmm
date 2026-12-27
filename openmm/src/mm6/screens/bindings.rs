@@ -257,7 +257,10 @@ fn stock_art(
         }
         let image = match art {
             StockArt::PackItem(i) => match &profile.page {
-                Page::Pack { items, .. } => items.get(*i).and_then(Option::as_ref).map(|item| &item.image),
+                Page::Pack { items, .. } => items.get(*i).and_then(Option::as_ref).map(|offer| {
+                    node.color = super::item_tint::color(offer.item.identified(), offer.item.broken());
+                    &offer.image
+                }),
                 _ => None,
             },
             StockArt::Shelf if matches!(profile.page, crate::mm6::game::ui::house::Page::Goods { .. }) => {

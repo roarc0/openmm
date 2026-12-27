@@ -22,6 +22,22 @@ mod tests {
         c
     }
     #[test]
+    fn inspect_repairs_even_when_identification_fails() {
+        let db = crate::assets::items::ItemsTable::parse("\n\n2\ticon\tTest\t1\tWeapon\tSword\t0\t0\t0\t6").unwrap();
+        let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+        p.characters[0] = pair(2, 2);
+        p.characters[0].raw[ITEMS + FLAGS] = 0x82;
+        let inspect = |p: &mut SaveParty| p.examine(0, Location::Pack(0), &db, &[]).unwrap();
+        p.characters[0].skills[Skill::RepairItem as usize] = 5;
+        assert_eq!(inspect(&mut p).bytes[FLAGS], 0x82);
+        p.characters[0].skills[Skill::RepairItem as usize] = 64 + 3;
+        assert_eq!(inspect(&mut p).bytes[FLAGS], 0x81);
+        assert!(!p.examine(0, Location::Pack(1), &db, &[]).unwrap().identified());
+        p.characters[0].skills[Skill::IdentifyItem as usize] = 128 + 2;
+        assert!(p.examine(0, Location::Pack(1), &db, &[]).unwrap().identified());
+    }
+
+    #[test]
     fn inspect_skill_thresholds() {
         for (rank, score) in [(0, 0), (3, 3), (67, 6), (131, 9)] {
             assert_eq!(strength(rank), score);
@@ -220,8 +236,10 @@ impl SaveParty {
         if !item.identified() && can_id() {
             flags |= 1;
         }
-        if flags & 3 == 3 && can_repair() {
-            flags &= !2;
+        // 0x41c664 checks damage independently. 0x41c71c makes repaired
+        // gear known. Preserve unrelated flags instead of replacing the word.
+        if item.broken() && can_repair() {
+            flags = (flags | 1) & !2;
         }
         if flags != item.bytes[FLAGS] {
             let record = match loc {

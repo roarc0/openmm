@@ -24,6 +24,8 @@ enum Layout {
     Member(String),
     Item {
         icon: String,
+        identified: bool,
+        broken: bool,
         notes: String,
         value: Option<u32>,
     },
@@ -85,6 +87,8 @@ impl Card {
             title,
             layout: Layout::Item {
                 icon: info.pic_file.clone(),
+                identified,
+                broken,
                 notes: if identified { info.notes.clone() } else { String::new() },
                 value,
             },
@@ -129,8 +133,18 @@ impl Card {
                 }
                 Some(buf)
             }
-            Layout::Item { icon, notes, value } => {
-                let picture = assets.lod().item_icon(icon).map(|p| p.into_rgba8());
+            Layout::Item {
+                icon,
+                notes,
+                value,
+                identified,
+                broken,
+            } => {
+                let picture = assets.lod().item_icon(icon).map(|p| {
+                    let mut pixels = p.into_rgba8();
+                    super::super::item_tint::apply(&mut pixels, *identified, *broken);
+                    pixels
+                });
                 let mut y = 35;
                 let mut rows = Vec::new();
                 for line in &self.lines {

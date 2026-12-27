@@ -111,9 +111,9 @@ pub(crate) fn handle(
         let Some((chest, members)) = save.chest(assets.assets(), &open.map, open.id) else {
             continue;
         };
-        if !chest.items().any(|pair| pair == (req.cell, req.item)) {
+        let Some(item) = chest.inspect(req.cell).filter(|item| item.id == req.item) else {
             continue;
-        }
+        };
         let data = assets.data();
         let text = |key| data.text.get(key).unwrap_or_default();
         let message = match chest.take(assets.assets(), req.cell, &mut members.characters[party.active]) {
@@ -141,7 +141,7 @@ pub(crate) fn handle(
                     .items_table
                     .as_ref()
                     .and_then(|db| db.get(id))
-                    .map_or("", |i| i.name.as_str());
+                    .map_or("", |i| i.display_name(item.identified()));
                 text(Label::FoundItem).replacen("%s", name, 1)
             }
             None => {

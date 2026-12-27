@@ -263,7 +263,8 @@ impl Context<'_> {
                         ))
                     }
                     Page::Pack { items, recipient, .. } => {
-                        let i = index("pack_cell_")?;
+                        let cell = index("pack_cell_")?;
+                        let i = save.party.characters[*recipient].pack_item_at(cell)?.cell;
                         let offer = items.get(i)?.as_ref()?;
                         let item = save.party.characters[*recipient].inspect_item(Location::Pack(i))?;
                         match offer.quote {

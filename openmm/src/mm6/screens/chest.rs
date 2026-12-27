@@ -61,7 +61,10 @@ fn paint(assets: &GameAssets, chest: &Chest) -> Option<(Image, Picks)> {
         if chest.width == 0 || cell / chest.width >= chest.height {
             continue;
         }
-        let rgba = icon.into_rgba8();
+        let mut rgba = icon.into_rgba8();
+        if let Some(item) = chest.inspect(cell) {
+            super::item_tint::apply(&mut rgba, item.identified() || (197..=199).contains(&id), item.broken());
+        }
         let x = left - 8 + 32 * (cell % chest.width) as i64 + center(rgba.width());
         let y = top - 8 + 32 * (cell / chest.width) as i64 + center(rgba.height());
         image::imageops::overlay(&mut canvas, &rgba, x, y);
@@ -121,7 +124,11 @@ pub(super) fn update(
     };
     if let Some((cell, id)) = item {
         if let Some(info) = assets.data().items_table.as_ref().and_then(|db| db.get(id)) {
-            ui.footer.set(&info.name);
+            let known = save
+                .loaded_chest(&open.map, open.id)
+                .and_then(|c| c.inspect(cell))
+                .is_some_and(|i| i.identified());
+            ui.footer.set(info.display_name(known));
         }
         if mouse.just_pressed(MouseButton::Left) {
             requests.write(Take {

@@ -286,6 +286,14 @@ impl Chest {
         self.entries.iter().filter_map(|e| Some((e.cell, number(&e.record)?)))
     }
 
+    pub fn inspect(&self, cell: usize) -> Option<super::equipment::InspectedItem> {
+        let bytes = self.entries.iter().find(|e| e.cell == cell)?.record;
+        Some(super::equipment::InspectedItem {
+            id: number(&bytes)?,
+            bytes,
+        })
+    }
+
     /// Remove only after a successful transfer. Preserve all 28 bytes.
     pub fn take(&mut self, a: &Assets, cell: usize, member: &mut SaveCharacter) -> Option<Loot> {
         let i = self.entries.iter().position(|e| e.cell == cell)?;
@@ -351,6 +359,14 @@ fn generate(a: &Assets, records: &mut [Item], map_level: u8, roll: &mut impl FnM
                 }
             } else if let Some(id) = rewards::treasure(a, tier as u8, 0, &mut *roll) {
                 item[..2].copy_from_slice(&id.to_le_bytes());
+                if a.data()
+                    .items_table
+                    .as_ref()
+                    .and_then(|db| db.get(id))
+                    .is_some_and(|info| info.id_rep_st == 0)
+                {
+                    item[super::FLAGS] = 1;
+                }
             }
         }
     }

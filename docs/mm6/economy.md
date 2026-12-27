@@ -6,6 +6,14 @@
 
 An item definition describes a type. A generated item is a particular instance with its own charges, condition and enchantment. A chest, corpse, inventory, hand cursor, shop, equipped slot and ground object must agree on who owns it. A quest check should query that ownership directly. A parallel count in an event dictionary is insufficient for consuming a particular quest item.
 
+### Identify and repair
+
+Right-click a backpack or worn item to use the active character's skills. Green marks unidentified items. Red takes priority for broken items. The masks retain the green or red channel, following MM6R's inventory and shop rendering.
+
+MM6.exe checks identification at 0x41C59B and independently attempts repair at 0x41C664. Compare the item difficulty with rank multiplied by 1, 2 or 3 for novice, expert or master, including specialist hireling overrides. Successful repair at 0x41C71C also identifies. OpenMM preserves unrelated flag bits. This differs from MM6R's documented W24 change requiring another inspection.
+
+Weapon, armor and magic shops offer separate paid services for eligible items. Shop repair clears only the damage flag. The D7 weapon shop test checks the quote, debit, condition and repeated clicks on a covered cell. Other vendor classes and live comparison remain open.
+
 ### Data and operations
 
 - [ ] Join Items.txt, RndItems.txt, StdItems.txt, SpcItems.txt, UseItems.txt, Scroll.txt and art by original IDs. Keep unnamed and reserved IDs. Resolve equipment kind, required skill, dice, price, material, rarity, icon, paper-doll offsets and unidentified descriptions.

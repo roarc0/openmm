@@ -262,7 +262,7 @@ pub(super) fn update(
             if let Some((Location::Pack(i), info)) = hit
                 && let Some(item) = c.pack_item(i)
             {
-                ui.footer.set(&info.name);
+                ui.footer.set(info.display_name(item.identified()));
                 if mouse.just_pressed(left) {
                     actions.casting.write(actions.selection.choose(item));
                 }
@@ -340,12 +340,8 @@ pub(super) fn update(
             state.rings = !state.rings;
             dirty = true;
         } else if let Some((from, info)) = hit {
-            let hidden = matches!(from,Location::Pack(i) if c.pack_item(i).is_some_and(|v|!v.identified()));
-            ui.footer.set(if hidden && !info.not_identified_name.is_empty() {
-                &info.not_identified_name
-            } else {
-                &info.name
-            });
+            let Some(item) = c.inspect_item(from) else { return };
+            ui.footer.set(info.display_name(item.identified()));
             if mouse.just_pressed(left)
                 && grid.is_some()
                 && let Some(pic) = assets.lod().item_icon(&info.pic_file)
@@ -358,6 +354,7 @@ pub(super) fn update(
                     Location::Worn(_) => size / 2.,
                 };
                 ghost.image = images.add(icon);
+                ghost.color = super::item_tint::color(item.identified(), item.broken());
                 node.width = Val::Percent(size.x / REF_W * 100.);
                 node.height = Val::Percent(size.y / REF_H * 100.);
                 state.drag = Some(Drag {

@@ -30,7 +30,10 @@ impl<'a> Painter<'a> {
         let Some(pic) = self.assets.lod().item_icon(icon) else {
             return;
         };
-        let pixels = pic.into_rgba8();
+        let mut pixels = pic.into_rgba8();
+        if let Some(item) = source.and_then(|loc| self.c.inspect_item(loc)) {
+            super::super::item_tint::apply(&mut pixels, item.identified(), item.broken());
+        }
         let [x, y] = pos.map(i64::from);
         overlay(&mut self.canvas, &pixels, x, y);
         for (u, v, p) in pixels.enumerate_pixels() {
