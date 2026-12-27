@@ -359,7 +359,7 @@ pub(super) fn hide_screen(
     screen_id: &str,
     commands: &mut Commands,
     layers: &mut ScreenLayers,
-    entities: &Query<(Entity, &ScreenLayer)>,
+    entities: &Query<(Entity, &ScreenLayer, Has<crate::mm6::game::sound::music::MusicVolume>)>,
     cursor_query: &mut Query<&mut CursorOptions, With<PrimaryWindow>>,
     ui_mode: Option<ui::UiMode>,
     actions: &mut Option<MessageWriter<ScreenActions>>,
@@ -379,7 +379,7 @@ pub(super) fn hide_screen(
     }
 
     info!("HideScreen: '{}'", screen_id);
-    for (entity, layer) in entities.iter() {
+    for (entity, layer, _) in entities.iter() {
         if layer.0 == screen_id {
             commands.entity(entity).despawn();
         }
@@ -398,7 +398,7 @@ pub(super) fn load_screen_replace_all(
     screen_id: &str,
     commands: &mut Commands,
     layers: &mut ScreenLayers,
-    entities: &Query<(Entity, &ScreenLayer)>,
+    entities: &Query<(Entity, &ScreenLayer, Has<crate::mm6::game::sound::music::MusicVolume>)>,
     ui_assets: &mut UiAssets,
     game_assets: &GameAssets,
     images: &mut Assets<Image>,
@@ -407,9 +407,12 @@ pub(super) fn load_screen_replace_all(
     cursor_query: &mut Query<&mut CursorOptions, With<PrimaryWindow>>,
     actions: &mut Option<MessageWriter<ScreenActions>>,
 ) {
-    // Despawn everything except the camera.
-    for (entity, layer) in entities.iter() {
-        if layer.0 != "__camera__" {
+    // The story music continues through character creation. The voice belongs
+    // to the scroll itself and stops when the scroll is removed.
+    for (entity, layer, music) in entities.iter() {
+        if music && layer.0 == "segue" && screen_id == "makeme" {
+            commands.entity(entity).insert(ScreenLayer(screen_id.to_owned()));
+        } else if layer.0 != "__camera__" {
             commands.entity(entity).despawn();
         }
     }

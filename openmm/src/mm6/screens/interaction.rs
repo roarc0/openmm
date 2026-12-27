@@ -363,21 +363,21 @@ pub(super) fn screen_click(
             }
         }
 
-        let click_actions = elem.on_click().to_vec();
-
+        let mut click_actions = elem.on_click().to_vec();
+        // New Game dispatches on mouse-down even when the button has pressed art.
+        if (!has_click_visual || matches!(rt_elem.screen_id.as_str(), "segue" | "makeme"))
+            && !click_actions.is_empty()
+            && let Some(ref mut act) = actions
+        {
+            act.write(ScreenActions {
+                actions: std::mem::take(&mut click_actions),
+            });
+        }
         if has_click_visual {
-            // Defer actions until the 0.2s pressed-down visual finishes.
             commands.entity(entity).insert(ClickFlash {
                 timer: Timer::from_seconds(0.2, TimerMode::Once),
                 pending_actions: click_actions,
             });
-        } else {
-            // No click visual — fire actions immediately, no blocking timer.
-            if let Some(ref mut act) = actions
-                && !click_actions.is_empty()
-            {
-                act.write(ScreenActions { actions: click_actions });
-            }
         }
     }
 }
@@ -682,7 +682,15 @@ fn tick_clicked_anim(anim: &mut ClickedAnimation, node: Option<&mut ImageNode>, 
 #[derive(SystemParam)]
 pub(super) struct ScreenActionParams<'w, 's> {
     pub layers: ResMut<'w, ScreenLayers>,
-    pub layer_entities: Query<'w, 's, (Entity, &'static ScreenLayer)>,
+    pub layer_entities: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static ScreenLayer,
+            Has<crate::mm6::game::sound::music::MusicVolume>,
+        ),
+    >,
     pub sprite_query: Query<'w, 's, (&'static RuntimeElement, &'static mut Visibility)>,
     pub cfg: ResMut<'w, GameConfig>,
     pub game_assets: Res<'w, GameAssets>,

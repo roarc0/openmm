@@ -123,7 +123,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Combat, monster AI and spellcasting](mm6/combat.md) · [Imported dungeon encounters](mm6/checks.md#imported-dungeon-encounters)
 - [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair) · [Portrait items](mm6/economy.md#portrait-items)
 - [Event execution and compatibility defects](mm6/events.md)
-- [Party, chest inspection, character development and training](mm6/party.md) · [Worn effects and Wizard Eye](mm6/party.md#worn-effects-and-wizard-eye)
+- [Party, chest inspection, character development and training](mm6/party.md) · [Worn effects and Wizard Eye](mm6/party.md#worn-effects-and-wizard-eye) · [New Game and party controls](mm6/checks.md#new-game-and-party-controls)
 - [Skill effects and executable comparisons](mm6/skills.md)
 - [LODs, new game and save compatibility](mm6/persistence.md) · [Generated treasure](mm6/persistence.md#generated-treasure)
 - [House and profession coverage](mm6/services.md)

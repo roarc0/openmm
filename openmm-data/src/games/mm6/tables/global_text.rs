@@ -131,6 +131,7 @@ pub enum Label {
     AlreadyKnows = 403,
     Ineligible = 544,
     CreationError = 412,
+    CreationOverspent = 413,
     Route = 404,
     Fare = 405,
     Closed = 414,

@@ -89,3 +89,139 @@ fn prologue_waits_then_stops_at_the_last_row() {
     assert_eq!(offset(Duration::from_secs(30), 580.), 20.);
     assert_eq!(offset(Duration::from_secs(90), 580.), 580.);
 }
+
+#[test]
+#[ignore = "requires installed MM6 story artwork, narration and music"]
+fn installed_prologue_playback() {
+    use super::ui_assets::UiAssets;
+    use crate::mm6::game::sound::SoundManager;
+    use crate::system::config::GameConfig;
+    let game = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let manager = SoundManager::from_game_assets(&game).unwrap();
+    use super::runtime::{ScreenLayer, ScreenLayers};
+    use crate::mm6::game::sound::music::MusicVolume;
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::window::{CursorOptions, PrimaryWindow};
+    let mut app = App::new();
+    app.init_resource::<GameConfig>()
+        .insert_resource(manager)
+        .insert_resource(game)
+        .init_resource::<Time<Real>>()
+        .init_resource::<Assets<AudioSource>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<ScreenLayers>()
+        .add_systems(Update, (narrate, scroll));
+    let load = |In(id): In<&'static str>,
+                mut commands: Commands,
+                mut layers: ResMut<ScreenLayers>,
+                entities: Query<(Entity, &ScreenLayer, Has<MusicVolume>)>,
+                game: Res<GameAssets>,
+                mut images: ResMut<Assets<Image>>,
+                mut audio: ResMut<Assets<AudioSource>>,
+                mut cursor: Query<&mut CursorOptions, With<PrimaryWindow>>| {
+        super::setup::load_screen_replace_all(
+            id,
+            &mut commands,
+            &mut layers,
+            &entities,
+            &mut UiAssets::default(),
+            &game,
+            &mut images,
+            &mut audio,
+            &GameConfig::default(),
+            &mut cursor,
+            &mut None,
+        );
+    };
+    app.world_mut().run_system_once_with(load, "segue").unwrap();
+    app.update();
+    let world = app.world_mut();
+    let (panel, image, child) = world
+        .query_filtered::<(Entity, &ImageNode, &Children), With<Prologue>>()
+        .single(world)
+        .unwrap();
+    let size = world.resource::<Assets<Image>>().get(&image.image).unwrap().size();
+    let voice = child[0];
+    let handle = &world.get::<AudioPlayer>(voice).unwrap().0;
+    let clip = world.resource::<Assets<AudioSource>>().get(handle).unwrap();
+    use bevy::audio::Decodable;
+    let samples = clip.decoder().count();
+    assert_eq!(
+        world
+            .resource::<SoundManager>()
+            .dsounds
+            .get_by_name("intro")
+            .unwrap()
+            .sound_id,
+        999
+    );
+    assert!(samples > 0);
+    assert_eq!(size, UVec2::new(512, 900));
+    world
+        .resource_mut::<Time<Real>>()
+        .advance_by(std::time::Duration::from_secs(31));
+    app.update();
+    let world = app.world_mut();
+    assert_eq!(world.get::<Node>(panel).unwrap().top, Val::Percent(-12.5));
+    assert_eq!(world.query::<&AudioPlayer>().iter(world).count(), 2);
+    let music = world
+        .query_filtered::<Entity, With<MusicVolume>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(world.resource::<ScreenLayers>().screens["segue"].sound.id(), "10");
+    world.run_system_once_with(load, "makeme").unwrap();
+    assert!(world.get_entity(voice).is_err());
+    assert_eq!(world.get::<ScreenLayer>(music).unwrap().0, "makeme");
+    assert_eq!(world.query::<&AudioPlayer>().iter(world).count(), 1);
+    // Inspect the actual spawned input nodes, including dynamically sized labels.
+    use super::{interaction::InputNode, runtime::RuntimeElement};
+    use crate::mm6::game::ui::party_creation::{ATTRIBUTES, CreationAction};
+    let mut query = world.query::<(&RuntimeElement, &InputNode)>();
+    let screen = &world.resource::<ScreenLayers>().screens["makeme"];
+    let mut hit = |x: usize, y: usize| {
+        query
+            .iter(world)
+            .filter_map(|(element, input)| {
+                let node = world.get::<Node>(input.0)?;
+                let (Val::Percent(l), Val::Percent(t), Val::Percent(w), Val::Percent(h)) =
+                    (node.left, node.top, node.width, node.height)
+                else {
+                    return None;
+                };
+                let px = x as f32 * 100. / 640. - l;
+                let py = y as f32 * 100. / 480. - t;
+                if !(0. ..w).contains(&px) || !(0. ..h).contains(&py) {
+                    return None;
+                }
+                Some((
+                    world.get::<ZIndex>(input.0)?.0,
+                    CreationAction::parse(screen.elements[element.index].on_click().first()?)?,
+                ))
+            })
+            .max_by_key(|pair| pair.0)
+            .map(|pair| pair.1)
+    };
+    for i in 0..4 {
+        let dx = 158 * i;
+        assert_eq!(hit(dx + 40, 70), Some(CreationAction::Member(i)));
+        assert_eq!(hit(dx + 135, 38), Some(CreationAction::Portrait(i, 1)));
+        assert_eq!(hit(dx + 40, 130), Some(CreationAction::Name(i)));
+        assert_eq!(hit(dx + 45, 363), Some(CreationAction::Remove(i, 1)));
+        for (row, stat) in ATTRIBUTES.into_iter().enumerate() {
+            for x in [36, 100, 130] {
+                assert_eq!(
+                    hit(dx + x, 168 + 16 * row),
+                    Some(CreationAction::Attribute(stat, Some(i)))
+                );
+            }
+        }
+    }
+    for i in 0..9 {
+        assert_eq!(
+            hit(268 + 80 * (i % 3), 424 + 16 * (i / 3)),
+            Some(CreationAction::Skill(i))
+        );
+    }
+    world.run_system_once_with(load, "menu").unwrap();
+    assert!(world.get_entity(music).is_err());
+}

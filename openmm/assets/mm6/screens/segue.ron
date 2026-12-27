@@ -1,5 +1,6 @@
 (
     id: "segue",
+    sound: Sound(id: "10", looping: true),
     keys: {
         "C": ["LoadScreen(\"makeme\")"],
         "Q": ["NewGame()"],

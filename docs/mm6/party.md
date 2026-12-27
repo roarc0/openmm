@@ -10,6 +10,10 @@ Current code has character and party structs, creation presets and save hydratio
 
 ### Character creation
 
+Select a character by clicking their column or pressing **1–4**. Click the label or number to select a stat. Left and Right keep the row, while Up and Down move through the four columns in order. Tap **+** or **−** to spend or return one point. OpenMM also accepts the unshifted equals key and repeats after a 350 ms hold, then every 75 ms. The keypad works too.
+
+Click an available skill to learn it or a chosen elective to remove it. Each member has two fixed skills and two elective slots. The 50 shared points apply to attributes. Selecting a class again resets that member’s attributes and elective choices. Spend the pool exactly and fill all eight elective slots before confirming. See [New Game comparisons](checks.md#new-game-and-party-controls).
+
 `SaveParty::give_starting_equipment` follows the quick group at 0x485540 and the custom loadout at 0x4528D3. Quick start equips the trained weapons and armor. Custom characters equip a club and carry their trained gear. Both get a level-two ring from RNDITEMS.TXT, first spells in trained schools, and item 505 in the leader’s pack. Ring enchantments remain unverified.
 
 - [ ] Support the default group and custom creation. Edit each face/name and class, enforce valid face and voice pairings, handle keyboard editing, reset, randomize, cancel and confirm. Verify duplicate portrait policy with the reference.
