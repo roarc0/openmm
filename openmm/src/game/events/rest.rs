@@ -275,6 +275,21 @@ impl PropertySource for Panel {
         self.0.get(path).cloned()
     }
 }
+
+/// MM6.exe 0x496180, shared by training, scheduled transport and overland
+/// travel. The call at 0x4962C7 restores the whole party before any shortage.
+pub(crate) fn advance_with_rest(
+    party: &mut Party,
+    save: &mut ActiveSave,
+    clock: &mut GameTime,
+    assets: &GameAssets,
+    minutes: u32,
+) {
+    clock.advance_rested(minutes);
+    save.party.reset_hire_actions();
+    restore(party, save, clock.total_minutes(), assets.data().growth.as_ref());
+}
+
 pub(crate) fn restore(
     party: &mut Party,
     save: &mut ActiveSave,
