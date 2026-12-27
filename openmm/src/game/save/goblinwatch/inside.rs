@@ -55,7 +55,16 @@ fn retract(w: &mut World, landing: Vec3, ray: Vec3, corridor: Vec3, id: u16) {
     local(w, door);
     assert_eq!(pose(w, u32::from(id)), DoorState::Closing);
     // MM6's displaced pose is named Closed, even for this retracting panel.
-    for _ in 0..300 {
+    // D01 door 3 takes exactly five seconds. Accumulating float ticks can
+    // leave the final frame a fraction of a millisecond short.
+    let door = w
+        .resource::<BlvDoors>()
+        .doors
+        .iter()
+        .find(|d| d.door_id == u32::from(id))
+        .unwrap();
+    let ticks = (60. * door.move_length as f32 / door.close_speed as f32).ceil() as u32;
+    for _ in 0..=ticks {
         if pose(w, u32::from(id)) == DoorState::Closed {
             break;
         }
@@ -63,7 +72,7 @@ fn retract(w: &mut World, landing: Vec3, ray: Vec3, corridor: Vec3, id: u16) {
             .advance_by(std::time::Duration::from_secs_f32(1. / 60.));
         w.run_system_once(indoor::door_animation_system).unwrap();
     }
-    assert_eq!(pose(w, u32::from(id)), DoorState::Closed);
+    assert_eq!(pose(w, u32::from(id)), DoorState::Closed, "door {id}");
     assert!(!w.resource_mut::<indoor::OccluderFaces>().blocked(landing, corridor));
     assert_eq!(pick(w, landing, ray), None, "retracted door still catches clicks");
 }
