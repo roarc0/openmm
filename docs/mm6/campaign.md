@@ -87,3 +87,19 @@ D01 41 opens chest 1. Its contents include item 543. Click the code in the backp
 Opening chest 7 triggers event 47. A failed opening stops before the ambush. Once the chest opens, a map register prevents the group from spawning again. The separate trap in event 64 uses a latch reset by timer 65. On re-entry, event 66 restores button textures from the map registers. Its two consecutive checks of register 0x6B are in D01.EVT itself.
 
 Back at Janice, G4 finds the code anywhere in the party and keeps it. Message 6 accompanies award 53 and 2,000 XP per character. Gold increases by 2,000 and the reputation register by 50 once. Q83 clears, NPC 296 moves to 0, NPC 43 moves to 486 and the next offer becomes G5. Accepting G5 displays message 7, sets Q84 and advances to G6.
+
+## Native services and story triggers
+
+For Windows VI b804fda03f56, topics 41 and 45 handle monthly pilgrimage
+renewal and recovery of missing items (0x4a2f20 and 0x4965a4). Topic 399
+keeps separate monthly targets for three halls (0x4a30b0). Topic 400
+offers four arena tiers (0x4a3350 and 0x4a37c0). The game reads the recovery
+list and ring positions from the installation. OpenMM keeps the current
+fight in its session and stores win counters in the native party record.
+
+Entering an open throne room with reputation at or below −1000 serves a
+336-day sentence, resets reputation and grants award 83 (0x43c598).
+After sleep, returning to world mode queues installed global event 20
+when Nicolai is still hired and quest 90 is active (0x410808). A brief wait
+does not qualify. Cross-check with MM6R 590da7fb World. Full live routes
+and original-save interchange remain open.

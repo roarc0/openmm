@@ -96,7 +96,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 ### VI investigation procedures
 
 - [Custom party through Hive, alternate quests and promotion evidence](mm6/campaign-runs.md)
-- [Fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md)
+- [Fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md) · [Charged attacks and weapon powers](mm6/combat.md#charged-attacks-and-weapon-powers)
 - [Classic frames, controls, audio, map loading, streaming and frame times](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)
 - [Services, hireling portraits, travel, timers and optional content](mm6/world-runs.md)
@@ -119,11 +119,11 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### VI mechanics
 
-- [Quest state, campaign and endings](mm6/campaign.md)
+- [Quest state, campaign and endings](mm6/campaign.md) · [Native services and story triggers](mm6/campaign.md#native-services-and-story-triggers)
 - [Combat, monster AI and spellcasting](mm6/combat.md) · [Imported dungeon encounters](mm6/checks.md#imported-dungeon-encounters)
-- [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair)
+- [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair) · [Portrait items](mm6/economy.md#portrait-items)
 - [Event execution and compatibility defects](mm6/events.md)
-- [Party, character development and training](mm6/party.md)
+- [Party, chest inspection, character development and training](mm6/party.md)
 - [Skill effects and executable comparisons](mm6/skills.md)
 - [LODs, new game and save compatibility](mm6/persistence.md)
 - [House and profession coverage](mm6/services.md)

@@ -294,6 +294,20 @@ impl Chest {
         })
     }
 
+    /// Inspect in place. The item stays in its original chest slot until pickup.
+    pub fn examine(
+        &mut self,
+        cell: usize,
+        member: usize,
+        party: &crate::save::SaveParty,
+        items: &crate::assets::items::ItemsTable,
+        npcs: &[crate::save::npc::SavedNpc],
+    ) -> Option<super::equipment::InspectedItem> {
+        let after = party.appraise(member, self.inspect(cell)?, items, npcs)?;
+        self.entries.iter_mut().find(|e| e.cell == cell)?.record = after.bytes;
+        Some(after)
+    }
+
     /// Remove only after a successful transfer. Preserve all 28 bytes.
     pub fn take(&mut self, a: &Assets, cell: usize, member: &mut SaveCharacter) -> Option<Loot> {
         let i = self.entries.iter().position(|e| e.cell == cell)?;
@@ -410,5 +424,36 @@ fn native_chest_writes_only_selected_record_and_rejects_bad_links() {
         chest.entries[0].covered = Some(vec![10]);
         assert!(chest.patch_native(&mut data, outdoors, 1).is_none());
         assert_eq!(before, data);
+    }
+}
+
+#[test]
+fn chest_appraisal_uses_selected_member_and_preserves_record() {
+    use crate::skills::Skill;
+    let db = crate::assets::items::ItemsTable::parse("\n\n2\ticon\tTest\t1\tWeapon\tSword\t0\t0\t0\t6").unwrap();
+    let mut party = crate::save::SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+    party.characters[1].skills[Skill::IdentifyItem as usize] = 67;
+    party.characters[2].skills[Skill::RepairItem as usize] = 67;
+    let mut record = [0; ITEM_SIZE];
+    record[0] = 2;
+    record[16] = 42;
+    record[super::FLAGS] = 0x82;
+    let mut chest = Chest {
+        picture: 0,
+        flags: 0,
+        width: SIDE,
+        height: SIDE,
+        entries: vec![Entry {
+            cell: 5,
+            record,
+            covered: None,
+        }],
+        pending: vec![],
+    };
+    for (member, expected) in [(0, 0x82), (1, 0x83), (2, 0x81)] {
+        let item = chest.examine(5, member, &party, &db, &[]).unwrap();
+        record[super::FLAGS] = expected;
+        assert_eq!(item.bytes, record);
+        assert_eq!(chest.inspect(5), Some(item));
     }
 }

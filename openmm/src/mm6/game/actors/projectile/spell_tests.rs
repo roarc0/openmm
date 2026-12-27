@@ -84,6 +84,7 @@ fn visible_spells_burst_once_per_actor_within_depth() {
                     .apply(
                         attack,
                         spell,
+                        None,
                         &mut party,
                         &mut save,
                         data,

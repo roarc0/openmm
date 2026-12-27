@@ -22,6 +22,34 @@ mod tests {
         c
     }
     #[test]
+    fn potion_delay_only_follows_success() {
+        let mut c = pair(164, 163);
+        c.recovery_delay = 0;
+        assert!(!c.drink_at_tick(163, &mut 0, 10, 10, 1));
+        assert_eq!(c.recovery_delay, 0);
+        assert!(c.drink_at_tick(164, &mut 0, 10, 10, 1));
+        assert_eq!(c.recovery_delay, 213);
+        c.recovery_delay = 0;
+        assert!(c.drink(164, &mut 0, 10, 10, 1, true));
+        assert_eq!(c.recovery_delay, 100);
+    }
+    #[test]
+    fn deck_is_single_use_and_hazards_follow_the_gift() {
+        let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+        p.characters[0] = pair(447, 447);
+        let mut mask = 0;
+        let item = p.characters[0].pack_item(0).unwrap();
+        assert!(p.draw_fate(0, item, 1, 0, 1, &mut mask));
+        assert_eq!((p.characters[1].base_stats[0], mask), (1, 0));
+        assert!(!p.draw_fate(0, item, 1, 0, 1, &mut mask));
+        let item = p.characters[0].pack_item(1).unwrap();
+        assert!(p.draw_fate(0, item, 1, (8 * 28 + 12) * 1440, 2, &mut mask));
+        assert_eq!((p.characters[1].resistances[2], mask), (2, 1 << 14));
+        assert_eq!(p.characters[1].condition_mask(), mask);
+        assert_eq!(instrument_sound(447), None);
+        assert_eq!(instrument_sound(461), Some(217));
+    }
+    #[test]
     fn inspect_repairs_even_when_identification_fails() {
         let db = crate::assets::items::ItemsTable::parse("\n\n2\ticon\tTest\t1\tWeapon\tSword\t0\t0\t0\t6").unwrap();
         let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
@@ -209,6 +237,26 @@ impl SaveParty {
     ) -> Option<InspectedItem> {
         let c = self.characters.get(member)?;
         let item = c.inspect_item(loc)?;
+        let after = self.appraise(member, item, items, npcs)?;
+        let flags = after.bytes[FLAGS];
+        if flags != item.bytes[FLAGS] {
+            let record = match loc {
+                Location::Pack(i) => c.pack_item(i)?.record,
+                Location::Worn(slot) => c.link(slot)?,
+            };
+            self.characters[member].raw[ITEMS + record * ITEM_SIZE + FLAGS] = flags;
+        }
+        Some(after)
+    }
+
+    pub(super) fn appraise(
+        &self,
+        member: usize,
+        mut item: InspectedItem,
+        items: &crate::assets::items::ItemsTable,
+        npcs: &[SavedNpc],
+    ) -> Option<InspectedItem> {
+        let c = self.characters.get(member)?;
         let info = items.get(item.id)?;
         let threshold = u16::from(info.id_rep_st);
         let can_id = || strength(c.skills[Skill::IdentifyItem as usize]) >= threshold || self.has_profession(npcs, 4);
@@ -241,14 +289,8 @@ impl SaveParty {
         if item.broken() && can_repair() {
             flags = (flags | 1) & !2;
         }
-        if flags != item.bytes[FLAGS] {
-            let record = match loc {
-                Location::Pack(i) => c.pack_item(i)?.record,
-                Location::Worn(slot) => c.link(slot)?,
-            };
-            self.characters[member].raw[ITEMS + record * ITEM_SIZE + FLAGS] = flags;
-        }
-        self.characters[member].inspect_item(loc)
+        item.bytes[FLAGS] = flags;
+        Some(item)
     }
 }
 
@@ -398,6 +440,10 @@ impl SaveParty {
 impl SaveCharacter {
     /// MM6 0x459040. The caller owns the source record, which may be on another member.
     pub fn drink_at_tick(&mut self, id: u16, mask: &mut u32, max_hp: i16, max_sp: i16, ticks: u64) -> bool {
+        self.drink(id, mask, max_hp, max_sp, ticks, false)
+    }
+
+    pub fn drink(&mut self, id: u16, mask: &mut u32, max_hp: i16, max_sp: i16, ticks: u64, turn_based: bool) -> bool {
         if !Self::can_receive_healing(*mask) {
             return false;
         }
@@ -458,7 +504,60 @@ impl SaveCharacter {
         if self.hp > 0 {
             self.wake_from_unconsciousness(mask);
         }
+        // MM6.exe 0x459a40 charges the recipient even when somebody else holds the bottle.
+        self.recovery_delay = self.recovery_delay.max(if turn_based { 100 } else { 213 });
         self.sync_conditions_at_tick(*mask, ticks);
+        true
+    }
+}
+
+// MM6.exe 0x459b3a. These portrait actions leave the instrument in the pack.
+pub fn instrument_sound(id: u16) -> Option<u32> {
+    Some(match id {
+        461 | 479 => 217,
+        462 => 215,
+        475 => 219,
+        478 => 216,
+        _ => return None,
+    })
+}
+
+impl SaveParty {
+    pub fn draw_fate(
+        &mut self,
+        owner: usize,
+        held: PackItem,
+        to: usize,
+        minutes: u64,
+        ticks: u64,
+        conditions: &mut u32,
+    ) -> bool {
+        if held.id != 447
+            || held.broken()
+            || to >= self.characters.len()
+            || !self.characters.get_mut(owner).is_some_and(|c| c.consume_pack(held))
+        {
+            return false;
+        }
+        let (_, month, day) = crate::utils::time::date(minutes);
+        let c = &mut self.characters[to];
+        // Calendar order differs from both native stat arrays.
+        let stat = match month {
+            5 => &mut c.base_stats[5],
+            6 => &mut c.base_stats[4],
+            1..=7 => &mut c.base_stats[month as usize - 1],
+            9 => &mut c.resistances[2],
+            10 => &mut c.resistances[1],
+            _ => &mut c.resistances[month as usize - 8],
+        };
+        *stat = stat.saturating_add(((day - 1) / 7 + 1) as i16);
+        *conditions |= match day {
+            5 | 26 => 1 << 15,
+            7 | 21 => 1 << 16,
+            13 | 27 => 1 << 14,
+            _ => 0,
+        };
+        c.sync_conditions_at_tick(*conditions, ticks);
         true
     }
 }

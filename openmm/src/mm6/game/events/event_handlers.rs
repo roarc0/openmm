@@ -51,11 +51,11 @@ pub(super) fn play_ui_sound_named(
 
 /// Handle SpeakInHouse: show building description and overlay image.
 pub(super) fn handle_speak_in_house(
-    save: &crate::mm6::game::save::ActiveSave,
+    save: &mut crate::mm6::game::save::ActiveSave,
     house_id: u32,
     party: &crate::mm6::game::player::party::Party,
     feedback: &mut EventFeedback,
-    vars: &crate::mm6::game::state::state::GameVariables,
+    vars: &mut crate::mm6::game::state::state::GameVariables,
     EventSources {
         game_assets,
         map_events,
@@ -88,6 +88,17 @@ pub(super) fn handle_speak_in_house(
         );
         return;
     }
+    let (house_id, entry) = if let Some(jail) = houses.and_then(|h| h.houses.get(&167))
+        && let Some(clock) = feedback.game_time.as_deref_mut()
+        && let Some(minutes) = save.party.sentence(entry.picture_id, vars.reputation)
+    {
+        clock.advance_rested(minutes);
+        save.party.set_ticks(clock.ticks());
+        vars.reputation = 0;
+        (167, jail)
+    } else {
+        (house_id, entry)
+    };
     ui.footer.dismiss_status();
     let screen_name = super::events::building_screen_for_type(&entry.building_type);
     commands.insert_resource(ui::BuildingScreen(screen_name.to_owned()));
@@ -123,6 +134,9 @@ pub(super) fn handle_speak_in_house(
         feedback.game_time.as_deref(),
         save,
     );
+    if house_id == 167 {
+        profile.reply = game_assets.npctext().and_then(|t| t.get(173)).map(|r| r.text.clone());
+    }
     commands.insert_resource(profile);
     let image = events.and_then(|me| super::events::resolve_building_image(house_id, me, game_assets, images));
     if let Some(image) = image {

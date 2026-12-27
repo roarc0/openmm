@@ -75,3 +75,14 @@ Training uses the ten limits at 0x4C3E80, current level, class ID modulo three p
 - [ ] Model two regular hire slots and separate quest followers. Test one-time hire cost, share of found gold, hire eligibility, dismissal, duplicate professions, stacked effects, dead or absent NPCs, availability on return and special quest exemptions. Verify percentage rounding against the gold-acquisition path before implementing payroll.
 - [ ] Implement each profession's passive effect in the consuming system. Verify repair, identification, skill bonuses, XP, prices, reputation, travel days, food and increased treasure. Test each of the ten action-bearing rows separately, including three healers, Cook, Chef, Wind Master, Water Master, Gate Master, Acolyte and Piper. Track charges, cooldown and daily reset.
 - [ ] Verify profession generation. The original Random Chance field gives 10 each for IDs 1–76 and an unknown marker for Child 77. The total row is 760. Fixed NPC Join is a flag. Their fee and benefits come from the profession. Avoid deriving gender from a name or profession.
+
+## Portrait items
+
+Windows VI b804fda03f56 routes consumables through 0x459b3a. The potion code at
+0x459a20–0x459a51 uses a real-time scale (213 ticks at normal speed) or 100
+turn ticks. Drinking preserves a longer delay. Dropping the deck on a portrait
+gives the recipient a permanent monthly stat or resistance increase by week,
+including on dates that also inflict a condition. Musical instruments play
+the installed effect and stay in the pack. Cross-check against MM6R 590da7fb
+used_items and drinkHeld. Synthetic tests cover consumption, date hazards and
+recovery. Live audio and portrait feedback still need comparison.

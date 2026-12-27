@@ -1,6 +1,7 @@
 //! Resolve a physical attack from the same party commands in live and paused combat.
 use super::projectile::{self, Arrival, Payload};
 use super::{Actor, KillActorEvent, damage::CombatProfile, target::CombatTargets};
+use crate::mm6::game::events::casting;
 use crate::mm6::game::events::reactions::{Kind, Reaction};
 use crate::mm6::{
     assets::GameAssets,
@@ -42,7 +43,8 @@ pub(crate) fn available(mode: UiMode, modal: Option<&str>) -> bool {
 
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct Strikes<'w, 's> {
-    party: Res<'w, Party>,
+    party: ResMut<'w, Party>,
+    save: ResMut<'w, ActiveSave>,
     assets: Res<'w, GameAssets>,
     ui: ResMut<'w, UiState>,
     time: Res<'w, Time>,
@@ -61,7 +63,8 @@ pub(crate) struct Blow {
     damage: WeaponDamage,
     kind: Damage,
     bonus: i32,
-    origin: Option<Vec3>,
+    origin: Vec3,
+    ranged: bool,
 }
 
 type Victims<'w, 's> = Query<
@@ -87,7 +90,7 @@ pub(super) fn attack(
     input: AttackInput,
     mut swings: Option<MessageWriter<PlayUiSoundEvent>>,
     mut targets: ParamSet<(CombatTargets, Victims)>,
-    mut save: ResMut<ActiveSave>,
+    mut wands: Option<MessageWriter<casting::Command>>,
     mut strikes: Strikes,
 ) {
     let AttackInput {
@@ -99,6 +102,7 @@ pub(super) fn attack(
     } = input;
     let Strikes {
         party,
+        save,
         assets,
         ui,
         clock,
@@ -116,7 +120,7 @@ pub(super) fn attack(
     else {
         return;
     };
-    if turn.blocked(ui.mode, party, &save) {
+    if turn.blocked(ui.mode, party, save) {
         return;
     }
     let i = party.active;
@@ -138,6 +142,12 @@ pub(super) fn attack(
     let (Some(db), Some(growth)) = (&data.items_table, &data.growth) else {
         return;
     };
+    if let Some(id) = save.party.characters[i].wand_spell(db) {
+        if let Some(writer) = wands.as_mut() {
+            writer.write(casting::Command::Wand { caster: i, id, clicked });
+        }
+        return;
+    }
     let rng = random.get_or_insert_with(SplitMix64::seeded);
     let minutes = clock.as_ref().map_or_else(
         || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
@@ -176,7 +186,8 @@ pub(super) fn attack(
         member: i,
         damage,
         bonus,
-        origin: fire.then_some(from),
+        origin: from,
+        ranged: fire,
     };
     if fire {
         let missile = if blaster {
@@ -208,16 +219,36 @@ pub(super) fn attack(
 
 pub(super) fn landed(
     mut arrivals: MessageReader<Arrival>,
-    mut actors: Query<(&mut Actor, &GlobalTransform, Option<&CombatProfile>)>,
+    mut actors: Query<(Entity, &mut Actor, &GlobalTransform, Option<&CombatProfile>)>,
+    mut cover: super::target::CombatCover,
     mut strikes: Strikes,
 ) {
     for shot in arrivals.read() {
         let Payload::Weapon(blow) = shot.payload else { continue };
-        let Some(id) = shot.target else { continue };
-        let Ok((mut actor, tf, enemy)) = actors.get_mut(id) else {
-            continue;
-        };
-        strikes.resolve(id, &mut actor, tf, enemy, blow);
+        if blow.damage.explodes() {
+            projectile::flash(&mut strikes.commands, 1051, shot.point, 0.);
+            // 0x45cd5d: even a wall impact can hit nearby actors. A bow
+            // explosion does not target party members.
+            for (id, mut actor, tf, enemy) in &mut actors {
+                let at = tf.translation();
+                let sight = at.with_y(at.y - actor.sprite_half_height + 50.);
+                if actor.hp <= 0
+                    || strikes
+                        .clock
+                        .as_ref()
+                        .is_some_and(|c| actor.effects.incapacitated(c.ticks()))
+                    || at.distance_squared(shot.point) >= (512. + actor.collision_radius).powi(2)
+                    || cover.blocked(sight, shot.point)
+                {
+                    continue;
+                }
+                strikes.resolve(id, &mut actor, tf, enemy, blow);
+            }
+        } else if let Some(id) = shot.target
+            && let Ok((_, mut actor, tf, enemy)) = actors.get_mut(id)
+        {
+            strikes.resolve(id, &mut actor, tf, enemy, blow);
+        }
     }
 }
 
@@ -232,6 +263,7 @@ impl Strikes<'_, '_> {
     ) {
         let Self {
             party,
+            save,
             assets,
             ui,
             time,
@@ -243,35 +275,53 @@ impl Strikes<'_, '_> {
             controls,
             commands,
         } = self;
-        if actor.hp <= 0 || clock.as_ref().is_some_and(|c| actor.effects.stoned(c.ticks())) {
+        if actor.hp <= 0 {
             return;
         }
         let Blow {
             kind,
             member: i,
-            damage,
+            damage: weapon,
             bonus,
             origin,
+            ranged,
         } = blow;
-        let range = origin.map_or(0, |start| attack_range(true, start.distance(tf.translation()) as u32));
+        let range = attack_range(ranged, origin.distance(tf.translation()) as u32);
         let rng = random.get_or_insert_with(SplitMix64::seeded);
         let data = assets.data();
         let now = time.elapsed_secs_f64();
         let show_damage = controls.as_ref().is_none_or(|c| c.show_damage);
-        let ranged = range != 0;
-        let damage = damage.against(enemy.map_or(0, |profile| profile.0.monster_id));
-        let damage = openmm_data::save::rest::fatigue::outgoing_damage(party.members[i].conditions, damage);
-        let damage = if let Some(enemy) = enemy {
-            if enemy.0.hit(bonus, range, 0, rng.next_u64()) {
-                enemy.0.resist(kind, damage, || rng.next_u64())
-            } else {
-                0
-            }
+        let conditions = party.members[i].conditions;
+        if openmm_data::save::character::SaveCharacter::curse_fails(conditions, || rng.next_u64()) {
+            return;
+        }
+        let hit = enemy.is_none_or(|e| e.0.hit(bonus, range, 0, rng.next_u64()));
+        let (physical, extra) = if hit {
+            let stone = clock.as_ref().is_some_and(|c| actor.effects.stoned(c.ticks()));
+            weapon.on_hit(enemy.map(|e| e.0), kind, conditions, stone, || rng.next_u64())
         } else {
-            damage
+            (0, 0)
         };
-        let reacted = actor.take_party_hit(target, damage, enemy, commands);
-        if let Some(id) = attack_cue(ranged, damage, actor.hp == 0, actor.max_hp, rng.next_u64()) {
+        let damage = physical.saturating_add(extra);
+        // VI 0x431287: elemental damage alone reduces health without a flinch.
+        if physical == 0 {
+            actor.hp = actor.hp.saturating_sub(extra).max(0);
+        }
+        let reacted = actor.take_party_hit(target, if physical > 0 { damage } else { 0 }, enemy, commands);
+        if actor.hp > 0 && physical > 0 {
+            let drain = weapon.drain(physical, actor.hp);
+            if drain > 0 {
+                casting::heal(&mut party.members[i], &mut save.party.characters[i], drain);
+            }
+            let (speed, delay) = weapon.impulse(physical, actor.max_hp, enemy.map(|e| e.0), || rng.next_u64());
+            actor.attack_timer += f32::from(delay) / openmm_data::save::character::RECOVERY_PER_SECOND;
+            if speed > 0 {
+                let delta = tf.translation() - origin;
+                let direction = if actor.can_fly { delta } else { delta.with_y(0.) };
+                actor.knockback = direction.normalize_or_zero() * f32::from(speed);
+            }
+        }
+        if let Some(id) = attack_cue(ranged, physical, actor.hp == 0, actor.max_hp, rng.next_u64()) {
             reactions.write(Reaction {
                 member: i,
                 kind: Kind::Animation(id),
@@ -392,7 +442,8 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
             damage: 9.into(),
             kind: Damage::Physical,
             bonus: 0,
-            origin: Some(Vec3::ZERO),
+            origin: Vec3::ZERO,
+            ranged: true,
         }),
         target: Some(target),
         point: Vec3::ZERO,
@@ -461,4 +512,108 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
     app.update();
     assert_eq!(app.world().resource::<WorldState>().game_vars.killed_groups[&7], 1);
     assert_eq!(app.world().resource::<Party>().members[0].experience, 14);
+}
+
+#[cfg(test)]
+fn equipped(assets: &GameAssets, id: u16, special: u8) -> openmm_data::save::character::SaveCharacter {
+    use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
+    let mut member = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    member.skills.fill(1);
+    member.base_stats.fill(13);
+    assert!(member.receive_item(assets.assets(), id));
+    // The first generated item occupies record zero in this synthetic character.
+    let mut bytes = member.to_bytes();
+    bytes[0x144 + 12] = special;
+    bytes[0x144 + 16] = 1;
+    let mut member = SaveCharacter::parse(&bytes);
+    member
+        .equip(
+            member.pack_item(0).unwrap(),
+            assets.data().items_table.as_ref().unwrap(),
+            None,
+        )
+        .unwrap();
+    member
+}
+
+#[test]
+#[ignore = "uses the installed spell and wand tables"]
+fn a_charged_wand_uses_the_attack_command_and_no_spell_points() {
+    use openmm_data::save::inventory::equipment::Slot;
+    let mut app = casting::learned_spell(12, 301, 2, 0);
+    app.init_resource::<PlayerSettings>()
+        .add_message::<Command>()
+        .add_systems(Update, attack.after(casting::handle));
+    let w = app.world_mut();
+    w.spawn((Player, Transform::default()));
+    let caster = equipped(w.resource::<GameAssets>(), 154, 0);
+    assert_eq!(
+        caster.wand_spell(w.resource::<GameAssets>().data().items_table.as_ref().unwrap()),
+        Some(90)
+    );
+    w.resource_mut::<ActiveSave>().party.characters[0] = caster;
+    w.write_message(Command::Attack(None));
+    app.update();
+    app.update();
+    let w = app.world_mut();
+    let c = &w.resource::<ActiveSave>().party.characters[0];
+    assert_eq!(c.sp, 0);
+    assert!(c.recovery_delay > 0);
+    assert_eq!(c.equipped(Slot::MainHand), None);
+    assert_eq!(w.query::<&projectile::Flight>().iter(w).count(), 1);
+}
+
+#[test]
+#[ignore = "uses installed actor and bow data"]
+fn carnage_hits_visible_bystanders_without_harming_the_party() {
+    use super::encounter_tests::{add, setup};
+    use crate::mm6::game::map::indoor::{OccluderFaceInfo, OccluderFaces};
+    use bevy::ecs::system::RunSystemOnce;
+    let mut w = setup();
+    w.init_resource::<Messages<Arrival>>();
+    let game = w.resource::<GameAssets>();
+    let archer = equipped(game, 42, 3);
+    let data = game.data();
+    let (damage, _) = archer
+        .roll_attack(
+            data.items_table.as_ref().unwrap(),
+            data.growth.as_ref().unwrap(),
+            default(),
+            true,
+            || 1,
+        )
+        .unwrap();
+    let targets = [-200., 50., 200., 900.].map(|x| {
+        let id = add(&mut w, "Goblin", x);
+        w.entity_mut(id)
+            .remove::<CombatProfile>()
+            .insert(GlobalTransform::from_translation(Vec3::X * x));
+        w.get_mut::<Actor>(id).unwrap().hp = 100;
+        id
+    });
+    w.insert_resource(OccluderFaces::new(vec![OccluderFaceInfo {
+        normal: Vec3::X,
+        plane_dist: 100.,
+        vertices: [(-500., -500.), (500., -500.), (500., 500.), (-500., 500.)]
+            .map(|(y, z)| Vec3::new(100., y, z))
+            .to_vec(),
+    }]));
+    w.write_message(Arrival {
+        payload: Payload::Weapon(Blow {
+            member: 0,
+            damage,
+            kind: Damage::Physical,
+            bonus: 0,
+            origin: Vec3::NEG_Z,
+            ranged: true,
+        }),
+        target: None,
+        point: Vec3::ZERO,
+    });
+    w.run_system_once(landed).unwrap();
+    assert_eq!(
+        targets.map(|id| w.get::<Actor>(id).unwrap().hp < 100),
+        [true, true, false, false]
+    );
+    assert!(w.resource::<Party>().members.iter().all(|m| m.hp == 1000));
 }

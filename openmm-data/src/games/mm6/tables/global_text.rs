@@ -104,6 +104,8 @@ pub enum Label {
     Room = 178,
     Drink = 398,
     Tip = 399,
+    IdentifyFailed = 446,
+    RepairFailed = 448,
     Identified = 569,
     Repaired = 570,
     Hiccup = 564,

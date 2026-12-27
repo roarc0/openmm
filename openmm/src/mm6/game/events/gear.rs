@@ -17,7 +17,7 @@ use openmm_data::{
     assets::global_text::Label,
     save::inventory::{
         Stock,
-        equipment::{Failure, Location, Slot},
+        equipment::{Failure, InspectedItem, Location, Slot},
     },
 };
 
@@ -59,6 +59,35 @@ impl InventoryFeedback<'_, '_> {
             let center = eye.translation() + eye.forward() * BLAST_DISTANCE;
             projectile::flash(&mut self.commands, BLAST_OBJECT, center, 0.);
         }
+    }
+}
+
+/// MM6.exe 0x41c556–0x41c764. One portrait reaction and voice per inspection.
+pub(crate) fn appraisal_feedback(
+    before: InspectedItem,
+    after: InspectedItem,
+    member: usize,
+    assets: &GameAssets,
+    reactions: &mut MessageWriter<Reaction>,
+    ui: &mut UiState,
+    now: f64,
+) {
+    let (animation, message) = if after.broken() {
+        (11, Label::RepairFailed)
+    } else if before.broken() {
+        (10, Label::Repaired)
+    } else if !after.identified() {
+        (9, Label::IdentifyFailed)
+    } else {
+        let valuable = after.value(assets.assets()).is_some_and(|v| v >= 1000);
+        (if valuable { 8 } else { 7 }, Label::Identified)
+    };
+    reactions.write(Reaction {
+        member,
+        kind: Kind::Animation(animation),
+    });
+    if let Some(text) = assets.data().text.get(message) {
+        ui.footer.set_status(text, 2., now);
     }
 }
 
@@ -105,27 +134,28 @@ pub(crate) fn handle(
         let book = info.book_spell().is_some();
         let result = match destination {
             Destination::Examine => {
-                if party.capable(member) {
-                    let before = c.inspect_item(from);
+                if party.capable(member)
+                    && let Some(before) = c.inspect_item(from)
+                    && (!before.identified() || before.broken())
+                {
                     let save = &mut *save;
                     if let Some(after) = save.party.examine(member, from, db, &save.npcs) {
-                        let message = if !after.identified() {
-                            "Identify skill too low"
-                        } else if after.broken() {
-                            "Repair skill too low"
-                        } else if before.is_some_and(|b| b.broken()) {
-                            if matches!(from, Location::Worn(_)) {
-                                party.members[member].refresh_maxima(
-                                    data.growth.as_ref(),
-                                    &save.party.characters[member],
-                                    clock.total_minutes(),
-                                );
-                            }
-                            "Item repaired"
-                        } else {
-                            "Item identified"
-                        };
-                        ui.footer.set_status(message, 2., time.elapsed_secs_f64());
+                        if before.broken() && !after.broken() && matches!(from, Location::Worn(_)) {
+                            party.members[member].refresh_maxima(
+                                data.growth.as_ref(),
+                                &save.party.characters[member],
+                                clock.total_minutes(),
+                            );
+                        }
+                        appraisal_feedback(
+                            before,
+                            after,
+                            member,
+                            &assets,
+                            &mut reactions,
+                            &mut ui,
+                            time.elapsed_secs_f64(),
+                        );
                     }
                 }
                 continue;
@@ -207,6 +237,32 @@ pub(crate) fn handle(
                 let Some(held) = item else { continue };
                 if held.broken() {
                     Err(Failure::Broken)
+                } else if let Some(sound) = openmm_data::save::inventory::use_item::instrument_sound(id) {
+                    feedback.sounds.play_id(Some(sound));
+                    Ok(())
+                } else if id == 447 {
+                    let m = &mut party.members[to];
+                    if !save.party.draw_fate(
+                        member,
+                        held,
+                        to,
+                        clock.total_minutes(),
+                        clock.ticks(),
+                        &mut m.conditions,
+                    ) {
+                        continue;
+                    }
+                    let c = &save.party.characters[to];
+                    m.base_attrs = c.base_stats;
+                    m.resistances = c.resistances;
+                    m.refresh_maxima(data.growth.as_ref(), c, clock.total_minutes());
+                    world.game_vars.remove_item(id.into(), 1);
+                    feedback.sounds.play_id(Some(219));
+                    reactions.write(Reaction {
+                        member: to,
+                        kind: Kind::Animation(93),
+                    });
+                    Ok(())
                 } else if id == openmm_data::save::inventory::use_item::MAGIC_HORSESHOE {
                     use crate::mm6::game::optional::OptionalWrite;
                     let Some(points) = save
@@ -245,7 +301,14 @@ pub(crate) fn handle(
                     let c = &mut save.party.characters[to];
                     c.hp = m.hp.into();
                     c.sp = m.sp.into();
-                    if !c.drink_at_tick(id, &mut m.conditions, m.max_hp, m.max_sp, clock.ticks()) {
+                    if !c.drink(
+                        id,
+                        &mut m.conditions,
+                        m.max_hp,
+                        m.max_sp,
+                        clock.ticks(),
+                        ui.mode == crate::mm6::game::ui::UiMode::TurnBattle,
+                    ) {
                         ui.footer.set_status("No effect", 2., time.elapsed_secs_f64());
                         continue;
                     }

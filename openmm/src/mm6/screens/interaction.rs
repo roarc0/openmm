@@ -323,7 +323,7 @@ pub(super) fn screen_click(
             // Portraits remain accessible when a modal supports changing members.
             if rt_elem.screen_id == "ingame"
                 && layers.top_modal_id().is_some_and(|id| {
-                    matches!(id, "spellbook" | "chdetails" | "turnbattle" | "npc_speak")
+                    matches!(id, "spellbook" | "chdetails" | "turnbattle" | "npc_speak" | "chest")
                         || building.as_ref().is_some_and(|b| b.0 == id)
                 })
             {
@@ -932,15 +932,22 @@ pub(super) fn process_pending_actions(
                         }
                         continue;
                     }
+                    // The arena uses the normal advice row as its fourth difficulty.
+                    let action = if matches!(action, Action::DayTopic) && npc.arena_choices() {
+                        Action::NpcTopic(3)
+                    } else {
+                        action
+                    };
                     match action {
                         Action::NpcTopic(index) => {
                             if let Some((id, _)) = npc.topics.get(index)
-                                && params
-                                    .game_assets
-                                    .data()
-                                    .houses
-                                    .as_ref()
-                                    .is_some_and(|db| db.services.offer(*id).is_some())
+                                && (npc.native_topic(*id)
+                                    || params
+                                        .game_assets
+                                        .data()
+                                        .houses
+                                        .as_ref()
+                                        .is_some_and(|db| db.services.offer(*id).is_some()))
                             {
                                 params.house_commands.write(HouseAction::Offer(*id));
                                 continue;

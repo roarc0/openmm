@@ -86,6 +86,7 @@ fn test_template(dir: &std::path::Path) -> PathBuf {
 #[serde(default)]
 struct Session {
     actors: actors::History,
+    arena: Option<openmm_data::save::party::towns::Arena>,
     armageddon: Option<armageddon::Armageddon>,
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
