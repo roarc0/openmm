@@ -113,6 +113,12 @@ pub(crate) fn handle(
                         } else if after.broken() {
                             "Repair skill too low"
                         } else if before.is_some_and(|b| b.broken()) {
+                            if matches!(from, Location::Worn(_)) {
+                                party.members[member].refresh_maxima(
+                                    data.growth.as_ref(),
+                                    &save.party.characters[member].empowered(clock.total_minutes()),
+                                );
+                            }
                             "Item repaired"
                         } else {
                             "Item identified"
@@ -180,6 +186,10 @@ pub(crate) fn handle(
                                 format!("The mixture exploded! {} lost {lost} HP.", m.name)
                             }
                         };
+                        m.refresh_maxima(
+                            data.growth.as_ref(),
+                            &save.party.characters[member].empowered(clock.total_minutes()),
+                        );
                         mixing.explosion();
                         reactions.write(Reaction {
                             member,
@@ -286,6 +296,12 @@ pub(crate) fn handle(
         let text = |key| data.text.get(key).unwrap_or_default();
         let msg = match result {
             Ok(()) => {
+                if matches!(from, Location::Worn(_)) || matches!(destination, Destination::Use(_)) && !book {
+                    party.members[member].refresh_maxima(
+                        data.growth.as_ref(),
+                        &save.party.characters[member].empowered(clock.total_minutes()),
+                    );
+                }
                 ui.footer.dismiss_status();
                 continue;
             }
@@ -445,4 +461,35 @@ fn potion_blast_commits_once_with_sound_reaction_and_impact() {
             .count(),
         1
     );
+}
+
+#[test]
+#[ignore = "installed MM6 artifacts and class growth"]
+fn equipping_and_stowing_arthur_refreshes_maximum_health_without_healing() {
+    let mut app = inventory_app(&[409]);
+    let c = &mut app.world_mut().resource_mut::<ActiveSave>().party.characters[0];
+    c.level = 1;
+    c.base_stats.fill(13);
+    let mut party = app.world_mut().resource_mut::<Party>();
+    party.members[0].hp = 15;
+    party.members[0].max_hp = 34;
+    app.world_mut().write_message(Command {
+        member: 0,
+        from: Location::Pack(0),
+        id: 409,
+        destination: Destination::Use(None),
+    });
+    app.update();
+    let m = &app.world().resource::<Party>().members[0];
+    assert!(m.max_hp > 34);
+    assert_eq!(m.hp, 15);
+    app.world_mut().write_message(Command {
+        member: 0,
+        from: Location::Worn(Slot::Helm),
+        id: 409,
+        destination: Destination::Stow,
+    });
+    app.update();
+    let m = &app.world().resource::<Party>().members[0];
+    assert_eq!((m.hp, m.max_hp), (15, 34));
 }

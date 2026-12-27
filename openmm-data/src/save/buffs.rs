@@ -288,9 +288,7 @@ impl SaveParty {
             _ => return amount,
         };
         let c = self.protected(i, now);
-        let resist = i32::from(c.resistances[slot])
-            + i32::from(c.resistance_bonuses[slot])
-            + growth.map_or(0, |g| g.effect(&c, 6));
+        let resist = c.resistance_with_gear(slot) + growth.map_or(0, |g| g.effect(&c, 6));
         for _ in 0..4 {
             if next() % (30 + resist.max(0) as u64) < 30 {
                 break;

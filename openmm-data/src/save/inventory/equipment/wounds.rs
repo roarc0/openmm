@@ -40,9 +40,10 @@ fn armor_only_works_while_intact() {
 
 impl SaveCharacter {
     /// 0x482700 combines the Speed effect, saved AC bonus and worn gear.
-    /// This covers base items and skill ranks, before spells and enchantments.
     pub fn armor_class(&self, items: &ItemsTable, growth: &Growth) -> u16 {
-        let mut ac = growth.effect(self, 4) + i32::from(i16::from_le_bytes([self.raw[0x30], self.raw[0x31]]));
+        let mut ac = growth.effect(self, 4)
+            + i32::from(self.gear_bonuses().armor)
+            + i32::from(i16::from_le_bytes([self.raw[0x30], self.raw[0x31]]));
         for slot in Slot::ALL {
             if let Some(item) = self.intact(slot, items)
                 && let Ok(base) = item.mod1.parse::<u8>()

@@ -353,6 +353,12 @@ The installed MM6 manual describes context help and inventory actions on pages 2
 
 Run `cargo test -p openmm -p openmm-data --lib inspect -- --include-ignored` with installed data. Check targeting and occlusion, the fourth inventory, pause ownership, text tables, saved item flags, recipes, accidents, rest, cross-character potion use and scroll consumption. For manual comparison, hold right mouse on a monster during an attack, move across shop and spellbook entries and compare the selected character's quotes, conditions and remaining effects. Layout, animation timing and individual explosion rolls still need side-by-side comparison.
 
+## Worn gear bonuses
+
+MM6.exe 0x482EAA scans sixteen equipped links, skipping broken items. 0x4831BD compares STDitems indices before checking SPCitems. 0x482F44 handles artifacts and relics separately. 0x47D8B5 uses selector 4 for Accuracy at +0x28 and 0x47D8D5 uses 5 for Speed at +0x24. Selectors 10–13 cover Fire, Electricity, Cold and Poison. The Magic selector 23 falls outside the dispatch. Special 25 adds five levels at 0x48332E.
+
+Run the inventory equipment bonuses tests and equipping_and_stowing_arthur_refreshes_maximum_health_without_healing with installed data. Check that the HP and SP limits, armor and resistance rolls change immediately with intact gear. Save and reload with a broken ring and a second ring in the backpack. Only the remaining equipped records should contribute. Compare the resulting combat rolls and the timing of maximum changes in a live original run. Passive regeneration and weapon procs need separate checks.
+
 ## Potion explosions
 
 Pick up a potion and right-click another in the same inventory. Both ingredients are consumed on an accident. Only the mixer is hit. The three damage branches at 0x410BEE, 0x410CBF and 0x410D9C pass fire damage to 0x47FEE0 before any extra gear rolls. Fire resistance can reduce the hit. Normal wound rules still apply, including unconsciousness, death and armor damage.
