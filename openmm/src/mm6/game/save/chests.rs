@@ -57,6 +57,20 @@ impl ActiveSave {
         Some((row, &mut self.party))
     }
 
+    pub(crate) fn examine_chest(
+        &mut self,
+        map: &MapName,
+        id: u8,
+        cell: usize,
+        member: usize,
+        items: &openmm_data::assets::items::ItemsTable,
+    ) -> Option<openmm_data::save::inventory::equipment::InspectedItem> {
+        self.session
+            .chests
+            .get_mut(&(map.filename(), id))?
+            .examine(cell, member, &self.party, items, &self.npcs)
+    }
+
     pub(crate) fn loaded_chest(&self, map: &MapName, id: u8) -> Option<&Chest> {
         self.session.chests.get(&(map.filename(), id))
     }

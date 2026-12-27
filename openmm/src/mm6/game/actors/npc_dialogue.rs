@@ -211,6 +211,7 @@ impl PropertySource for NpcProfile {
             "full_name" => Some(self.title.as_ref().unwrap_or(&self.name).clone()),
             "profession" => self.profession.clone(),
             "greeting" => self.greeting_text.clone(),
+            "day_topic" if self.arena_choices() => self.topics.get(3).map(|(_, label)| label.clone()),
             "day_topic" => self.day_topic.clone(),
             "day_text" => self.day_text.clone(),
             "cost_per_week" => self.cost_per_week.map(|c| c.to_string()),
@@ -224,6 +225,14 @@ impl PropertySource for NpcProfile {
 }
 
 impl NpcProfile {
+    pub(crate) fn arena_choices(&self) -> bool {
+        self.topics.iter().map(|(id, _)| *id).eq(578..=581)
+    }
+
+    pub(crate) fn native_topic(&self, id: u16) -> bool {
+        matches!(id, 41 | 45 | 399 | 400) || self.arena_choices()
+    }
+
     pub fn refresh_topics(
         &mut self,
         events: &MapEvents,
@@ -245,7 +254,8 @@ impl NpcProfile {
                 .unwrap_or(base as i32);
             if let Ok(id) = u16::try_from(value)
                 && id != 0
-                && (global.events.contains_key(&id)
+                && (self.native_topic(id)
+                    || global.events.contains_key(&id)
                     || assets
                         .data()
                         .houses

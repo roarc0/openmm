@@ -9,6 +9,7 @@ pub mod hire;
 mod quest;
 mod start;
 pub mod tavern;
+pub mod towns;
 use super::character::{CHARACTER_SIZE, SaveCharacter};
 
 /// Total size of party.bin in bytes.
@@ -380,4 +381,34 @@ fn native_bit_numbering_and_boundaries() {
     let bytes = party.to_bytes();
     assert_eq!(bytes[0x107], 0x20);
     assert_eq!(bytes[0x13d], 1);
+}
+
+impl SaveParty {
+    /// 0x43c598 checks the house movie index and raw party reputation.
+    pub fn sentence(&mut self, picture: u16, reputation: i32) -> Option<u32> {
+        if !(18..=23).contains(&picture) || reputation > -1000 {
+            return None;
+        }
+        let terms = read_i32(&self.raw, 0xf0).saturating_add(1);
+        write_i32(&mut self.raw, 0xf0, terms);
+        self.reputation = 0;
+        for c in &mut self.characters {
+            c.recovery_delay = 0;
+            c.reset_daily_spells();
+            c.update_award(83, true);
+        }
+        Some(336 * 1440)
+    }
+}
+#[test]
+fn jail_only_in_eligible_halls_and_terms_survive_reload() {
+    let mut p = SaveParty::parse(&[0; PARTY_BIN_SIZE]);
+    p.reputation = -1000;
+    p.characters[0].recovery_delay = 10;
+    assert_eq!(p.sentence(18, -999), None);
+    assert_eq!(p.sentence(24, -1000), None);
+    assert_eq!(p.sentence(23, -1000), Some(336 * 1440));
+    let p = SaveParty::parse(&p.to_bytes());
+    assert_eq!((p.reputation, read_i32(&p.raw, 0xf0)), (0, 1));
+    assert!(p.characters.iter().all(|c| c.recovery_delay == 0 && c.has_award(83)));
 }

@@ -22,12 +22,13 @@ pub(crate) enum Origin {
     Generated(usize),
     Summoned(usize, usize),
     Ambush(usize, usize),
+    Arena(usize),
 }
 impl Origin {
     pub(crate) fn ddm_id(self) -> i32 {
         match self {
             Self::Placed(i) => i as i32,
-            Self::Generated(_) | Self::Summoned(..) | Self::Ambush(..) => -1,
+            Self::Generated(_) | Self::Summoned(..) | Self::Ambush(..) | Self::Arena(_) => -1,
         }
     }
 }
@@ -66,6 +67,15 @@ impl ActiveSave {
         }
     }
 
+    pub(crate) fn arena(&self) -> Option<&openmm_data::save::party::towns::Arena> {
+        self.session.arena.as_ref()
+    }
+    pub(crate) fn start_arena(&mut self, fight: openmm_data::save::party::towns::Arena) {
+        self.session.arena = Some(fight);
+    }
+    pub(crate) fn claim_arena(&mut self, defeated: bool) -> Option<i32> {
+        self.session.arena.as_mut()?.claim(&mut self.party, defeated)
+    }
     pub(crate) fn camps(&self, map: &str) -> &[openmm_data::assets::provider::monster::Ambush] {
         self.session.ambushes.get(map).map_or(&[], Vec::as_slice)
     }
@@ -76,6 +86,12 @@ impl ActiveSave {
     /// MapStats interval. Ordinary visits do not move the deadline.
     pub(crate) fn enter_encounter_map(&mut self, map: &MapName, minutes: u64, interval: u16, crossing: bool) -> bool {
         let key = map.filename();
+        if crossing && key == "zarena.blv" {
+            self.session.arena = None;
+            if let Some(rows) = self.session.actors.0.get_mut(&key) {
+                rows.retain(|origin, _| !matches!(origin, Origin::Arena(_)));
+            }
+        }
         let day = minutes / 1440 + 1;
         let refill = self.session.refills.entry(key.clone()).or_default();
         if refill.day == 0 {

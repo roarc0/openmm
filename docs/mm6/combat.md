@@ -68,3 +68,17 @@ Use [the 99-row spell list](spells.md) as the per-effect checklist. Nine schools
 - [ ] Exercise movement and travel magic, including Fly upkeep, Water Walk, Jump, Feather Fall, Town Portal, Lloyd’s Beacon and Telekinesis. Test collision while a movement buff expires and map changes while an effect is active.
 - [ ] Exercise status removal and resurrection windows, Shared Life redistribution, Guardian Angel, power combinations, undead-only spells, healing, aging, terrain-dependent attacks and map-wide damage. Trace the original treatment of allies and civilians.
 - [ ] Exercise visual and sound feedback, projectile variants, overlays, travel previews and failure reasons. Animation is an output of a cast. Damage and resource changes must be reproducible without a renderer.
+
+## Charged attacks and weapon powers
+
+Windows VI b804fda03f56 uses equipped wands before regular attacks
+(0x429fab). An accepted cast consumes one charge without using SP.
+The final charge removes the item. Curse can fail an attack or an ordinary
+spell at the 50 percent boundary (0x430ec2, 0x431531 and 0x422c56).
+
+Follow the executable at 0x430fba–0x431419 and 0x431615 where MM6R
+590da7fb documents differences I9–I12. Elemental additions bypass resistance.
+An elemental addition alone does not trigger a flinch. Killing blows do not
+heal the attacker. Force checks worn items on melee hits. Exploding arrows
+use individual targets within sight at impact (0x45cd5d). Live comparisons
+of displacement, cues and projectile timing remain open.

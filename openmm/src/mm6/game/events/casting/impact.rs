@@ -62,6 +62,7 @@ impl Impact<'_, '_> {
         &mut self,
         attack: Attack,
         spell: &SpellInfo,
+        clicked: Option<Entity>,
         party: &mut Party,
         save: &mut ActiveSave,
         data: &openmm_data::GameData,
@@ -115,7 +116,7 @@ impl Impact<'_, '_> {
             let missile = data.projectiles.spell(spell.index);
             // Destroy Undead checks the victim at impact (4318F3), after spending mana.
             let (target, forward) = if missile.is_some() {
-                self.targets.p0().aim(None, player)
+                self.targets.p0().aim(clicked, player)
             } else {
                 (Some(self.targets.p0().nearest()?), Vec3::ZERO)
             };
