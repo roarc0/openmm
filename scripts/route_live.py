@@ -1,5 +1,5 @@
 """Linux-only capture in disposable Sway desktops. No input goes to the user's display."""
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import shutil
@@ -44,31 +44,29 @@ def process(args, env, log, cwd=ROOT):
 @contextmanager
 def desktop(logs, renderer):
     # Short runtime path for WAYLAND and Pulse unix socket limits.
-    with tempfile.TemporaryDirectory(prefix="omm-", dir="/tmp") as name, ExitStack() as stack:
+    with tempfile.TemporaryDirectory(prefix="omm-", dir="/tmp") as name:
         runtime = Path(name)
         env = dict(os.environ, XDG_RUNTIME_DIR=name, WLR_BACKENDS="headless",
                    WLR_RENDERER=renderer, WLR_LIBINPUT_NO_DEVICES="1")
         for key in ("SWAYSOCK", "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "I3SOCK"):
             env.pop(key, None)
+        # Image and save comparisons need no playback. No server here, and
+        # no ALSA fallback to the physical card if Pulse is unavailable.
+        env.update(ALSA_CONFIG_PATH=os.devnull, PIPEWIRE_RUNTIME_DIR=name,
+                   PIPEWIRE_REMOTE="pipewire-0", PULSE_SERVER=f"unix:{runtime}/pulse/native",
+                   PULSE_RUNTIME_PATH=str(runtime / "pulse"), SDL_AUDIODRIVER="dummy")
         config = runtime / "config"
         config.write_text('output * mode 640x480\ndefault_border none\nxwayland force\n'
                           'exec printenv DISPLAY WAYLAND_DISPLAY > "$XDG_RUNTIME_DIR/endpoints"\n')
-        stack.enter_context(process(["sway", "-c", config], env, logs / f"sway-{renderer}.log"))
-        endpoints = runtime / "endpoints"
-        wait_for(lambda: endpoints.exists() and len(endpoints.read_text().splitlines()) == 2,
-                 "private Sway desktop")
-        display, wayland = endpoints.read_text().splitlines()
-        if not display.startswith(":") or display == os.getenv("DISPLAY") or not (runtime / wayland).is_socket():
-            raise RuntimeError("Missing private Xwayland display")
-        env.update(DISPLAY=display, WAYLAND_DISPLAY=wayland)
-        for service in ("pipewire", "wireplumber", "pipewire-pulse"):
-            if service == "wireplumber":
-                wait_for((runtime / "pipewire-0").is_socket, "private PipeWire daemon")
-            stack.enter_context(process([service], env, logs / f"{renderer}-{service}.log"))
-        socket = runtime / "pulse/native"
-        wait_for(socket.is_socket, "private Pulse server")
-        env["PULSE_SERVER"] = f"unix:{socket}"
-        yield env
+        with process(["sway", "-c", config], env, logs / f"sway-{renderer}.log"):
+            endpoints = runtime / "endpoints"
+            wait_for(lambda: endpoints.exists() and len(endpoints.read_text().splitlines()) == 2,
+                     "private Sway desktop")
+            display, wayland = endpoints.read_text().splitlines()
+            if not display.startswith(":") or display == os.getenv("DISPLAY") or not (runtime / wayland).is_socket():
+                raise RuntimeError("Missing private Xwayland display")
+            env.update(DISPLAY=display, WAYLAND_DISPLAY=wayland)
+            yield env
 
 
 def grab(env, path):

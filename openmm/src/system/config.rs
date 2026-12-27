@@ -22,10 +22,10 @@ struct Cli {
     welcome: Option<bool>,
     #[arg(long, value_enum)]
     profile: Option<Profile>,
-    /// Enable the experimental compact MM6 HUD (Modern only, off by default).
+    /// Enable the experimental compact MM6 HUD (Modern or Custom, off by default).
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     modern_hud: Option<bool>,
-    /// Seamless outdoor travel without journey costs (Modern only).
+    /// Seamless outdoor travel without journey costs (Modern or Custom).
     #[arg(long, alias = "preload-outdoors", num_args = 0..=1, default_missing_value = "true")]
     open_world: Option<bool>,
     #[arg(long, value_enum)]
@@ -257,9 +257,108 @@ struct Cli {
     config: Option<PathBuf>,
 }
 
+// Only preferences belong to the preset. Keep paths, launch arguments,
+// debug switches and the selected game independent of profile changes.
+macro_rules! custom_preferences {
+    ($($key:ident),+ $(,)?) => {
+        impl ConfigFile {
+            fn restore_custom(&mut self) {
+                if let Some(values) = &self.custom_profile {
+                    $(
+                        if let Some(value) = values.get(stringify!($key))
+                            && let Ok(value) = value.clone().try_into()
+                        {
+                            self.$key = Some(value);
+                        }
+                    )+
+                }
+            }
+        }
+
+        impl GameConfig {
+            fn preferences(file: &ConfigFile) -> toml::Table {
+                let defaults = Self::default();
+                let mut values = toml::Table::new();
+                $(
+                    let value = file.$key.clone().unwrap_or(defaults.$key);
+                    values.insert(stringify!($key).into(), toml::Value::try_from(value).unwrap());
+                )+
+                values
+            }
+
+            pub(crate) fn select_custom(&mut self) {
+                self.profile = Profile::Custom;
+                if let Some(values) = &self.custom_profile {
+                    $(
+                        if let Some(value) = values.get(stringify!($key))
+                            && let Ok(value) = value.clone().try_into()
+                        {
+                            self.$key = value;
+                        }
+                    )+
+                }
+            }
+        }
+    };
+}
+
+custom_preferences!(
+    lighting,
+    weather,
+    visible_sun,
+    fixed_sun,
+    shadows,
+    flicker,
+    bloom,
+    open_world,
+    modern_hud,
+    reflective_water,
+    crosshair,
+    mouse_look,
+    always_run,
+    always_strafe,
+    mouse_sensitivity_x,
+    mouse_sensitivity_y,
+    turn_speed,
+    mouse_look_fly,
+    mouse_wheel_fly,
+    capslock_toggle_mouse_look,
+    width,
+    height,
+    aspect_ratio,
+    window_mode,
+    vsync,
+    fps_cap,
+    render_scale,
+    hud_filtering,
+    terrain_filtering,
+    models_filtering,
+    game_tick_rate,
+    close_actor_range,
+    medium_actor_range,
+    draw_distance,
+    fog_start,
+    fog_end,
+    music_volume,
+    sfx_volume,
+    antialiasing,
+    bloom_intensity,
+    ssao,
+    ssao_radius,
+    tonemapping,
+    billboard_shadows,
+    actor_shadows,
+    depth_of_field,
+    depth_of_field_distance,
+    depth_of_field_aperture,
+    motion_blur,
+    exposure,
+);
+
 /// Partial settings from TOML or YAML.
 #[derive(Deserialize, Debug, Default)]
 struct ConfigFile {
+    custom_profile: Option<toml::Table>,
     ssao_radius: Option<f32>,
     flicker: Option<bool>,
     profile: Option<Profile>,
@@ -333,6 +432,8 @@ pub struct GameConfig {
     #[serde(skip)]
     pub welcome: Option<Profile>,
     pub profile: Profile,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) custom_profile: Option<toml::Table>,
     pub open_world: bool,
     pub modern_hud: bool,
     pub weather: Weather,
@@ -460,6 +561,7 @@ impl Default for GameConfig {
         Self {
             welcome: None,
             profile: Profile::Custom,
+            custom_profile: None,
             open_world: false,
             modern_hud: false,
             weather: Weather::Clear,
@@ -539,11 +641,11 @@ macro_rules! resolve {
 
 impl GameConfig {
     pub(crate) fn use_modern_hud(&self) -> bool {
-        self.profile == Profile::Modern && self.modern_hud
+        self.profile != Profile::Classic && self.modern_hud
     }
 
     pub(crate) fn streaming(&self) -> bool {
-        self.profile == Profile::Modern && self.open_world
+        self.profile != Profile::Classic && self.open_world
     }
 
     /// Load config from file, then apply CLI overrides.
@@ -613,10 +715,14 @@ impl GameConfig {
         cfg
     }
 
-    fn resolve(cli: Cli, file_cfg: ConfigFile, config_path: PathBuf) -> Self {
+    fn resolve(cli: Cli, mut file_cfg: ConfigFile, config_path: PathBuf) -> Self {
         let d = GameConfig::default();
 
         let profile = cli.profile.or(file_cfg.profile).unwrap_or_default();
+        // Restore the saved combination before resolving individual CLI overrides.
+        if profile == Profile::Custom && file_cfg.profile != Some(Profile::Custom) {
+            file_cfg.restore_custom();
+        }
         let marker = config_path.with_added_extension("ran-once");
         let offer_setup = cli
             .welcome
@@ -624,6 +730,11 @@ impl GameConfig {
         let mut resolved = GameConfig {
             welcome: None,
             profile,
+            custom_profile: if file_cfg.profile == Some(Profile::Custom) {
+                Some(Self::preferences(&file_cfg))
+            } else {
+                file_cfg.custom_profile
+            },
             modern_hud: cli.modern_hud.or(file_cfg.modern_hud).unwrap_or_default(),
             open_world: cli.open_world.or(file_cfg.open_world).unwrap_or_default(),
             weather: file_cfg.weather.unwrap_or_default(),
@@ -753,9 +864,9 @@ impl GameConfig {
     }
 
     /// Save only deliberate welcome-screen edits, never unrelated launch overrides.
-    pub(crate) fn save_choices(&self, draft: &Self) -> Result<(), String> {
+    pub(crate) fn save_choices(&self, draft: &mut Self) -> Result<(), String> {
         let before = toml::Table::try_from(self).map_err(|e| e.to_string())?;
-        let mut changes = toml::Table::try_from(draft).map_err(|e| e.to_string())?;
+        let mut changes = toml::Table::try_from(&*draft).map_err(|e| e.to_string())?;
         // Custom no longer supplies the previous preset's values on the next launch.
         let leaving_preset = self.profile != Profile::Custom && draft.profile == Profile::Custom;
         changes.retain(|key, value| {
@@ -770,12 +881,22 @@ impl GameConfig {
             }
         }
         let clear_map = self.map.is_some() && draft.map.is_none();
-        if changes.is_empty() && !clear_map {
+        if changes.is_empty() && !clear_map && draft.profile != Profile::Custom {
             return Ok(());
         }
         let path = &self.config_path;
         let input = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        Self::decode(path, &input)?;
+        let saved = Self::decode(path, &input)?;
+        if draft.profile == Profile::Custom && saved.profile != Some(Profile::Custom) {
+            changes.insert("profile".into(), "custom".into());
+        }
+        // Preserve the last saved Custom settings before a preset overwrites
+        // the flat keys. Read the file so temporary CLI overrides stay local.
+        if draft.profile != Profile::Custom && saved.profile == Some(Profile::Custom) {
+            let custom = Self::preferences(&saved);
+            changes.insert("custom_profile".into(), toml::Value::Table(custom.clone()));
+            draft.custom_profile = Some(custom);
+        }
         let output = if Self::yaml(path) {
             let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&input).map_err(|e| e.to_string())?;
             if clear_map && let Some(map) = doc.as_mapping_mut() {
@@ -804,12 +925,25 @@ impl GameConfig {
                     toml::Value::Boolean(v) => toml_edit::value(v),
                     toml::Value::Float(v) => toml_edit::value(v),
                     toml::Value::String(v) => toml_edit::value(v),
+                    toml::Value::Table(values) => {
+                        let text = toml::to_string(&values).map_err(|e| e.to_string())?;
+                        toml_edit::Item::Table(
+                            text.parse::<toml_edit::DocumentMut>()
+                                .map_err(|e| e.to_string())?
+                                .into_table(),
+                        )
+                    }
                     _ => return Err(format!("Unsupported setting {key}")),
                 };
             }
             doc.to_string()
         };
-        std::fs::write(path, output).map_err(|e| e.to_string())
+        let validated = Self::decode(path, &output)?;
+        std::fs::write(path, &output).map_err(|e| e.to_string())?;
+        if draft.profile == Profile::Custom {
+            draft.custom_profile = Some(Self::preferences(&validated));
+        }
+        Ok(())
     }
 
     /// Save current config to disk.
@@ -973,7 +1107,7 @@ fn welcome_only_precedes_normal_startup_and_can_be_reopened() {
 #[test]
 fn customizing_one_modern_setting_preserves_the_rest_after_restart() {
     let path = std::env::temp_dir().join(format!("openmm-custom-{}.yaml", std::process::id()));
-    let input = "profile: modern\nmap: d01\n";
+    let input = "profile: modern\nmap: d01\nopen_world: true\nmodern_hud: true\n";
     std::fs::write(&path, input).unwrap();
     let load = |text| {
         GameConfig::resolve(
@@ -987,10 +1121,11 @@ fn customizing_one_modern_setting_preserves_the_rest_after_restart() {
     draft.profile = Profile::Custom;
     draft.shadows = false;
     draft.map = None;
-    cfg.save_choices(&draft).unwrap();
+    cfg.save_choices(&mut draft).unwrap();
     let restored = load(&std::fs::read_to_string(&path).unwrap());
     assert_eq!(restored.profile, Profile::Custom);
     assert!(!restored.shadows && restored.visible_sun);
+    assert!(restored.streaming() && restored.use_modern_hud());
     assert_eq!(restored.weather, Weather::Auto);
     assert_eq!(restored.map, None);
     std::fs::remove_file(path).unwrap();
@@ -1020,7 +1155,7 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
         draft.crosshair = false;
         draft.debug_play_area = true;
         draft.open_world = true;
-        cfg.save_choices(&draft).unwrap();
+        cfg.save_choices(&mut draft).unwrap();
         let contents = std::fs::read_to_string(&path).unwrap();
         let file = GameConfig::decode(&path, &contents).unwrap();
         assert_eq!(file.profile, Some(Profile::Modern));
@@ -1043,7 +1178,7 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
             assert!(contents.contains("# keep this comment"));
         }
         std::fs::write(&path, "[broken").unwrap();
-        assert!(cfg.save_choices(&draft).is_err());
+        assert!(cfg.save_choices(&mut draft).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "[broken");
         std::fs::remove_file(path).unwrap();
     }
@@ -1098,12 +1233,12 @@ fn open_world_is_opt_in_and_cli_wins() {
 }
 
 #[test]
-fn outdoor_streaming_requires_modern_even_after_a_profile_switch() {
+fn outdoor_streaming_keeps_opt_in_except_in_classic() {
     let mut cfg = GameConfig::default();
     cfg.open_world = true;
     for profile in [Profile::Classic, Profile::Modern, Profile::Custom] {
         cfg.apply_profile(profile);
-        assert_eq!(cfg.streaming(), profile == Profile::Modern);
+        assert_eq!(cfg.streaming(), profile != Profile::Classic);
     }
 }
 
@@ -1136,3 +1271,62 @@ pub(crate) const DEFAULT_CLOSE_RANGE: f32 = 2000.0;
 
 /// Default distance threshold for "medium" actors (Bevy units).
 pub(crate) const DEFAULT_MEDIUM_RANGE: f32 = 5000.0;
+
+#[test]
+fn saved_custom_survives_presets_restart_and_cancel() {
+    for (ext, input) in [("toml", "profile = 'modern'\n"), ("yaml", "profile: modern\n")] {
+        let path = std::env::temp_dir().join(format!("openmm-presets-{}.{ext}", std::process::id()));
+        std::fs::write(&path, input).unwrap();
+        let load = |args: &[&str]| {
+            GameConfig::resolve(
+                Cli::try_parse_from(args).unwrap(),
+                GameConfig::decode(&path, &std::fs::read_to_string(&path).unwrap()).unwrap(),
+                path.clone(),
+            )
+        };
+        let mut live = load(&["openmm"]);
+        let mut custom = live.clone();
+        custom.apply_profile(Profile::Custom);
+        custom.shadows = false;
+        custom.crosshair = false;
+        custom.open_world = true;
+        custom.modern_hud = true;
+        custom.sfx_volume = 0.25;
+        custom.weather = Weather::Fog;
+        live.save_choices(&mut custom).unwrap();
+        live = load(&["openmm", "--fps-cap", "75"]);
+        for profile in [Profile::Classic, Profile::Modern] {
+            let mut preset = live.clone();
+            preset.apply_profile(profile);
+            preset.crosshair = true;
+            preset.open_world = false;
+            preset.modern_hud = false;
+            preset.sfx_volume = 0.8;
+            live.save_choices(&mut preset).unwrap();
+            let saved = std::fs::read_to_string(&path).unwrap();
+            live = load(&["openmm"]);
+            assert_eq!(live.profile, profile);
+            let cli = load(&["openmm", "--profile", "custom", "--fps-cap", "75"]);
+            assert!(cli.streaming() && cli.use_modern_hud());
+            assert_eq!(cli.sfx_volume, 0.25);
+            assert_eq!(cli.fps_cap, 75);
+            for mut draft in [preset, live.clone()] {
+                draft.select_custom();
+                assert!(draft.streaming() && draft.use_modern_hud());
+                assert!(!draft.shadows && !draft.crosshair);
+                assert_eq!(draft.weather, Weather::Fog);
+                assert_eq!(draft.sfx_volume, 0.25);
+                assert_eq!(draft.fps_cap, GameConfig::default().fps_cap);
+            }
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        }
+        let mut edited = live.clone();
+        edited.select_custom();
+        edited.shadows = true;
+        live.save_choices(&mut edited).unwrap();
+        let reopened = load(&["openmm"]);
+        assert!(reopened.shadows && reopened.streaming());
+        assert_eq!(reopened.profile, Profile::Custom);
+        std::fs::remove_file(path).unwrap();
+    }
+}

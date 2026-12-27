@@ -1,19 +1,20 @@
 //! Installed-map regression tests for the connected outdoor grid.
 use super::*;
+use crate::system::config::Profile;
 
 #[test]
 #[ignore = "requires installed MM6 maps and new.lod"]
 fn new_sorpigal_round_trip_preserves_slots_without_a_load() {
-    round_trip(OdmName::default());
+    round_trip(OdmName::default(), Profile::Custom);
 }
 
 #[test]
 #[ignore = "requires installed MM6 maps and new.lod"]
 fn outc3_outc2_round_trip_keeps_scenery_in_place() {
-    round_trip("outc3".parse().unwrap());
+    round_trip("outc3".parse().unwrap(), Profile::Modern);
 }
 
-fn round_trip(home: OdmName) {
+fn round_trip(home: OdmName, profile: Profile) {
     use crate::mm6::game::{
         actors::Actor,
         events::{MapEvents, scripting},
@@ -24,7 +25,6 @@ fn round_trip(home: OdmName) {
         sprites::material::SpriteMaterial,
         state::GameTime,
     };
-    use crate::system::config::Profile;
     use bevy::ecs::system::RunSystemOnce;
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, TransformPlugin));
@@ -35,7 +35,7 @@ fn round_trip(home: OdmName) {
     let north = home.go_north().unwrap();
     let mut cfg = GameConfig::default();
     cfg.open_world = true;
-    cfg.apply_profile(Profile::Modern);
+    cfg.apply_profile(profile);
     let mut ws = WorldState::default();
     ws.map.name = MapName::Outdoor(home.clone());
     let distant = north.go_north().unwrap();
