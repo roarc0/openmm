@@ -61,8 +61,9 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(link.readlink().as_posix(), "AGENTS.md")
 
     def test_project_guide_indexes_each_feature_doc_once(self):
-        root = progress.DOCS.parent
-        guide = (root / "AGENTS.md").read_text(encoding="utf-8").split("## Documentation Index", 1)[1]
-        indexed = re.findall(r"^- `(docs/[^`]+)`", guide, re.M)
-        actual = [path.relative_to(root).as_posix() for path in progress.DOCS.rglob("*.md")]
+        index = progress.DOCS / "README.md"
+        guide = index.read_text(encoding="utf-8").split("## Documentation Index", 1)[1]
+        indexed = re.findall(r"^- \[[^\n]+?\]\(([^)]+\.md)\)", guide, re.M)
+        actual = [p.relative_to(progress.DOCS).as_posix()
+                  for p in progress.DOCS.rglob("*.md") if p != index]
         self.assertCountEqual(indexed, actual)
