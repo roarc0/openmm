@@ -53,9 +53,10 @@ impl GameTime {
         self.pending_check = None;
     }
 
-    pub(crate) fn advance_turn(&mut self, ticks: u16) {
+    pub(crate) fn advance_turn(&mut self) {
         if !self.paused {
-            self.advance_seconds(f64::from(ticks) / time::TICKS_PER_REAL_SECOND as f64);
+            // MM6.exe 0x40673C adds 426.666... to the integer clock and truncates.
+            self.advance_seconds(426. / time::TICKS_PER_REAL_SECOND as f64);
         }
     }
 

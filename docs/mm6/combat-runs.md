@@ -13,16 +13,30 @@
 
 For the turn-based pass, press Enter with a melee pursuer and a visible archer. Watch the approach, wait at the hand, then attack or pass with B. Check the hourglass through windup and missile flight. Open the spellbook during a windup, close it and count releases. Kill a monster, leave the next member ready and check that the body settles while the other actors hold position. Use Space to search nearby bodies. Repeat with Classic and Modern.
 
-The installed-data tests stage initiatives on the OpenMM fixed schedule. MM6.exe at `0x404D71–0x404DAB` compares delays, then puts type 4 before type 3 on a tie and orders like types by ID. OpenMM uses map slots to break monster ties. It spends 64 movement ticks separately from 100 initiative ticks. Animation playback and projectile flight hold the queue. These staging checks do not establish frame-for-frame timing in the original executable.
+### Turn timing controls
+
+MM6.exe at `0x404D71–0x404DAB` compares delays, then puts type 4 before type 3 on a tie and orders like types by ID. OpenMM uses map slots to break monster ties. A round has 64 movement ticks and 100 initiative ticks. Initiative jumps to the next event. A tie on tick 100 resolves before the next movement phase. The clock advances by 426 ticks at round completion.
+
+The following controls used isolated x86 emulation of the installed MM6.exe routines with synthetic inputs. They measure individual calculations and scheduling. A paired live encounter is still needed to check terrain, crowd collisions, flight and rendered frames.
+
+| Control | Observed result |
+| --- | --- |
+| Indoor and outdoor pursuit, four ticks, base speed 150 | +14 along X, −15 in reverse, (+10, +10) diagonally. Sixteen identical steps give +224 or −240 with no obstacle or stop. |
+| Four ticks along +X, Slow at speed 151, then normal speed 400 | +6 and +30 respectively. Slow halves base speed before pursuit doubles it. The turn multiplier precedes the 1,000 speed cap. |
+| Delays 1, 1, 2 with 100 ticks left at `0x40677A` | Delays become 0, 0, 1 with 99 ticks left. Recovery 90 gives 90 and 180 when the second actor has Slow. |
+| Two due slots with injected melee and missile durations 8 and 12 at `0x406A13` | Both start together. The release paths are reached on the second and third four-tick updates. The probe intercepted attack selection and stopped at release, before damage. |
+
+The opening dispatch at `0x406390` starts actions without aging them. Later dispatches count the current frame. Projectile flight can overlap enemy initiative. OpenMM gates player input and the next movement phase while combat missiles are in flight.
 
 Choose the [encounter regression](../../openmm/src/mm6/game/actors/encounter_tests.rs) that matches the first difference.
 
 | First difference | Local control |
 | --- | --- |
 | Combat continues while waiting for input | `turn_encounter_stops_for_input_and_resumes_after_pass` |
-| A later portrait preempts a monster or enemies release together | `enemy_initiative_preempts_a_later_portrait_and_resolves_one_attack_at_a_time` |
+| Tied enemies take turns or ignore different windups | `tied_enemies_start_together_and_release_on_their_own_animation_ticks` |
 | Pursuit stalls or a corpse never settles | `pursuit_spends_movement_and_death_finishes_while_choosing` |
-| A missile lets the next actor act before contact | `turn_missile_holds_initiative_through_windup_menu_and_flight` |
+| A last-tick tie advances the clock early | `final_tick_party_tie_precedes_enemy_and_clock_rollover` |
+| An archer stands still or a missile stalls enemy initiative | `turn_archer_circles_and_advances_initiative_during_flight` |
 | An attack or corpse shows the wrong frame | `turn_view_plays_attacks_and_holds_the_last_corpse_frame` |
 | Recoil cancels or restarts a windup | `recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup` |
 | Leaving melee range still results in a hit | `leaving_queued_impact_radius_before_release_avoids_the_blow` |

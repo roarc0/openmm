@@ -76,6 +76,7 @@ pub(crate) struct Round {
     movement: u16,
     budget: u16,
     pub(crate) step: Step,
+    pub(crate) dispatch: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,8 +85,8 @@ pub(crate) enum Step {
     Waiting,
     Move(u16),
     Combat(u16),
-    // A single attack plays to release without spending anyone else's recovery.
-    Enemy(Entity),
+    // All pending actions animate together while initiative is held.
+    Enemy,
 }
 
 /// Independent message readers can see an attack even when the party
@@ -126,6 +127,10 @@ impl Round {
             && save.party.characters[party.active].recovery_delay <= 0
     }
 
+    pub(crate) fn first_movement_frame(&self) -> bool {
+        matches!(self.step, Step::Move(n) if self.movement+n == MOVE_TICKS)
+    }
+
     pub(crate) fn walking_allowed(&self) -> bool {
         !self.in_battle || matches!(self.step, Step::Move(_))
     }
@@ -139,27 +144,20 @@ impl Round {
     }
     fn advance(&mut self, delta: f32, delay: u16) {
         self.step = Step::Waiting;
-        if self.movement == 0 && delay == 0 {
-            return;
-        }
-        self.remainder += delta * RECOVERY_PER_SECOND;
-        let ticks = self.remainder as u16;
-        self.remainder -= f32::from(ticks);
-        if ticks == 0 {
-            return;
-        }
         if self.movement > 0 {
+            self.remainder += delta * RECOVERY_PER_SECOND;
+            let ticks = self.remainder as u16;
+            self.remainder -= f32::from(ticks);
             let n = self.movement.min(ticks);
             self.movement -= n;
-            self.step = Step::Move(n);
+            if n > 0 {
+                self.step = Step::Move(n);
+            }
         } else {
-            let n = self.budget.min(ticks).min(delay);
+            // 0x406770 runs to the next event in one call.
+            let n = self.budget.min(delay);
             self.budget -= n;
             self.step = Step::Combat(n);
-            if self.budget == 0 {
-                self.movement = MOVE_TICKS;
-                self.budget = ACTION_TICKS;
-            }
         }
     }
 }
@@ -174,35 +172,50 @@ pub(crate) fn fixed_step(
     enemies: EnemyTurns,
 ) {
     round.step = Step::Waiting;
-    if ui.mode != UiMode::TurnBattle
-        || !round.in_battle
-        || layers.top_modal_id() != Some("turnbattle")
-        || flights.iter().any(Flight::combat)
-    {
+    round.dispatch = None;
+    if ui.mode != UiMode::TurnBattle || !round.in_battle || layers.top_modal_id() != Some("turnbattle") {
+        return;
+    }
+    // A missile from a shorter action must not stall its peers.
+    if round.movement == 0 && enemies.animating(clock.ticks()) {
+        round.step = Step::Enemy;
+        return;
+    }
+    if round.movement > 0 {
+        if !flights.iter().any(Flight::combat) {
+            round.advance(time.delta_secs(), 0);
+        }
         return;
     }
     let delays = save.party.characters.each_ref().map(|c| c.recovery_delay);
     let Some(delay) = party.first_delay(&delays) else {
         return;
     };
-    // MM6.exe 0x404D71 orders both kinds of actor by remaining delay.
-    // On a tie type 4 (party) precedes type 3 (monster). Never tick past
-    // the earliest event, even when a fixed frame spans several initiatives.
-    let mut next = delay.max(0) as u16;
-    if round.movement == 0
-        && next > 0
-        && let Some((ticks, enemy)) = enemies.next(clock.ticks())
-    {
-        if ticks == 0 {
-            round.step = Step::Enemy(enemy);
-            return;
+    if delay <= 0 {
+        return;
+    }
+    let next = enemies.next(clock.ticks()).unwrap_or(u16::MAX);
+    // 0x405F7B finishes all zero-delay entries, including ties on tick 100.
+    // 0x40640F waits for outstanding projectiles before starting movement.
+    if round.budget == 0 && next > 0 {
+        if !flights.iter().any(Flight::combat) {
+            clock.advance_turn();
+            round.begin();
+            round.advance(time.delta_secs(), 0);
         }
-        next = next.min(ticks);
+        return;
     }
-    round.advance(time.delta_secs(), next);
-    if let Step::Move(ticks) | Step::Combat(ticks) = round.step {
-        clock.advance_turn(ticks);
+    // 0x404D71 orders party before monsters on ties. The opening dispatch
+    // (0x406390) starts actions without aging them. Later calls (0x406A13)
+    // also advance the animations on the dispatch frame.
+    if next < delay as u16 && next <= round.budget {
+        round.dispatch = Some(if round.budget == ACTION_TICKS {
+            0.
+        } else {
+            time.delta_secs()
+        });
     }
+    round.advance(time.delta_secs(), next.min(delay as u16));
     if let Step::Combat(ticks) = round.step {
         for c in &mut save.party.characters {
             c.recovery_delay = c.recovery_delay.saturating_sub(ticks as i16).max(0);
@@ -231,9 +244,11 @@ fn movement_and_combat_do_not_spend_each_others_ticks() {
     round.advance(0.1, 2);
     assert_eq!(round.step, Step::Combat(2));
     round.advance(1., 0);
-    assert_eq!(round.step, Step::Waiting);
+    assert_eq!(round.step, Step::Combat(0));
     round.advance(1., 130);
     assert_eq!(round.step, Step::Combat(98));
+    assert_eq!(round.budget, 0);
+    round.begin();
     round.advance(1., 32);
     assert_eq!(round.step, Step::Move(64));
 }

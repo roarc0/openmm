@@ -65,9 +65,8 @@ impl Plugin for ActorCombatPlugin {
                 FixedUpdate,
                 (
                     monster_attack_system.run_if(
-                        turns::simulation.or_else(|round: Option<Res<Round>>| {
-                            round.is_some_and(|r| matches!(r.step, Step::Enemy(_)))
-                        }),
+                        turns::simulation
+                            .or_else(|round: Option<Res<Round>>| round.is_some_and(|r| matches!(r.step, Step::Enemy))),
                     ),
                     dying_to_dead_system.run_if(crate::mm6::game::ui::combat_view),
                 )
@@ -88,6 +87,7 @@ type Attackers<'w, 's> = Query<
         &'static mut AnimationState,
         &'static CombatProfile,
         &'static MonsterAiMode,
+        Option<&'static Origin>,
     ),
     (Without<DyingTimer>, Without<ActorDead>),
 >;
@@ -112,60 +112,56 @@ fn melee_in_range(actor: &Actor, enemy: &CombatProfile, distance: f32) -> Option
 type Candidates<'w, 's> = Query<
     'w,
     's,
+    (Entity, &'static Actor, &'static Transform, &'static MonsterAiMode),
     (
-        Entity,
-        &'static Actor,
-        &'static Transform,
-        &'static CombatProfile,
-        &'static MonsterAiMode,
-        Option<&'static Origin>,
+        With<CombatProfile>,
+        With<AnimationState>,
+        Without<DyingTimer>,
+        Without<ActorDead>,
     ),
-    (With<AnimationState>, Without<DyingTimer>, Without<ActorDead>),
 >;
 
 #[derive(bevy::ecs::system::SystemParam)]
 pub(crate) struct EnemyTurns<'w, 's> {
     candidates: Candidates<'w, 's>,
     player: Query<'w, 's, &'static Transform, With<Player>>,
-    settings: Res<'w, PlayerSettings>,
     config: Res<'w, crate::mm6::system::config::GameConfig>,
 }
 
 impl EnemyTurns<'_, '_> {
     // Use live actors so deaths, control effects and new hostiles take effect
     // immediately. Source slots, unlike query order, survive a map reload.
-    pub(crate) fn next(&self, now: u64) -> Option<(u16, Entity)> {
+    pub(crate) fn animating(&self, now: u64) -> bool {
+        let Ok(player) = self.player.single() else { return false };
+        self.candidates.iter().any(|(_, actor, tf, mode)| {
+            actor.winding.is_some()
+                && *mode == MonsterAiMode::Aggro
+                && can_fight(actor, now)
+                && tf.translation.distance_squared(player.translation) <= self.config.draw_distance.powi(2)
+        })
+    }
+
+    pub(crate) fn next(&self, now: u64) -> Option<u16> {
         let player = self.player.single().ok()?.translation;
         let limit = self.config.draw_distance.powi(2);
         self.candidates
             .iter()
-            .filter_map(|(id, actor, tf, profile, mode, origin)| {
+            .filter_map(|(_, actor, tf, mode)| {
                 if *mode != MonsterAiMode::Aggro
                     || !can_fight(actor, now)
                     || tf.translation.distance_squared(player) > limit
                 {
                     return None;
                 }
-                let remaining = if actor.winding.is_some() {
-                    // In-progress swings own the clock until release.
-                    0.
-                } else {
-                    melee_in_range(
-                        actor,
-                        profile,
-                        actor.party_distance(tf.translation, player, self.settings.eye_height),
-                    )?;
-                    actor
-                        .attack_timer
-                        .max(actor.attack_anim_remaining)
-                        .max(actor.decision_delay)
-                        .max(actor.hit_remaining)
-                };
+                let remaining = actor
+                    .attack_timer
+                    .max(actor.attack_anim_remaining)
+                    .max(actor.decision_delay)
+                    .max(actor.hit_remaining);
                 let ticks = (remaining * openmm_data::save::character::RECOVERY_PER_SECOND).ceil() as u16;
-                Some((ticks, origin.copied(), id))
+                Some(ticks)
             })
             .min()
-            .map(|(ticks, _, id)| (ticks, id))
     }
 }
 
@@ -173,6 +169,7 @@ fn monster_attack_system(
     timing: ActorClock,
     mut incoming: Incoming,
     mut actors: Attackers,
+    mut order: Local<Vec<(Option<Origin>, Entity)>>,
     player: Query<&Transform, With<Player>>,
     settings: Res<PlayerSettings>,
     mut sounds: Option<MessageWriter<PlayOnceSoundEvent>>,
@@ -183,13 +180,20 @@ fn monster_attack_system(
     let player_pos = player_tf.translation;
     let turn_based = match timing.phase() {
         Step::Move(_) => return,
-        Step::Combat(_) | Step::Enemy(_) => true,
+        Step::Combat(_) | Step::Enemy => true,
         Step::Waiting => false,
     };
-    for (id, transform, mut actor, mut anim_state, enemy, mode) in actors.iter_mut() {
-        if let Step::Enemy(selected) = timing.phase()
-            && selected != id
-        {
+    // Source slots are stable across map reloads and ECS archetype changes.
+    order.clear();
+    order.extend(actors.iter().map(|(id, _, _, _, _, _, origin)| (origin.copied(), id)));
+    if turn_based {
+        order.sort_unstable();
+    }
+    for &(_, id) in order.iter() {
+        let Ok((_, transform, mut actor, mut anim_state, enemy, mode, _)) = actors.get_mut(id) else {
+            continue;
+        };
+        if timing.phase() == Step::Enemy && actor.winding.is_none() {
             continue;
         }
         let Some(elapsed) = timing.elapsed(&actor, transform.translation.distance_squared(player_pos)) else {
@@ -198,11 +202,15 @@ fn monster_attack_system(
         let dt = elapsed.seconds;
         if actor.hit_remaining > 0. {
             actor.hit_remaining = (actor.hit_remaining - dt).max(0.);
-            actor.attack_timer = (actor.attack_timer - dt).max(0.);
+            if !turn_based {
+                actor.attack_timer = (actor.attack_timer - dt).max(0.);
+            }
             if actor.hit_remaining == 0. {
                 *anim_state = AnimationState::Idle;
             }
-            continue;
+            if !turn_based || actor.hit_remaining > 0. {
+                continue;
+            }
         }
         if !can_fight(&actor, timing.ticks()) {
             if actor.winding.is_some() {
@@ -223,11 +231,11 @@ fn monster_attack_system(
 
         // A windup plays in wall time. Only the shared initiative clock
         // spends recovery, including on the frame that releases a blow.
-        if !matches!(timing.phase(), Step::Enemy(_)) {
+        if !matches!(timing.phase(), Step::Enemy) {
             actor.attack_timer = (actor.attack_timer - dt).max(0.);
             actor.decision_delay = (actor.decision_delay - dt).max(0.);
         }
-        if matches!(timing.phase(), Step::Combat(_)) {
+        if matches!(timing.phase(), Step::Combat(_)) && timing.dispatch().is_none() {
             continue;
         }
         if actor.attack_anim_remaining <= 0.
@@ -247,33 +255,41 @@ fn monster_attack_system(
             continue;
         }
         let distance = actor.party_distance(transform.translation, player_pos, settings.eye_height);
+        let slow = actor.effects.slowed(timing.ticks());
+        let recovery = openmm_data::assets::monsters::behavior::recovery(enemy.0.recovery, turn_based, slow);
+        if turn_based {
+            // 0x407192 and 0x406940 also assign recovery to standing actors
+            // that cannot make a valid attack at their current distance.
+            actor.attack_timer = recovery.max(1. / openmm_data::save::character::RECOVERY_PER_SECOND);
+        }
         let Some(melee) = melee_in_range(&actor, enemy, distance) else {
             continue;
         };
         let Some(choice) = incoming.begin(enemy, &mut actor, transform.translation, player_pos, melee) else {
-            actor.decision_delay = 0.25;
+            if !turn_based {
+                actor.decision_delay = 0.25;
+            }
             continue;
-        };
-        let slow = actor.effects.slowed(timing.ticks());
-        actor.attack_timer = if !turn_based && !slow {
-            actor.recovery_secs
-        } else {
-            openmm_data::assets::monsters::behavior::recovery(enemy.0.recovery, turn_based, slow)
         };
         *anim_state = AnimationState::Attacking;
         let windup = enemy.0.windup(choice);
         actor.winding = Some(choice);
         actor.attack_anim_remaining = if windup > 0. { windup } else { ATTACK_ANIM_SECS };
-        if turn_based {
-            actor.attack_timer = actor
-                .attack_timer
-                .max(1. / openmm_data::save::character::RECOVERY_PER_SECOND);
-        } else {
+        if !turn_based {
+            actor.attack_timer = if slow { recovery } else { actor.recovery_secs };
             actor.attack_timer = enemy
                 .0
                 .realtime_delay(choice, actor.attack_timer, actor.attack_anim_remaining);
         }
 
+        if let Some(frame) = timing.dispatch() {
+            actor.attack_anim_remaining = (actor.attack_anim_remaining - frame).max(0.);
+            if actor.attack_anim_remaining == 0. {
+                actor.winding = None;
+                *anim_state = AnimationState::Idle;
+                incoming.release(enemy, &actor, transform.translation, player_pos, choice);
+            }
+        }
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];
         if attack_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {

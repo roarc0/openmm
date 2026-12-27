@@ -417,7 +417,11 @@ pub(crate) fn handle(
         }
         let saved = &mut save.party.characters[caster];
         saved.sp = i32::from(party.members[caster].sp);
-        saved.recovery_delay = cast.recovery;
+        saved.recovery_delay = if mode == crate::mm6::game::ui::UiMode::TurnBattle {
+            cast.recovery.max(30)
+        } else {
+            cast.recovery
+        };
         if !close.is_empty() {
             actions.write(ScreenActions { actions: close });
         }

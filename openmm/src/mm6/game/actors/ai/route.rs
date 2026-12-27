@@ -77,6 +77,30 @@ impl Route {
         self.heading_remaining -= dt;
         (pos + self.heading * delta.xz().length()).with_y(goal.y)
     }
+    pub(super) fn continuing_turn(&self) -> bool {
+        self.heading_remaining > 0.
+    }
+
+    // 0x407626 chooses 32-tick pursuit actions. Near archers aim
+    // around the party by 16 angular units, alternating by slot (0x402827).
+    pub(super) fn turn_goal(&mut self, pos: Vec3, goal: Vec3, orbit: bool, odd: bool, seconds: f32) -> Vec3 {
+        if self.heading_remaining <= 0. {
+            let radial = (pos - goal).with_y(0.);
+            let delta = if orbit {
+                let angle = std::f32::consts::TAU * 16. / 2048.;
+                Quat::from_rotation_y(if odd { -angle } else { angle }) * radial - radial
+            } else {
+                -radial
+            };
+            self.heading = delta.normalize_or_zero();
+            // Initial assignment does not age the action. 0x40738A
+            // renews it only once elapsed ticks exceed the duration.
+            self.heading_remaining = 32. / 128. + seconds;
+        }
+        self.heading_remaining -= seconds;
+        (pos + self.heading * (goal - pos).xz().length()).with_y(goal.y)
+    }
+
     pub(super) fn waypoint(&mut self, pos: Vec3, target: Vec3) -> Vec3 {
         while self.steps.last().is_some_and(|p| (*p - pos).xz().length_squared() < 1.) {
             self.steps.pop();
@@ -91,9 +115,10 @@ impl Navigation<'_> {
         actor: &mut Actor,
         pos: &mut Vec3,
         target: Vec3,
-        dt: f32,
+        travel: super::steering::Travel,
         searches: &mut usize,
     ) -> bool {
+        let dt = travel.seconds;
         actor.route.retry -= dt;
         if !actor.route.steps.is_empty() {
             actor.route.shortcut_delay -= dt;
@@ -109,7 +134,7 @@ impl Navigation<'_> {
             }
         }
         // Keep cheap local steering for open ground and simple wall slides.
-        let moved = self.advance(actor, pos, target, dt);
+        let moved = self.advance(actor, pos, target, travel, true);
         let different_floor = self.indoor_floors(actor).is_some() && (pos.y - target.y).abs() > ACTOR_MAX_CLIMB;
         if !moved || actor.cached_steer_offset.is_some() || (different_floor && actor.route.steps.is_empty()) {
             actor.route.steps.clear();

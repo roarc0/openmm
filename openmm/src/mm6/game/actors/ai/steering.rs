@@ -11,6 +11,11 @@ use crate::mm6::game::{
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
 
+pub(super) struct Travel {
+    pub seconds: f32,
+    pub turn: Option<(u16, bool)>,
+}
+
 #[derive(SystemParam)]
 pub(in crate::mm6::game::actors) struct Navigation<'w> {
     buildings: Option<Res<'w, BuildingColliders>>,
@@ -53,8 +58,40 @@ impl Navigation<'_> {
         }
     }
 
-    pub(super) fn advance(&self, actor: &mut Actor, pos: &mut Vec3, target: Vec3, dt: f32) -> bool {
-        let mut budget = actor.move_speed * dt;
+    pub(super) fn advance(
+        &self,
+        actor: &mut Actor,
+        pos: &mut Vec3,
+        target: Vec3,
+        travel: Travel,
+        running: bool,
+    ) -> bool {
+        let mut budget = actor.move_speed * travel.seconds;
+        if let Some((ticks, slow)) = travel.turn {
+            let goal = actor.route.waypoint(*pos, target);
+            let d = goal - *pos;
+            let [x, y, z] = openmm_data::assets::monsters::behavior::turn_stride(
+                actor.move_speed as u16,
+                slow,
+                running,
+                ticks,
+                [d.x, -d.z, if actor.can_fly { d.y } else { 0. }],
+            );
+            let stride = Vec3::new(x as f32, z as f32, -(y as f32)).clamp_length_max(d.length());
+            budget = stride.length();
+            // Preserve integer endpoints on clear ground. Use the same
+            // collision probes and detours as real time for blocked paths.
+            if budget <= actor.collision_radius && budget > 0. {
+                let dest = *pos + stride;
+                let next = self.probe(actor, *pos, dest);
+                if next.xz() == dest.xz() {
+                    actor.cached_steer_offset = None;
+                    actor.facing_yaw = d.x.atan2(d.z);
+                    *pos = next;
+                    return true;
+                }
+            }
+        }
         let start = *pos;
         // Collision resolves penetration near the end of each step. A long
         // turn or a throttled actor must never jump across the whole wall.

@@ -69,9 +69,10 @@ ROUTES = {
     "combat": [
         "goblinwatch_ambush_survives_combat_and_checkpoint",
         "turn_encounter_stops_for_input_and_resumes_after_pass",
-        "enemy_initiative_preempts_a_later_portrait_and_resolves_one_attack_at_a_time",
+        "tied_enemies_start_together_and_release_on_their_own_animation_ticks",
+        "final_tick_party_tie_precedes_enemy_and_clock_rollover",
         "pursuit_spends_movement_and_death_finishes_while_choosing",
-        "turn_missile_holds_initiative_through_windup_menu_and_flight",
+        "turn_archer_circles_and_advances_initiative_during_flight",
         "turn_click_targets_hostiles_only_on_a_ready_turn",
         "turn_view_plays_attacks_and_holds_the_last_corpse_frame",
         "turn_indicators_use_passive_timed_sprites_at_the_native_bounds",

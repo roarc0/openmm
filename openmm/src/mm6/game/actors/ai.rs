@@ -95,6 +95,7 @@ pub(super) fn monster_ai_system(
     let mut steer_count: u32 = 0;
 
     let turn_movement = matches!(timing.phase(), Step::Move(_));
+    let first_move = timing.first_movement_frame();
     let mut searches = route::SEARCHES_PER_TICK;
     let pack = if !turn_movement && navigation.outdoors() {
         contact::Pack::nearby(&query, player_pos)
@@ -102,6 +103,9 @@ pub(super) fn monster_ai_system(
         contact::Pack::default()
     };
     for (id, mut transform, mut actor, mut anim_state, mut ai_mode) in query.iter_mut() {
+        if first_move {
+            actor.route.reset_heading();
+        }
         if actor.hp <= 0 {
             continue;
         }
@@ -120,7 +124,15 @@ pub(super) fn monster_ai_system(
             continue;
         }
         let my_pos = transform.translation;
-        let dt = elapsed.seconds * if actor.effects.slowed(timing.ticks()) { 0.5 } else { 1. };
+        let slow = actor.effects.slowed(timing.ticks());
+        let dt = elapsed.seconds * if slow { 0.5 } else { 1. };
+        let travel = steering::Travel {
+            seconds: dt,
+            turn: match timing.phase() {
+                Step::Move(ticks) => Some((ticks, slow)),
+                _ => None,
+            },
+        };
 
         let proximity = actor.proximity_distance(my_pos, player_pos, settings.eye_height);
         let distance = if turn_movement {
@@ -221,11 +233,23 @@ pub(super) fn monster_ai_system(
         }
         // ── Aggro: chase the player with obstacle steering ───────────────────
         if *ai_mode == MonsterAiMode::Aggro {
-            let hold = if actor.missile_user { MISSILE_HOLD } else { MELEE };
-            if distance < hold && elapsed.check_sight {
+            let hold = if actor.missile_user && !turn_movement {
+                MISSILE_HOLD
+            } else {
+                MELEE
+            };
+            // 0x4072E7 checks center distance during a pursuit. The
+            // initial decision at 0x407503 uses approximate edge distance.
+            let in_reach = if turn_movement && actor.route.continuing_turn() {
+                let delta = actor.integer_delta(my_pos, player_pos, settings.eye_height);
+                (openmm_data::assets::monsters::combat::combat_distance(delta, 0) as f32) < MELEE
+            } else {
+                distance < hold
+            };
+            if in_reach && elapsed.check_sight {
                 actor.sight_blocked = cover.blocked(my_pos, player_pos);
             }
-            if distance < hold && !actor.sight_blocked {
+            if in_reach && !actor.sight_blocked {
                 actor.route.clear();
                 let facing = player_pos - my_pos;
                 actor.facing_yaw = facing.x.atan2(facing.z);
@@ -240,12 +264,15 @@ pub(super) fn monster_ai_system(
                 }
                 // Route to the party's floor, not the camera's elevation.
                 let goal = player_pos.with_y(player_pos.y - settings.eye_height + actor.sprite_half_height);
-                let goal = if !turn_movement
-                    && !actor.missile_user
-                    && !actor.sight_blocked
-                    && navigation.outdoors()
-                    && distance < PURSUIT
-                {
+                let goal = if turn_movement {
+                    let orbit = actor.missile_user && distance < MISSILE_HOLD;
+                    let odd = if actor.ddm_id >= 0 {
+                        actor.ddm_id % 2 != 0
+                    } else {
+                        id.index().index() % 2 != 0
+                    };
+                    actor.route.turn_goal(my_pos, goal, orbit, odd, elapsed.seconds)
+                } else if !actor.missile_user && !actor.sight_blocked && navigation.outdoors() && distance < PURSUIT {
                     let mut roll = || {
                         random
                             .get_or_insert_with(crate::mm6::game::player::party::creation::SplitMix64::seeded)
@@ -264,7 +291,7 @@ pub(super) fn monster_ai_system(
                     actor.route.reset_heading();
                     goal
                 };
-                if !navigation.pursue(&mut actor, &mut transform.translation, goal, dt, &mut searches) {
+                if !navigation.pursue(&mut actor, &mut transform.translation, goal, travel, &mut searches) {
                     *anim_state = AnimationState::Idle;
                 }
             }
@@ -301,7 +328,7 @@ pub(super) fn monster_ai_system(
                     steer_count += 1;
                 }
                 let target = actor.wander_target;
-                if !navigation.advance(&mut actor, &mut transform.translation, target, dt) {
+                if !navigation.advance(&mut actor, &mut transform.translation, target, travel, afraid) {
                     *anim_state = AnimationState::Idle;
                     actor.wander_timer = 0.0;
                 }

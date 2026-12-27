@@ -218,3 +218,84 @@ fn mage_cast_includes_action_length_in_realtime_recovery() {
         assert_eq!(profile.realtime_delay(choice, base, action) * 128., 213.);
     }
 }
+
+const ANGLE_UNIT: f64 = std::f64::consts::TAU / 2048.;
+
+// 0x445080 narrows the tangent search six times, then scans the
+// interior of the remaining interval. Even a 45-degree angle returns 255.
+fn turn_angle(x: i32, y: i32) -> usize {
+    static TANGENT: std::sync::LazyLock<[i64; 512]> =
+        std::sync::LazyLock::new(|| std::array::from_fn(|i| ((i as f64 * ANGLE_UNIT).tan() * 65536.).round() as i64));
+    let dx = i64::from(x).abs();
+    let dy = i64::from(y).abs();
+    if dx <= dy >> 15 {
+        return if y > 0 { 512 } else { 1536 };
+    }
+    if y == 0 {
+        return if x > 0 { 0 } else { 1024 };
+    }
+    let slope = (dy << 16) / dx;
+    let (mut low, mut high) = (0, 512);
+    for _ in 0..6 {
+        let mid = (low + high) / 2;
+        if slope > TANGENT[mid] {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    let angle = (low + 1..high - 1).find(|&i| slope < TANGENT[i]).unwrap_or(high - 1);
+    match (x > 0, y > 0) {
+        (true, true) => angle,
+        (true, false) => 2048 - angle,
+        (false, true) => 1024 - angle,
+        (false, false) => 1024 + angle,
+    }
+}
+
+/// Unobstructed displacement in native XYZ, before map collision. Indoor
+/// 0x4608F9/0x460C87 and outdoor 0x4616DB/0x461AF8 use the same arithmetic.
+pub fn turn_stride(speed: u16, slow: bool, running: bool, ticks: u16, direction: [f32; 3]) -> [i32; 3] {
+    let speed = if slow { speed / 2 } else { speed };
+    // Keep the single-precision multiplier but truncate the extended product.
+    let speed = (f64::from(speed) * if running { 2. } else { 1. } * f64::from(f32::from_bits(0x3fd55555))) as i32;
+    let [x, y, z] = direction.map(f64::from);
+    if x == 0. && y == 0. && z == 0. {
+        return [0; 3];
+    }
+    let yaw = turn_angle(x.round() as i32, y.round() as i32) as f64 * ANGLE_UNIT;
+    let pitch = turn_angle(x.hypot(y) as i32, z.round() as i32) as f64 * ANGLE_UNIT;
+    let velocity = [yaw.cos(), yaw.sin(), pitch.sin()]
+        .map(|component| (speed.min(1000) * (component * 65536.).round() as i32) >> 16);
+    let length = super::combat::combat_distance(velocity.map(i32::unsigned_abs), 0) as i32 | 1;
+    let reciprocal = 65536 / length;
+    let step = (length * i32::from(ticks)) >> 7;
+    velocity.map(|v| ((i64::from(v * reciprocal) * i64::from(step)) >> 16) as i32)
+}
+
+#[test]
+fn native_four_tick_pursuit_distances() {
+    for (x, y, yaw) in [
+        (1, 1, 255),
+        (3, 2, 191),
+        (4, 1, 79),
+        (7, 3, 132),
+        (100, 1, 4),
+        (1, 100, 509),
+        (30, 17, 169),
+        (5, -1, 1983),
+        (-7, 1, 977),
+    ] {
+        assert_eq!(turn_angle(x, y), yaw);
+    }
+    let stride = |speed, slow, x, y| turn_stride(speed, slow, true, 4, [x, y, 0.]);
+    assert_eq!(stride(150, false, 1., 0.), [14, 0, 0]);
+    assert_eq!(stride(150, false, -1., 0.), [-15, 0, 0]);
+    assert_eq!(stride(150, false, 1., 1.), [10, 10, 0]);
+    assert_eq!(stride(150, false, 3., 2.), [12, 8, 0]);
+    assert_eq!(stride(150, false, 5., -1.), [14, -3, 0]);
+    assert_eq!(stride(150, false, -7., 1.), [-15, 2, 0]);
+    assert_eq!(stride(151, true, 1., 0.), [6, 0, 0]);
+    assert_eq!(stride(400, false, 1., 0.), [30, 0, 0]);
+    assert_eq!(stride(100, false, 1., 0.), [9, 0, 0]);
+}

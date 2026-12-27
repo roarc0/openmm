@@ -158,7 +158,11 @@ pub(super) fn attack(
         return;
     };
     let recovery = attacker.attack_recovery(delay, minutes);
-    save.party.characters[i].recovery_delay = if fire { recovery } else { recovery.max(30) };
+    save.party.characters[i].recovery_delay = if fire && ui.mode != UiMode::TurnBattle {
+        recovery
+    } else {
+        recovery.max(30)
+    };
     if let Some(output) = swings.as_mut() {
         output.write(PlayUiSoundEvent {
             sound_id: attacker.weapon_sound(db, fire),

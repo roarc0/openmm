@@ -871,7 +871,7 @@ pub(super) fn enter_turns(w: &mut World, delay: i16) {
 
 #[test]
 #[ignore = "uses installed MM6 actor and character profiles"]
-fn enemy_initiative_preempts_a_later_portrait_and_resolves_one_attack_at_a_time() {
+fn tied_enemies_start_together_and_release_on_their_own_animation_ticks() {
     use crate::mm6::game::save::actors::Origin;
     let mut w = setup();
     let later = add(&mut w, "Goblin", 160.);
@@ -882,29 +882,39 @@ fn enemy_initiative_preempts_a_later_portrait_and_resolves_one_attack_at_a_time(
     for id in [later, first] {
         w.get_mut::<Actor>(id).unwrap().attack_timer = 1. / 128.;
     }
-    let delay = |w: &World| w.resource::<ActiveSave>().party.characters[0].recovery_delay;
-    w.run_schedule(FixedUpdate);
-    assert_eq!(delay(&w), 1, "stop at the first monster's initiative");
-    w.run_schedule(FixedUpdate);
-    assert!(w.get::<Actor>(first).unwrap().winding.is_some());
-    assert!(w.get::<Actor>(later).unwrap().winding.is_none());
-    assert_eq!(*w.get::<AnimationState>(first).unwrap(), AnimationState::Attacking);
-    let mut second_started = false;
-    for _ in 0..160 {
-        if w.get::<Actor>(later).unwrap().winding.is_some() {
-            assert!(w.get::<Actor>(first).unwrap().winding.is_none());
-            second_started = true;
-        }
-        if delay(&w) == 0 {
-            break;
-        }
-        w.run_schedule(FixedUpdate);
-    }
-    assert!(second_started);
-    assert!(w.resource::<Round>().awaiting_input(w.resource(), w.resource()));
+    w.get_mut::<damage::CombatProfile>(first).unwrap().0.animation_ticks = [8; 4];
+    w.get_mut::<damage::CombatProfile>(later).unwrap().0.animation_ticks = [12; 4];
+    let now = w.resource::<GameTime>().ticks();
+    w.get_mut::<Actor>(later)
+        .unwrap()
+        .effects
+        .control(81, 1, 1, now, Default::default(), || 0);
     for id in [first, later] {
+        w.get_mut::<damage::CombatProfile>(id).unwrap().0.recovery = 90;
+    }
+    let delay = |w: &World| w.resource::<ActiveSave>().party.characters[0].recovery_delay;
+    for frame in 0..=3 {
+        w.run_schedule(FixedUpdate);
+        assert_eq!(delay(&w), 1);
+        for (id, duration) in [(first, 8), (later, 12)] {
+            let actor = w.get::<Actor>(id).unwrap();
+            assert_eq!(actor.winding.is_some(), frame * 4 < duration);
+            assert_eq!(
+                *w.get::<AnimationState>(id).unwrap() == AnimationState::Attacking,
+                frame * 4 < duration
+            );
+            assert_eq!(
+                actor.attack_anim_remaining,
+                (duration - frame * 4).max(0i32) as f32 / 128.
+            );
+        }
+    }
+    w.run_schedule(FixedUpdate);
+    assert!(w.resource::<Round>().awaiting_input(w.resource(), w.resource()));
+    for (id, recovery) in [(first, 90.), (later, 180.)] {
         let actor = w.get::<Actor>(id).unwrap();
-        assert!(actor.winding.is_none() && actor.attack_timer > 0.);
+        assert!(actor.winding.is_none());
+        assert_eq!(actor.attack_timer * 128., recovery - 1.);
     }
 }
 
@@ -914,11 +924,15 @@ fn pursuit_spends_movement_and_death_finishes_while_choosing() {
     let mut w = setup();
     let start = w.resource::<GameTime>().ticks();
     let walker = add(&mut w, "Goblin", 1400.);
+    w.get_mut::<Actor>(walker).unwrap().move_speed = 150.;
     let slain = add(&mut w, "Goblin", 800.);
     enter_turns(&mut w, 2);
+    for id in [walker, slain] {
+        w.get_mut::<Actor>(id).unwrap().attack_timer = 110. / 128.;
+    }
     let x = |w: &World| w.get::<Transform>(walker).unwrap().translation.x;
     let after_move = x(&w);
-    assert!(after_move < 1400.);
+    assert_eq!(after_move, 1400. - 16. * 15.);
     w.run_schedule(FixedUpdate);
     assert!(w.resource::<Round>().awaiting_input(w.resource(), w.resource()));
     w.write_message(KillActorEvent(slain));
@@ -930,17 +944,16 @@ fn pursuit_spends_movement_and_death_finishes_while_choosing() {
     assert_eq!(*w.get::<AnimationState>(slain).unwrap(), AnimationState::Dead);
     assert!(w.get::<combat::ActorDead>(slain).is_some());
     assert_eq!(x(&w), after_move);
-    assert_eq!(w.resource::<GameTime>().ticks() - start, 64 + 2);
+    assert_eq!(w.resource::<GameTime>().ticks() - start, 0);
     for _ in 0..4 {
         w.write_message(turns::Command::Pass);
         w.run_schedule(Update);
     }
-    for _ in 0..25 {
-        w.run_schedule(FixedUpdate);
-        assert_eq!(x(&w), after_move);
-    }
     w.run_schedule(FixedUpdate);
-    assert!(x(&w) < after_move);
+    assert_eq!(x(&w), after_move);
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.resource::<GameTime>().ticks() - start, 426);
+    assert_eq!(x(&w), after_move - 15.);
 }
 
 #[test]
@@ -959,6 +972,7 @@ fn turn_click_targets_hostiles_only_on_a_ready_turn() {
     ));
     w.spawn((PlayerCamera, Camera::default(), GlobalTransform::IDENTITY));
     enter_turns(&mut w, 2);
+    w.get_mut::<Actor>(enemy).unwrap().attack_timer = 3. / 128.;
     let click = |w: &mut World| {
         let mut mouse = w.resource_mut::<ButtonInput<MouseButton>>();
         mouse.reset_all();
@@ -976,4 +990,31 @@ fn turn_click_targets_hostiles_only_on_a_ready_turn() {
     w.get_mut::<Actor>(enemy).unwrap().hostile = true;
     click(&mut w);
     assert!(delay(&w) > 0);
+}
+
+#[test]
+#[ignore = "uses installed MM6 turn and attack profiles"]
+fn final_tick_party_tie_precedes_enemy_and_clock_rollover() {
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 400.);
+    w.get_mut::<Actor>(id).unwrap().move_speed = 150.;
+    let start = w.resource::<GameTime>().ticks();
+    enter_turns(&mut w, 100);
+    assert_eq!(w.get::<Transform>(id).unwrap().translation.x, 295.);
+    w.get_mut::<Actor>(id).unwrap().attack_timer = 100. / 128.;
+    w.get_mut::<damage::CombatProfile>(id).unwrap().0.animation_ticks = [8; 4];
+    w.run_schedule(FixedUpdate);
+    for _ in 0..4 {
+        assert!(w.resource::<Round>().awaiting_input(w.resource(), w.resource()));
+        assert!(w.get::<Actor>(id).unwrap().winding.is_none());
+        w.write_message(turns::Command::Pass);
+        w.run_schedule(Update);
+        w.run_schedule(FixedUpdate);
+    }
+    assert_eq!(w.get::<Actor>(id).unwrap().attack_anim_remaining, 4. / 128.);
+    w.run_schedule(FixedUpdate);
+    assert!(w.get::<Actor>(id).unwrap().winding.is_none());
+    assert_eq!(w.resource::<GameTime>().ticks(), start);
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.resource::<GameTime>().ticks(), start + 426);
 }

@@ -1109,7 +1109,7 @@ fn ice_blast_splits_on_contact_and_only_shards_deal_damage() {
 
 #[test]
 #[ignore = "uses installed MM6 archer attacks and missile speeds"]
-fn turn_missile_holds_initiative_through_windup_menu_and_flight() {
+fn turn_archer_circles_and_advances_initiative_during_flight() {
     use super::encounter_tests::{add, enter_turns, setup};
     use crate::mm6::{game::save::ActiveSave, screens::runtime::ScreenLayers};
     use bevy::ecs::system::RunSystemOnce;
@@ -1117,6 +1117,8 @@ fn turn_missile_holds_initiative_through_windup_menu_and_flight() {
     w.init_resource::<Messages<Arrival>>();
     let archer = add(&mut w, "Archer", 800.);
     enter_turns(&mut w, 2);
+    let pos = w.get::<Transform>(archer).unwrap().translation;
+    assert!(pos.z.abs() > 1., "near archers circle the party");
     w.get_mut::<Actor>(archer).unwrap().attack_timer = 0.;
     let delay = |w: &World| w.resource::<ActiveSave>().party.characters[0].recovery_delay;
     w.run_schedule(FixedUpdate);
@@ -1142,7 +1144,7 @@ fn turn_missile_holds_initiative_through_windup_menu_and_flight() {
     assert_eq!(w.query::<&Flight>().iter(&w).count(), 1);
     for _ in 0..100 {
         w.run_schedule(FixedUpdate);
-        assert_eq!(delay(&w), 2);
+        assert_eq!(delay(&w), 0);
         w.run_system_once(advance).unwrap();
         if w.query::<&Flight>().iter(&w).next().is_none() {
             break;

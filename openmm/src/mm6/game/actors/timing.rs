@@ -31,12 +31,18 @@ impl ActorClock<'_> {
     pub fn phase(&self) -> Step {
         self.round.as_deref().map_or(Step::Waiting, |r| r.step)
     }
+    pub fn first_movement_frame(&self) -> bool {
+        self.round.as_ref().is_some_and(|r| r.first_movement_frame())
+    }
+    pub fn dispatch(&self) -> Option<f32> {
+        self.round.as_ref()?.dispatch
+    }
     pub fn elapsed(&self, actor: &Actor, distance_sq: f32) -> Option<Elapsed> {
         let limit = self.config.draw_distance.powi(2);
         if distance_sq > limit {
             return None;
         }
-        if matches!(self.phase(), Step::Enemy(_)) {
+        if matches!(self.phase(), Step::Enemy) {
             return Some(Elapsed {
                 seconds: self.time.delta_secs(),
                 check_sight: true,

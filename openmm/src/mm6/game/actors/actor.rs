@@ -143,7 +143,7 @@ impl Actor {
         ) as f32
     }
 
-    fn integer_delta(&self, pos: Vec3, player: Vec3, eye: f32) -> [u32; 3] {
+    pub(super) fn integer_delta(&self, pos: Vec3, player: Vec3, eye: f32) -> [u32; 3] {
         let actor_feet = (pos - Vec3::Y * self.sprite_half_height).as_ivec3();
         let party_feet = (player - Vec3::Y * eye).as_ivec3();
         (actor_feet - party_feet).abs().as_uvec3().to_array()
