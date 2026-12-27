@@ -171,8 +171,10 @@ fn sun_illuminance(cfg: &GameConfig, lux: f32) -> f32 {
 /// `SpriteTintBuffers` already has the correct values before any sprite spawn
 /// reads them — otherwise sprites spawn with `Vec4::ONE` and visibly pop to
 /// the real tint on the first render of `GameState::Game`).
-pub fn compute_sprite_tints(tod: f32, is_indoor: bool) -> (Vec4, Vec4, [f32; 3]) {
-    let tint = if is_indoor {
+pub fn compute_sprite_tints(tod: f32, is_indoor: bool, enhanced: bool) -> (Vec4, Vec4, [f32; 3]) {
+    let tint = if is_indoor && enhanced {
+        Color::srgb(0.55, 0.50, 0.43)
+    } else if is_indoor {
         Color::srgb(0.35, 0.30, 0.22)
     } else {
         sprite_tint_from_time(tod)
@@ -246,7 +248,7 @@ fn animate_day_cycle(
     let (cloud, _) = cfg.weather_cover(game_time.total_minutes());
     if lighting_state.last_lighting_time != Some(tod) || cfg.is_changed() || lighting_state.cloud != cloud {
         lighting_state.cloud = cloud;
-        let (regular, selflit, _) = compute_sprite_tints(tod, is_indoor);
+        let (regular, selflit, _) = compute_sprite_tints(tod, is_indoor, cfg.lighting == "enhanced");
         tint_buffers.set_if_neq(SpriteTintBuffers {
             regular,
             selflit,
@@ -344,7 +346,9 @@ fn update_sun_and_ambient(
     }
 
     if is_indoor {
-        let ambient_brightness = indoor_sector_ambient_brightness(indoor, player_query, lighting_state);
+        let base = indoor_sector_ambient_brightness(indoor, player_query, lighting_state);
+        // Lift indirect lighting while retaining sector contrast and local lights.
+        let ambient_brightness = if cfg.lighting == "enhanced" { base * 2.5 } else { base };
         for mut ambient in ambient_query.iter_mut() {
             let color = Color::srgb(0.85, 0.80, 0.70);
             if ambient.color != color || ambient.brightness != ambient_brightness {
@@ -448,6 +452,17 @@ struct LightingState {
 mod tests {
     use super::*;
 
+    #[test]
+    fn enhanced_dungeons_lift_actors_without_changing_daylight() {
+        let classic = compute_sprite_tints(0.5, true, false);
+        let modern = compute_sprite_tints(0.5, true, true);
+        assert_eq!(classic.2, [0.35, 0.30, 0.22]);
+        assert!(modern.0.truncate().cmpgt(classic.0.truncate()).all());
+        assert_eq!(
+            compute_sprite_tints(0.5, false, true),
+            compute_sprite_tints(0.5, false, false)
+        );
+    }
     #[test]
     fn player_view_owns_the_ambient_light() {
         let mut world = World::new();

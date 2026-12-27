@@ -131,6 +131,34 @@ fn old_blv_damage_cannot_transfer_to_a_fixed_actor() {
 }
 
 #[test]
+#[ignore = "installed MM6 campaign template"]
+fn imported_dungeon_uses_native_day_until_refilled() {
+    let mut save = ActiveSave::from_file(super::super::slots::new_game_template()).unwrap();
+    let map = MapName::Indoor("d01".into());
+    let mut header = [0; 8];
+    header[4..].copy_from_slice(&12u32.to_le_bytes());
+    save.session = Default::default();
+    let refill = save.session.refills.entry(map.filename()).or_default();
+    refill.import_day(&header);
+    assert!(!save.enter_encounter_map(&map, 17 * 1440, 7, true));
+    assert!(!save.enter_encounter_map(&map, 18 * 1440, 7, false));
+    assert!(!save.rebuilt_indoor(&map));
+    assert!(save.enter_encounter_map(&map, 18 * 1440, 7, true));
+    let seed = save.spawn_seed(&map);
+    save.session = ron::from_str(&ron::to_string(&save.session).unwrap()).unwrap();
+    save.session
+        .refills
+        .get_mut(&map.filename())
+        .unwrap()
+        .import_day(&header);
+    assert!(save.rebuilt_indoor(&map));
+    assert!(!save.enter_encounter_map(&map, 19 * 1440, 7, true));
+    assert_eq!(seed, save.spawn_seed(&map));
+    assert!(save.enter_encounter_map(&map, 25 * 1440, 7, true));
+    assert_ne!(seed, save.spawn_seed(&map));
+}
+
+#[test]
 #[ignore = "uses the installed campaign and map table"]
 fn encounter_refills_use_elapsed_days_and_preserve_quest_slots() {
     let assets = crate::mm6::assets::GameAssets::new(openmm_data::get_data_path().into()).unwrap();
