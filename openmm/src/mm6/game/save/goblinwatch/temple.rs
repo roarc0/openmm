@@ -86,3 +86,44 @@ pub(super) fn round_trip(w: &mut World, encounter: impl FnOnce(&mut World, &mut 
     inside::record(w, exit, Vec3::Z);
     local(w, hit);
 }
+
+#[test]
+#[ignore = "uses the installed Abandoned Temple cave geometry"]
+fn temple_shortcut_cannot_walk_out_of_the_dungeon() {
+    use crate::mm6::game::{
+        map::collision::{BuildingColliders, MAX_STEP_UP},
+        player::Player,
+    };
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    let mut w = start(save, assets);
+    local(&mut w, 102);
+    cross(&mut w, "d02.blv");
+    inside::prepare(&mut w);
+
+    // Reproduce a diagonal shortcut into the inside of the bend on the way
+    // out of the nest. The caverns end here, with no lower floor to land on.
+    let height = w.resource::<PlayerSettings>().eye_height;
+    let eye = Vec3::new(-22605.783, -2201. + height, 9753.125);
+    let goal = Vec3::new(-22000., eye.y, 8100.);
+    let player = w.spawn((Player, Transform::from_translation(eye))).id();
+    let mut walker = Walker::attach(&mut w, player);
+    for _ in 0..300 {
+        let mut transform = w.get_mut::<Transform>(player).unwrap();
+        let delta = goal - transform.translation;
+        transform.look_to(Vec3::new(delta.x, 0., delta.z), Vec3::Y);
+        w.resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs_f64(1. / 60.));
+        walker.advance(&mut w);
+        let at = w.get::<Transform>(player).unwrap().translation;
+        assert!(
+            w.resource::<BuildingColliders>()
+                .floor_height_at(at.x, at.z, at.y - height, MAX_STEP_UP)
+                .is_some(),
+            "walked beyond the last D02 floor at {at:?}"
+        );
+    }
+    let stopped = walker.finish(&mut w);
+    assert!(stopped.xz().distance(eye.xz()) > 100., "party didn't move");
+}

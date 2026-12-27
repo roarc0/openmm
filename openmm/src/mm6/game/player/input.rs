@@ -412,8 +412,19 @@ pub(super) fn player_movement(
                 );
                 let resolved =
                     push_out_of_obstacles(resolved, settings.collision_radius, settings.eye_height, &obstacles);
-                transform.translation.x = resolved.x;
-                transform.translation.z = resolved.z;
+                // MM6.exe 0x4647EE..0x464830 rejects a missing indoor floor
+                // before committing the new party position. Probe after wall
+                // and actor pushes. A lower landing still permits a real fall.
+                let outside = map.indoor_world.is_some()
+                    && on_bsp_floor
+                    && map.colliders.as_ref().is_some_and(|c| {
+                        c.floor_height_at(resolved.x, resolved.z, from.y - settings.eye_height, MAX_STEP_UP)
+                            .is_none()
+                    });
+                if !outside {
+                    transform.translation.x = resolved.x;
+                    transform.translation.z = resolved.z;
+                }
             }
         }
 
