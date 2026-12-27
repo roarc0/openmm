@@ -163,7 +163,13 @@ Run campaign_object_bursts_use_evt_speeds_and_drop_cd2_items. The 45 commands in
 
 ## C15
 
-**Goblinwatch · executable inspection and installed campaign regression.** Run `cargo test --workspace --lib goblinwatch -- --include-ignored`. It starts a fresh party and dispatches OUTE3 101, Town Hall entry via OUTE3 28, Janice's G3–G7, D01 buttons, chest 1 and D01 51. The fixture checks locked entry, failed hand-in, non-active key and code holders, initial unlock, departure, re-entry, the six door groups and chained checkpoints. It launches independent test processes with the door moving and after looting the chest, checks messages against NPCText, verifies the reward and accepts G5 on the next visit without repeating the reward. After a failed G6 hand-in it waits for a coach, takes OUTE3 15 to Castle Ironfist, enters the Temple of Baa via OUTD3 94 and takes item 475 from T1 event 31, chest 5. It reloads, leaves via T1 50 and takes the return coach via OUTD3 8. Verify the fourth pack, empty chest slot, both fares, reward, removal and G7 after reload. The fixture drives events directly without walking between them. It never writes to the original saves directory.
+**Goblinwatch movement and quest regression.** Run `just gameplay goblinwatch` with installed MM6 data. The Quick Start party walks to Town Hall, obtains Janice’s key and follows the ridge to the fort. The walker steers toward waypoints at 60 Hz with forward input, collision, gravity and game time. It checks the nearest outdoor door and aims interaction rays at indoor faces. In D01 it descends the stairs, retracts doors 1 and 17 and presses a keypad button. A fresh process resumes the moving-door checkpoint, walks to the exit, leaves and re-enters. It presses reset and NILBOG, follows the ramps through doors 2, 3 and 9, takes item 543 from chest 1 and returns to the exit. A second process checks the looted chest, leaves and walks back to Janice for the reward. A separate test checks entry without the key.
+
+The harness supplies steering, choices, transition confirmations and chest slot selection. It skips waiting through some animations. Combat runs in a separate encounter staged within melee reach. The A binding has to miss, rotate portraits, recover, hit, award experience and preserve remaining actor health through reload. The walking route omits roaming actors and combat AI. A continuous rendered run with live enemies remains open.
+
+The installed party.bin begins with standing heights 192 and eye levels 160. Ceiling clearance uses the 32 units above the eye. D01’s 256-unit passage previously forced the party below the floor. Check that interaction polygons follow moving panels and restored door positions. Door 3 travels 250 units at 50 units per second and needs a fractional tick allowance at 60 Hz.
+
+**Follow-up quest.** After a failed G6 hand-in it waits for a coach, takes OUTE3 15 to Castle Ironfist, enters the Temple of Baa via OUTD3 94 and takes item 475 from T1 event 31, chest 5. It reloads, leaves via T1 50 and takes the return coach via OUTD3 8. Verify the fourth pack, empty chest slot, both fares, reward, removal and G7 after reload. This follow-up uses direct events between locations. It never writes to the original saves directory.
 
 Observation | Executable evidence
 ---|---
@@ -616,3 +622,10 @@ Compared Wine and Classic Quick Start frames at 640×480 with `just visual`, reg
 The calendar uses the 28-day phase table at 0x4bc1dc read by 0x40eda8 and time labels from 0x40c540 and 0x40f04c. The outdoor book uses the six controls at 0x40d7f4–0x40da82, 512-unit pan and zoom limits from 0x438890–0x438a22. Discovery uses the two radii from 0x46e500 and a checkerboard fringe per 0x438775. The engine reads native outdoor discovery and persists it in checkpoints. Indoor exploration remains open.
 
 Open the book after the HUD has rendered. The map image must retain CPU pixels for masking after GPU upload. On the New Sorpigal Quick Start frame the 265×264 map area at (97,49) differed by 3.08% at tolerance 8. This region includes black, undiscovered terrain. The fringe pattern and terrain sampling still differ.
+
+
+## New Sorpigal shop comparison
+
+Run the original with `scripts/run_og.sh --isolated -nomovie`. Walk from Quick Start past the gate toward the fountain, turn to Traveler’s Supply and save outside. Load the isolated slot in Classic. In the English installation, house 42 has Buy and Sell (Global.txt 33 and 200). The original shows the proprietor and profession in blue and uses Arrus in the HUD hint strip. The dedicated equipment shops retain their separate services.
+
+At 640×480 the right panel (481,0,152,353) differed by 18.42% before and 11.26% after the service and caption changes at tolerance 8. This sample predates the final eight-pixel action adjustment. Focus and hover differed. The exterior field of view, NPC placement and timing still need matching. Live comparison covered the town and shop. The dungeon route above used installed geometry and scripts.
