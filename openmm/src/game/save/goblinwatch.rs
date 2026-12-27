@@ -331,6 +331,12 @@ pub(super) fn with_returned_party(continue_with: impl FnOnce(ActiveSave)) {
     ));
     fs::create_dir(&dir).unwrap();
     let first = checkpoint(&mut w, &dir);
+    let restored = ActiveSave::from_file(first.clone()).unwrap();
+    assert_eq!(restored.party.gold, w.resource::<WorldState>().game_vars.gold);
+    for (saved, live) in restored.party.characters.iter().zip(&w.resource::<Party>().members) {
+        assert_eq!(saved.hp, i32::from(live.hp));
+    }
+    drop(restored);
     drop(w);
     let looted = dir.join("looted.mm6");
     let rewarded = dir.join("rewarded.mm6");
@@ -595,7 +601,7 @@ fn goblinwatch_ambush_survives_combat_and_checkpoint() {
     use crate::game::{
         actors::{Actor, combat::ActorDead},
         events::scripting::spawn_pending_groups,
-        player::{Player, party::turns::Command},
+        player::Player,
     };
     let mut copies = Copies::default();
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
@@ -625,18 +631,7 @@ fn goblinwatch_ambush_survives_combat_and_checkpoint() {
     let feet = pos.y - w.get::<Actor>(target).unwrap().sprite_half_height;
     w.spawn((Player, Transform::from_xyz(pos.x, feet + eye, pos.z + 10.)));
     w.entity_mut(target).insert(GlobalTransform::from_translation(pos));
-    // Skip only the wait between attempts. Damage, hit checks, death and XP
-    // all use the live combat systems and the installed monster's profile.
-    for _ in 0..128 {
-        if w.get::<Actor>(target).unwrap().hp <= 0 {
-            break;
-        }
-        w.resource_mut::<ActiveSave>().party.characters[0].recovery_delay = 0;
-        w.write_message(Command::Attack(Some(target)));
-        w.run_schedule(Update);
-        w.run_schedule(PostUpdate);
-    }
-    assert_eq!(w.get::<Actor>(target).unwrap().hp, 0);
+    fight::defeat_target(&mut w, target);
     let after = w.resource::<Party>().members.each_ref().map(|m| m.experience);
     assert!(after.iter().zip(xp).any(|(new, old)| *new > old));
     w = reload(w, &mut copies);
@@ -649,22 +644,8 @@ fn goblinwatch_ambush_survives_combat_and_checkpoint() {
     assert_eq!(w.resource::<Party>().members.each_ref().map(|m| m.experience), after);
     // Search the restored body via the same system parameter as world clicks.
     let corpse = w.query_filtered::<Entity, With<ActorDead>>().single(&w).unwrap();
-    let before = w.resource::<WorldState>().game_vars.gold;
-    w.run_system_once(
-        move |mut bodies: crate::game::actors::loot::Corpses,
-              mut commands: Commands,
-              assets: Res<GameAssets>,
-              mut save: ResMut<ActiveSave>,
-              mut world: ResMut<WorldState>,
-              party: Res<Party>| {
-            bodies
-                .search(corpse, &mut commands, &assets, &mut save, &mut world, &party)
-                .unwrap();
-        },
-    )
-    .unwrap();
+    fight::search(&mut w, corpse);
     let gold = w.resource::<WorldState>().game_vars.gold;
-    assert!(gold >= before);
     let remaining = w.query::<&Actor>().iter(&w).count();
     w = reload(w, &mut copies);
     spawn_pending_groups(&mut w);

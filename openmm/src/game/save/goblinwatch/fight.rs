@@ -28,6 +28,17 @@ fn frame(w: &mut World, attack: turns::Command) {
     w.run_schedule(PostUpdate);
 }
 
+pub(super) fn defeat_target(w: &mut World, target: Entity) {
+    combat_controls(w);
+    for _ in 0..32 * 60 {
+        if w.get::<Actor>(target).unwrap().hp == 0 {
+            return;
+        }
+        frame(w, turns::Command::Attack(Some(target)));
+    }
+    panic!("ambusher survived one minute of timed attacks");
+}
+
 fn health(w: &mut World) -> std::collections::BTreeMap<actors::Origin, i16> {
     w.query::<(&actors::Origin, &Actor)>()
         .iter(w)
@@ -173,13 +184,21 @@ fn guards(w: &mut World) -> Vec<Entity> {
                 actor_shadows: false,
             };
             let mut ids = Vec::new();
+            let mut removed = 0;
             for mon in prepared.resolved_actors.as_ref().unwrap().get_actors() {
                 let params = indoor::monster_params(mon, actors::Origin::Generated(mon.source_index));
                 if params.ground_pos.distance(Vec3::new(2048., 0., -4864.)) < 256. {
-                    ids.push(spawn_actor(&mut commands, &mut ctx, &params, None).unwrap());
+                    let searched = ctx
+                        .actors
+                        .and_then(|rows| rows.get(&params.origin))
+                        .is_some_and(|row| row.removed);
+                    let actor = spawn_actor(&mut commands, &mut ctx, &params, None);
+                    assert_eq!(actor.is_none(), searched, "only searched bodies should be absent");
+                    removed += usize::from(searched);
+                    ids.extend(actor);
                 }
             }
-            assert_eq!(ids.len(), 3);
+            assert_eq!(ids.len() + removed, 3);
             ids
         },
     )
@@ -187,7 +206,10 @@ fn guards(w: &mut World) -> Vec<Entity> {
 }
 
 pub(super) fn verify_guards(w: &mut World) {
-    for id in guards(w) {
+    let ids = guards(w);
+    // One search, with a possible second treasure roll left on the body.
+    assert!((2..=3).contains(&ids.len()));
+    for id in ids {
         assert_eq!(w.get::<Actor>(id).unwrap().hp, 0);
         assert!(w.get::<ActorDead>(id).is_some());
     }
@@ -196,6 +218,7 @@ pub(super) fn verify_guards(w: &mut World) {
 pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
     use crate::game::state::tick::GameTickConfig;
     let ids = guards(w);
+    assert_eq!(ids.len(), 3);
     let player = w.query_filtered::<Entity, With<Player>>().single(w).unwrap();
 
     let xp = w.resource::<Party>().members.each_ref().map(|m| m.experience);
@@ -204,15 +227,35 @@ pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
     w.init_resource::<GameTickConfig>();
     #[cfg(feature = "perf_log")]
     w.init_resource::<crate::screens::debug::perf_log::PerfCounters>();
-    // Let the first guard complete a real windup before retaliating.
-    // Whether the attack connects is a separate combat roll.
-    let mut winding = None;
-    let mut released = false;
+    // A windup can end in a miss. Let the guards land a real hit before
+    // attacking, then check the corresponding portrait and save damage.
+    let starting_hp = w.resource::<Party>().members.each_ref().map(|m| m.hp);
+    let mut reactions = w.resource::<Messages<Reaction>>().get_cursor_current();
+    let mut winding = false;
+    let mut wounded = false;
     for tick in 1..=32 * 60 {
         w.resource_mut::<Time>()
             .advance_by(std::time::Duration::from_secs_f32(1. / 32.));
         w.resource_mut::<GameTickConfig>().tick = tick;
         w.run_schedule(FixedUpdate);
+        if !wounded {
+            let party = w.resource::<Party>();
+            for reaction in reactions.read(w.resource::<Messages<Reaction>>()) {
+                let i = reaction.member;
+                if matches!(
+                    reaction.kind,
+                    crate::game::events::reactions::Kind::Animation(openmm_data::assets::monsters::combat::DAMAGED)
+                ) && party.members[i].hp < starting_hp[i]
+                {
+                    assert!(winding, "guard damage without windup");
+                    assert_eq!(
+                        i32::from(party.members[i].hp),
+                        w.resource::<ActiveSave>().party.characters[i].hp
+                    );
+                    wounded = true;
+                }
+            }
+        }
         let eye = w.get::<Transform>(player).unwrap().translation;
         let mut target = None;
         for &id in &ids {
@@ -222,12 +265,7 @@ pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
             if a.hp <= 0 {
                 continue;
             }
-            if a.winding.is_some() {
-                winding.get_or_insert(id);
-            }
-            if winding == Some(id) && a.winding.is_none() && a.attack_timer > 0. {
-                released = true;
-            }
+            winding |= a.winding.is_some();
             let d = eye.distance_squared(tf.translation);
             if target.is_none_or(|(best, _)| d < best) {
                 target = Some((d, tf.translation));
@@ -236,11 +274,11 @@ pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
         let mut moved = false;
         if let Some((distance, pos)) = target {
             w.get_mut::<Transform>(player).unwrap().look_at(pos, Vec3::Y);
-            if released && distance > 180. * 180. {
+            if wounded && distance > 180. * 180. {
                 // Chase a retreating goblin using the normal collision schedule.
                 walker.advance(w);
                 moved = true;
-            } else if released {
+            } else if wounded {
                 w.write_message(attack);
             }
         } else if recovery(w)[active] == 0 {
@@ -255,7 +293,7 @@ pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
             && w.resource::<Party>().active == active
             && recovery(w)[active] == 0
         {
-            assert!(released);
+            assert!(wounded);
             assert!(
                 w.resource::<Party>()
                     .members
@@ -263,12 +301,52 @@ pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
                     .zip(xp)
                     .any(|(m, old)| m.experience > old)
             );
+            let nearest = ids
+                .iter()
+                .copied()
+                .min_by(|&a, &b| {
+                    let distance = |id| w.get::<Transform>(id).unwrap().translation.distance_squared(eye);
+                    distance(a).total_cmp(&distance(b))
+                })
+                .unwrap();
+            let at = w.get::<Transform>(nearest).unwrap().translation;
+            assert!(eye.distance(at) < 512.);
+            assert!(!w.resource_mut::<indoor::OccluderFaces>().blocked(eye, at));
+            search(w, nearest);
             return;
         }
     }
     panic!(
-        "Keypad guards survived. release {released}, hp {:?}, party {:?}",
+        "Keypad guards survived. wound {wounded}, hp {:?}, party {:?}",
         health(w).values(),
         w.resource::<Party>().members.each_ref().map(|m| m.hp)
     );
+}
+
+/// Use the same search operation as a world click. A loot roll can leave the
+/// body searchable. A removed body must already be absent before checkpointing.
+pub(super) fn search(w: &mut World, corpse: Entity) {
+    let origin = *w.get::<actors::Origin>(corpse).unwrap();
+    let before = w.resource::<WorldState>().game_vars.gold;
+    w.run_system_once(
+        move |mut bodies: crate::game::actors::loot::Corpses,
+              mut commands: Commands,
+              assets: Res<GameAssets>,
+              mut save: ResMut<ActiveSave>,
+              mut world: ResMut<WorldState>,
+              party: Res<Party>| {
+            bodies
+                .search(corpse, &mut commands, &assets, &mut save, &mut world, &party)
+                .unwrap();
+        },
+    )
+    .unwrap();
+    let state = w.resource::<WorldState>();
+    let save = w.resource::<ActiveSave>();
+    assert!(state.game_vars.gold >= before);
+    let removed = save
+        .actors_on(&state.map.name)
+        .and_then(|rows| rows.get(&origin))
+        .is_some_and(|row| row.removed);
+    assert_eq!(w.get::<Actor>(corpse).is_none(), removed);
 }
