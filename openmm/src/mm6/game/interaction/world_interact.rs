@@ -272,6 +272,10 @@ pub(crate) fn world_interact_system(
         }
         let reach = if battle { range } else { MAX_INTERACT_RANGE };
         if let Ok((info, g_tf, sheet)) = params.npcs.get(entity) {
+            // MM6.exe 0x45BC45 checks for a corpse before testing dialogue eligibility.
+            if info.npc_id == 0 && params.living.get(entity).is_ok_and(|actor| !actor.hostile) {
+                continue;
+            }
             let center = g_tf.translation();
             if origin.distance_squared(center) > reach * reach {
                 continue;

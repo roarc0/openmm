@@ -290,6 +290,10 @@ Run these library tests with installed data and ignored tests enabled.
 
 ## Corpse searches
 
+**Castle Ironfist (LOOT-04).** In the [examined MM6 executable](evidence.md), Space (0x45BC45) and click (0x420AFC) route a dead actor in reach to 0x421670 before checking its dialogue ID. On OpenMM 0f5c2a9, actors with peasant sprites and zero dialogue ID had no interaction target. Space missed the Baa follower while the goblin control worked.
+
+The installed headless test `space_searches_ironfist_baa_without_dialogue_once` stages all three Baa variants with a fixed item and the final death frame. A wall blocks search. With the wall removed, Space collects the item once. A living peaceful actor at the same spot only starts conversation with a nonzero dialogue ID. This covers the shared interaction code. Live Classic and Modern runs and reload comparisons remain open.
+
 MM6.exe 0x421686–0x4216CC rolls the actor's gold dice through the found-gold path. A quest item (+0x58) takes priority over a carried item (+0xA4), then 0x4218A5–0x4218E0 checks the random item chance and passes level and type to the item generator. Only a generated item reaches the final roll at 0x42198A. Rolls 90–99 leave the corpse available for another search. Fixed items remove the body.
 
 Run the installed-data tests `corpse_gold_fixed_items_and_repeat_boundary` and `goblinwatch_ambush_survives_combat_and_checkpoint`. OpenMM keeps a full-pack item pending on the corpse instead of attaching it to the cursor. Generated equipment currently uses the existing weighted base-item generator. Enchantments, native cursor transfer and a matched playthrough remain open.
