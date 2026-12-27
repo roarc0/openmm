@@ -723,7 +723,7 @@ pub(super) fn spawn_text_element(
         || txt.source.starts_with("house.resident_")
         || matches!(
             txt.source.as_str(),
-            "house.reply" | "house.notice" | "house.balance" | "house.amount"
+            "house.proprietor" | "house.reply" | "house.notice" | "house.balance" | "house.amount"
         )
     {
         entity.insert(super::dialogue::DialogueText);

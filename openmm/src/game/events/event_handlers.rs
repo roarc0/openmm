@@ -104,6 +104,11 @@ pub(super) fn handle_speak_in_house(
         portrait: portrait.and_then(|id| game_assets.load_icon(&format!("NPC{id:03}"), images)),
         name: entry.name.clone(),
         owner_name: entry.proprietor.clone(),
+        proprietor_caption: match (entry.proprietor.trim(), entry.title.trim()) {
+            ("", title) => title.into(),
+            (name, "") => name.into(),
+            (name, title) => game_assets.data().text.npc_title(name, title),
+        },
         title: entry.title.clone(),
         ..default()
     };

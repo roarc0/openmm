@@ -111,6 +111,11 @@ fn native_services_use_the_live_world_and_existing_transition_queue() {
     assert!(app.world().resource::<GameTime>().total_minutes() > before);
     assert_eq!(app.world().resource::<UiState>().mode, UiMode::World);
     enter(&mut app, 42, "general_store");
+    let services = &app.world().resource::<HouseProfile>().services;
+    assert_eq!(
+        services.iter().map(|s| s.label.as_str()).collect::<Vec<_>>(),
+        ["Buy", "Sell"]
+    );
     click(&mut app, 1);
     let Page::Pack { items, .. } = &app.world().resource::<HouseProfile>().page else {
         panic!()

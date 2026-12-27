@@ -123,10 +123,16 @@ fn panel_rows(screen: &str, bounds: (f32, f32, f32, f32), heights: &[u32]) -> Ve
     } else {
         choice_positions(heights)
     };
+    // Traveler’s Supply places its two actions half a line above NPC topics.
+    let rise = if screen == "general_store" && heights.len() == 2 {
+        8
+    } else {
+        0
+    };
     positions
         .into_iter()
         .zip(heights)
-        .map(|(top, h)| (top as f32, (h + 3) as f32))
+        .map(|(top, h)| ((top - rise) as f32, (h + 3) as f32))
         .collect()
 }
 
@@ -213,7 +219,7 @@ pub(super) fn update(
             panel_heights[usize::from(building)] = panel_height;
             height = panel_height - 4.;
             354. - panel_height
-        } else if element.element_id == "name" || element.screen_id == "bank" {
+        } else if element.element_id == "name" || text.source == "house.proprietor" || element.screen_id == "bank" {
             y
         } else {
             choices[usize::from(building)].push((y as u32, entity, block.height()));
@@ -368,6 +374,10 @@ fn service_rows_follow_wrapped_text_and_leave_the_exit_clear() {
     assert_eq!(
         panel_rows("travel", bounds, &[16, 32, 16]),
         [(146., 19.), (178., 35.), (226., 19.)]
+    );
+    assert_eq!(
+        panel_rows("general_store", bounds, &[16, 16]),
+        [(185., 19.), (232., 19.)]
     );
     assert_eq!(panel_rows("temple", bounds, &[16, 16]), [(193., 19.), (240., 19.)]);
     assert_eq!(panel_rows("temple", bounds, &[16]), [(217., 19.)]);

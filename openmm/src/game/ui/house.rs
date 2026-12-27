@@ -94,6 +94,7 @@ pub struct HouseProfile {
     pub residents: Vec<(i32, String)>,
     pub name: String,
     pub owner_name: String,
+    pub(crate) proprietor_caption: String,
     pub title: String,
 }
 
@@ -155,8 +156,7 @@ impl HouseProfile {
             ],
             "general_store" => &[
                 (Service::Browse(Stock::Standard), Label::Buy),
-                (Service::Pack(ItemService::Sell), Label::Sell),
-                (Service::Pack(ItemService::Identify), Label::Identify),
+                (Service::Pack(ItemService::Sell), Label::SellShort),
             ],
             "guild" if (119..=140).contains(&self.id) => &[(Service::Browse(Stock::Guild), Label::BuySpells)],
             _ => &[],
@@ -215,6 +215,7 @@ impl PropertySource for HouseProfile {
             }
             "" | "name" => Some(self.name.clone()),
             key if key.starts_with("resident_") => self.resident(indexed("resident_")?).map(|(_, name)| name.clone()),
+            "proprietor" => Some(self.proprietor_caption.clone()),
             "owner" => Some(self.owner_name.clone()),
             "title" => Some(self.title.clone()),
 

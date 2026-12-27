@@ -11,20 +11,16 @@
             states: {"default": (texture: "icons/EVPAN019")}, bindings: {"source": "house.panel"},
         )),
         Image((
-            id: "proprietor", position: (527.0, 24.0), size: (63.0, 73.0), z: 31,
+            id: "proprietor", position: (525.0, 33.0), size: (63.0, 73.0), z: 31,
             states: {"default": (texture: "icons/NPC001")}, bindings: {"source": "house.portrait"},
         )),
         Text((
-            id: "house_name", position: (485.0, 6.0), size: (144.0, 17.0), z: 33,
-            source: "house.name", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "center",
+            id: "house_name", position: (483.0, 1.0), size: (144.0, 19.0), z: 33,
+            source: "house.name", fit_width: true, font: "create", color: "white", align: "center",
         )),
         Text((
-            id: "house_owner", position: (485.0, 100.0), size: (144.0, 17.0), z: 33,
-            source: "house.owner", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "center",
-        )),
-        Text((
-            id: "house_title", position: (485.0, 116.0), size: (144.0, 17.0), z: 33,
-            source: "house.title", fit_width: true, font: "smallnum", font_size: 13.0, color: "white", align: "center",
+            id: "house_owner", position: (481.0, 107.0), size: (149.0, 32.0), z: 33,
+            source: "house.proprietor", font: "create", color: "#1599e9", align: "center",
         )),
         Text((
             id: "resident_0", position: (483.0, 146.0), size: (148.0, 19.0), z: 33,
@@ -52,7 +48,7 @@
         )),
         Image((
             id: "exit",
-            position: (527.0, 308.0),
+            position: (525.0, 313.0),
             size: (61.0, 28.0),
             z: 33,
             states: {
@@ -65,9 +61,6 @@
             },
             on_click: [
                 "CloseWindow()",
-            ],
-            on_hover: [
-                "evt:Hint(\"close\")",
             ],
             bindings: {},
             transparent_color: "cyan",

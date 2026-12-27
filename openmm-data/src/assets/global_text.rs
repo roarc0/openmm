@@ -90,6 +90,7 @@ pub enum Label {
     Balance = 25,
     Buy = 33,
     Sell = 540,
+    SellShort = 200,
     Identify = 541,
     Repair = 542,
     SelectSell = 199,
