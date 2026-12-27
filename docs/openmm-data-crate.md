@@ -6,6 +6,24 @@ and interprets game-specific content such as MM6 maps, sprites, compressed
 member headers and save structures. Both libraries work independently of Bevy.
 The engine continues to open the installed archives directly.
 
+## Tables and outdoor maps
+
+The MM6 startup loader and table schemas live in `games/mm6/tables/`.
+The original `assets` imports still work. Add new gameplay schemas under
+the game that owns them. VII and VIII currently read only the world tables
+needed for outdoor previews.
+
+Each edition selects its table archive in `games/<game>/mod.rs`. VI uses
+`icons.lod`, VII uses `events.lod` and VIII uses `EnglishT.lod`.
+`games/tables.rs` indexes the map names and file names from `mapstats.txt`
+and reads `dtile.bin` once per catalog. The full VI encounter table stays
+in the VI loader.
+
+`games/outdoor.rs` reads the three grids and BSP models for both the catalog
+and VI gameplay. VII and VIII include an extra normals block. The reader
+leaves the cursor after the last model so VI can continue with billboards
+and spawns. Terrain vertices use the same centered grid in all three modes.
+
 ## Reading and writing archives
 
 Use `LodArchive::open(path)` or `LodArchive::from_bytes(vec)` for a single archive.

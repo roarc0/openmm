@@ -11,6 +11,7 @@ pub mod mm6;
 mod mm7;
 mod mm8;
 pub mod outdoor;
+mod tables;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Game {

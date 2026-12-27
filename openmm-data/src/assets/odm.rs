@@ -1,7 +1,7 @@
 use byteorder::{LittleEndian, ReadBytesExt};
 use serde::{Deserialize, Serialize};
 use std::error::Error;
-use std::io::{Cursor, Read, Seek};
+use std::io::Cursor;
 
 fn default_odm_map() -> [u8; 16384] {
     [0; 16384]
@@ -11,7 +11,7 @@ use crate::LodSerialise;
 
 use crate::assets::{
     billboard::{Billboard, read_billboards},
-    bsp_model::{BSPModel, read_bsp_models},
+    bsp_model::BSPModel,
     dtile::{Dtile, TileTable},
     lod_data::LodData,
 };
@@ -23,15 +23,6 @@ pub const ODM_AREA: usize = ODM_SIZE * ODM_SIZE;
 
 pub const ODM_TILE_SCALE: f32 = 512.;
 pub const ODM_HEIGHT_SCALE: f32 = 32.;
-
-const HEIGHT_MAP_OFFSET: u64 = 176;
-const HEIGHT_MAP_SIZE: usize = ODM_AREA;
-
-const TILE_MAP_OFFSET: u64 = HEIGHT_MAP_OFFSET + HEIGHT_MAP_SIZE as u64;
-const TILEMAP_SIZE: usize = ODM_AREA;
-
-const ATTRIBUTE_MAP_OFFSET: u64 = TILE_MAP_OFFSET + ATTRIBUTE_MAP_SIZE as u64;
-const ATTRIBUTE_MAP_SIZE: usize = ODM_AREA;
 
 #[allow(dead_code)]
 #[derive(Debug, Serialize, Deserialize)]
@@ -52,13 +43,13 @@ pub struct Odm {
     pub tile_data: [u16; 8],
     /// 128×128 heightmap, one u8 per cell. World height = value × ODM_HEIGHT_SCALE (32).
     #[serde(skip, default = "default_odm_map")]
-    pub height_map: [u8; HEIGHT_MAP_SIZE],
+    pub height_map: [u8; ODM_AREA],
     /// 128×128 tile map, one u8 per cell. Indexes into dtile.bin.
     #[serde(skip, default = "default_odm_map")]
-    pub tile_map: [u8; TILEMAP_SIZE],
+    pub tile_map: [u8; ODM_AREA],
     /// 128×128 attribute map, one u8 per cell. Bit flags per tile (passable, etc.).
     #[serde(skip, default = "default_odm_map")]
-    pub attribute_map: [u8; ATTRIBUTE_MAP_SIZE],
+    pub attribute_map: [u8; ODM_AREA],
     /// BSP building models placed on this map.
     pub bsp_models: Vec<BSPModel>,
     /// Billboard decorations (trees, rocks, fountains, etc.).
@@ -113,20 +104,7 @@ impl Odm {
             cursor.read_u16::<LittleEndian>()?,
         ];
 
-        cursor.seek(std::io::SeekFrom::Start(HEIGHT_MAP_OFFSET))?;
-        let mut height_map: [u8; HEIGHT_MAP_SIZE] = [0; HEIGHT_MAP_SIZE];
-        cursor.read_exact(&mut height_map)?;
-
-        cursor.seek(std::io::SeekFrom::Start(TILE_MAP_OFFSET))?;
-        let mut tile_map: [u8; TILEMAP_SIZE] = [0; TILEMAP_SIZE];
-        cursor.read_exact(&mut tile_map)?;
-
-        cursor.seek(std::io::SeekFrom::Start(ATTRIBUTE_MAP_OFFSET))?;
-        let mut attribute_map: [u8; ATTRIBUTE_MAP_SIZE] = [0; ATTRIBUTE_MAP_SIZE];
-        cursor.read_exact(&mut attribute_map)?;
-
-        let bsp_model_count = cursor.read_u32::<LittleEndian>()? as usize;
-        let bsp_models: Vec<BSPModel> = read_bsp_models(&mut cursor, bsp_model_count)?;
+        let geometry = crate::games::outdoor::read_geometry(&mut cursor, crate::games::Game::Mm6)?;
 
         let billboard_count = cursor.read_u32::<LittleEndian>()? as usize;
         let billboards: Vec<Billboard> = read_billboards(&mut cursor, billboard_count)?;
@@ -141,10 +119,10 @@ impl Odm {
             sky_texture,
             ground_texture,
             tile_data,
-            height_map,
-            tile_map,
-            attribute_map,
-            bsp_models,
+            height_map: *geometry.heights,
+            tile_map: *geometry.tiles,
+            attribute_map: *geometry.attributes,
+            bsp_models: geometry.models,
             billboards,
             spawn_points,
         })
@@ -413,39 +391,13 @@ impl OdmData {
         let ext_w_u = ext_w as usize;
         let ext_d_u = ext_d as usize;
 
-        // Center of the extended grid in world space (same as original center)
-        let orig_half_w = orig_w as f32 / 2.0;
-        let orig_half_d = orig_d as f32 / 2.0;
-
-        // Build vertex positions: sample heightmap with clamping at edges
-        let vertices_count = ext_w_u * ext_d_u;
-        let mut positions: Vec<[f32; 3]> = Vec::with_capacity(vertices_count);
-
+        let mut positions = Vec::with_capacity(ext_w_u * ext_d_u);
         for d in 0..ext_d {
             for w in 0..ext_w {
-                // Map extended coords back to original heightmap coords (clamped)
-                let orig_w_i = (w - west).clamp(0, orig_w as i32 - 1) as usize;
-                let orig_d_i = (d - north).clamp(0, orig_d as i32 - 1) as usize;
-                let height = odm.height_map[orig_d_i * orig_w + orig_w_i] as f32 * ODM_HEIGHT_SCALE;
-
-                // World position: offset by border so original terrain stays centered
-                let world_w = (w - west) as f32 - orig_half_w;
-                let world_d = (d - north) as f32 - orig_half_d;
-                positions.push([world_w * ODM_TILE_SCALE, height, world_d * ODM_TILE_SCALE]);
+                positions.push(crate::terrain::vertex(&odm.height_map, w - west, d - north));
             }
         }
-
-        // Compute normals on the extended grid
-        let ext_heights: Vec<u8> = (0..ext_d_u * ext_w_u)
-            .map(|i| {
-                let d = (i / ext_w_u) as i32 - north;
-                let w = (i % ext_w_u) as i32 - west;
-                let cd = d.clamp(0, orig_d as i32 - 1) as usize;
-                let cw = w.clamp(0, orig_w as i32 - 1) as usize;
-                odm.height_map[cd * orig_w + cw]
-            })
-            .collect();
-        let normals = Self::compute_smooth_normals(&ext_heights, ext_w_u, ext_d_u);
+        let normals = Self::compute_smooth_normals(&positions, ext_w_u, ext_d_u);
 
         // Build indices and UVs
         let quad_count = (ext_w_u - 1) * (ext_d_u - 1);
@@ -461,12 +413,8 @@ impl OdmData {
                 let bl = i + ext_w_u32;
                 let br = i + ext_w_u32 + 1;
 
-                let h_tl = positions[tl as usize][1];
-                let h_tr = positions[tr as usize][1];
-                let h_bl = positions[bl as usize][1];
-                let h_br = positions[br as usize][1];
-                let diag1 = (h_tl - h_br).abs();
-                let diag2 = (h_tr - h_bl).abs();
+                let corners = [tl, tr, bl, br];
+                let diagonal = crate::terrain::Diagonal::shortest(corners.map(|i| positions[i as usize][1]));
 
                 // Map back to original tile coords (clamped) for UV lookup
                 let orig_tw = (w as i32 - west).clamp(0, orig_w as i32 - 2) as usize;
@@ -474,12 +422,10 @@ impl OdmData {
                 let tile_index = orig_td * orig_w + orig_tw;
                 let (uv_tl, uv_tr, uv_bl, uv_br) = Self::tile_uvs(tile_table, odm.tile_map[tile_index]);
 
-                if diag1 <= diag2 {
-                    indices.extend_from_slice(&[tl, bl, br, tl, br, tr]);
-                    uvs.extend_from_slice(&[uv_tl, uv_bl, uv_br, uv_tl, uv_br, uv_tr]);
-                } else {
-                    indices.extend_from_slice(&[tl, bl, tr, tr, bl, br]);
-                    uvs.extend_from_slice(&[uv_tl, uv_bl, uv_tr, uv_tr, uv_bl, uv_br]);
+                let coords = [uv_tl, uv_tr, uv_bl, uv_br];
+                for triangle in diagonal.triangles() {
+                    indices.extend(triangle.map(|i| corners[i]));
+                    uvs.extend(triangle.map(|i| coords[i]));
                 }
             }
         }
@@ -501,7 +447,7 @@ impl OdmData {
     /// Tangent along d (z-axis): T_d = (0, dh_dd, tile_scale)
     /// Normal = T_d × T_w = (-dh_dw * tile_scale, tile_scale², -dh_dd * tile_scale)
     /// Simplified: (-dh_dw, tile_scale, -dh_dd) then normalize
-    fn compute_smooth_normals(height_map: &[u8], width: usize, depth: usize) -> Vec<[f32; 3]> {
+    fn compute_smooth_normals(positions: &[[f32; 3]], width: usize, depth: usize) -> Vec<[f32; 3]> {
         let mut normals = Vec::with_capacity(width * depth);
         for d in 0..depth {
             for w in 0..width {
@@ -510,10 +456,10 @@ impl OdmData {
                 let up = if d > 0 { d - 1 } else { 0 };
                 let down = if d < depth - 1 { d + 1 } else { depth - 1 };
 
-                let h_left = height_map[d * width + left] as f32 * ODM_HEIGHT_SCALE;
-                let h_right = height_map[d * width + right] as f32 * ODM_HEIGHT_SCALE;
-                let h_up = height_map[up * width + w] as f32 * ODM_HEIGHT_SCALE;
-                let h_down = height_map[down * width + w] as f32 * ODM_HEIGHT_SCALE;
+                let h_left = positions[d * width + left][1];
+                let h_right = positions[d * width + right][1];
+                let h_up = positions[up * width + w][1];
+                let h_down = positions[down * width + w][1];
 
                 // Height gradients (central differences)
                 let dh_dw = (h_right - h_left) / ((right - left) as f32);

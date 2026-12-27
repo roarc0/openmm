@@ -146,6 +146,10 @@ impl Dtile {
     pub fn parse(data: &[u8]) -> Result<Self, Box<dyn Error>> {
         let mut cursor = Cursor::new(data);
         let tile_count = cursor.read_u32::<LittleEndian>()?;
+        // Each record has a 16-byte name and five 16-bit fields.
+        if tile_count as usize > (data.len() - 4) / 26 {
+            return Err("invalid tile table".into());
+        }
         let mut tiles = Vec::with_capacity(tile_count as usize);
         for _ in 0..tile_count {
             let mut name = [0u8; 16];

@@ -242,7 +242,7 @@ mod tests;
 #[derive(Default)]
 pub struct GlobalDecorations(Vec<u8>);
 impl GlobalDecorations {
-    pub(super) fn read(exe: &[u8]) -> Self {
+    pub(crate) fn read(exe: &[u8]) -> Self {
         let Some(table) = exe.get(0x551d0..0x55211) else {
             return Self::default();
         };

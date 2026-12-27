@@ -37,7 +37,7 @@ Run `reset_campaign_discards_developer_progress` and `journal_ids_are_msb_first_
 
 **Verified · SKILL · raising a learned skill.** At `0x42D0C7..0x42D114` the rank is the low six bits of the byte at character +0x60 + skill index. Compare points at +0x1410 with rank + 1 and enforce the rank 60 cap. Increment the skill byte and subtract the resulting rank. The high mastery bits survive.
 
-`spending_skill_points_preserves_mastery_and_stops_at_sixty` in `openmm-data/src/assets/progression.rs` checks 0x43 with three points fails, eight points yields 0x44 with four left, and 0x80 + 59 with 60 points reaches the cap. A further attempt with 99 points fails. Scope assumes a learned skill and nonnegative points.
+`spending_skill_points_preserves_mastery_and_stops_at_sixty` in `openmm-data/src/games/mm6/tables/progression.rs` checks 0x43 with three points fails, eight points yields 0x44 with four left, and 0x80 + 59 with 60 points reaches the cap. A further attempt with 99 points fails. Scope assumes a learned skill and nonnegative points.
 
 ## C05
 

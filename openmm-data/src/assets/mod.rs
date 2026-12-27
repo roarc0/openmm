@@ -1,73 +1,38 @@
 //! Asset module — parsers for all MM6 data formats, with a flat re-export API surface.
 pub mod provider;
 
+// Preserve the original public paths for MM6 tools and callers.
+pub use crate::games::mm6::tables::*;
+
 #[cfg(test)]
 pub use crate::utils::test_lod;
 
 pub mod actor_enums;
-pub mod autonotes;
-pub mod awards;
 pub mod billboard;
 pub mod blv;
 pub mod blv_builder;
 pub mod blv_types;
 pub mod bsp_model;
-pub mod class;
-pub mod dchest;
-pub mod ddeclist;
 pub mod ddm;
-pub mod dift;
 pub mod dlv;
-pub mod dmonlist;
-pub mod dobjlist;
-pub mod doll;
 pub mod door_enums;
-pub mod doverlay;
-pub mod dpft;
-pub mod dsft;
-pub mod dsounds;
 pub mod dtile;
 pub mod enums;
 pub mod event_enums;
 pub mod evt;
 pub mod face_enums;
 pub mod font;
-pub mod global_text;
-pub mod house_services;
 pub mod image;
-pub mod interface;
-pub mod items;
 pub mod lod_data;
-pub mod mapstats;
 pub mod media_cache;
-pub mod merchant;
-pub mod monsters;
-pub mod npcbtb;
-pub mod npcnames;
-pub mod npcnews;
-pub mod npcprof;
-pub mod npctext;
-pub mod npctopic;
 pub mod odm;
 pub mod palette;
-pub mod passwords;
 pub mod pcx;
-pub mod portraits;
-pub mod proftext;
-pub mod progression;
-pub mod quests;
-pub mod scroll;
-pub mod skills;
 pub mod smk;
 pub mod snd;
 pub mod sound_enums;
-pub mod spells;
 pub mod sprite_enums;
-pub mod stats;
 pub mod terrain;
-pub mod tft;
-pub mod trans;
-pub mod twodevents;
 pub mod zlib;
 
 pub use self::blv::{Blv, BlvDoor, DoorState};

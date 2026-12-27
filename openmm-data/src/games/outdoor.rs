@@ -1,9 +1,9 @@
-//! Read-only outdoor geometry shared by the installation inspector and map viewer.
+//! Outdoor geometry for gameplay, map previews and the installation inspector.
 use super::{Game, Installation, decode_member};
 use crate::{
     LodArchive,
     bsp_model::{BSPModel, read_bsp_models},
-    dtile::Dtile,
+    games::tables::WorldTables,
     odm::ODM_AREA,
 };
 use byteorder::{ByteOrder, LittleEndian as Le};
@@ -21,24 +21,16 @@ pub struct Outdoor {
 pub struct MapCatalog {
     game: Game,
     games: LodArchive,
-    stats: String,
-    tiles: Dtile,
+    tables: WorldTables,
 }
 
 impl Installation {
     pub fn maps(&self) -> Result<MapCatalog, Box<dyn Error>> {
-        let tables = self.open(self.game.edition().tables)?;
-        let stats = decode_member(tables.member("mapstats.txt").ok_or("missing mapstats.txt")?)?;
-        let stats = encoding_rs::WINDOWS_1252.decode(&stats).0.into_owned();
-        let data = decode_member(tables.member("dtile.bin").ok_or("missing dtile.bin")?)?;
-        if data.len() < 4 || Le::read_u32(&data) as usize > (data.len() - 4) / 26 {
-            return Err("invalid tile table".into());
-        }
+        let tables = WorldTables::load(self)?;
         Ok(MapCatalog {
             game: self.game,
             games: self.open("games")?,
-            stats,
-            tiles: Dtile::parse(&data)?,
+            tables,
         })
     }
 }
@@ -66,28 +58,9 @@ impl MapCatalog {
                     self.outdoor_files().collect::<Vec<_>>().join(", ")
                 )
             })?;
-        let name = self
-            .stats
-            .lines()
-            .find_map(|line| {
-                let mut fields = line.split('\t').skip(1);
-                let name = fields.next()?;
-                fields
-                    .next()?
-                    .trim()
-                    .eq_ignore_ascii_case(&file)
-                    .then(|| name.trim().to_owned())
-            })
-            .unwrap_or_else(|| file.clone());
+        let name = self.tables.names.get(&file).cloned().unwrap_or_else(|| file.clone());
         let data = decode_member(raw)?;
-        let edition = self.game.edition();
-        let start = edition.terrain_offset;
-        let mut offset = start + 3 * ODM_AREA;
-        if data.len() < offset + 4 {
-            return Err("truncated outdoor terrain".into());
-        }
-        let heights = data[start..start + ODM_AREA].to_vec();
-        let tiles = data[start + ODM_AREA..start + 2 * ODM_AREA].to_vec();
+        let geometry = read_geometry(&mut Cursor::new(data.as_ref()), self.game)?;
         // Four banks of terrain textures follow the 90 fixed tiles.
         let mut textures = Vec::with_capacity(256);
         for id in 0..256 {
@@ -99,33 +72,87 @@ impl MapCatalog {
                     base + id - 90 - bank * 36
                 }
             };
-            let tile = self.tiles.tiles.get(index).ok_or("invalid terrain texture index")?;
+            let tile = self
+                .tables
+                .tiles
+                .tiles
+                .get(index)
+                .ok_or("invalid terrain texture index")?;
             textures.push(tile.name().ok_or("invalid terrain texture name")?);
         }
-        if edition.normals {
-            // Two triangles per cell, each with a float distance and a u16 normal index.
-            let normals = Le::read_u32(&data[offset..]) as usize;
-            if normals > data.len() / 12 {
-                return Err("invalid outdoor normal count".into());
-            }
-            offset += 4 + ODM_AREA * 2 * 6 + normals * 12;
-        }
-        let count = Le::read_u32(data.get(offset..offset + 4).ok_or("missing outdoor models")?) as usize;
-        let models = read_bsp_models(&mut Cursor::new(&data[offset + 4..]), count)?;
         Ok(Outdoor {
             name,
             file,
-            heights,
-            tiles,
+            heights: geometry.heights.to_vec(),
+            tiles: geometry.tiles.to_vec(),
             textures,
-            models,
+            models: geometry.models,
         })
     }
+}
+
+/// The three grids borrow the original member. Leave the cursor immediately
+/// after BSP data so the gameplay loader can continue with its own records.
+pub(crate) struct Geometry<'a> {
+    pub heights: &'a [u8; ODM_AREA],
+    pub tiles: &'a [u8; ODM_AREA],
+    pub attributes: &'a [u8; ODM_AREA],
+    pub models: Vec<BSPModel>,
+}
+
+pub(crate) fn read_geometry<'a>(cursor: &mut Cursor<&'a [u8]>, game: Game) -> Result<Geometry<'a>, Box<dyn Error>> {
+    let data = *cursor.get_ref();
+    let edition = game.edition();
+    let start = edition.terrain_offset;
+    let mut offset = start + 3 * ODM_AREA;
+    let grids = data.get(start..offset).ok_or("truncated outdoor terrain")?;
+    let (heights, rest) = grids.split_at(ODM_AREA);
+    let (tiles, attributes) = rest.split_at(ODM_AREA);
+    if edition.normals {
+        // VII and VIII store a distance and normal index for each triangle.
+        let normals = Le::read_u32(data.get(offset..offset + 4).ok_or("missing outdoor normal count")?) as usize;
+        if normals > data.len() / 12 {
+            return Err("invalid outdoor normal count".into());
+        }
+        offset += 4 + ODM_AREA * 2 * 6 + normals * 12;
+    }
+    let count = Le::read_u32(data.get(offset..offset + 4).ok_or("missing outdoor models")?) as usize;
+    cursor.set_position((offset + 4) as u64);
+    Ok(Geometry {
+        heights: heights.try_into()?,
+        tiles: tiles.try_into()?,
+        attributes: attributes.try_into()?,
+        models: read_bsp_models(cursor, count)?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn geometry_leaves_campaign_records_after_the_models() {
+        for game in [Game::Mm6, Game::Mm7, Game::Mm8] {
+            let start = match game {
+                Game::Mm8 => 180,
+                _ => 176,
+            };
+            let tail = start + 3 * ODM_AREA + if game == Game::Mm6 { 0 } else { 4 + 12 * ODM_AREA + 12 };
+            let mut data = vec![0; tail + 5];
+            data[start] = 9;
+            data[start + ODM_AREA] = 10;
+            data[start + 2 * ODM_AREA] = 11;
+            if game != Game::Mm6 {
+                data[start + 3 * ODM_AREA] = 1;
+            }
+            data[tail + 4] = 42;
+            let mut cursor = Cursor::new(data.as_slice());
+            let g = read_geometry(&mut cursor, game).unwrap();
+            assert_eq!((g.heights[0], g.tiles[0], g.attributes[0]), (9, 10, 11));
+            assert_eq!(&data[cursor.position() as usize..], &[42]);
+            assert!(read_geometry(&mut Cursor::new(&data[..tail + 3]), game).is_err());
+        }
+    }
+
     #[test]
     fn installed_campaigns_load_independently() {
         for (game, title, count) in [

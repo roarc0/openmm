@@ -8,3 +8,4 @@ pub(super) const EDITION: Edition = Edition {
     normals: false,
 };
 pub mod save;
+pub mod tables;
