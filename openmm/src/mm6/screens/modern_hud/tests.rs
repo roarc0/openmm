@@ -46,6 +46,13 @@ fn minimap_centers_the_arrow_and_keeps_cardinal_labels() {
     let mut hud = load_screen("ingame").unwrap();
     arrange(&mut hud);
     let get = |id: &str| hud.elements.iter().find(|e| e.id() == id).unwrap();
+    assert!(get("hourglass").as_image().unwrap().z < 0);
+    for id in ["location", "clock"] {
+        assert!(
+            get(id).as_text().unwrap().z < 0,
+            "{id} must sit behind modal backgrounds"
+        );
+    }
     let map = get("minimap").as_image().unwrap();
     let arrow = get("icons/MAPDIR2").as_image().unwrap();
     assert_eq!(
@@ -149,6 +156,9 @@ fn resources_have_separate_rows_and_messages_stay_above_the_party() {
     let (food, gold, footer) = (get("food"), get("gold"), get("footer"));
     assert_eq!(food.position.0, gold.position.0);
     assert!(food.position.1 + food.size.1 < gold.position.1);
+    for label in [footer, food, gold] {
+        assert_eq!(label.font_size, 14.);
+    }
     assert_eq!(footer.source, "ui.footer");
     assert!(
         footer.position.1 + footer.size.1 < hud.elements.iter().find(|e| e.id() == "ready_0").unwrap().position().1

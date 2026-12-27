@@ -113,16 +113,19 @@ impl Card {
                 if let Some(pic) = assets.lod().item_icon(face.trim_start_matches("icons/")) {
                     overlay(&mut buf, &pic.into_rgba8(), 24, 24);
                 }
-                label(&mut buf, heading, &self.title, gold, Some(122), 20);
+                // MM6 0x41a811 centers the 63×83 mask around the 59×79 portrait.
+                let mask = assets.lod().item_icon("facemask")?.into_rgba8();
+                overlay(&mut buf, &mask, 22, 22);
+                label(&mut buf, heading, &self.title, gold, Some(120), 22);
                 for (i, line) in self.lines.iter().take(4).enumerate() {
-                    label(&mut buf, heading, line, white, Some(122), 36 + i as u32 * 16);
+                    label(&mut buf, heading, line, white, Some(120), 38 + i as u32 * 16);
                 }
-                label(&mut buf, heading, "Active Spells:", white, Some(16), 112);
+                label(&mut buf, heading, "Active Spells:", white, Some(14), 114);
                 if self.lines.len() == 4 {
-                    label(&mut buf, heading, "None", white, Some(138), 112);
+                    label(&mut buf, heading, "None", white, Some(136), 114);
                 }
                 for (i, line) in self.lines.iter().skip(4).enumerate() {
-                    label(&mut buf, heading, line, white, Some(138), 112 + i as u32 * 16);
+                    label(&mut buf, heading, line, white, Some(136), 114 + i as u32 * 16);
                 }
                 Some(buf)
             }
@@ -331,6 +334,30 @@ mod tests {
         assert_eq!(damage("2D4", 3).as_deref(), Some("2d4+3 (5-11)"));
         assert_eq!(damage("1d6+2", 0).as_deref(), Some("1d6+2 (3-8)"));
         assert_eq!(damage("8", 1), None);
+    }
+
+    #[test]
+    #[ignore = "installed portrait mask and fonts"]
+    fn inspection_member_frames_the_face_and_aligns_the_title() {
+        let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+        let fonts = GameFonts::load(&assets);
+        let card = Card {
+            title: "Roderick the Paladin".into(),
+            layout: Layout::Member("icons/MALEA01".into()),
+            lines: vec![String::new(); 4],
+        };
+        let panel = card.paint(&assets, &fonts).unwrap();
+        let mask = assets.lod().item_icon("facemask").unwrap().into_rgba8();
+        assert_eq!(panel.get_pixel(25, 25), mask.get_pixel(3, 3));
+        let (width, _, pixels) = fonts
+            .get("arrus")
+            .unwrap()
+            .render_text(&card.title, [255, 255, 155, 255]);
+        for (i, pixel) in pixels.chunks_exact(4).enumerate() {
+            if pixel[3] == 255 {
+                assert_eq!(panel.get_pixel(120 + i as u32 % width, 22 + i as u32 / width).0, pixel);
+            }
+        }
     }
 
     #[test]

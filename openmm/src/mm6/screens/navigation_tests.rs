@@ -929,6 +929,44 @@ fn creation_stat_columns_and_load_calendar_stay_separate() {
 }
 
 #[test]
+fn character_panels_use_plain_leather_under_the_buttons() {
+    let all = screens();
+    for name in ["chdetails", "item_target"] {
+        let background = all[name]
+            .elements
+            .iter()
+            .filter_map(|element| element.as_image())
+            .find(|image| image.position == (8., 8.) && image.size == (460., 344.))
+            .unwrap();
+        assert_eq!(background.texture_for_state("default"), Some("icons/leather"), "{name}");
+    }
+}
+
+#[test]
+fn character_button_targets_start_at_the_artwork_origin() {
+    let all = screens();
+    for (index, name) in ["buttsta1", "buttski1", "buttinv1", "buttawa1", "buttexi1"]
+        .iter()
+        .enumerate()
+    {
+        let icon = format!("icons/{name}");
+        let button = all["chdetails"]
+            .elements
+            .iter()
+            .find(|e| e.id() == icon)
+            .unwrap()
+            .as_image()
+            .unwrap();
+        assert_eq!(button.position, (22. + 93. * index as f32, 318.));
+        assert_eq!(button.size, (64., 32.));
+        assert_eq!(button.texture_for_state("default"), Some(icon.as_str()));
+        let hit = button.hit_area.unwrap();
+        assert_eq!(hit.offset, (0., 0.));
+        assert_eq!(hit.size, (75., 33.));
+    }
+}
+
+#[test]
 fn active_character_tabs_use_highlight_art_and_award_arrows_scroll() {
     let all = screens();
     let image = |tab: &str, id: &str| {

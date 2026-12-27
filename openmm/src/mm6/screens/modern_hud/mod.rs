@@ -59,7 +59,7 @@ pub(super) fn arrange(screen: &mut Screen) {
                         label.color = "white".into();
                     }
                     label.font = "lucida".into();
-                    label.font_size = 16.;
+                    label.font_size = 14.;
                     label.position = position;
                     label.size = size;
                     label.fit_width = true;

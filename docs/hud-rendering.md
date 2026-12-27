@@ -94,7 +94,16 @@ holds Quick Reference, Auto Notes, Quests, Cast Spell and Options. The lower
 right holds Rest beside separate food and gold rows. Both meters sit to the
 right of each portrait. Vertical oval lights use the same recovery and threat
 rules as Classic. Hover hints and timed messages share the footer above the
-party. The shaded backing disappears with the message.
+party. The shaded backing disappears with the message. The footer and resource
+counts use 14 reference pixels. The clock and map name draw behind modal
+backgrounds so the character heading stays readable.
+
+On the VI character sheet, use plain `leather` at (8, 8). The alternate
+`detbgrnd` has button shadows baked in at a different offset. A 640×480
+MM6.exe capture places the tabs at x = 22, 115, 208, 301 and y = 318,
+with the 64×32 `buttexi1` at (394, 318). The portrait popup uses Arrus at its native size.
+Its title starts at (120, 22) relative to the panel, and `FACEMASK` at
+(22, 22) frames the portrait at (24, 24).
 
 `screens/modern_hud` arranges the resolved gameplay screens before spawning.
 `assets/mm6/modern/hud.ron` defines extra labels and resource icons.

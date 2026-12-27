@@ -7,13 +7,13 @@
         Image((id:"magnify",position:(603.0,299.0),size:(33.0,51.0),z:11,hidden:true,bindings:{"source":"character.jewelry"})),
         Image((id:"normal",position:(527.0,300.0),size:(64.0,32.0),z:11,hidden:true,bindings:{"source":"character.normal"})),
         Image((
-            id: "icons/detbgrnd",
+            id: "icons/leather",
             position: (8.0, 8.0),
             size: (460.0, 344.0),
             z: 0,
             states: {
                 "default": (
-                    texture: "icons/detbgrnd",
+                    texture: "icons/leather",
                 ),
             },
             on_click: [],
