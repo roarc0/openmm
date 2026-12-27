@@ -206,6 +206,7 @@ impl Plugin for ScreenRuntimePlugin {
                     .run_if(screen_states.clone())
                     .run_if(dropdown_closed),
             )
+            .add_systems(Update, super::prologue::scroll.run_if(screen_states.clone()))
             .add_systems(Update, screen_keys.run_if(screen_states.clone()))
             // Flush a finished movie before its on_end action tears down the layer.
             .add_systems(
