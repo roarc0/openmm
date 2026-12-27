@@ -369,10 +369,7 @@ pub(super) fn cmd_sensitivity(state: &mut ConsoleState, cfg: &mut GameConfig, ar
 
 pub(super) fn cmd_pos(state: &mut ConsoleState, world: &WorldState) {
     let p = world.player.position;
-    // MM6: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6.
-    let mm6_x = p.x as i32;
-    let mm6_y = (-p.z) as i32;
-    let mm6_z = p.y as i32;
+    let [mm6_x, mm6_y, mm6_z] = crate::mm6::game::save::bevy_to_mm6_position(p);
     state.push_output(format!("MM6:  x={} y={} z={}", mm6_x, mm6_y, mm6_z));
     state.push_output(format!("Bevy: x={:.1} y={:.1} z={:.1}", p.x, p.y, p.z));
     state.push_output(format!("Map:  {}", world.map.name));
