@@ -1,7 +1,11 @@
 mod baa;
+mod buford;
 mod fight;
 mod inside;
 mod ironfist;
+mod queen;
+mod sorpigal;
+mod temple;
 mod walk;
 // Exercise the real event dispatcher, map archives, chest handler and checkpoint
 // codec without a window. All campaign-specific IDs are test expectations.
@@ -49,6 +53,7 @@ fn scene(w: &mut World) {
         let faces: Vec<_> = match map.filename().as_str() {
             "d01.blv" => (19..=34).chain(41..=51).collect(),
             "t1.blv" => vec![31, 50],
+            "d02.blv" => vec![50],
             _ => panic!("unexpected dungeon {map}"),
         };
         for id in faces {
@@ -304,6 +309,10 @@ fn goblinwatch_round_trip() {
                 world = turn_in(world, &mut copies);
                 "janice.mm6"
             }
+            "temple" => {
+                world = buford::complete(world, &mut copies);
+                "buford.mm6"
+            }
             "chime" => {
                 world = chime(world, &mut copies);
                 "rewarded.mm6"
@@ -315,12 +324,30 @@ fn goblinwatch_round_trip() {
         copies.0.push(next);
         return;
     }
-    with_returned_party(|_| {});
+    // Keep the six paired original checkpoints on their existing itinerary.
+    run_route(Route::Ironfist, |_| {});
+}
+
+enum Route {
+    Ironfist,
+    ViaAbandonedTemple,
+}
+
+#[test]
+#[ignore = "uses the installed MM6 Quick Start, D01, D02 and T1 archives"]
+fn goblinwatch_through_abandoned_temple() {
+    with_returned_party(|save| {
+        assert!(save.party.characters.iter().all(|c| c.has_award(42)));
+    });
 }
 
 /// Keep all checkpoint archives alive until the downstream campaign has
 /// finished reading map deltas from the returned party's backing file.
 pub(super) fn with_returned_party(continue_with: impl FnOnce(ActiveSave)) {
+    run_route(Route::ViaAbandonedTemple, continue_with);
+}
+
+fn run_route(route: Route, continue_with: impl FnOnce(ActiveSave)) {
     use std::{env, fs, process::Command};
     let mut copies = Copies::default();
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
@@ -376,7 +403,18 @@ pub(super) fn with_returned_party(continue_with: impl FnOnce(ActiveSave)) {
         .split_once("::")
         .unwrap()
         .1;
-    for (stage, path) in [("puzzle", first), ("return", looted), ("chime", janice)] {
+    let mut stages = vec![("puzzle", first), ("return", looted)];
+    let chime_start = match route {
+        Route::Ironfist => janice,
+        Route::ViaAbandonedTemple => {
+            stages.push(("temple", janice));
+            let buford = dir.join("buford.mm6");
+            copies.0.push(buford.clone());
+            buford
+        }
+    };
+    stages.push(("chime", chime_start));
+    for (stage, path) in stages {
         assert!(path.is_file(), "missing checkpoint before {stage}");
         let result = Command::new(env::current_exe().unwrap())
             .args(["--exact", test, "--ignored", "--nocapture"])

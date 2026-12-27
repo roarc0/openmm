@@ -10,7 +10,7 @@
 
 At the first installed-data check, 93 of 128 checkpoints had passing evidence (72.7%). No group had its eighth check proven. Independent inventories linked 37 of 52 journal entries, 36 of 99 spell effects and 24 of 67 map records. Several entries share a test. Treat these inventories separately.
 
-For the next playability milestone, start a custom party through menus, restart from a save, then play New Sorpigal, Goblinwatch and the Abandoned Temple. Record the first failed action, map and save. Check the key, door collision, damage, loot, rest, Spider Queen proof, turn-in and repeat reward after a second restart. Close A7, A8, C7 or C8 only for the steps actually proven.
+[C7 now passes with a Quick Start party](checks.md#abandoned-temple-route). For the next playability milestone, start a custom party through menus, restart from a save, then play New Sorpigal, Goblinwatch and the Abandoned Temple. Record the first failed action, map and save. Check the key, door collision, damage, loot, rest, Spider Queen proof, turn-in and repeat reward after a second restart. Close A7, A8 or C8 only for the steps actually proven.
 
 Use the original MM6 archives including the stock new.lod. Keep any modified installation untouched and set OPENMM_PATH_MM6 to a separate stock fixture. From the repository root in Bash run
 
@@ -58,7 +58,7 @@ C3 | Reset the Goblinwatch trap after teleport | goblinwatch_teleport_and_trap_r
 C4 | Retain opened chest contents across reloads | opened_chests_remain_map_local_and_keep_their_contents_on_reload
 C5 | Preserve the ambush through combat and a checkpoint | goblinwatch_ambush_survives_combat_and_checkpoint
 C6 | Return from the vault with proof and claim the reward | goblinwatch_round_trip
-C7 | Walk D02 from entrance to Spider Queen and back without staged loot | -
+C7 | Walk D02 from entrance to Spider Queen and back without staged loot | goblinwatch_through_abandoned_temple
 C8 | Complete both dungeons with doors, damage, loot, rest and return through live controls after restart | -
 
 ## D · Services and money

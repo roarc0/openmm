@@ -22,6 +22,7 @@ ROUTES = {
         "goblinwatch_denies_entry_without_janices_key",
         "goblinwatch_corridor_preserves_standing_height_and_limits_ascent",
         "goblinwatch_round_trip",
+        "goblinwatch_through_abandoned_temple",
         "goblinwatch_attacks_rotate_and_persist",
         "stable_reward_changes_on_the_31st_midnight",
         "council_admission_requires_each_of_the_six_awards_after_exposure",

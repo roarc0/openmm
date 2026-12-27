@@ -12,7 +12,7 @@ Bit | Objective | Rust test | Scope and remaining checks
 84 | Chime of Harmony | goblinwatch_round_trip | Premature refusal, coach travel, T1 chest, G6 hand-in and saved rewards. Headless route.
 86 | Retrieve Kilburn’s shield | six_council_objectives_share_one_party | OUTB2 chest 1 yields shield 499, G11 awards the party and clears 86. Map visits are staged.
 88 | Rescue the damsel | paladin_promotions_return_the_escort_and_consume_proof | D07 event 56 recruits NPC 11. G14 returns her and grants promotion after reload. Map visit is staged.
-89 | Longfang Witherhide | paladin_promotions_return_the_escort_and_consume_proof | G16 refuses without proof, then consumes supplied item 455 and promotes. No dragon kill.
+89 | Longfang Witherhide | longfang_proof_marks_the_quest_until_humphrey_receives_it | Staged Longfang fight yields 455 and Q185. G16 consumes proof and clears Q89 and Q185. Check normal approach.
 90 | Entertain Nicolai | - | Check G18 recruitment of NPC 13 and G20 transition from 90 to 95.
 95 | Return Nicolai | - | Check OUTD3 event 43 clears 95 after G20, including a reload before return.
 96 | Third Eye | quick_start_to_victory | OUTD3 event 231 and G26/G27 gate item 446 and exchange it for 461. Staged visit, no direct bit 96 assertion.
@@ -22,7 +22,7 @@ Bit | Objective | Rust test | Scope and remaining checks
 110 | Hourglass of Time | six_council_objectives_share_one_party | D18 chest 5 yields item 433 before G52 award 3 and clearing 110. Scripted travel.
 111 | Fountain of Magic | sorcerer_promotions_require_the_fountain_and_crystal | Directly queues OUTD2 event 220 before G58 promotion and reload. No walking to the fountain.
 112 | Crystal of Terrax | sorcerer_promotions_require_the_fountain_and_crystal | G60 refusal then promotion consumes supplied crystal 457. Acquisition untested.
-113 | Devil outpost | six_council_objectives_share_one_party | Staged ZDWJ02 carrier yields 506 before G62 award 4. No normal encounter approach or retaliation.
+113 | Devil outpost | six_council_objectives_share_one_party | Staged ZDWJ02 carrier yields 506 and Q184 before G62 award 4. Reload checks Q184 cleared. No normal encounter approach or retaliation.
 114 | Knight nomination | knight_promotions_follow_the_second_npc_and_consume_proof | NPCs 6 and 7, nomination dialogue, reload and first promotion. Direct topic choices.
 115 | Defeat Warlord | knight_promotions_follow_the_second_npc_and_consume_proof | G71 refusal then supplied proof 508 consumed on promotion. No Warlord encounter.
 116 | Fix prices at nine stables | stable_reward_changes_on_the_31st_midnight | All nine stable services and reward change at the 31st midnight. Map visits and time advances are staged.
@@ -36,7 +36,7 @@ Bit | Objective | Rust test | Scope and remaining checks
 126 | Candelabra | candelabra_removal_survives_reload_without_replacing_the_letter_topic | G297 refusal, supplied item 449, reward and topic removal after reload. Acquisition untested.
 128 | Harp | harp_delivery_leaves_the_flute_and_unrelated_topic_in_place | G304 refuses flute 478 and consumes harp 479. Both items supplied.
 129 | Ethric’s skull | ethric_and_spider_queen_handins_clear_only_their_own_topics | G306 consumes supplied skull 464 and leaves 130 active after reload. Acquisition untested.
-130 | Spider Queen in D02 | ethric_and_spider_queen_handins_clear_only_their_own_topics | G309 consumes supplied proof 481 and checks rewards after reload. No D02 fight.
+130 | Spider Queen in D02 | goblinwatch_through_abandoned_temple | Walk D02, defeat the queen, search for 481, return and verify G309 rewards after reload. Random packs remain open.
 131 | Monolith altar | - | Check G311 before and after earning bit 23 at the altar.
 134 | Temple of the Fist crystal | - | Check G316 with and without bit 21 from T2.
 136 | Rescue Emmanuel | - | Check recruiting NPC 108, G318 dismissal and relocation to 254.

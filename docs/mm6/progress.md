@@ -28,6 +28,9 @@ QUEST-01 | Tested | Withhold the letter and block both rewards | [C07](checks.md
 QUEST-02 | Tested | Retain letter quest state through two reloads | [C07](checks.md#c07) | letter_quest_survives_two_checkpoint_loads
 QUEST-03 | Open | Independently earn the vault code in both games and compare first and repeated hand-in after reload | [Route](checks.md#paired-route-comparison) | -
 QUEST-04 | Tested | Accept Buford’s proof from a native cursor record and clear it on reload | [Cursor](checks.md#native-cursor-proof) | buford_accepts_native_cursor_proof_once_across_reload
+QUEST-05 | Tested | Walk D02 after Janice, fight the queen and return to Buford with proof | [Temple](checks.md#abandoned-temple-route) | goblinwatch_through_abandoned_temple
+QUEST-06 | Tested | Set Longfang proof flag on pickup and clear after delivery | [Proof](checks.md#proof-pickup-flags) | longfang_proof_marks_the_quest_until_humphrey_receives_it
+QUEST-07 | Open | Complete the temple with random packs active throughout travel and revisit with the same party | [Temple](checks.md#abandoned-temple-route) | -
 NPC-01 | Tested | Restore a recruited NPC after movement and reload | [NPCs](checks.md#npc-dialogue-layout) | recruited_npc_remembers_move_and_returns_after_reload
 ECON-01 | Tested | Preserve sold stock up to the refill boundary | [Services](checks.md#c20) | browsing_keeps_purchases_sold_until_the_first_minute_past_refill
 PARTY-01 | Tested | Rest removes temporary conditions and applies illness penalties | [Rest](checks.md#rest-and-illness) | rest_removes_only_temporary_conditions_and_penalizes_illness
@@ -35,6 +38,7 @@ LOOT-01 | Tested | Prevent duplicate stable pickups on map staging | [Pickups](c
 LOOT-02 | Tested | Save and restore CD2 drops across OpenMM checkpoints and map visits | [Drops](checks.md#discovery-and-dropped-items) | darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups
 LOOT-03 | Missing | Write dynamic CD2 drops to native DLV and verify collection in MM6 after reload | [Drops](checks.md#discovery-and-dropped-items) | -
 WORLD-01 | Tested | Move door collision for both movement and rays | [Door checks](checks.md#weapon-and-cover-checks) | door_events_move_the_same_barrier_for_bodies_and_rays
+WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](checks.md#temple-floor-boundary) | temple_shortcut_cannot_walk_out_of_the_dungeon
 AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery
 FIGHT-02 | Open | Match one Goblinwatch attack, interruption, recovery and return strike in both real time and turn mode | [Combat](checks.md#monster-decisions-and-initiative) | -
@@ -43,8 +47,8 @@ MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards
 MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -
 UI-01 | Tested | Select map arrow by facing and blink the book marker independently | [Map](checks.md#classic-party-panels-and-map) | map_arrows_follow_player_on_hud_and_in_book
 UI-02 | Tested | Retain discovered Goblinwatch outlines after turning | [Discovery](checks.md#discovery-and-dropped-items) | goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning
-UI-04 | Open | Compare thin faces and moving doors with native outline flags at matched poses | [Discovery](checks.md#discovery-and-dropped-items) | -
 UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -
+UI-04 | Open | Compare thin faces and moving doors with native outline flags at matched poses | [Discovery](checks.md#discovery-and-dropped-items) | -
 GPU-01 | Difference | Match Goblinwatch wall edges at fixed effective pose, then measure wall brightness with identical Torch Light state | [Frames](checks.md#classic-frame-review) | -
 MEDIA-01 | Tested | Trigger hurt speech on landing after a long fall | [Feedback](checks.md#ground-pickups-and-portrait-feedback) | a_long_fall_plays_the_hurt_voice_only_on_landing
 END-01 | Staged | Remove late scripted travel and staged carriers from the victory proof | [Victory](checks.md#council-through-hive-regression) | quick_start_to_victory

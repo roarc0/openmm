@@ -9,3 +9,5 @@ outb2 oute2 d18 outc2 zdwj02 outc1 sewer outd1 outb1 | six_council_objectives_sh
 t7 oracle t6 cd1 cd2 cd3 pyramid sci-fi hive | quick_start_to_victory | Staged late travel, crystals, Oracle and Hive
 t4 | cleric_promotions_distinguish_relic_from_restored_temple | Temple restoration
 d07 | paladin_promotions_return_the_escort_and_consume_proof | Promotion proof
+d02 | goblinwatch_through_abandoned_temple | Walk to the queen, fight, search and return through event 50
+zddb01 | longfang_proof_marks_the_quest_until_humphrey_receives_it | Staged Longfang encounter, pickup and delivery
