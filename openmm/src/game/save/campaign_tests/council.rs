@@ -7,7 +7,7 @@ fn supply_evidence(app: &mut App) {
     supply(app, 502);
 }
 
-fn check_exposure(app: &mut App, admitted: bool) {
+pub(super) fn check_exposure(app: &mut App, admitted: bool) {
     let before = app.world().resource::<WorldState>().game_vars.reputation;
     topic(app, 304, 380, 134, 380);
     reload(app);

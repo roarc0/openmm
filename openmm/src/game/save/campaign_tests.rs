@@ -1,6 +1,7 @@
 //! Exercise the real dialogue queue, dispatcher and checkpoint path together.
 mod attributes;
 mod council;
+mod endgame;
 mod handoffs;
 mod hive;
 mod oracle;
