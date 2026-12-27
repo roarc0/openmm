@@ -14,6 +14,8 @@ use crate::GameState;
 use crate::game::map::is_outdoor;
 
 mod boundary;
+mod overland;
+pub(crate) use overland::Journey;
 pub(crate) mod continent;
 pub(crate) use continent::Continent;
 mod bsp;
@@ -44,6 +46,13 @@ impl Plugin for OdmPlugin {
                 boundary::check_map_boundary
                     .run_if(in_state(GameState::Game))
                     .run_if(crate::game::ui::is_world_mode)
+                    .run_if(is_outdoor),
+            )
+            .add_systems(
+                PreUpdate,
+                overland::confirm
+                    .run_if(in_state(GameState::Game))
+                    .run_if(resource_exists::<crate::game::ui::HouseProfile>)
                     .run_if(is_outdoor),
             )
             .add_systems(OnEnter(GameState::Game), spawn::spawn_world.run_if(is_outdoor))

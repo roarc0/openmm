@@ -181,7 +181,7 @@ fn house_interior(
                 // Exits keep the current world visible behind the side panel.
                 if profile
                     .as_ref()
-                    .is_some_and(|h| h.passage.is_some() && h.movie.is_none())
+                    .is_some_and(|h| (h.passage.is_some() || h.journey.is_some()) && h.movie.is_none())
                 {
                     *vis = Visibility::Hidden;
                     continue;

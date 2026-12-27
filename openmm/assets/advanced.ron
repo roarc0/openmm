@@ -4,10 +4,12 @@
     (action: Page(Controls), rect: (119, 40, 108, 23), label: "Controls"),
     (action: Page(Developer), rect: (228, 40, 114, 23), label: "Developer"),
 
-    (tab: World, action: Classic, rect: (18, 67, 324, 37), key: "1", label: "Classic", detail: "Original visuals, free cursor and walking"),
-    (tab: World, action: Modern, rect: (18, 105, 324, 37), key: "2", label: "Modern", detail: "Dynamic lighting, mouse look and running"),
-    (tab: World, action: Custom, rect: (18, 143, 324, 37), key: "3", label: "Custom", detail: "Restore your current world and controls"),
-    (tab: World, action: Water, rect: (18, 187, 324, 31), key: "W", label: "Reflective water"),
+    (tab: World, action: Classic, rect: (18, 67, 324, 35), key: "1", label: "Classic", detail: "Original visuals, free cursor and walking"),
+    (tab: World, action: Modern, rect: (18, 102, 324, 35), key: "2", label: "Modern", detail: "Dynamic lighting, mouse look and running"),
+    (tab: World, action: Custom, rect: (18, 137, 324, 35), key: "3", label: "Custom", detail: "Restore your current world and controls"),
+    (tab: World, action: Water, rect: (18, 173, 324, 25), key: "W", label: "Reflective water"),
+
+    (tab: World, action: OpenWorld, rect: (18, 198, 324, 25), key: "O", label: "Open world"),
 
     (tab: Controls, action: Look, rect: (18, 67, 324, 25), key: "M", label: "Mouse look"),
     (tab: Controls, action: Sensitivity, rect: (18, 93, 324, 25), key: "S", label: "Sensitivity"),

@@ -30,8 +30,11 @@ Each step runs in a single frame. `LoadingProgress` is a private resource that c
 
 ## Experimental connected outdoors
 
-Run `just run map=oute3 --profile modern --preload-outdoors` or set
-`preload_outdoors = true` in the Modern configuration. The default is off.
+In the main menu choose Advanced → World → Modern, toggle Open world
+with O and save. Or run `just run map=oute3 --profile modern --open-world`.
+The setting is `open_world: true` in YAML and `open_world = true` in TOML.
+The default is off. The older `--preload-outdoors` and `preload_outdoors`
+names remain readable. Open world skips border prompts, food and travel time.
 Classic and Custom always use normal travel. Start a new load after
 changing profiles to rebuild the scene.
 

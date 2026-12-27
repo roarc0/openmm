@@ -18,9 +18,9 @@ struct Cli {
     welcome: Option<bool>,
     #[arg(long, value_enum)]
     profile: Option<Profile>,
-    /// Preload outdoor maps and nearby terrain (Modern only).
-    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
-    preload_outdoors: Option<bool>,
+    /// Seamless outdoor travel without journey costs (Modern only).
+    #[arg(long, alias = "preload-outdoors", num_args = 0..=1, default_missing_value = "true")]
+    open_world: Option<bool>,
     #[arg(long, value_enum)]
     weather: Option<Weather>,
     /// Load directly into a map (e.g. "oute3" or "outb2")
@@ -256,7 +256,8 @@ struct ConfigFile {
     ssao_radius: Option<f32>,
     flicker: Option<bool>,
     profile: Option<Profile>,
-    preload_outdoors: Option<bool>,
+    #[serde(alias = "preload_outdoors")]
+    open_world: Option<bool>,
     weather: Option<Weather>,
     path_mm6: Option<String>,
     map: Option<String>,
@@ -322,7 +323,7 @@ pub struct GameConfig {
     #[serde(skip)]
     pub welcome: Option<Profile>,
     pub profile: Profile,
-    pub preload_outdoors: bool,
+    pub open_world: bool,
     pub weather: Weather,
     /// Path to the config file (not serialized).
     #[serde(skip)]
@@ -444,7 +445,7 @@ impl Default for GameConfig {
         Self {
             welcome: None,
             profile: Profile::Custom,
-            preload_outdoors: false,
+            open_world: false,
             weather: Weather::Clear,
             config_path: PathBuf::from(CONFIG_PATH),
             startup_marker: None,
@@ -519,7 +520,7 @@ macro_rules! resolve {
 
 impl GameConfig {
     pub(crate) fn streaming(&self) -> bool {
-        self.profile == Profile::Modern && self.preload_outdoors
+        self.profile == Profile::Modern && self.open_world
     }
 
     /// Load config from file, then apply CLI overrides.
@@ -600,7 +601,7 @@ impl GameConfig {
         let mut resolved = GameConfig {
             welcome: None,
             profile,
-            preload_outdoors: cli.preload_outdoors.or(file_cfg.preload_outdoors).unwrap_or_default(),
+            open_world: cli.open_world.or(file_cfg.open_world).unwrap_or_default(),
             weather: file_cfg.weather.unwrap_or_default(),
             config_path: config_path.clone(),
             startup_marker: Some(marker),
@@ -727,6 +728,7 @@ impl GameConfig {
         }
         changed!(
             profile,
+            open_world,
             console,
             reflective_water,
             debug,
@@ -747,12 +749,20 @@ impl GameConfig {
         let output = if Self::yaml(path) {
             let mut doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&input).map_err(|e| e.to_string())?;
             for (key, value) in changes {
+                if key == "open_world"
+                    && let Some(map) = doc.as_mapping_mut()
+                {
+                    map.remove("preload_outdoors");
+                }
                 doc[key] = serde_yaml_ng::to_value(value).map_err(|e| e.to_string())?;
             }
             serde_yaml_ng::to_string(&doc).map_err(|e| e.to_string())?
         } else {
             let mut doc = input.parse::<toml_edit::DocumentMut>().map_err(|e| e.to_string())?;
             for (key, value) in changes {
+                if key == "open_world" {
+                    doc.remove("preload_outdoors");
+                }
                 doc[key] = match value {
                     toml::Value::Boolean(v) => toml_edit::value(v),
                     toml::Value::Float(v) => toml_edit::value(v),
@@ -943,12 +953,14 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
         draft.always_run = false;
         draft.crosshair = false;
         draft.debug_play_area = true;
+        draft.open_world = true;
         cfg.save_choices(&draft).unwrap();
         let contents = std::fs::read_to_string(&path).unwrap();
         let file = GameConfig::decode(&path, &contents).unwrap();
         assert_eq!(file.profile, Some(Profile::Modern));
         assert_eq!(file.console, Some(false));
         assert_eq!(file.debug_play_area, Some(true));
+        assert_eq!(file.open_world, Some(true));
         assert_eq!(file.debug, None);
         assert_eq!(file.mouse_look, Some(false));
         assert_eq!(file.mouse_sensitivity_y, Some(-1.5));
@@ -981,24 +993,28 @@ fn debug_map_bounds_are_independent_of_the_hud() {
 }
 
 #[test]
-fn outdoor_preload_is_opt_in_and_cli_wins() {
+fn open_world_is_opt_in_and_cli_wins() {
     let path = PathBuf::from("settings.toml");
     let file = GameConfig::decode(&path, "profile = 'modern'\npreload_outdoors = true").unwrap();
-    let cli = Cli::try_parse_from(["openmm", "--preload-outdoors", "false"]).unwrap();
-    assert!(!GameConfig::resolve(cli, file, path).preload_outdoors);
+    let cli = Cli::try_parse_from(["openmm", "--open-world", "false"]).unwrap();
+    assert!(!GameConfig::resolve(cli, file, path).open_world);
     assert_eq!(
         Cli::try_parse_from(["openmm", "--preload-outdoors"])
             .unwrap()
-            .preload_outdoors,
+            .open_world,
         Some(true)
     );
-    assert!(!GameConfig::default().preload_outdoors);
+    assert_eq!(
+        Cli::try_parse_from(["openmm", "--open-world"]).unwrap().open_world,
+        Some(true)
+    );
+    assert!(!GameConfig::default().open_world);
 }
 
 #[test]
 fn outdoor_streaming_requires_modern_even_after_a_profile_switch() {
     let mut cfg = GameConfig::default();
-    cfg.preload_outdoors = true;
+    cfg.open_world = true;
     for profile in [Profile::Classic, Profile::Modern, Profile::Custom] {
         cfg.apply_profile(profile);
         assert_eq!(cfg.streaming(), profile == Profile::Modern);

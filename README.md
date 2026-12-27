@@ -39,6 +39,7 @@ OpenMM/
 **Advanced** has three tabs. Click a tab, press Tab, or use left and right on the D-pad. Save applies all three tabs together.
 
 - **World** offers Classic with original lighting, animated water, a free pointer and walking. Modern enables mouse look, the crosshair, running and dynamic lighting. Custom restores your starting controls and water preference for individual tuning.
+  **Open world** (O) is an optional Modern setting. Leave it off for the normal border prompt, travel time and food cost. Enable it for seamless outdoor crossings. You can also use `--profile modern --open-world`, YAML `open_world: true` or TOML `open_world = true`. [Loading and memory use](docs/loading-pipeline.md#experimental-connected-outdoors)
 - **Controls** lets you mix those choices. Pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
 - **Developer** controls the F1 console, debug HUD and outdoor map boundaries independently. Boundary lines default to off even when the HUD is enabled.
 

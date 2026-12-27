@@ -2,29 +2,47 @@
 
 use bevy::prelude::*;
 
-use crate::GameState;
+use super::overland::Crossing;
 
 /// Half-size of the playable area in world units.
 const PLAY_BOUNDARY: f32 = openmm_data::odm::ODM_TILE_SCALE * openmm_data::odm::ODM_PLAY_SIZE as f32 / 2.0;
 /// Full playable area width (used to translate player position to new map).
 pub const PLAY_WIDTH: f32 = openmm_data::odm::ODM_TILE_SCALE * openmm_data::odm::ODM_PLAY_SIZE as f32;
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct Prompt<'w, 's> {
+    ui: ResMut<'w, crate::game::ui::UiState>,
+    cursor: Query<'w, 's, &'static mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
+    assets: Res<'w, crate::assets::GameAssets>,
+    images: ResMut<'w, Assets<Image>>,
+}
+
 pub(super) fn check_map_boundary(
     mut commands: Commands,
     grid: Option<Res<super::Continent>>,
     cfg: Res<crate::system::config::GameConfig>,
-    mut world_state: ResMut<crate::game::state::WorldState>,
-    mut active_save: ResMut<crate::game::save::ActiveSave>,
-    mut game_state: ResMut<NextState<GameState>>,
-    player_query: Query<&Transform, With<crate::game::player::Player>>,
-    load_request: Option<Res<crate::prepare::loading::LoadRequest>>,
+    Crossing {
+        world: mut world_state,
+        save: mut active_save,
+        state: mut game_state,
+        request: load_request,
+    }: Crossing,
+    Prompt {
+        mut ui,
+        mut cursor,
+        assets,
+        mut images,
+    }: Prompt,
+    mut player_query: Query<&mut Transform, With<crate::game::player::Player>>,
 ) {
     // Don't trigger boundary crossing if a map transition is already queued
     if load_request.is_some() {
         debug!("check_map_boundary: skipped (LoadRequest exists)");
         return;
     }
-    let Ok(transform) = player_query.single() else { return };
+    let Ok(mut transform) = player_query.single_mut() else {
+        return;
+    };
     let openmm_data::utils::MapName::Outdoor(ref odm) = world_state.map.name else {
         debug!(
             "check_map_boundary: skipped (not outdoor map: {:?})",
@@ -63,20 +81,26 @@ pub(super) fn check_map_boundary(
         commands.queue(move |world: &mut World| super::Continent::cross(world, new_odm, next, yaw));
         return;
     }
-    // Update world state and save data for the new map
-    world_state.map.name = openmm_data::utils::MapName::Outdoor(new_odm.clone());
-    world_state.map.map_x = new_odm.x;
-    world_state.map.map_y = new_odm.y;
-    world_state.player.position = Vec3::new(new_x, pos.y, new_z);
-    world_state.player.yaw = yaw;
-    active_save.spawn_position = Vec3::new(new_x, pos.y, new_z);
-    active_save.spawn_yaw = yaw;
-    active_save.update_map(&world_state.map.name);
-
-    commands.insert_resource(crate::prepare::loading::LoadRequest {
-        map_name: world_state.map.name.clone(),
-        spawn_position: None,
-        spawn_yaw: None,
-    });
-    game_state.set(GameState::Loading);
+    let mut trip = super::Journey {
+        target: new_odm,
+        arrival: Vec3::new(new_x, pos.y, new_z),
+        yaw,
+        days: active_save.party.walking_days(&active_save.npcs),
+        confirmed: false,
+    };
+    if cfg.streaming() {
+        // Only a missing or unfinished destination needs the ordinary loader.
+        trip.depart(&mut commands, &mut world_state, &mut active_save, &mut game_state);
+        return;
+    }
+    // Back away from the seam before showing the modal. Cancel is free and
+    // must not immediately open another prompt at the same coordinates.
+    let inset = PLAY_BOUNDARY - 96.;
+    transform.translation.x = pos.x.clamp(-inset, inset);
+    transform.translation.z = pos.z.clamp(-inset, inset);
+    trip.arrival.x = new_x.clamp(-inset, inset);
+    trip.arrival.z = new_z.clamp(-inset, inset);
+    commands.insert_resource(trip.panel(&world_state, &assets, &mut images));
+    ui.footer.dismiss_status();
+    crate::game::ui::set_ui_mode(&mut ui, &mut cursor, crate::game::ui::UiMode::Transition);
 }

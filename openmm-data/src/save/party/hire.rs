@@ -268,6 +268,12 @@ impl SaveParty {
         };
         base.saturating_sub(discount + has(44)).max(1)
     }
+
+    /// MM6 0x43a5d0, on foot. Each profession contributes only once.
+    pub fn walking_days(&self, npcs: &[crate::save::npc::SavedNpc]) -> u8 {
+        let has = |id| u8::from(self.has_profession(npcs, id));
+        5u8.saturating_sub(has(5) + 2 * has(6) + 3 * has(7) + has(44)).max(1)
+    }
 }
 
 #[test]
@@ -282,6 +288,7 @@ fn transport_uses_matching_jobs_and_takes_at_least_one_day() {
     party.recruit(&npc, 200, &mut gold).unwrap();
     npc.profession = 44;
     party.recruit(&npc, 100, &mut gold).unwrap();
+    assert_eq!(party.walking_days(&[]), 4);
     assert_eq!(party.transport_days(&[], 56, 5), 2);
     assert_eq!(party.transport_days(&[], 57, 5), 4);
     party.dismiss(0);
@@ -289,6 +296,14 @@ fn transport_uses_matching_jobs_and_takes_at_least_one_day() {
     party.recruit(&npc, 200, &mut gold).unwrap();
     assert_eq!(party.transport_days(&[], 57, 6), 2);
     assert_eq!(party.transport_days(&[], 57, 3), 1);
+    party.dismiss(0);
+    party.dismiss(1);
+    assert_eq!(party.walking_days(&[]), 5);
+    for job in [6, 7] {
+        npc.profession = job;
+        party.recruit(&npc, 200, &mut gold).unwrap();
+    }
+    assert_eq!(party.walking_days(&[]), 1);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -274,7 +274,7 @@ impl PropertySource for Panel {
         self.0.get(path).cloned()
     }
 }
-pub(super) fn restore(
+pub(crate) fn restore(
     party: &mut Party,
     save: &mut ActiveSave,
     now: u64,
