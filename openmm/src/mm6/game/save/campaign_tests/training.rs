@@ -27,6 +27,7 @@ fn enter(app: &mut App, house_id: u32, map: &str) {
 
 fn train_one(w: &mut World, i: usize, house: u32) -> bool {
     let member = &w.resource::<Party>().members[i];
+    let conditions = member.conditions;
     let level = member.level;
     let points = member.skill_points;
     let gold = w.resource::<WorldState>().game_vars.gold;
@@ -49,6 +50,7 @@ fn train_one(w: &mut World, i: usize, house: u32) -> bool {
         return false;
     };
     w.resource_mut::<Messages<HouseAction>>().clear();
+    let first_week = !w.resource::<HouseProfile>().trained;
     w.write_message(HouseAction::Choose(slot));
     w.run_system_once(houses::handle).unwrap();
     let member = &w.resource::<Party>().members[i];
@@ -60,7 +62,16 @@ fn train_one(w: &mut World, i: usize, house: u32) -> bool {
     assert_eq!(member.level, level + 1);
     assert_eq!(balance, gold - price);
     assert_eq!(member.skill_points, points + 5 + i32::from(member.level) / 10);
-    assert!(member.hp >= member.max_hp && member.sp >= member.max_sp);
+    // Only the first purchase advances a week. Poison, disease and insanity
+    // from earlier encounters can limit what the overnight rest restores.
+    let saved = &w.resource::<ActiveSave>().party.characters[i];
+    let now = w.resource::<GameTime>().total_minutes();
+    if first_week && let Some(expected) = saved.clone().rest(conditions, member.max_hp, member.max_sp, now) {
+        assert_eq!((member.hp, member.sp, member.conditions), expected);
+    } else {
+        assert!(member.hp >= member.max_hp && member.sp >= member.max_sp);
+    }
+    assert_eq!((saved.hp, saved.sp), (i32::from(member.hp), i32::from(member.sp)));
     true
 }
 
