@@ -24,6 +24,16 @@ pub(crate) fn update(
         time,
     }: Feedback,
 ) {
+    let steps = clock.take_worn_steps();
+    if steps > 0 {
+        for (c, m) in save.party.characters.iter_mut().zip(&mut party.members) {
+            c.hp = m.hp.into();
+            c.sp = m.sp.into();
+            c.worn_steps(steps, m.max_hp, m.max_sp, &mut m.conditions, clock.total_minutes());
+            m.hp = c.hp as i16;
+            m.sp = c.sp as i16;
+        }
+    }
     if !clock.fatigue_due() {
         return;
     }

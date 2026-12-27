@@ -138,7 +138,9 @@ pub(crate) fn handle(
             if SaveCharacter::can_receive_healing(party.members[i].conditions) {
                 let amount = save
                     .party
-                    .resist_spell(i, now, data.growth.as_ref(), "Magic", damage, || rng.next_u64());
+                    .resist_spell(&save.npcs, i, now, data.growth.as_ref(), "Magic", damage, || {
+                        rng.next_u64()
+                    });
                 if amount > 0 {
                     reactions.write(crate::mm6::game::actors::damage::wound(
                         &mut party, &mut save, i, amount, now,

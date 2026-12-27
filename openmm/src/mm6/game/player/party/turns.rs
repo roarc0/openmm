@@ -72,6 +72,7 @@ impl Party {
 #[derive(Resource, Default)]
 pub(crate) struct Round {
     remainder: f32,
+    half_ticks: [bool; 4],
     in_battle: bool,
     movement: u16,
     budget: u16,
@@ -106,6 +107,23 @@ impl TurnInput<'_, '_> {
 }
 
 impl Round {
+    // Carry half ticks across frames so the 50% bonus works at high frame rates.
+    fn recover(&mut self, save: &mut ActiveSave, ticks: i16) {
+        for (c, half) in save.party.characters.iter_mut().zip(&mut self.half_ticks) {
+            let fast = c.recovery_delay > 0 && c.gear_bonuses().recovery;
+            let extra = if fast {
+                (i32::from(ticks) + i32::from(*half)) / 2
+            } else {
+                0
+            };
+            c.recovery_delay = c
+                .recovery_delay
+                .saturating_sub(ticks)
+                .saturating_sub(extra as i16)
+                .max(0);
+            *half = fast && c.recovery_delay > 0 && (*half ^ (ticks % 2 != 0));
+        }
+    }
     pub(crate) fn advance_recovery(&mut self, save: &mut ActiveSave, seconds: f32) {
         if save.party.characters.iter().all(|c| c.recovery_delay <= 0) {
             return;
@@ -114,9 +132,7 @@ impl Round {
         let ticks = self.remainder as i16;
         self.remainder -= f32::from(ticks);
         if ticks > 0 {
-            for c in &mut save.party.characters {
-                c.recovery_delay = c.recovery_delay.saturating_sub(ticks).max(0);
-            }
+            self.recover(save, ticks);
         }
     }
 
@@ -192,7 +208,14 @@ pub(crate) fn fixed_step(
         }
         return;
     }
-    let delays = save.party.characters.each_ref().map(|c| c.recovery_delay);
+    let delays = std::array::from_fn(|i| {
+        let c = &save.party.characters[i];
+        if c.recovery_delay > 0 && c.gear_bonuses().recovery {
+            ((2 * i32::from(c.recovery_delay) - i32::from(round.half_ticks[i]) + 2) / 3) as i16
+        } else {
+            c.recovery_delay
+        }
+    });
     let Some(delay) = party.first_delay(&delays) else {
         return;
     };
@@ -222,9 +245,7 @@ pub(crate) fn fixed_step(
     }
     round.advance(time.delta_secs(), next.min(delay as u16));
     if let Step::Combat(ticks) = round.step {
-        for c in &mut save.party.characters {
-            c.recovery_delay = c.recovery_delay.saturating_sub(ticks as i16).max(0);
-        }
+        round.recover(&mut save, ticks as i16);
         let delays = save.party.characters.each_ref().map(|c| c.recovery_delay);
         if let Some(i) = party.ready_in_order(&delays, true) {
             party.active = i;

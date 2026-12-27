@@ -87,3 +87,17 @@ MM6.exe (0x41C556–0x41C764) checks identification before repair. Repair also
 identifies the item. MM6R in_game.cpp corroborates inspecting chest items and
 limiting feedback to one reaction per press. For combined failures we follow
 the executable's repair feedback.
+
+## Worn effects and Wizard Eye
+
+Windows VI b804fda03f56 runs a five-minute pass at 0x4879f0. Intact gear
+can restore one HP and one SP per pass. Duplicate sources do not multiply
+the effect. Relic 415 drains HP after healing. Loading a saved clock skips
+historical passes. At 0x482bcf the Recovery enchantment adds 50% to elapsed
+recovery. This follows the executable for Pellinore, which differs from
+MM6R 590da7fb I17.
+
+The spell resistance check includes follower Luck and profession 37 for
+the four elements (0x47f68a and 0x482a45). Expert Wizard Eye marks settled
+objects. Master adds projected clickable polygons to the indoor HUD
+(0x4373c1 and 0x4379ad). Check moving doors and the exact colors in live play.

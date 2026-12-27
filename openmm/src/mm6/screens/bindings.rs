@@ -413,6 +413,8 @@ struct MapNodes<'w, 's> {
 
 #[derive(SystemParam)]
 struct MapSource<'w> {
+    save: Option<Res<'w, crate::mm6::game::save::ActiveSave>>,
+    clock: Option<Res<'w, crate::mm6::game::state::GameTime>>,
     world_state: Option<Res<'w, crate::mm6::game::state::WorldState>>,
     game_assets: Res<'w, GameAssets>,
     images: ResMut<'w, Assets<Image>>,
@@ -431,6 +433,8 @@ fn minimap_scroll(
     mut map: ResMut<super::indoor_map::MapCache>,
 ) {
     let MapSource {
+        save,
+        clock,
         world_state,
         game_assets,
         mut images,
@@ -441,7 +445,13 @@ fn minimap_scroll(
     let sx = window.width() / REF_W;
     let sy = window.height() / REF_H;
 
+    let master = save.zip(clock).is_some_and(|(save, clock)| {
+        save.party
+            .buff(openmm_data::save::buffs::PartyBuff::Eye, clock.total_minutes())
+            .is_some_and(|buff| buff.mastery >= 3)
+    });
     map.resolve(
+        master,
         world_state.as_deref(),
         indoor.as_deref(),
         &game_assets,

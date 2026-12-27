@@ -31,6 +31,7 @@ pub struct GameTime {
     slept: bool,
     /// First unprocessed 03:00 crossing. Loading a clock never replays previous days.
     pending_check: Option<u64>,
+    worn_steps: u64,
 }
 
 impl GameTime {
@@ -58,6 +59,7 @@ impl GameTime {
     pub(crate) fn advance_rested(&mut self, minutes: u32) {
         self.elapsed_secs += f64::from(minutes) * SECS_PER_GAME_MINUTE;
         self.pending_check = None;
+        self.worn_steps = 0;
     }
 
     pub(crate) fn advance_turn(&mut self) {
@@ -73,7 +75,9 @@ impl GameTime {
         let after = self.total_minutes();
         if after < before {
             self.pending_check = None;
+            self.worn_steps = 0;
         } else if after > before {
+            self.worn_steps += after / 5 - before / 5;
             let at = next_check(before);
             if at <= after {
                 self.pending_check.get_or_insert(at);
@@ -81,6 +85,9 @@ impl GameTime {
         }
     }
 
+    pub(crate) fn take_worn_steps(&mut self) -> u64 {
+        std::mem::take(&mut self.worn_steps)
+    }
     pub(crate) fn fatigue_due(&self) -> bool {
         self.pending_check.is_some()
     }
@@ -111,6 +118,7 @@ impl GameTime {
             self.total_minutes() / time::MINS_PER_DAY * time::MINS_PER_DAY + hour * time::MINS_PER_HOUR + minute;
         self.elapsed_secs = 0.0;
         self.pending_check = None;
+        self.worn_steps = 0;
         true
     }
 
@@ -138,6 +146,7 @@ impl GameTime {
             slept: false,
             paused: false,
             pending_check: None,
+            worn_steps: 0,
         }
     }
 
@@ -205,6 +214,7 @@ impl GameTime {
             slept: false,
             paused: false,
             pending_check: None,
+            worn_steps: 0,
         }
     }
 
@@ -261,6 +271,7 @@ impl Default for GameTime {
             slept: false,
             paused: false,
             pending_check: None,
+            worn_steps: 0,
         }
     }
 }
@@ -319,6 +330,14 @@ pub(crate) fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>
 mod tests {
     use super::*;
 
+    #[test]
+    fn worn_ticks_skip_loaded_history() {
+        let mut clock = GameTime::from_ticks(4 * time::TICKS_PER_MINUTE);
+        clock.advance_minutes(11);
+        assert_eq!(clock.take_worn_steps(), 3);
+        assert_eq!(clock.take_worn_steps(), 0);
+        assert_eq!(GameTime::from_ticks(clock.ticks()).take_worn_steps(), 0);
+    }
     #[test]
     fn fatigue_follows_elapsed_time_once_and_never_replays_a_loaded_clock() {
         let mut clock = GameTime::from_calendar(1165, 0, 0, 2, 59);

@@ -170,11 +170,15 @@ pub(super) fn landed(
                 continue;
             }
             let raw = bolt.damage(party.members[i].hp, || rng.next_u64());
-            let amount = save
-                .party
-                .resist_spell(i, now, data.growth.as_ref(), spell.resistance.as_str(), raw, || {
-                    rng.next_u64()
-                });
+            let amount = save.party.resist_spell(
+                &save.npcs,
+                i,
+                now,
+                data.growth.as_ref(),
+                spell.resistance.as_str(),
+                raw,
+                || rng.next_u64(),
+            );
             if amount > 0 {
                 reactions.write(wound(&mut party, &mut save, i, amount, now));
             }
