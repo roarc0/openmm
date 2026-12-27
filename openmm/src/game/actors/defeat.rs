@@ -7,7 +7,10 @@ use crate::{
             EventQueue,
             reactions::{Kind, Reaction},
         },
-        player::party::{Party, creation::SplitMix64},
+        player::{
+            Player, PlayerPhysics, PlayerSettings,
+            party::{Party, creation::SplitMix64},
+        },
         save::ActiveSave,
         state::{GameTime, WorldState},
         ui::{UiMode, UiState},
@@ -21,7 +24,7 @@ use openmm_data::{
 };
 
 #[derive(Default, Resource, Debug, PartialEq, Eq)]
-enum Phase {
+pub(crate) enum Phase {
     #[default]
     Playing,
     Movie,
@@ -56,6 +59,7 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     party.members[1].conditions = ASLEEP;
     let mut app = App::new();
     app.init_resource::<Phase>()
+        .init_resource::<PlayerSettings>()
         .init_resource::<UiState>()
         .init_resource::<ScreenLayers>()
         .init_resource::<EventQueue>()
@@ -90,6 +94,31 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
         matches!(&queue.pop().unwrap().steps[0].event,GameEvent::MoveToMap{map_name,x:-9728,y:-11319,z:160,direction:512,..} if map_name=="oute3.odm")
     );
     assert!(queue.pop().is_none());
+
+    // A defeat in New Sorpigal returns directly without a second map load.
+    app.insert_resource(GameAssets::new(openmm_data::get_data_path().into()).unwrap())
+        .init_resource::<Time>()
+        .add_message::<Reaction>();
+    app.world_mut().resource_mut::<WorldState>().map.name = openmm_data::utils::MapName::try_from("oute3.odm").unwrap();
+    let player = app
+        .world_mut()
+        .spawn((
+            Player,
+            Transform::default(),
+            PlayerPhysics {
+                vertical_velocity: -300.,
+                on_ground: false,
+            },
+        ))
+        .id();
+    app.insert_resource(Phase::Movie);
+    app.update();
+    assert!(app.world_mut().resource_mut::<EventQueue>().pop().is_none());
+    assert_eq!(*app.world().resource::<Phase>(), Phase::Playing);
+    let tf = app.world().get::<Transform>(player).unwrap();
+    let eye = app.world().resource::<PlayerSettings>().eye_height;
+    assert_eq!(tf.translation, Vec3::new(-9728., 160. + eye, 11319.));
+    assert_eq!(app.world().get::<PlayerPhysics>(player).unwrap().vertical_velocity, 0.);
 }
 
 fn check(
@@ -101,6 +130,9 @@ fn check(
     mut world: ResMut<WorldState>,
     mut clock: ResMut<GameTime>,
     mut queue: ResMut<EventQueue>,
+    mut commands: Commands,
+    settings: Res<PlayerSettings>,
+    mut player: Query<(&mut Transform, &mut PlayerPhysics), With<Player>>,
 ) {
     match *phase {
         Phase::Playing => {
@@ -145,8 +177,22 @@ fn check(
                 member.conditions = 0;
             }
             queue.clear();
-            queue.push_single(travel);
             *phase = Phase::Returning;
+            // MM6 0x453EFD skips the reload if we're already on the recovery map.
+            if let openmm_data::evt::GameEvent::MoveToMap { map_name, .. } = &travel
+                && world.map.name.filename().eq_ignore_ascii_case(map_name)
+                && let Ok((mut transform, mut physics)) = player.single_mut()
+            {
+                let [x, y, z] = save.party.position;
+                save.spawn_position = Vec3::from(crate::game::map::coords::mm6_position_to_bevy(x, y, z));
+                save.spawn_yaw = crate::game::map::coords::mm6_to_bevy_yaw(save.party.direction);
+                transform.translation = save.spawn_position + Vec3::Y * settings.eye_height;
+                transform.rotation = Quat::from_rotation_y(save.spawn_yaw);
+                *physics = default();
+                commands.run_system_cached(arrival);
+            } else {
+                queue.push_single(travel);
+            }
         }
         _ => {}
     }

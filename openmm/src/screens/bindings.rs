@@ -725,7 +725,7 @@ fn map_arrows_follow_player_on_hud_and_in_book() {
     let mut app = App::new();
     let player = app.world_mut().spawn((Player, Transform::default())).id();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
-    for (id, source) in [("playing", "arrow"), ("ingame_menu_map", "map.player")] {
+    for (id, source) in [("ingame", "arrow"), ("ingame_menu_map", "map.player")] {
         let screen = load_screen_in(&dir, id).unwrap();
         let img = screen
             .elements
