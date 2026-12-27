@@ -24,7 +24,8 @@ const WALK_SPEED: f32 = 640.0;
 const RUN_SPEED: f32 = WALK_SPEED * 1.5;
 const FLY_SPEED: f32 = 1920.0;
 const ROTATION_SPEED: f32 = 1.8;
-const EYE_HEIGHT: f32 = 140.0;
+// MM6 party.bin starts with standing height, default height and two eye levels.
+const EYE_HEIGHT: f32 = 160.0;
 const GRAVITY: f32 = 9800.0;
 const JUMP_VELOCITY: f32 = 1300.0;
 const COLLISION_RADIUS: f32 = 24.0;

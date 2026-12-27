@@ -1,4 +1,6 @@
 mod fight;
+mod inside;
+mod walk;
 // Exercise the real event dispatcher, map archives, chest handler and checkpoint
 // codec without a window. All campaign-specific IDs are test expectations.
 use super::{ActiveSave, actors, load, write};
@@ -116,15 +118,19 @@ fn local(w: &mut World, id: u16) {
 }
 
 fn speak(w: &mut World) -> u16 {
+    speak_at(w, 28)
+}
+
+fn speak_at(w: &mut World, door: u16) -> u16 {
     let hall = &w.resource::<MapEvents>().houses.as_ref().unwrap().houses[&89];
     let hour = w.resource::<GameTime>().hour();
     let wait = (0..24).find(|h| hall.open_at((hour + h) % 24)).unwrap();
     if wait > 0 {
-        local(w, 28);
+        local(w, door);
         assert!(matches!(w.resource::<UiState>().mode, UiMode::World));
         w.resource_mut::<GameTime>().advance_hours(wait as f32);
     }
-    local(w, 28);
+    local(w, door);
     assert!(matches!(w.resource::<UiState>().mode, UiMode::Building));
     let house = w.resource::<crate::game::ui::HouseProfile>();
     assert_eq!(house.id, 89);
@@ -238,6 +244,19 @@ fn pose(w: &World, id: u32) -> DoorState {
 }
 
 #[test]
+#[ignore = "requires installed MM6"]
+fn goblinwatch_denies_entry_without_janices_key() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    let mut w = start(save, assets);
+    local(&mut w, 101);
+    assert!(!w.contains_resource::<LoadRequest>());
+    assert_ne!(w.resource::<UiState>().mode, UiMode::Transition);
+    assert!(!w.resource::<WorldState>().game_vars.has_qbit(300));
+}
+
+#[test]
 #[ignore = "uses the installed MM6 NPC, EVT, map, save and item archives"]
 fn goblinwatch_round_trip() {
     use std::{env, fs, process::Command};
@@ -270,9 +289,8 @@ fn goblinwatch_round_trip() {
     save.finish_creation(&assets, true).unwrap();
     let mut w = start(save, assets);
     assert!(!owns(&w, 489));
-    local(&mut w, 101);
-    assert!(!w.contains_resource::<LoadRequest>());
-    assert_eq!(speak(&mut w), 3);
+    let hall = walk::to_town(&mut w);
+    assert_eq!(speak_at(&mut w, hall), 3);
     topic(&mut w, 3, 4);
     assert!(w.resource::<WorldState>().game_vars.has_qbit(83));
     assert!(owns(&w, 489));
@@ -282,11 +300,12 @@ fn goblinwatch_round_trip() {
     w = reload(w, &mut copies);
     assert_eq!(speak(&mut w), 4);
     w.resource_mut::<Party>().active = 1;
-    local(&mut w, 101);
+    let gate = walk::to_fort(&mut w);
+    local(&mut w, gate);
     assert!(!owns(&w, 489));
     assert!(w.resource::<WorldState>().game_vars.has_qbit(300));
     cross(&mut w, "d01.blv");
-    local(&mut w, 20);
+    inside::enter(&mut w);
     assert_eq!(w.resource::<WorldState>().game_vars.map_vars[0], 1);
     assert_eq!(pose(&w, 55), DoorState::Closing);
     let dir = env::temp_dir().join(format!(
@@ -321,6 +340,7 @@ fn goblinwatch_round_trip() {
 }
 
 fn solve(mut w: World, copies: &mut Copies) -> World {
+    assert_eq!(pose(&w, 1), DoorState::Closed);
     assert_eq!(pose(&w, 55), DoorState::Closing);
     w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs(60));
     w.run_system_once(indoor::door_animation_system).unwrap();
@@ -333,7 +353,8 @@ fn solve(mut w: World, copies: &mut Copies) -> World {
     cross(&mut w, "d01.blv");
     assert_eq!(pose(&w, 55), DoorState::Closed);
     assert_eq!(w.resource::<WorldState>().game_vars.map_vars[0], 1);
-    local(&mut w, 34);
+    let keypad = inside::panel(&mut w);
+    inside::button(&mut w, keypad, 34);
     assert_eq!(pose(&w, 55), DoorState::Opening);
     assert_eq!(&w.resource::<WorldState>().game_vars.map_vars[..13], &[0; 13]);
     // The six groups are displaced (native state 2) after N I L B O G.
@@ -353,7 +374,7 @@ fn solve(mut w: World, copies: &mut Copies) -> World {
             })
             .map(|(id, _)| *id)
             .unwrap();
-        local(&mut w, id);
+        inside::button(&mut w, keypad, id);
     }
     w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs(60));
     w.run_system_once(indoor::door_animation_system).unwrap();

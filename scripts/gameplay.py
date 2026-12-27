@@ -16,6 +16,8 @@ ROUTES = {
         "prologue_waits_then_stops_at_the_last_row",
         "letter_quest_survives_two_checkpoint_loads",
         "missing_letter_blocks_both_rewards",
+        "goblinwatch_denies_entry_without_janices_key",
+        "goblinwatch_corridor_preserves_standing_height_and_limits_ascent",
         "goblinwatch_round_trip",
         "goblinwatch_attacks_rotate_and_persist",
         "stable_reward_changes_on_the_31st_midnight",
