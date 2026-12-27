@@ -33,6 +33,7 @@ pub enum Action {
     SelectSave(usize),
     SaveScrollUp,
     SaveScrollDown,
+    MapBook(super::map_book::Command),
     Advanced,
     Quit,
     Journal(crate::game::ui::journal::Section),
@@ -77,6 +78,12 @@ pub fn parse_action(input: &str) -> Action {
 
     use crate::game::ui::npc_dialogue::hire::Command as Hire;
     match s {
+        "MapCloser()" => return Action::MapBook(super::map_book::Command::Closer),
+        "MapFarther()" => return Action::MapBook(super::map_book::Command::Farther),
+        "MapNorth()" => return Action::MapBook(super::map_book::Command::North),
+        "MapSouth()" => return Action::MapBook(super::map_book::Command::South),
+        "MapWest()" => return Action::MapBook(super::map_book::Command::West),
+        "MapEast()" => return Action::MapBook(super::map_book::Command::East),
         "HireNpc()" => return Action::Hire(Hire::Join),
         "HireInfo()" => return Action::Hire(Hire::Info),
         _ => {}

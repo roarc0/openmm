@@ -534,7 +534,7 @@ pub(super) fn spawn_image_element(
                 }
             }
             Some("map.overview") => {
-                entity.insert(super::bindings::MapOverview);
+                entity.insert(super::map_book::Page::default());
             }
             _ => {}
         }
