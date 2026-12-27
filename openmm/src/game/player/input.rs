@@ -82,7 +82,13 @@ pub(super) fn toggle_fly_mode(
     mut world_state: ResMut<crate::game::state::WorldState>,
 ) {
     let gamepad_toggle = gamepads.iter().any(|gp| gp.just_pressed(GamepadButton::Select));
-    if keys.just_pressed(key_bindings.toggle_fly) || gamepad_toggle {
+    let home = keys.just_pressed(key_bindings.land);
+    if home && !keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
+        world_state.player.fly_mode = false;
+        world_state.game_vars.flying = false;
+        return;
+    }
+    if home || gamepad_toggle {
         world_state.player.fly_mode = !world_state.player.fly_mode;
         info!("Fly mode: {}", if world_state.player.fly_mode { "ON" } else { "OFF" });
         // The ground flag still describes the frame before takeoff.
@@ -198,7 +204,7 @@ pub(super) fn player_movement(
     world_state: Res<crate::game::state::WorldState>,
     speed_mul: Res<SpeedMultiplier>,
     controls: Option<Res<crate::game::controls::ControlSettings>>,
-    mut turn_progress: Local<f32>,
+    (mut turn_progress, ui): (Local<f32>, Res<crate::game::ui::UiState>),
     mouse_look: Option<Res<MouseLookEnabled>>,
     map: MapColliders<'_>,
     obstacles: Query<(&Transform, &WorldObstacle, Option<&Actor>), Without<Player>>,
@@ -226,8 +232,10 @@ pub(super) fn player_movement(
     };
     // Flight controls remain active with a free cursor. Menus and the console
     // already block this system through game_input_active.
+    let battle = ui.mode == crate::game::ui::UiMode::TurnBattle;
     let looking = mouse_look.as_ref().map_or(cfg.mouse_look, |m| m.0);
-    if looking
+    if !battle
+        && looking
         && !world_state.player.fly_mode
         && !has_gamepad_input
         && !keys.just_pressed(key_bindings.jump)
@@ -236,9 +244,10 @@ pub(super) fn player_movement(
         return;
     }
 
+    let running = world_state.player.is_running ^ keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let mut base_speed = if world_state.player.fly_mode {
         settings.fly_speed
-    } else if world_state.player.is_running {
+    } else if running {
         settings.run_speed
     } else {
         settings.speed
@@ -254,7 +263,8 @@ pub(super) fn player_movement(
     for (mut transform, mut physics) in query.iter_mut() {
         let left = key_bindings.rotate_left;
         let right = key_bindings.rotate_right;
-        let strafe = cfg.always_strafe && looking;
+        let strafe = (!battle && cfg.always_strafe && looking)
+            || keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
         if !strafe && keys.pressed(left) != keys.pressed(right) {
             let sign = if keys.pressed(left) { 1. } else { -1. };
             let delta = turn_speed * time.delta_secs();
@@ -268,9 +278,14 @@ pub(super) fn player_movement(
                 *turn_progress -= angle;
                 angle
             } else {
-                delta
+                if running { delta * 2. } else { delta }
             };
             transform.rotate_y(sign * turn);
+        }
+
+        // The original allows looking and turning during a turn, but no walking, flight or jumping.
+        if battle {
+            continue;
         }
 
         // Horizontal movement
@@ -438,6 +453,7 @@ pub(super) fn player_movement(
 // --- Camera look ---
 
 pub(super) fn player_look(
+    mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<PlayerSettings>,
     cfg: Res<GameConfig>,
@@ -488,12 +504,24 @@ pub(super) fn player_look(
         }
     }
 
-    const PITCH_STEP: f32 = 10.0 * std::f32::consts::PI / 180.0;
+    // 0x464308 and 0x465A21 use 25 of 2048 angular units, capped at 128.
+    const PITCH_STEP: f32 = 25. * std::f32::consts::TAU / 2048.;
 
-    if (!mouse_active || delta.y == 0.0)
-        && gp_look.y == 0.0
-        && !keys.any_just_pressed([KeyCode::PageDown, KeyCode::Delete, KeyCode::End])
+    // MM6 queues pitch actions on WM_KEYDOWN, including OS repeats.
+    let mut steps = i32::from(keys.just_pressed(KeyCode::PageDown)) - i32::from(keys.just_pressed(KeyCode::Delete));
+    let mut reset = keys.just_pressed(KeyCode::End);
+    for event in keyboard
+        .read()
+        .filter(|e| e.repeat && e.state.is_pressed() && keys.pressed(e.key_code))
     {
+        match event.key_code {
+            KeyCode::PageDown => steps += 1,
+            KeyCode::Delete => steps -= 1,
+            KeyCode::End => reset = true,
+            _ => {}
+        }
+    }
+    if (!mouse_active || delta.y == 0.0) && gp_look.y == 0.0 && steps == 0 && !reset {
         return;
     }
     for mut transform in camera_query.iter_mut() {
@@ -506,18 +534,16 @@ pub(super) fn player_look(
         if gp_look.y.abs() > 0.0 {
             pitch += gp_look.y * settings.rotation_speed * 0.3 * time.delta_secs();
         }
-        // Keyboard pitch: PageDown = look up, Delete = look down, End = reset to level
-        if keys.just_pressed(KeyCode::PageDown) {
-            pitch += PITCH_STEP;
-        }
-        if keys.just_pressed(KeyCode::Delete) {
-            pitch -= PITCH_STEP;
-        }
-        if keys.just_pressed(KeyCode::End) {
+        pitch += steps as f32 * PITCH_STEP;
+        if reset {
             pitch = 0.0;
         }
-        // Constrain pitch to match MM6's limited vertical view angle (~45 degrees)
-        pitch = pitch.clamp(-std::f32::consts::FRAC_PI_4, std::f32::consts::FRAC_PI_4);
+        let limit = if mouse_active || gp_look.y != 0. {
+            std::f32::consts::FRAC_PI_4
+        } else {
+            std::f32::consts::FRAC_PI_8
+        };
+        pitch = pitch.clamp(-limit, limit);
         transform.rotation = Quat::from_axis_angle(Vec3::X, pitch);
     }
 }
@@ -621,21 +647,121 @@ mod tests {
             "free pointer must allow walking"
         );
         frame(&mut app, Some(KeyCode::Home));
+        assert!(!app.world().resource::<WorldState>().player.fly_mode);
+        let debug_flight = |app: &mut App| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(KeyCode::ControlLeft);
+            keys.press(KeyCode::Home);
+            app.update();
+        };
+        debug_flight(&mut app);
         frame(&mut app, None);
         assert!(app.world().resource::<WorldState>().player.fly_mode);
-        frame(&mut app, Some(KeyCode::Insert));
+        frame(&mut app, Some(KeyCode::PageUp));
         assert!(height(&app) > floor);
-        frame(&mut app, Some(KeyCode::PageUp));
-        frame(&mut app, Some(KeyCode::PageUp));
+        frame(&mut app, Some(KeyCode::Insert));
+        frame(&mut app, Some(KeyCode::Insert));
         frame(&mut app, None);
         assert_eq!(height(&app), floor);
         assert!(!app.world().resource::<WorldState>().player.fly_mode);
 
         app.world_mut().get_mut::<CursorOptions>(window).unwrap().grab_mode = CursorGrabMode::Locked;
-        frame(&mut app, Some(KeyCode::Home));
-        frame(&mut app, Some(KeyCode::Insert));
+        debug_flight(&mut app);
+        frame(&mut app, Some(KeyCode::PageUp));
         assert!(height(&app) > floor);
         frame(&mut app, Some(KeyCode::Home));
         assert!(!app.world().resource::<WorldState>().player.fly_mode);
+    }
+    #[test]
+    fn keyboard_pitch_steps_clamps_and_returns_to_level() {
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<PlayerSettings>()
+            .init_resource::<GameConfig>()
+            .insert_resource(MouseLookEnabled(false))
+            .init_resource::<AccumulatedMouseMotion>()
+            .add_message::<bevy::input::keyboard::KeyboardInput>()
+            .add_systems(Update, player_look);
+        app.world_mut()
+            .spawn((Window::default(), PrimaryWindow, CursorOptions::default()));
+        let camera = app.world_mut().spawn((PlayerCamera, Transform::default())).id();
+        let mut press = |key| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(key);
+            app.update();
+            app.world()
+                .get::<Transform>(camera)
+                .unwrap()
+                .rotation
+                .to_euler(EulerRot::YXZ)
+                .1
+        };
+        use std::f32::consts::{FRAC_PI_8, TAU};
+        assert!((press(KeyCode::PageDown) - TAU * 25. / 2048.).abs() < 1e-5);
+        for _ in 0..6 {
+            press(KeyCode::PageDown);
+        }
+        assert!((press(KeyCode::PageDown) - FRAC_PI_8).abs() < 1e-5);
+        for _ in 0..11 {
+            press(KeyCode::Delete);
+        }
+        assert!((press(KeyCode::Delete) + FRAC_PI_8).abs() < 1e-5);
+        assert!(press(KeyCode::End).abs() < 1e-5);
+    }
+
+    #[test]
+    fn shift_reverses_pace_ctrl_strafes_and_turn_battle_only_turns() {
+        use crate::game::ui::{UiMode, UiState};
+        let mut app = App::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(std::time::Duration::from_secs_f32(0.1));
+        app.insert_resource(time)
+            .init_resource::<UiState>()
+            .init_resource::<WorldState>()
+            .init_resource::<PlayerSettings>()
+            .init_resource::<GameConfig>()
+            .init_resource::<SpeedMultiplier>()
+            .init_resource::<PlayerKeyBindings>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, player_movement);
+        app.world_mut().spawn((
+            PrimaryWindow,
+            CursorOptions {
+                grab_mode: CursorGrabMode::Locked,
+                ..default()
+            },
+        ));
+        let player = app
+            .world_mut()
+            .spawn((Player, PlayerPhysics::default(), Transform::default()))
+            .id();
+        let frame = |app: &mut App, buttons: &[KeyCode]| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            for key in buttons {
+                keys.press(*key);
+            }
+            *app.world_mut().get_mut::<Transform>(player).unwrap() = Transform::default();
+            app.update();
+            *app.world().get::<Transform>(player).unwrap()
+        };
+        use KeyCode::*;
+        for run in [false, true] {
+            app.world_mut().resource_mut::<WorldState>().player.is_running = run;
+            let normal = frame(&mut app, &[ArrowUp]).translation.length();
+            let shifted = frame(&mut app, &[ArrowUp, ShiftRight]).translation.length();
+            assert_eq!(normal > shifted, run);
+            assert!(normal > 0. && shifted > 0.);
+        }
+        let side = frame(&mut app, &[ControlLeft, ArrowLeft]);
+        assert!(side.translation.x < 0.);
+        assert_eq!(side.rotation, Quat::IDENTITY);
+        app.world_mut().resource_mut::<UiState>().mode = UiMode::TurnBattle;
+        let turn = frame(&mut app, &[ArrowRight, ArrowUp]);
+        assert_ne!(turn.rotation, Quat::IDENTITY);
+        assert_eq!(turn.translation, Vec3::ZERO);
     }
 }

@@ -71,7 +71,8 @@ pub(super) fn update(
         .party
         .buff(PartyBuff::Fly, now)
         .filter(|_| save.map_name.is_outdoor());
-    let start = std::mem::take(&mut air.launch) || keys.just_pressed(bindings.fly_up);
+    let start =
+        (std::mem::take(&mut air.launch) || keys.just_pressed(bindings.fly_up)) && !keys.just_pressed(bindings.land);
     if !world.game_vars.flying && !start {
         return;
     }

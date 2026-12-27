@@ -72,6 +72,34 @@ fn sync_framepace_settings(
 
 pub struct EngineConfigPlugin;
 
+fn toggle_fullscreen(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut cfg: ResMut<GameConfig>,
+    mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+    mut previous: Local<Option<WindowMode>>,
+) {
+    if !keys.just_pressed(KeyCode::F4) {
+        return;
+    }
+    let Ok(mut window) = windows.single_mut() else { return };
+    let next = if matches!(window.mode, WindowMode::Windowed) {
+        previous.take().unwrap_or(WindowMode::Fullscreen(
+            MonitorSelection::Current,
+            VideoModeSelection::Current,
+        ))
+    } else {
+        *previous = Some(window.mode.clone());
+        WindowMode::Windowed
+    };
+    cfg.window_mode = match next {
+        WindowMode::Windowed => "windowed",
+        WindowMode::BorderlessFullscreen(_) => "borderless",
+        WindowMode::Fullscreen(..) => "fullscreen",
+    }
+    .into();
+    window.mode = next;
+}
+
 impl Plugin for EngineConfigPlugin {
     fn build(&self, app: &mut App) {
         let cfg = app.world().resource::<GameConfig>().clone();
@@ -141,7 +169,7 @@ impl Plugin for EngineConfigPlugin {
             info!("Framepace: pre-set limit to {:?} (fps_cap={})", *limit, cfg.fps_cap);
         }
 
-        app.add_systems(Update, sync_framepace_settings);
+        app.add_systems(Update, (sync_framepace_settings, toggle_fullscreen));
     }
 }
 
@@ -277,5 +305,36 @@ pub fn camera_dof(cfg: &GameConfig) -> Option<bevy::post_process::dof::DepthOfFi
 pub fn camera_exposure(cfg: &GameConfig) -> bevy::camera::Exposure {
     bevy::camera::Exposure {
         ev100: 9.7 + cfg.exposure,
+    }
+}
+
+#[test]
+fn f4_toggles_once_and_restores_the_original_display_mode() {
+    let mut app = App::new();
+    app.init_resource::<GameConfig>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .add_systems(Update, toggle_fullscreen);
+    let id = app
+        .world_mut()
+        .spawn((
+            Window {
+                mode: WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+                ..default()
+            },
+            bevy::window::PrimaryWindow,
+        ))
+        .id();
+    for expected in ["windowed", "borderless"] {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+        keys.press(KeyCode::F4);
+        app.update();
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
+        app.update();
+        assert_eq!(app.world().resource::<GameConfig>().window_mode, expected);
+        assert_eq!(
+            matches!(app.world().get::<Window>(id).unwrap().mode, WindowMode::Windowed),
+            expected == "windowed"
+        );
     }
 }

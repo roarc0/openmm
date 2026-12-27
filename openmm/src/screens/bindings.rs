@@ -36,8 +36,46 @@ pub struct SkyScrollBinding;
 
 /// Minimap — scrolls by player world position, texture auto-loaded from map.
 #[derive(Component)]
-pub struct MinimapBinding {
-    pub zoom: f32,
+pub struct MinimapBinding;
+
+// Independent scales keep a dungeon visit from changing the outdoor view.
+// MM6 0x42F39C and 0x42F457 double/halve the fixed-point scale.
+#[derive(Resource)]
+struct MapZoom {
+    outdoor: u16,
+    indoor: u16,
+}
+
+impl Default for MapZoom {
+    fn default() -> Self {
+        Self {
+            outdoor: 512,
+            indoor: 512,
+        }
+    }
+}
+
+impl MapZoom {
+    fn adjust(&mut self, indoor: bool, closer: bool) {
+        let (scale, min, max) = if indoor {
+            (&mut self.indoor, 256, 4096)
+        } else {
+            (&mut self.outdoor, 512, 2048)
+        };
+        *scale = (if closer { *scale * 2 } else { *scale / 2 }).clamp(min, max);
+    }
+}
+
+fn zoom_keys(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut zoom: ResMut<MapZoom>,
+    indoor: Option<Res<crate::prepare::loading::PreparedIndoorWorld>>,
+) {
+    let plus = keys.any_just_pressed([KeyCode::Equal, KeyCode::NumpadAdd]);
+    let minus = keys.any_just_pressed([KeyCode::Minus, KeyCode::NumpadSubtract]);
+    if plus != minus {
+        zoom.adjust(indoor.is_some(), plus);
+    }
 }
 
 /// Direction arrow — swaps mapdir1-8 texture by player yaw.
@@ -63,7 +101,15 @@ pub struct BindingsPlugin;
 impl Plugin for BindingsPlugin {
     fn build(&self, app: &mut App) {
         use crate::GameState;
-        app.init_resource::<super::indoor_map::MapCache>();
+        app.init_resource::<super::indoor_map::MapCache>()
+            .init_resource::<MapZoom>();
+        app.add_systems(
+            Update,
+            zoom_keys
+                .before(minimap_scroll)
+                .run_if(in_state(GameState::Game))
+                .run_if(crate::game::ui::game_input_active.or_else(crate::game::ui::battle_view)),
+        );
         app.add_systems(
             Update,
             super::wizard_eye::update
@@ -308,7 +354,8 @@ fn minimap_scroll(
     game_assets: Res<GameAssets>,
     mut images: ResMut<Assets<Image>>,
     cfg: Res<GameConfig>,
-    mut query: Query<(&CroppedImage, &MinimapBinding, &mut Node, &mut ImageNode)>,
+    zoom: Res<MapZoom>,
+    mut query: Query<(&CroppedImage, &mut Node, &mut ImageNode), With<MinimapBinding>>,
     mut overview: Query<(&mut ImageNode, &mut Visibility), (With<MapOverview>, Without<MinimapBinding>)>,
     mut markers: Query<(&OverviewMarker, &mut Node, &mut Visibility), (Without<MinimapBinding>, Without<MapOverview>)>,
     layers: Res<super::runtime::ScreenLayers>,
@@ -360,7 +407,7 @@ fn minimap_scroll(
     let Some(handle) = map.hud.as_ref() else {
         // No usable map — hide the minimap.
         let offscreen = Val::Px(-9999.0);
-        for (_, _, mut node, _) in &mut query {
+        for (_, mut node, _) in &mut query {
             if node.left != offscreen {
                 node.left = offscreen;
             }
@@ -372,11 +419,12 @@ fn minimap_scroll(
 
     let Vec2 { x: nx, y: nz } = map.projection.locate(player_tf.translation);
 
-    for (crop, minimap, mut node, mut img_node) in &mut query {
+    let scale = if indoor.is_some() { zoom.indoor } else { zoom.outdoor };
+    for (crop, mut node, mut img_node) in &mut query {
         let crop_w_px = crop.crop_w * sx;
         let crop_h_px = crop.crop_h * sy;
         // Square map image sized to crop width (matches original HUD behavior).
-        let map_img_size = crop_w_px * minimap.zoom;
+        let map_img_size = crop_w_px * 3. * f32::from(scale) / 512.;
 
         // Center player in viewport, offset to match TAP transparent window.
         // Round to avoid subpixel jitter triggering UI layout every frame.
@@ -653,4 +701,20 @@ fn map_arrows_follow_player_on_hud_and_in_book() {
             assert_eq!(image.image, *expected, "{} should show MAPDIR{icon}", layer.0);
         }
     }
+}
+
+#[test]
+fn map_zoom_clamps_independently_for_each_map_type() {
+    let mut zoom = MapZoom::default();
+    for _ in 0..6 {
+        zoom.adjust(true, false);
+        zoom.adjust(false, true);
+    }
+    assert_eq!((zoom.indoor, zoom.outdoor), (256, 2048));
+    for step in [512, 1024, 2048, 4096, 4096] {
+        zoom.adjust(true, true);
+        zoom.adjust(false, false);
+        assert_eq!(zoom.indoor, step);
+    }
+    assert_eq!(zoom.outdoor, 512);
 }

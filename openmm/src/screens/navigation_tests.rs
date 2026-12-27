@@ -170,7 +170,7 @@ fn building_variants_share_the_live_panel() {
     use crate::game::events::events::building_screen_for_type;
     let all = screens();
     for key in ["1", "2", "3", "4", "Tab"] {
-        assert_eq!(all["npc_speak"].keys[key], all["playing"].keys[key]);
+        assert_eq!(all["npc_speak"].keys[key], all["chdetails"].keys[key]);
     }
     for (id, y) in [
         ("service_0", 146.),
@@ -216,7 +216,7 @@ fn building_variants_share_the_live_panel() {
             let expected = if kind == "Bank" {
                 format!(r#"AmountDigit("{key}")"#)
             } else {
-                all["playing"].keys[key][0].clone()
+                all["chdetails"].keys[key][0].clone()
             };
             assert_eq!(screen.keys[key], [expected]);
         }
@@ -432,7 +432,7 @@ fn skills_tab_substitutes_the_same_row_for_quotes_and_purchases() {
 #[test]
 fn game_options_offer_save_load_and_confirm_destructive_choices() {
     let all = screens();
-    assert_eq!(all["playing"].keys["F3"], ["SaveGame()"]);
+    assert!(!all["playing"].keys.contains_key("F3"));
     let options = &all["ingame_menu_options"];
     for (key, action) in [
         ("S", "SaveGame()"),
@@ -597,7 +597,7 @@ fn gamepad_uses_gameplay_actions_and_respects_flight_and_modals() {
         assert_eq!(press(mode, screen, true, false, RightTrigger), ["Attack()"]);
         assert_eq!(press(mode, screen, true, false, LeftTrigger), ["CastReadySpell()"]);
         assert_eq!(press(mode, screen, false, false, North), ["NextMember()"]);
-        assert_eq!(press(mode, screen, false, false, DPadRight), [r#"SelectMember("3")"#]);
+        assert_eq!(press(mode, screen, false, false, DPadRight), [r#"Portrait("3")"#]);
         assert!(press(mode, screen, false, true, RightTrigger).is_empty());
     }
     for button in [LeftTrigger2, RightTrigger2, West, East, South] {
@@ -768,5 +768,84 @@ fn held_combat_keys_repeat_only_in_uninterrupted_real_time() {
             assert!(frame(&mut app, 200).is_empty());
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
         }
+    }
+}
+
+#[test]
+fn native_shortcuts_match_hud_and_modal_buttons() {
+    let all = screens();
+    for (screen, key, button) in [
+        ("playing", "5", "follower_0"),
+        ("playing", "6", "follower_1"),
+        ("playing", "N", "icons/BUTTBK2"),
+        ("spellbook", "Space", "ready"),
+        ("ingame_menu_rest", "R", "icons/restb4"),
+        ("ingame_menu_rest", "D", "icons/restb1"),
+        ("ingame_menu_rest", "H", "icons/restb2"),
+        ("ingame_menu_rest", "M", "icons/restb3"),
+        ("ingame_menu_rest", "Escape", "icons/restexit"),
+        ("ingame_menu_options", "R", "resume"),
+        ("chdetails", "S", "icons/buttsta1"),
+        ("chdetails", "K", "icons/buttski1"),
+        ("chdetails", "I", "icons/buttinv1"),
+        ("chdetails", "A", "icons/buttawa1"),
+    ] {
+        let s = &all[screen];
+        let actions = s.elements.iter().find(|e| e.id() == button).unwrap().on_click();
+        assert_eq!(s.keys[key], actions, "{screen} {key}");
+    }
+    for id in ["playing", "turnbattle"] {
+        assert_eq!(all[id].keys["Z"], [r#"ShowScreen("quickref")"#]);
+        for i in 0..4 {
+            let key = (i + 1).to_string();
+            assert_eq!(all[id].keys[&key], [format!(r#"Portrait("{i}")"#)]);
+            assert_eq!(all["makeme"].keys[&key], [format!(r#"SelectMember("member{i}")"#)]);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the original MM6.exe keyboard and button tables"]
+fn installed_mm6_keyboard_bindings() {
+    // At 0x41A1E7 argument ten becomes the button's shortcut byte.
+    // These are the push-immediate sites of the original English executable.
+    let path = std::path::PathBuf::from(openmm_data::get_data_path());
+    let exe = openmm_data::utils::find_path_case_insensitive(path.parent().unwrap(), "MM6.exe").unwrap();
+    let bytes = fs::read(exe).unwrap();
+    let all = screens();
+    for (screen, expected, offsets) in [
+        (
+            "playing",
+            "\t1234QNMT56CRZ",
+            &[
+                0x1872d, 0x18783, 0x187d5, 0x18828, 0x18886, 0x18906, 0x18962, 0x189be, 0x18a1a, 0x18b82, 0x18baa,
+                0x18c5f, 0x18cb8, 0x18d11,
+            ][..],
+        ),
+        ("ingame_menu_rest", "RDHM", &[0x1d815, 0x1d861, 0x1d8ad, 0x1d8f8]),
+        (
+            "ingame_menu_options",
+            "RNLSCQ",
+            &[0x2bf2f, 0x2bf55, 0x2bf7f, 0x2bfa9, 0x2bfd2, 0x2bffc],
+        ),
+        ("chdetails", "SKIA", &[0x1fafd, 0x1fb58, 0x1fbb3, 0x1fc11]),
+        ("spellbook", "\t", &[0xce94]),
+        ("menu", "NLC", &[0x507a8, 0x507fd, 0x50852]),
+        ("makeme", "1234", &[0x5227d, 0x522a8, 0x522d8, 0x52306]),
+        ("segue", "CQ", &[0x52ece, 0x52efd]),
+    ] {
+        assert_eq!(expected.len(), offsets.len());
+        for (byte, &offset) in expected.bytes().zip(offsets) {
+            assert_eq!(bytes[offset..offset + 2], [0x6a, byte], "{screen} at {offset:x}");
+            let key = if byte == 9 {
+                "Tab".to_owned()
+            } else {
+                char::from(byte).to_string()
+            };
+            assert!(all[screen].keys.contains_key(&key), "{screen} missing {key}");
+        }
+    }
+    for (offset, code) in [(0x18a76, b'-'), (0x18acf, b'+'), (0x18afa, b'=')] {
+        assert_eq!(bytes[offset..offset + 2], [0x6a, code]);
     }
 }

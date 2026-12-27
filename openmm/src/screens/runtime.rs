@@ -229,7 +229,10 @@ impl Plugin for ScreenRuntimePlugin {
                 crate::game::save::slots::update_save_registry.run_if(screen_states.clone()),
             )
             .add_systems(Update, click_flash_tick.run_if(screen_states.clone()))
-            .add_systems(Update, process_pending_actions.run_if(screen_states.clone()))
+            .add_systems(
+                Update,
+                process_pending_actions.after(screen_keys).run_if(screen_states.clone()),
+            )
             .add_systems(
                 Update,
                 crate::game::ui::party_creation::handle_creation_actions

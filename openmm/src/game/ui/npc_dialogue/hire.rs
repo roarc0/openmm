@@ -76,7 +76,7 @@ pub(super) fn handle(
         };
         let label = |id| assets.data().text.get(id).unwrap_or_default().to_owned();
         if let Command::Follower(slot) = request {
-            if ui.mode != UiMode::World {
+            if !matches!(ui.mode, UiMode::World | UiMode::TurnBattle) {
                 continue;
             }
             let Some(npc) = save.party.hireling(slot) else {
@@ -101,6 +101,7 @@ pub(super) fn handle(
             commands.insert_resource(NpcPortrait { image });
             commands.insert_resource(NpcProfile {
                 follower: Some(slot),
+                return_mode: ui.mode,
                 action_text: save
                     .party
                     .hire_action(slot)
@@ -163,7 +164,7 @@ pub(super) fn handle(
                 }
             }
             npc.action_text = None;
-            set_ui_mode(&mut ui, &mut cursor, UiMode::World);
+            set_ui_mode(&mut ui, &mut cursor, npc.return_mode);
             continue;
         }
         if request == Command::Info {
@@ -234,7 +235,7 @@ pub(super) fn handle(
             }
         }
         vars.sync_followers(&save);
-        set_ui_mode(&mut ui, &mut cursor, UiMode::World);
+        set_ui_mode(&mut ui, &mut cursor, npc.return_mode);
     }
 }
 
@@ -398,8 +399,10 @@ fn follower_action_uses_native_topic_and_daily_clock() {
     run(&mut app, Command::UseAbility);
     assert_eq!(app.world().resource::<WorldState>().game_vars.food, 13);
     assert_eq!(app.world().resource::<ActiveSave>().party.food, 13);
+    app.world_mut().resource_mut::<UiState>().mode = UiMode::TurnBattle;
     run(&mut app, Command::Follower(1));
     run(&mut app, Command::UseAbility);
+    assert_eq!(app.world().resource::<UiState>().mode, UiMode::TurnBattle);
     for member in &app.world().resource::<Party>().members {
         assert_eq!((member.hp, member.conditions), (70, 1 << 14));
     }

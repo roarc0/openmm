@@ -468,3 +468,14 @@ Space | 0x42B26C queues 0x194, dispatched at 0x42F382 to 0x45B8A0 | Search once 
 The original scans every other pixel in a strip extending 50 reference pixels either side of center, sorts packed hits by depth and calls 0x421670 for a dead actor at 0x45BC45. OpenMM approximates this with the center ray and projected candidate points in the strip, using occlusion, sprite masks and a 512-unit reach. Thin or partially hidden objects and depth ties still need paired checks. Mouse and E retain precise aiming.
 
 Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_allows_jump_takeoff_and_landing`. With installed data and ignored tests enabled, run `quick_spell_requires_a_readied_spell_and_enough_mana` and `space_searches_below_crosshair_once_without_enter_or_click_side_effects`.
+
+## Keyboard shortcuts
+
+See [controls](../../README.md#controls) for the playable bindings. These checks cover static dispatch in the installed MM6.exe and automated OpenMM behavior. An interactive comparison of both games is still pending.
+
+- WM_CHAR at `0x454553` calls `0x417F90` to find a button by its shortcut on the active screen. `installed_mm6_keyboard_bindings` checks the immediate key arguments at button construction sites in the installed binary. Run `cargo test -p openmm --lib installed_mm6_keyboard_bindings -- --ignored` with the original installation available.
+- HUD `0x418743–0x418D2A` includes Tab, portraits 1–4, followers 5–6, Q/N/M/T, zoom, C/R and Z for quick reference. `0x4200E0` opens the active portrait. Ctrl in real time reaches `0x420178` and `0x48A470` to swap whole character records. Zoom doubles or halves at `0x42F39C/0x42F457` within 512–2048 outdoors and 256–4096 indoors.
+- Shift reverses running at `0x42ADD5`. Ctrl changes horizontal arrows to sidesteps at `0x42AF20`. Home, Page Up and Insert at `0x42AE02–0x42AE2C` queue land, rise and descend. WM_KEYDOWN at `0x454592` handles F4 and Page Down/Delete/End. Indoor and outdoor pitch handlers `0x464308/0x465A21` use steps of 25 and limits of ±128 in a 2048-unit turn.
+- Y at `0x42B00C` calls `0x4326A0` outside turn combat and requests reaction 65. OpenMM uses the 512-unit range for nearby non-hostile actors. Retreat paths and timing approximate `0x402FA2`.
+- Character tabs S/K/I/A at `0x41FB11–0x41FC28`, rest R/D/H/M at `0x41D82E–0x41D911` and options R/N/L/S/C/Q at `0x42BF45–0x42C018` are screen-local. Spellbook Tab at `0x40CEA7` reaches `0x42CB53` to cycle studied schools. Space to ready comes from the manual. Menu, creation and continue/quit buttons are at `0x4507BF`, `0x452296` and `0x452EE8`.
+- OpenMM retains F1 console, F3 mouse look, Ctrl+Home developer flight, Caps Lock pace toggle and direct E/I shortcuts. F3 no longer also saves. Dedicated confirmation screens at `0x419981–0x419B04` and `0x499957–0x499A22` still need matching popup behavior for Y/N/Space.

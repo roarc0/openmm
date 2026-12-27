@@ -25,16 +25,15 @@ Default values from `PlayerSettings`:
 ## Input
 
 - `PlayerInputSet` system set label — all systems that read player position or react to player input must run `.after(PlayerInputSet)`
-- `always_run` sets the starting pace. Caps Lock toggles it during play. Indoors, movement speeds use a 0.6 multiplier.
+- `always_run` sets the starting pace. Caps Lock toggles it during play. Holding Shift temporarily reverses it. Indoors, movement speeds use a 0.6 multiplier.
 - Jump key default is `X` (not Space)
-- Fly mode: toggle with Home or gamepad Select, climb with Insert and descend with Page Up; stored in `WorldState.player.fly_mode`
+- With Fly active, climb with Page Up, descend with Insert and land with Home. Ctrl+Home or gamepad Select toggles developer flight, stored in `WorldState.player.fly_mode`
 - `MouseLookEnabled` starts from `mouse_look` when entering the game. F3 toggles it when `capslock_toggle_mouse_look` is enabled. Both run and look toggles persist through map transitions.
-- With mouse look off, the pointer stays visible after closing overlays. Left and right turn even if `always_strafe` is set. Hover, click and inspection use the camera ray at the pointer. Keyboard and controller interactions aim forward.
+- With mouse look off, the pointer stays visible after closing overlays. Left and right turn unless Ctrl is held to sidestep. Turn-based combat allows turning only. Hover, click and inspection use the camera ray at the pointer. Keyboard and controller interactions aim forward.
 - `mouse_sensitivity_x` and `mouse_sensitivity_y` scale camera motion. Negative Y inverts the vertical axis. Advanced keeps custom axis values until you cycle sensitivity.
 - Gamepad: left stick moves, right stick looks. See [controller bindings](../README.md#controller) for combat and flight controls. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback
-- In-game HUD hotkeys: `Q` opens `quests`, `R` opens `ingame_menu_rest`, `C` opens `spellbook`, `I` opens character inventory (`chdetails` + `chdetails_inventory`)
-- In-game HUD hotkeys: `A`/`S` = attack placeholder (`PlaySoundNamed("Pending")`), `Space` = loot placeholder (`PlaySoundNamed("Pending")`)
-- In-game HUD hotkeys: `T` opens `ingame_menu_calendar`, `Z` opens `reputation`, `M` opens `ingame_menu_map`
+- Page Down and Delete change pitch by 25/2048 of a turn per keydown, including keyboard repeats. End levels the view.
+- See [controls](../README.md#controls) for combat, search, portraits and screen shortcuts.
 
 ## Gravity and Vertical Movement
 

@@ -1,7 +1,11 @@
 //! Selection is distinct from the current EVT target. Both real-time and paused
 //! turns use the character recovery counters from party.bin.
-use super::Party;
+use super::{
+    super::{Player, PlayerSettings},
+    Party,
+};
 use crate::game::actors::{Actor, projectile::Flight};
+use crate::game::sprites::AnimationState;
 use crate::{
     game::{
         save::ActiveSave,
@@ -35,6 +39,7 @@ pub(crate) enum Command {
     Portrait(usize),
     Next,
     Attack(Option<Entity>),
+    Yell,
     Pass,
 }
 impl Party {
@@ -175,9 +180,13 @@ fn movement_and_combat_do_not_spend_each_others_ticks() {
 pub(crate) fn update(
     assets: Res<crate::assets::GameAssets>,
     clock: Res<crate::game::state::GameTime>,
-    mut actors: Query<&mut Actor>,
+    mut actors: Query<(&mut Actor, Option<&Transform>, Option<&mut AnimationState>)>,
+    player: Query<&Transform, With<Player>>,
+    settings: Option<Res<PlayerSettings>>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
     flights: Query<&Flight>,
     mut commands: MessageReader<Command>,
+    mut reactions: Option<MessageWriter<crate::game::events::reactions::Reaction>>,
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
     mut round: ResMut<Round>,
@@ -188,7 +197,7 @@ pub(crate) fn update(
 ) {
     let paused = ui.mode == UiMode::TurnBattle;
     let inspecting = matches!(layers.top_modal_id(), Some("spellbook" | "chdetails" | "chest"));
-    if !paused && !inspecting && round.in_battle {
+    if !paused && ui.mode != UiMode::NpcDialogue && !inspecting && round.in_battle {
         *round = Round::default();
     }
     if paused && !inspecting && !round.in_battle && layers.top_modal_id() == Some("turnbattle") {
@@ -207,7 +216,7 @@ pub(crate) fn update(
             }
         }
         let mut rng = super::creation::SplitMix64::seeded();
-        for mut actor in &mut actors {
+        for (mut actor, _, _) in &mut actors {
             if actor.hostile && actor.hp > 0 && actor.attack_timer <= 0. {
                 actor.attack_timer = f32::from(initiative(rng.next_u64())) / RECOVERY_PER_SECOND;
             }
@@ -241,6 +250,60 @@ pub(crate) fn update(
     }
     for &command in commands.read() {
         let next = match command {
+            Command::Yell if !inspecting && party.capable(party.active) => {
+                use crate::game::events::reactions::{Kind, Reaction};
+                if let Some(output) = reactions.as_mut() {
+                    output.write(Reaction {
+                        member: party.active,
+                        kind: Kind::Animation(65),
+                    });
+                }
+                // MM6 0x4326A0 only makes nearby bystanders scatter outside turn mode.
+                if !paused && let (Ok(player), Some(settings)) = (player.single(), settings.as_ref()) {
+                    let mut rng = super::creation::SplitMix64::seeded();
+                    for (mut actor, tf, animation) in &mut actors {
+                        let (Some(tf), Some(mut animation)) = (tf, animation) else {
+                            continue;
+                        };
+                        if actor.hostile
+                            || actor.hp <= 0
+                            || actor.move_speed < 1.
+                            || actor.effects.incapacitated(clock.ticks())
+                        {
+                            continue;
+                        }
+                        let delta = actor.party_delta(tf.translation, player.translation, settings.eye_height);
+                        let distance = delta.length();
+                        if distance >= 512. {
+                            continue;
+                        }
+                        // 0x402FA2 caps the retreat at 256 ticks and varies its direction.
+                        let duration = (distance / actor.move_speed).min(2.);
+                        let angle = (rng.index(512) as f32 - 256.) * std::f32::consts::TAU / 2048.;
+                        let away = Quat::from_rotation_y(angle) * delta.with_y(0.).try_normalize().unwrap_or(Vec3::X);
+                        actor.wander_target = tf.translation + away * actor.move_speed * duration;
+                        actor.wander_timer = duration;
+                        *animation = AnimationState::Walking;
+                    }
+                }
+                continue;
+            }
+            Command::Portrait(i)
+                if !paused
+                    && !inspecting
+                    && i < delays.len()
+                    && i != party.active
+                    && keys
+                        .as_ref()
+                        .is_some_and(|k| k.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight])) =>
+            {
+                // 0x48A470 swaps whole character records and follows the selected character.
+                let old = party.active;
+                party.members.swap(old, i);
+                save.party.characters.swap(old, i);
+                delays.swap(old, i);
+                Some(i)
+            }
             Command::Portrait(i) if i == party.active && !inspecting => {
                 actions.write(ScreenActions {
                     actions: vec![

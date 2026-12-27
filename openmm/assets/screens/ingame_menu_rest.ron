@@ -311,6 +311,10 @@
         )),
     ],
     keys: {
+        "R": ["RestAndHeal()"],
+        "D": ["WaitUntilDawn()"],
+        "H": ["WaitOneHour()"],
+        "M": ["WaitFiveMinutes()"],
         "Escape": ["ExitRest()"],
     },
     editor: (

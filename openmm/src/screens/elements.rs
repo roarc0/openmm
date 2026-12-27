@@ -338,7 +338,7 @@ pub(super) fn spawn_image_element(
                         inner.insert(CompassBinding);
                     }
                     Some("minimap") => {
-                        inner.insert(MinimapBinding { zoom: 3.0 });
+                        inner.insert(MinimapBinding);
                     }
                     _ => {}
                 }
