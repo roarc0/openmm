@@ -1,6 +1,8 @@
 //! Shared free-flight simulation for arrows, monster missiles and player spells.
 //! A shot retains a launch direction, never a homing reference to a victim.
 mod trail;
+#[cfg(test)]
+use super::target::CombatCover;
 use super::{Actor, damage, strike};
 use crate::{
     GameState,
@@ -9,7 +11,7 @@ use crate::{
         InGame,
         events::casting::impact,
         map::{
-            collision::{BuildingColliders, TerrainHeightMap, sample_terrain_height},
+            collision::{BuildingColliders, TerrainHeightMap},
             indoor::OccluderFaces,
         },
         player::{Player, PlayerSettings},
@@ -106,20 +108,18 @@ pub(crate) fn flash(commands: &mut Commands, id: i16, position: Vec3, age: f32) 
     ));
 }
 
-/// 430BBE includes the party's 32-unit radius. 430C02 then checks
-/// visibility from eye level. Use the same rule for friendly and hostile blasts.
-pub(crate) fn blast_reaches_party(eye: Vec3, center: Vec3, radius: f32, walls: Option<&mut OccluderFaces>) -> bool {
-    radius > 0.
-        && eye.distance_squared(center) < (radius + 32.).powi(2)
-        && !walls.is_some_and(|w| w.blocked(eye, center))
-}
-
 #[test]
 fn blast_range_includes_party_extent_but_stops_at_cover() {
     use crate::game::map::indoor::OccluderFaceInfo;
+    use bevy::ecs::system::RunSystemOnce;
+    let mut world = World::new();
     let eye = Vec3::Y * 64.;
-    assert!(blast_reaches_party(eye, eye + Vec3::X * 543., 512., None));
-    assert!(!blast_reaches_party(eye, eye + Vec3::X * 544., 512., None));
+    world
+        .run_system_once(move |mut cover: CombatCover| {
+            assert!(cover.blast_reaches_party(eye, eye + Vec3::X * 543., 512.));
+            assert!(!cover.blast_reaches_party(eye, eye + Vec3::X * 544., 512.));
+        })
+        .unwrap();
     let floor = OccluderFaceInfo {
         normal: Vec3::Y,
         plane_dist: 0.,
@@ -127,9 +127,39 @@ fn blast_range_includes_party_extent_but_stops_at_cover() {
             .map(|(x, z)| Vec3::new(x, 0., z))
             .to_vec(),
     };
-    let mut walls = OccluderFaces::new(vec![floor]);
-    assert!(!blast_reaches_party(eye, -eye, 512., Some(&mut walls)));
-    assert!(blast_reaches_party(eye, eye * 2., 512., Some(&mut walls)));
+    world.insert_resource(OccluderFaces::new(vec![floor]));
+    world
+        .run_system_once(move |mut cover: CombatCover| {
+            assert!(!cover.blast_reaches_party(eye, -eye, 512.));
+            assert!(cover.blast_reaches_party(eye, eye * 2., 512.));
+        })
+        .unwrap();
+}
+
+#[test]
+fn outdoor_ridge_stops_targeting_and_blasts_at_the_projectile_surface() {
+    use bevy::ecs::system::RunSystemOnce;
+    use openmm_data::odm::ODM_SIZE;
+    let mut terrain = TerrainHeightMap {
+        heights: vec![0; ODM_SIZE * ODM_SIZE],
+    };
+    terrain.heights[64 * ODM_SIZE + 64] = 8; // Peak at 256 units, 128 at both endpoints.
+    let eye = Vec3::new(-256., 192., 0.);
+    let far = eye + Vec3::X * 512.;
+    let distance = terrain.ray_hit(eye, Vec3::X, 512.).unwrap();
+    assert!((distance - 128.).abs() < 0.1);
+    let impact = eye + Vec3::X * distance;
+    let mut world = World::new();
+    world.insert_resource(terrain);
+    world
+        .run_system_once(move |mut cover: CombatCover| {
+            assert!(cover.blocked(eye, far));
+            assert!(!cover.blast_reaches_party(eye, far, 512.));
+            assert!(cover.blast_reaches_party(eye, impact, 512.));
+            assert!(!cover.blast_reaches_party(far, impact, 512.));
+            assert!(cover.blast_reaches_party(eye + Vec3::Y * 100., far + Vec3::Y * 100., 512.));
+        })
+        .unwrap();
 }
 
 /// 42A7A0–42A85E shifts the object perpendicular to the shot yaw.
@@ -397,25 +427,9 @@ fn advance(
                 length = t;
                 normal = wall.or(normal);
             }
-            let samples = (length / 64.).ceil() as usize;
-            for k in 1..=samples {
-                let t = length * k as f32 / samples as f32;
-                let p = start + heading * t;
-                if p.y < sample_terrain_height(&terrain.heights, p.x, p.z) {
-                    let mut lo = length * (k - 1) as f32 / samples as f32;
-                    length = t;
-                    for _ in 0..10 {
-                        let mid = (lo + length) * 0.5;
-                        let p = start + heading * mid;
-                        if p.y < sample_terrain_height(&terrain.heights, p.x, p.z) {
-                            length = mid;
-                        } else {
-                            lo = mid;
-                        }
-                    }
-                    normal = Some(Vec3::Y);
-                    break;
-                }
+            if let Some(distance) = terrain.ray_hit(start, heading, length) {
+                length = distance;
+                normal = Some(Vec3::Y);
             }
         }
         let mut target = None;

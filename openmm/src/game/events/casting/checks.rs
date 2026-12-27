@@ -78,16 +78,23 @@ fn intervention_restores_healthy_maxima_and_daily_casts_reset_at_three() {
 fn moon_ray_rolls_once_for_visible_monsters_and_healing() {
     use crate::game::{
         actors::{ActorParams, MonsterAiType},
+        map::collision::TerrainHeightMap,
         player::{Player, PlayerCamera},
     };
+    use openmm_data::odm::ODM_SIZE;
     let mut app = learned_spell(20, 395, 96, 300);
     let w = app.world_mut();
-    w.spawn((Player, Transform::default()));
-    w.spawn((PlayerCamera, Camera::default(), GlobalTransform::IDENTITY));
+    let eye = Vec3::new(0., 192., 512.);
+    w.spawn((Player, Transform::from_translation(eye)));
+    w.spawn((PlayerCamera, Camera::default(), GlobalTransform::from_translation(eye)));
+    let mut heights = vec![0; ODM_SIZE * ODM_SIZE];
+    heights[64 * ODM_SIZE + 64] = 8;
+    w.insert_resource(TerrainHeightMap { heights });
     assert!(w.resource_mut::<GameTime>().set_clock("23:45"));
     w.resource_mut::<Party>().members[0].max_hp = 100;
-    let targets = [-100., -200., 100.].map(|z| {
-        let position = Vec3::Z * z;
+    // Two visible, one behind the camera and one behind a hill in the same sight line.
+    let targets = [-100., -200., 100., -1024.].map(|z| {
+        let position = eye + Vec3::Z * z;
         let actor = Actor::new(ActorParams {
             name: "Test".into(),
             hp: 100,
@@ -115,6 +122,6 @@ fn moon_ray_rolls_once_for_visible_monsters_and_healing() {
     assert!((3..=12).contains(&amount));
     assert_eq!(
         targets.map(|id| 100 - w.get::<Actor>(id).unwrap().hp),
-        [amount, amount, 0]
+        [amount, amount, 0, 0]
     );
 }

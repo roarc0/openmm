@@ -3,18 +3,48 @@ use super::{
     Actor,
     combat::{ActorDead, DyingTimer},
 };
-use crate::game::{map::indoor::OccluderFaces, player::PlayerCamera};
+use crate::game::{
+    map::{collision::TerrainHeightMap, indoor::OccluderFaces},
+    player::PlayerCamera,
+};
 use crate::system::config::GameConfig;
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 type VisibleActors<'w, 's> =
     Query<'w, 's, (Entity, &'static Actor, &'static GlobalTransform), (Without<DyingTimer>, Without<ActorDead>)>;
 
+/// Faces include indoor doors and outdoor models. Outdoor terrain is
+/// separate from the model mesh and must occlude the same rays.
+#[derive(SystemParam)]
+pub(crate) struct CombatCover<'w> {
+    walls: Option<ResMut<'w, OccluderFaces>>,
+    terrain: Option<Res<'w, TerrainHeightMap>>,
+}
+
+impl CombatCover<'_> {
+    /// 430BBE includes the party's 32-unit radius. 430C02 then checks
+    /// visibility from eye level. Use the same rule for friendly and hostile blasts.
+    pub(crate) fn blast_reaches_party(&mut self, eye: Vec3, center: Vec3, radius: f32) -> bool {
+        radius > 0. && eye.distance_squared(center) < (radius + 32.).powi(2) && !self.blocked(eye, center)
+    }
+
+    pub(crate) fn blocked(&mut self, from: Vec3, to: Vec3) -> bool {
+        if self.walls.as_deref_mut().is_some_and(|walls| walls.blocked(from, to)) {
+            return true;
+        }
+        self.terrain.as_deref().is_some_and(|terrain| {
+            let delta = to - from;
+            let length = delta.length();
+            length > 0. && terrain.ray_hit(from, delta / length, length).is_some()
+        })
+    }
+}
+
 #[derive(SystemParam)]
 pub(crate) struct CombatTargets<'w, 's> {
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<PlayerCamera>>,
     actors: VisibleActors<'w, 's>,
-    walls: Option<ResMut<'w, OccluderFaces>>,
+    cover: CombatCover<'w>,
     cfg: Res<'w, GameConfig>,
 }
 impl CombatTargets<'_, '_> {
@@ -47,11 +77,7 @@ impl CombatTargets<'_, '_> {
                     continue;
                 }
             }
-            if self
-                .walls
-                .as_deref_mut()
-                .is_some_and(|w| w.blocked(origin, at.translation()))
-            {
+            if self.cover.blocked(origin, at.translation()) {
                 continue;
             }
             nearest = along;
@@ -95,9 +121,7 @@ impl CombatTargets<'_, '_> {
             if ndc.truncate().abs().max_element() > 1. {
                 continue;
             }
-            if let Some(walls) = &mut self.walls
-                && walls.blocked(origin, pos.translation())
-            {
+            if self.cover.blocked(origin, pos.translation()) {
                 continue;
             }
             seen.push((distance, entity));
