@@ -83,7 +83,11 @@ impl Plugin for ScreenRuntimePlugin {
             )
             .add_systems(
                 Update,
-                (super::portrait_status::update, super::portrait_status::turn_indicator)
+                (
+                    super::portrait_status::update,
+                    super::portrait_status::turn_indicator,
+                    super::hud_effects::update.after(crate::mm6::game::player::update_water_walking),
+                )
                     .after(crate::mm6::game::player::party::turns::update)
                     .run_if(in_state(GameState::Game)),
             )

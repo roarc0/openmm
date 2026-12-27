@@ -25,6 +25,14 @@ pub struct OverlayList {
 }
 
 impl OverlayList {
+    /// Resolve a descriptor to a complete, bounded DSFT sequence.
+    pub fn frames<'a>(&self, id: i16, dsft: &'a super::dsft::DSFT) -> Option<&'a [super::dsft::DSFTFrame]> {
+        let desc = self.overlays.iter().find(|d| d.id == id)?;
+        let frames = dsft.frames.get(usize::try_from(desc.sft_index).ok()?..)?;
+        let end = frames.iter().position(|f| !f.is_not_group_end())?;
+        Some(&frames[..=end])
+    }
+
     pub fn load(assets: &Assets) -> Result<Self, Box<dyn Error>> {
         let raw = assets.get_bytes("icons/doverlay.bin")?;
         Self::try_from(raw.as_slice())
@@ -33,6 +41,9 @@ impl OverlayList {
     pub fn parse(data: &[u8]) -> Result<Self, Box<dyn Error>> {
         let mut cursor = Cursor::new(data);
         let count = cursor.read_u32::<LittleEndian>()? as usize;
+        if count > (data.len() - 4) / 8 {
+            return Err("Truncated overlay table".into());
+        }
         let mut overlays = Vec::with_capacity(count);
 
         for _ in 0..count {

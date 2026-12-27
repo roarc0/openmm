@@ -179,7 +179,8 @@ impl Image {
             &self.data,
             &self.palette,
             |index, pixel: &[u8; 3]| {
-                if self.transparency && index == self.data[0] {
+                // 0x491959 skips index zero even when art touches the top-left corner.
+                if self.transparency && index == 0 {
                     Rgba([0, 0, 0, 0])
                 } else {
                     Rgba([pixel[0], pixel[1], pixel[2], 255])
@@ -392,6 +393,20 @@ mod test {
     use super::{ATLAS_TILE_PAD, get_atlas, sprite_palette_id};
     use crate::assets::test_lod;
     use image::GenericImageView;
+
+    #[test]
+    fn opaque_sprite_corner_does_not_replace_the_transparent_index() {
+        let sprite = super::Image {
+            width: 2,
+            height: 1,
+            data: vec![7, 0],
+            palette: [255; super::PALETTE_SIZE],
+            transparency: true,
+        };
+        let pixels = sprite.to_image_buffer().unwrap();
+        assert_eq!(pixels.get_pixel(0, 0)[3], 255);
+        assert_eq!(pixels.get_pixel(1, 0)[3], 0);
+    }
 
     #[test]
     #[ignore = "installed MM6 sprite and palette archives"]

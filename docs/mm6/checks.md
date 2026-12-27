@@ -1117,3 +1117,14 @@ Run the installed-data tests `literal_effect_frames`, `original_autonote_tab_ord
 MM6.exe at 0x49089B reads zero at sprite offset 0x1C as literal scanline bytes. Check EXPLO04F/G and SPARK01A/F with both embedded and overridden palettes. At 0x46848B the game loads AUTONOTE.TXT. Its liquid notes 117–128 belong to the fifth tab and notes 94–95 name Snergle’s Iron Mines. Keep AUTONOTES.TXT as a fallback for installations lacking the singular file.
 
 The sample lookup at 0x48E0E1 searches Audio.snd by name. Playback at 0x48EF60 skips absent buffers. The English installation lacks samples for 1192, 1193, 1452, 5674, 6074, 18081 and 31405. Several civilian fidget slots including 1403, 1443 and 1453 have empty names. Check silence for these slots and playback for 227. A present sample that fails decoding still warrants a warning.
+
+## HUD animations
+
+`openmm-data/src/games/mm6/tables/interface/hud.rs` resolves the MM6 layout, timing and artwork from DIFT, DOverlay and DSFT at interface load. `openmm/src/mm6/screens/hud_effects.rs` displays those sequences and tracks their playback. Player movement supplies the current flight and water-walking state.
+
+Use `hud_effects_follow_counters_and_saved_buffs` with installed data, plus `interface_frame_layout` and `opaque_sprite_corner_does_not_replace_the_transparent_index`.
+
+* MM6.exe 0x457C90 initializes GLOW03 for food and GLOW05 for gold. Change either value in New Sorpigal and check for one sparkle over the apple or coins. The initial counter values should appear without a flash. DIFT stores duration, total, flags and runtime image index at +24, +26, +28 and +30. See 0x4895E0 and 0x435342.
+* Activate Feather Fall and protections against fire, electricity, cold, poison and magic. The six symbols fill the stone strip above the books. Wizard Eye sits above the minimap. See 0x435500–0x4358E8 for DOverlay IDs and anchors, 0x444130 for sprite timing and 0x491959 for index-zero transparency.
+* Water Walk, Guardian Angel and Fly use world slots 201–203 at 0x435BD8–0x435C04. Check the lower left, upper left and upper right corners respectively. Enter a building, leave, and advance beyond expiry. These indicators follow the party buffs in party.bin. Transient overlay.bin records and their saved animation phases remain separate work.
+* At 0x436F01 flag bit 0 holds the current frame. The movement paths change this bit for Fly at 0x465CA2 and 0x465CD6, and for Water Walk at 0x466AEE–0x466B14. Run `water_walk_has_one_indicator_and_only_animates_on_water` and `fly_animation_pauses_on_landing_and_resets_on_expiry`. Look for one boots icon on open water and a held frame after stepping onto land or landing from flight.

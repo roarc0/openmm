@@ -170,7 +170,7 @@ impl StaticGameData {
             decoration_events: decorations::GlobalDecorations::read(&exe),
             portals: crate::save::travel::Portals::read(&exe, assets),
             casting: spells::casting::CastingTable::read(&exe),
-            interface: interface::Interface::load(assets, &exe),
+            interface: interface::Interface::load(assets, &exe, &dsft),
             growth: progression::Growth::read(&exe),
             houses: crate::TwoDEvents::parse(assets)
                 .map(std::sync::Arc::new)

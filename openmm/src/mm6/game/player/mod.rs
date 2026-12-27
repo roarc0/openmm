@@ -11,8 +11,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use crate::mm6::GameState;
 use crate::mm6::game::InGame;
-use crate::mm6::game::map::collision::{BuildingColliders, probe_ground_height};
-use crate::mm6::game::optional::OptionalWrite;
+use crate::mm6::game::map::collision::{BuildingColliders, MAX_STEP_UP, WaterMap, probe_ground_height};
 use crate::mm6::game::save::ActiveSave;
 use crate::mm6::prepare::loading::{PreparedIndoorWorld, PreparedWorld};
 use crate::system::config::GameConfig;
@@ -20,8 +19,13 @@ use crate::system::config::GameConfig;
 use input::{cursor_grab, player_look, player_movement, toggle_fly_mode, toggle_mouse_look, toggle_run_mode};
 
 /// Whether the player can walk on water (e.g. from a spell).
-#[derive(Resource, Default)]
-pub(crate) struct WaterWalking(pub bool);
+#[derive(Resource, Default, PartialEq, Eq, Debug)]
+pub(crate) enum WaterWalking {
+    #[default]
+    Inactive,
+    Ready,
+    Walking,
+}
 
 // --- Constants ---
 
@@ -217,7 +221,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(PostUpdate, sync_player_to_world_state.run_if(in_state(GameState::Game)))
             .add_systems(
                 Update,
-                water_overlay_system
+                update_water_walking
                     .after(PlayerInputSet)
                     .run_if(in_state(GameState::Game)),
             );
@@ -627,34 +631,46 @@ fn sync_player_to_world_state(
     }
 }
 
-/// Show waterwalk overlay when player is on a pure water tile (no bridge above).
-fn water_overlay_system(
-    player_query: Query<(&Transform, &PlayerPhysics), With<Player>>,
-    water_map: Option<Res<crate::mm6::game::map::collision::WaterMap>>,
-    colliders: Option<Res<crate::mm6::game::map::collision::BuildingColliders>>,
-    settings: Res<PlayerSettings>,
-    mut actions: Option<bevy::ecs::message::MessageWriter<crate::mm6::screens::runtime::ScreenActions>>,
-    mut showing: Local<bool>,
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct WaterContact<'w, 's> {
+    player: Query<'w, 's, (&'static Transform, &'static PlayerPhysics), With<Player>>,
+    water: Option<Res<'w, WaterMap>>,
+    colliders: Option<Res<'w, BuildingColliders>>,
+    settings: Res<'w, PlayerSettings>,
+}
+
+impl WaterContact<'_, '_> {
+    fn on_open_water(&self) -> Option<bool> {
+        let (transform, physics) = self.player.single().ok()?;
+        let pos = transform.translation;
+        let water = self.water.as_ref()?;
+        let feet_y = pos.y - self.settings.eye_height;
+        Some(
+            physics.on_ground
+                && water.is_water_at(pos.x, pos.z)
+                && self
+                    .colliders
+                    .as_ref()
+                    .and_then(|c| c.floor_height_at(pos.x, pos.z, feet_y, MAX_STEP_UP))
+                    .is_none(),
+        )
+    }
+}
+
+/// Maintain spell upkeep and publish the same state to movement and the HUD.
+pub(crate) fn update_water_walking(
+    contact: WaterContact,
     walking: Option<ResMut<WaterWalking>>,
     mut save: ResMut<ActiveSave>,
     mut party: ResMut<party::Party>,
     clock: Res<crate::mm6::game::state::GameTime>,
     mut previous: Local<Option<u64>>,
 ) {
-    let Ok((transform, physics)) = player_query.single() else {
+    let Some(mut state) = walking else { return };
+    let Some(on_water) = contact.on_open_water() else {
+        state.set_if_neq(WaterWalking::Inactive);
         return;
     };
-    let Some(ref wm) = water_map else { return };
-
-    let pos = transform.translation;
-    let on_water_tile = wm.is_water_at(pos.x, pos.z);
-    let feet_y = pos.y - settings.eye_height;
-    let on_bridge = colliders
-        .as_ref()
-        .and_then(|c| c.floor_height_at(pos.x, pos.z, feet_y, crate::mm6::game::map::collision::MAX_STEP_UP))
-        .is_some();
-
-    let on_water = on_water_tile && physics.on_ground && !on_bridge;
     let now = clock.total_minutes();
     let last = previous.replace(now).unwrap_or(now);
     let mut active = false;
@@ -669,24 +685,11 @@ fn water_overlay_system(
             active = party.members[i].sp > 0;
         }
     }
-    if let Some(mut walking) = walking
-        && walking.0 != active
-    {
-        walking.0 = active;
-    }
-    let should_show = on_water && active;
-
-    if should_show != *showing {
-        *showing = should_show;
-        let action = if should_show {
-            "ShowScreen(\"waterwalk\")"
-        } else {
-            "HideScreen(\"waterwalk\")"
-        };
-        actions.try_write(crate::mm6::screens::runtime::ScreenActions {
-            actions: vec![action.to_string()],
-        });
-    }
+    state.set_if_neq(match (active, on_water) {
+        (false, _) => WaterWalking::Inactive,
+        (true, false) => WaterWalking::Ready,
+        (true, true) => WaterWalking::Walking,
+    });
 }
 
 #[cfg(test)]

@@ -351,6 +351,7 @@ pub(super) fn spawn_layer(
     // Spawn crosshair for the ingame screen.
     if screen_id == "ingame" {
         spawn_screen_crosshair(commands, &layer_tag);
+        super::hud_effects::spawn(commands, &layer_tag, ui_assets, game_assets, images, cfg);
     }
 }
 
