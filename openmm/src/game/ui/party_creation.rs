@@ -267,23 +267,23 @@ pub fn sync_creation_arrows(creation_state: Res<PartyCreationState>, mut query: 
     }
     let active = creation_state.active_member;
     let y = match creation_state.selected_attribute[active] {
-        Attribute::Might => 154.0,
-        Attribute::Intellect => 171.0,
-        Attribute::Personality => 188.0,
-        Attribute::Endurance => 205.0,
-        Attribute::Accuracy => 222.0,
-        Attribute::Speed => 239.0,
-        Attribute::Luck => 256.0,
+        Attribute::Might => 161.0,
+        Attribute::Intellect => 177.0,
+        Attribute::Personality => 193.0,
+        Attribute::Endurance => 209.0,
+        Attribute::Accuracy => 225.0,
+        Attribute::Speed => 241.0,
+        Attribute::Luck => 257.0,
     };
 
     const CHAR_COL_WIDTH: f32 = 158.0;
     for (elem, mut node) in &mut query {
         if elem.element_id == "icons/ARROWL0" {
-            let xorig = 11.0;
+            let xorig = 10.0;
             node.top = Val::Percent(y / crate::screens::REF_H * 100.0);
             node.left = Val::Percent((xorig + active as f32 * CHAR_COL_WIDTH) / crate::screens::REF_W * 100.0);
         } else if elem.element_id == "icons/ARROWR0" {
-            let xorig = 135.0;
+            let xorig = 139.0;
             node.top = Val::Percent(y / crate::screens::REF_H * 100.0);
             node.left = Val::Percent((xorig + active as f32 * CHAR_COL_WIDTH) / crate::screens::REF_W * 100.0);
         }
