@@ -14,7 +14,11 @@ the game that owns them. For VII and VIII, `games::presentation` joins
 decoration IDs to DDecList.bin, DSFT.bin and sprites.lod. Bitmap palettes
 supply the colors. The title menu reads artwork from icons.lod in VII and
 EnglishD.lod in VIII. The repository stores only layout and asset references
-for these screens under `openmm/assets/<game>/screens/menu.ron`.
+for these screens under `openmm/assets/<game>/screens/menu.ron`. Each
+preview also has a separate `hud.ron` alongside the menu. Both HUDs use
+`games::presentation::icon_image` for standard Icons members, including
+the map named after the ODM stem. Only VIII's EnglishD menu bitmaps
+require the longer embedded name field.
 
 Each edition selects its table archive in `games/<game>/mod.rs`. VI uses
 `icons.lod`, VII uses `events.lod` and VIII uses `EnglishT.lod`.

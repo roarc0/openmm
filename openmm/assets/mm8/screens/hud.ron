@@ -1,0 +1,19 @@
+(
+    view: (0, 29, 640, 337),
+    layers: [
+        ("topbar", 0, 0), ("scorebg", 80, 3), ("compcovr", 296, 3),
+        ("butn1u", 378, 3), ("butn2u", 428, 3),
+        ("butn3u", 476, 3), ("butn4u", 530, 3),
+        ("basebar", 0, 366),
+        // One lead portrait and four vacant companion slots.
+        ("pc01-01", 20, 391), ("selring", 19, 390),
+        ("ibshield01", 111, 387), ("ibshield02", 208, 387),
+        ("ibshield03", 305, 387), ("ibshield04", 402, 387),
+    ],
+    mask: ("mapframe", 481, 367),
+    map: (499, 383, 121, 83),
+    compass: (307, 9, 26, 9),
+    plus: (623, 372, 14, 17),
+    minus: (623, 459, 14, 17),
+    status: (242, 376),
+)

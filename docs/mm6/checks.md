@@ -817,8 +817,19 @@ and all five VII archives use classic container layouts.
 
 ## OpenMM outdoor previews
 
+**Adventure HUD.** Launch VII and VIII on `out01`. Check the stone panel
+at the right in VII and the map beside the party at the bottom in VIII.
+Click +, press Tab and check the position at the starting dock or village.
+Press Esc, B and H to compare the shoreline with and without the HUD.
+Check that Esc returns to the title when launched through New.
+The installed art includes 26 matching map images for 27 outdoor maps.
+VIII's `out15` uses an elevation and water overview. The
+`installed_huds_cover_outdoor_maps` test reads both layouts and checks the
+maps for each available installation. Party portraits and non-map action
+buttons are static. The preview does not track explored areas.
+
 **Terrain and water.** In VII and VIII, use `--map out01 --profile modern --reflective-water --antialiasing off`.
-Press B for a shoreline view, H to hide controls and T to check night.
+Press B for a shoreline view, H to hide the HUD and T to check night.
 Compare with `--profile classic` for the installed water sequence.
 `tile_edges_clamp_and_building_textures_repeat` checks both sampling modes.
 `installed_islands_keep_shore_masks_aligned_in_both_profiles` checks the

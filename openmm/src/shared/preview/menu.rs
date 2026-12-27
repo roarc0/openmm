@@ -3,22 +3,17 @@ use super::{Page, PreviewRoot};
 use crate::system::config::{GameConfig, Profile, Weather};
 use bevy::prelude::*;
 use bevy_egui::{
-    EguiContexts, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, PrimaryEguiContext,
+    EguiContexts, EguiPrimaryContextPass, PrimaryEguiContext,
     egui::{self, Color32, Rect, TextureHandle, pos2, vec2},
 };
 use openmm_data::games::Installation;
 
 pub(super) fn register(app: &mut App) {
-    app.insert_resource(EguiGlobalSettings {
-        auto_create_primary_context: false,
-        ..default()
-    })
-    .add_plugins(EguiPlugin::default())
-    .add_systems(OnEnter(Page::Title), enter)
-    .add_systems(EguiPrimaryContextPass, draw.run_if(in_state(Page::Title)))
-    .add_systems(OnExit(Page::Title), |mut commands: Commands| {
-        commands.remove_resource::<Menu>()
-    });
+    app.add_systems(OnEnter(Page::Title), enter)
+        .add_systems(EguiPrimaryContextPass, draw.run_if(in_state(Page::Title)))
+        .add_systems(OnExit(Page::Title), |mut commands: Commands| {
+            commands.remove_resource::<Menu>()
+        });
 }
 
 fn enter(mut commands: Commands, mut windows: Query<&mut Window>, cfg: Res<GameConfig>) {
