@@ -961,6 +961,14 @@ pub(super) fn process_pending_actions(
                 Action::Spell(command) => {
                     params.spells.write(command);
                 }
+                Action::ConfirmTransition => {
+                    if params.layers.top_modal_id() == Some("transition")
+                        && ui_action_set.p0().is_some_and(|ui| ui.mode == UiMode::Transition)
+                        && let Some(passage) = params.house.as_mut().and_then(|h| h.passage.as_mut())
+                    {
+                        passage.confirmed = true;
+                    }
+                }
                 Action::House(command) => {
                     params.house_commands.write(command);
                 }

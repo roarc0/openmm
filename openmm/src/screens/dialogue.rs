@@ -82,6 +82,13 @@ fn choice_positions(heights: &[u32]) -> Vec<u32> {
 fn panel_rows(screen: &str, bounds: (f32, f32, f32, f32), heights: &[u32]) -> Vec<(f32, f32)> {
     let total = heights.iter().sum::<u32>();
     // Leave room for the bottom three pixels of the last glyph before the exit button.
+    if screen == "transition"
+        && let [height] = heights
+    {
+        let (_, y, _, h) = bounds;
+        let size = (*height + 3) as f32;
+        return vec![(y + (h - size).max(0.) * 0.5, size.min(h))];
+    }
     if total + 3 > 170 {
         let scale = 170. / (total + 3) as f32;
         let mut y = 138.;
@@ -184,6 +191,14 @@ pub(super) fn update(
         }
         let Some(font) = fonts.get(&text.font) else { continue };
         let mut block = Block::new(font, &value, w as u32);
+        if element.screen_id == "transition" && block.height() + 3 > text.bounds.3 as u32 {
+            for small in ["create", "smallnum"].into_iter().filter_map(|name| fonts.get(name)) {
+                block = Block::new(small, &value, w as u32);
+                if block.height() + 3 <= text.bounds.3 as u32 {
+                    break;
+                }
+            }
+        }
         let reply = element.element_id == "reply";
         let mut height = block.height() as f32 + 3.;
         let top = if reply {

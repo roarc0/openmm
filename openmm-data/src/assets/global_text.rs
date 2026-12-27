@@ -5,6 +5,8 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, Debug)]
 #[repr(u16)]
 pub enum Label {
+    LeaveMapQuestion = 409,
+    EnterMap = 411,
     Congratulations = 9,
     TimeSavingEnroth = 37,
     Days = 57,

@@ -540,3 +540,24 @@ See [controls](../../README.md#controls) for the playable bindings. These checks
 - Y at `0x42B00C` calls `0x4326A0` outside turn combat and requests reaction 65. OpenMM uses the 512-unit range for nearby non-hostile actors. Retreat paths and timing approximate `0x402FA2`.
 - Character tabs S/K/I/A at `0x41FB11–0x41FC28`, rest R/D/H/M at `0x41D82E–0x41D911` and options R/N/L/S/C/Q at `0x42BF45–0x42C018` are screen-local. Spellbook Tab at `0x40CEA7` reaches `0x42CB53` to cycle studied schools. Space to ready comes from the manual. Menu, creation and continue/quit buttons are at `0x4507BF`, `0x452296` and `0x452EE8`.
 - OpenMM retains F1 console, F3 mouse look, Ctrl+Home developer flight, Caps Lock pace toggle and direct E/I shortcuts. F3 no longer also saves. Dedicated confirmation screens at `0x419981–0x419B04` and `0x499957–0x499A22` still need matching popup behavior for Y/N/Space.
+
+## Dungeon transitions
+
+MM6.exe checks the house and icon bytes of MoveToMap at 0x43DE11 and
+0x43DE1C. Either byte opens the passage dialog through 0x43A070. The
+picture selects the panel and movie (0x43A12D, 0x43A1E2). The icon is
+one-based in the table at 0x4BEFF8. The buttons appear at 0x43A39E and
+0x43A3B5. The notice uses TRANS.TXT by house or a GLOBAL.TXT question
+for leaving the current map (0x43A45A, 0x43A469).
+
+The loading branch at 0x438C46 distinguishes loading.pcx from bardata.
+The small frame starts at (80, 122) and its progress area at (174, 164)
+per 0x439004 and 0x4390F9. OpenMM uses DIVBAR for the fill and retains
+UI images during travel. It does not capture the outgoing 3D framebuffer.
+
+Run the installed-data campaign tests filtered by `dungeon_transition`
+with `--include-ignored`. OUTE3 event 102 waits for confirmation before
+changing the save and spawning in D02. Event 101 checks the Goblinwatch
+key before showing the panel. D01 event 51 asks to leave. OUTE3 event 104
+remains immediate. The `map_loading_captures_only_the_visible_panel_when_leaving_game`
+test covers startup, save restoration and travel.

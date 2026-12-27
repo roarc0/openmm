@@ -23,6 +23,15 @@ pub struct TransTable {
     pub entries: Vec<TransEntry>,
 }
 
+/// One-based icon table indexed by MoveToMap at MM6 0x43A153.
+pub fn transition_icon(icon: u8) -> Option<&'static str> {
+    [
+        "castle", "dungeon", "idoor", "isecdoor", "istairdn", "istairup", "itrap", "outside",
+    ]
+    .get(usize::from(icon.checked_sub(1)?))
+    .copied()
+}
+
 impl TransTable {
     pub fn load(assets: &Assets) -> Result<Self, Box<dyn Error>> {
         let raw = assets.get_bytes("icons/trans.txt")?;
@@ -61,7 +70,7 @@ impl TryFrom<&[u8]> for TransTable {
             Ok(d) => d.data,
             Err(_) => data.to_vec(),
         };
-        let text = String::from_utf8_lossy(&data);
+        let text = encoding_rs::WINDOWS_1252.decode_without_bom_handling(&data).0;
         Ok(Self::parse(&text))
     }
 }

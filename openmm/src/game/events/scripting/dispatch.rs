@@ -163,6 +163,32 @@ pub(crate) fn process_events(
     if output.ui.mode == crate::game::ui::UiMode::EventPrompt {
         return;
     }
+    if output.ui.mode == crate::game::ui::UiMode::Transition {
+        if let Some(house) = feedback.house.as_mut()
+            && house.passage.as_ref().is_some_and(|p| p.confirmed)
+            && let Some(passage) = house.passage.take()
+        {
+            event_handlers::handle_move_to_map(
+                event_handlers::Destination {
+                    map_name: &passage.map_name,
+                    position: passage.position,
+                    direction: passage.direction,
+                },
+                &mut event_queue,
+                &mut feedback,
+                &mut entities,
+                &mut transition,
+                &mut world_state,
+                &mut output.commands,
+            );
+            // Same-map portals do not run the map teardown.
+            if !matches!(*transition.game_state, NextState::Pending(GameState::Loading)) {
+                output.commands.remove_resource::<crate::game::ui::HouseProfile>();
+                crate::game::ui::set_ui_mode(&mut output.ui, &mut output.cursor_query, crate::game::ui::UiMode::World);
+            }
+        }
+        return;
+    }
     let resumed = event_queue.resumed.take();
     let mut target = openmm_data::enums::EvtTargetCharacter::Active;
     let mut message = String::new();
@@ -406,8 +432,27 @@ pub(crate) fn process_events(
                 z,
                 direction,
                 map_name,
+                house_id,
+                icon,
                 ..
             } => {
+                // MM6 0x43DE11 tests both bytes, including exits without a house.
+                if *house_id != 0 || *icon != 0 {
+                    event_handlers::show_passage(
+                        event_handlers::Passage {
+                            confirmed: false,
+                            map_name: map_name.clone(),
+                            position: [*x, *y, *z],
+                            direction: *direction,
+                        },
+                        *house_id,
+                        *icon,
+                        game_assets,
+                        &world_state.map.name,
+                        &mut output,
+                    );
+                    return;
+                }
                 event_handlers::handle_move_to_map(
                     event_handlers::Destination {
                         map_name,

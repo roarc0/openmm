@@ -774,3 +774,76 @@ fn event_label_tracks_decoration_redirection_and_visibility() {
     info.hidden = true;
     assert_eq!(info.interaction_label(Some(events)), None);
 }
+
+#[test]
+#[ignore = "installed New Sorpigal entrance scripts and MM6 movies"]
+fn dungeon_transition_waits_for_confirmation() {
+    use crate::prepare::loading::LoadRequest;
+    let mut app = campaign();
+    let before = app.world().resource::<ActiveSave>().map_name.clone();
+    map_event(&mut app, 102);
+    assert!(!app.world().contains_resource::<LoadRequest>());
+    assert_eq!(app.world().resource::<ActiveSave>().map_name, before);
+    assert_eq!(app.world().resource::<WorldState>().map.name, before);
+    assert_eq!(app.world().resource::<UiState>().mode, UiMode::Transition);
+    app.update();
+    let mut profile = app.world_mut().resource_mut::<crate::game::ui::HouseProfile>();
+    assert_eq!(profile.name, "Abandoned Temple");
+    assert!(profile.notice.contains("Strange squeaking"));
+    profile.passage.as_mut().unwrap().confirmed = true;
+    app.update();
+    let request = app.world().resource::<LoadRequest>();
+    assert_eq!(request.map_name.filename().to_ascii_lowercase(), "d02.blv");
+    assert_eq!(
+        request.spawn_position,
+        Some(crate::game::map::coords::mm6_position_to_bevy(16406, -19669, 865))
+    );
+    assert_eq!(app.world().resource::<ActiveSave>().map_name, request.map_name);
+    assert_eq!(app.world().resource::<WorldState>().map.name, request.map_name);
+    assert!(
+        app.world()
+            .resource::<crate::game::ui::HouseProfile>()
+            .passage
+            .is_none()
+    );
+}
+
+#[test]
+#[ignore = "uses the installed key gate, TRANS.TXT and Goblinwatch exit"]
+fn dungeon_transition_respects_gate_and_exit() {
+    use crate::{game::ui::HouseProfile, prepare::loading::LoadRequest};
+    let mut app = campaign();
+    map_event(&mut app, 101);
+    assert!(!app.world().contains_resource::<HouseProfile>());
+    assert!(!app.world().contains_resource::<LoadRequest>());
+    supply(&mut app, 489);
+    map_event(&mut app, 101);
+    let profile = app.world().resource::<HouseProfile>();
+    assert_eq!(profile.id, 171);
+    assert_eq!(profile.name, "Goblinwatch");
+    assert_eq!(profile.movie.as_deref(), Some("d01"));
+    assert!(profile.notice.contains("weathered stones"));
+    assert!(profile.panel.is_some() && profile.portrait.is_some());
+    assert_eq!(profile.passage.as_ref().unwrap().position, [601, 6871, 177]);
+    let bytes = app.world().resource::<GameAssets>().smk_bytes("d01").unwrap();
+    assert!(openmm_data::assets::SmkDecoder::new(bytes).is_ok());
+    // Cancel by discarding the modal, then revisit the now unlocked door.
+    app.world_mut().remove_resource::<HouseProfile>();
+    map_event(&mut app, 101);
+    assert_eq!(app.world().resource::<UiState>().mode, UiMode::Transition);
+    app.world_mut().remove_resource::<HouseProfile>();
+    visit(&mut app, "d01.blv");
+    map_event(&mut app, 51);
+    let profile = app.world().resource::<HouseProfile>();
+    assert!(profile.movie.is_none());
+    assert_eq!(profile.notice, "Do you wish to leave Goblinwatch?");
+    assert!(!app.world().contains_resource::<LoadRequest>());
+}
+
+#[test]
+#[ignore = "uses the installed New Sorpigal direct transfer"]
+fn dungeon_transition_does_not_intercept_unmarked_transfers() {
+    let mut app = campaign();
+    map_event(&mut app, 104);
+    assert!(app.world().contains_resource::<crate::prepare::loading::LoadRequest>());
+}

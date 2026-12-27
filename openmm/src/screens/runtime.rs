@@ -178,7 +178,14 @@ impl Plugin for ScreenRuntimePlugin {
             )
             // Game state: load "ingame" screen as HUD overlay (no extra camera).
             .add_systems(OnEnter(GameState::Game), game_screen_setup)
-            .add_systems(OnExit(GameState::Game), screen_teardown)
+            .add_systems(
+                OnExit(GameState::Game),
+                (
+                    super::setup::capture_map_overlay.run_if(in_state(GameState::Loading)),
+                    screen_teardown,
+                )
+                    .chain(),
+            )
             // Interaction and text systems run in Menu, Loading, and Game states.
             .add_systems(
                 PreUpdate,

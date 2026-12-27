@@ -29,6 +29,7 @@ pub enum Action {
     CancelLoad,
     ConfirmNewGame,
     ConfirmQuit,
+    ConfirmTransition,
     SelectSave(usize),
     SaveScrollUp,
     SaveScrollDown,
@@ -230,6 +231,7 @@ pub fn parse_action(input: &str) -> Action {
         "CancelLoad()" => return Action::CancelLoad,
         "ConfirmNewGame()" => return Action::ConfirmNewGame,
         "Advanced()" => return Action::Advanced,
+        "ConfirmTransition()" => return Action::ConfirmTransition,
         "ConfirmQuit()" => return Action::ConfirmQuit,
         _ => {}
     }

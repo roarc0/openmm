@@ -75,6 +75,7 @@ pub struct HouseProfile {
     pub id: u32,
     pub(crate) trained: bool,
     pub(crate) departure: Option<Departure>,
+    pub(crate) passage: Option<crate::game::events::event_handlers::Passage>,
     /// 0x43c445 resets these four bytes on house entry.
     pub(crate) donations: [u8; 4],
     pub(crate) direct_dialogue: bool,

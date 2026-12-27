@@ -87,6 +87,7 @@ pub enum UiMode {
     NpcDialogue,
     Chest,
     EventPrompt,
+    Transition,
     /// Turn-based combat mode. Freezes movement, shows combat UI.
     TurnBattle,
     Defeat,

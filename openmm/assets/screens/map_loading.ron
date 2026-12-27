@@ -1,0 +1,14 @@
+(
+    id: "map_loading",
+    elements: [
+        Image((
+            id: "frame", position: (80.0, 122.0), size: (300.0, 100.0), z: 100,
+            states: {"default": (texture: "icons/bardata")},
+        )),
+        Image((
+            id: "progress", position: (174.0, 164.0), size: (113.0, 16.0), z: 101,
+            states: {"default": (texture: "icons/DIVBAR")},
+            bindings: {"source": "loading.fraction"},
+        )),
+    ],
+)
