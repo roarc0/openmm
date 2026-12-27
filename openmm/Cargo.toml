@@ -41,12 +41,12 @@ bevy = { version = "0.20.1", default-features = false, features = [
 bevy_egui = { version = "0.43.2", default-features = false, features = ["bevy_ui"] }
 bevy-inspector-egui = "0.38.0"
 bevy_framepace = "0.23.0"
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde.workspace = true
+serde_json.workspace = true
 toml = "1.2.3"
-toml_edit = "0.25"
+toml_edit = "0.25.22"
 clap = { version = "4.6.10", features = ["derive"] }
-image = "0.25.10"
+image.workspace = true
 chrono = "0.4.46"
 serde_yaml_ng = "0.10.0"
 

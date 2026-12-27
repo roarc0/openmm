@@ -6,9 +6,9 @@ authors.workspace = true
 description = "Native Might and Magic archive readers and writers"
 
 [dependencies]
-byteorder = "1.5.1"
-flate2 = "1.1.11"
-log = "0.4.35"
+byteorder.workspace = true
+flate2.workspace = true
+log.workspace = true
 
 [lints]
 workspace = true
