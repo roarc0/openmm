@@ -73,7 +73,13 @@ pub(crate) fn update(
         lines.stats.push(format!(
             "{}    {} / {}",
             label(key),
-            i32::from(m.base_attrs[i])
+            data.growth
+                .as_ref()
+                .map_or(i32::from(m.base_attrs[i]), |g| g.conditioned_base(
+                    m.base_attrs[i],
+                    i,
+                    m.conditions
+                ))
                 + i32::from(m.attr_bonuses[i])
                 + i32::from(c.personal(Personal::STATS[i], now).unwrap_or_default()),
             m.base_attrs[i]

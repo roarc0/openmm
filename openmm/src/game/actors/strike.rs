@@ -238,6 +238,7 @@ impl Strikes<'_, '_> {
         let now = time.elapsed_secs_f64();
         let show_damage = controls.as_ref().is_none_or(|c| c.show_damage);
         let ranged = range != 0;
+        let damage = openmm_data::save::rest::fatigue::outgoing_damage(party.members[i].conditions, damage);
         let damage = if let Some(enemy) = enemy {
             if enemy.0.hit(bonus, range, 0, rng.next_u64()) {
                 enemy.0.resist(Damage::Physical, damage, || rng.next_u64())
@@ -323,7 +324,8 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
         .add_message::<PlayUiSoundEvent>()
         .add_message::<KillActorEvent>()
         .add_message::<Reaction>()
-        .add_systems(Update, attack)
+        .add_message::<Arrival>()
+        .add_systems(Update, (attack, landed))
         .add_systems(PostUpdate, monster_die_system);
     let world = app.world_mut();
     let mut screen = Screen::new("turnbattle");
@@ -359,6 +361,23 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
             AnimationState::Idle,
         ))
         .id();
+    // Weakness halves the rolled damage at impact, rounding odd values down.
+    world.resource_mut::<Party>().members[0].conditions = 1 << 1;
+    world.write_message(Arrival {
+        payload: Payload::Arrow(Blow {
+            member: 0,
+            damage: 9,
+            bonus: 0,
+            origin: Some(Vec3::ZERO),
+        }),
+        target: Some(target),
+        point: Vec3::ZERO,
+    });
+    app.update();
+    let world = app.world_mut();
+    assert_eq!(world.get::<Actor>(target).unwrap().hp, 996);
+    world.resource_mut::<Party>().members[0].conditions = 0;
+    world.get_mut::<Actor>(target).unwrap().hp = 1000;
     let attack = Command::Attack(Some(target));
     world.write_message(attack);
     app.update();

@@ -26,6 +26,7 @@ pub struct Growth {
     hp_factor: [u8; 18],
     sp_factor: [u8; 18],
     effects: [(i16, i8); 29],
+    condition_percent: [[u8; 18]; 7],
 }
 impl Growth {
     pub fn can_learn(&self, class: u8, skill: usize) -> bool {
@@ -46,7 +47,11 @@ impl Growth {
         if effects[22] != (13, 0) || !effects.windows(2).all(|pair| pair[0].0 > pair[1].0) {
             return None;
         }
+        // The executable indexes Accuracy before Speed. Character records store Speed first.
+        let mut condition_percent: [[u8; 18]; 7] = data.get(0xc27b4..0xc2832)?.as_chunks::<18>().0.try_into().ok()?;
+        condition_percent.swap(4, 5);
         Some(Self {
+            condition_percent,
             // 0x481a80 indexes SkillRecoveryTimes with one-based item skill IDs.
             recovery: std::array::from_fn(|i| {
                 let at = 0xc2750 + i * 2;
@@ -61,8 +66,15 @@ impl Growth {
         })
     }
 
+    /// MM6 applies only the highest-priority condition and adds bonuses afterwards.
+    pub fn conditioned_base(&self, base: i16, idx: usize, conditions: u32) -> i32 {
+        let condition = crate::save::character::primary_condition(conditions);
+        i32::from(base) * i32::from(self.condition_percent[idx][condition]) / 100
+    }
+
     pub(crate) fn effect(&self, c: &SaveCharacter, idx: usize) -> i32 {
-        let stat = c.base_stats[idx].saturating_add(c.stat_bonuses[idx]).max(0);
+        let stat = (self.conditioned_base(c.base_stats[idx], idx, c.condition_mask()) + i32::from(c.stat_bonuses[idx]))
+            .clamp(0, i32::from(i16::MAX)) as i16;
         self.effects
             .iter()
             .find(|&&(threshold, _)| stat >= threshold)
@@ -140,4 +152,25 @@ pub fn advance_skill(skill: u8, points: i32) -> Result<(u8, i32), SkillLimit> {
         return Err(SkillLimit::Maximum);
     }
     Ok((skill + 1, points - cost))
+}
+
+#[test]
+#[ignore = "installed MM6 condition and stat tables"]
+fn rest_insanity_changes_base_attributes_before_bonuses_and_clears_at_cure() {
+    let a = crate::assets::test_lod().unwrap();
+    let g = a.data().growth.as_ref().unwrap();
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    c.base_stats = [20; 7];
+    c.class = 3;
+    c.level = 5;
+    let healthy = g.maxima(&c).unwrap();
+    c.sync_conditions(1 << 5, 10);
+    let values = |mask| std::array::from_fn(|i| g.conditioned_base(20, i, mask));
+    assert_eq!(values((1 << 5) | (1 << 1)), [40, 2, 2, 30, 24, 20, 20]);
+    assert_eq!(values(1 << 4), [10, 5, 5, 10, 4, 2, 40]);
+    assert_eq!(values(1 << 11), [2, 6, 6, 2, 2, 2, 20]);
+    let insane = g.maxima(&c).unwrap();
+    assert!(insane.0 > healthy.0 && insane.1 < healthy.1);
+    c.clear_conditions();
+    assert_eq!(g.maxima(&c), Some(healthy));
 }

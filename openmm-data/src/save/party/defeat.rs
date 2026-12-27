@@ -88,7 +88,7 @@ impl SaveParty {
         self.deaths = self.deaths.saturating_add(1);
         self.gold = if guardian { self.gold.max(0) / 2 } else { 0 };
         self.set_ticks(self.ticks().saturating_add(WEEK));
-        self.raw[0xfc] = 0; // days without rest
+        self.reset_fatigue();
         self.raw[0x1c0..super::PLAYERS_OFFSET].fill(0); // turn mode and party buffs
         self.raw[0x5b34..0x5bac].fill(0); // two hired NPC records
         for (c, max) in self.characters.iter_mut().zip(max_hp) {

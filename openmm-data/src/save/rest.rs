@@ -1,4 +1,5 @@
 //! Native camp, wait and inn rules.
+pub mod fatigue;
 use super::{SaveParty, character::SaveCharacter};
 use crate::{assets::portraits::Threat, dtile::Tileset};
 
@@ -73,24 +74,29 @@ impl SaveParty {
     /// 0x484d40 clears both sets of 16 spell effects and the days-awake byte.
     pub fn end_rest_buffs(&mut self) {
         self.raw[0x1c4..0x2c4].fill(0);
-        self.raw[0xfc] = 0;
+        self.reset_fatigue();
         for c in &mut self.characters {
             // 0x484d83 calls 0x484520 before recalculating HP and SP.
-            c.stat_bonuses.fill(0);
-            c.resistance_bonuses.fill(0);
-            c.raw[0x30..0x32].fill(0);
-            c.raw[0x34..0x36].fill(0);
+            c.clear_temporary_bonuses();
             c.raw[0x1268..0x1368].fill(0);
         }
     }
 }
 impl SaveCharacter {
+    pub fn rested_conditions(mask: u32) -> u32 {
+        if Self::can_receive_healing(mask) {
+            mask & !(0b11110 | (1 << 13))
+        } else {
+            mask
+        }
+    }
+
     /// 0x484d88–0x4850ff. Weak, asleep, afraid, drunk and unconscious clear.
     pub fn rest(&mut self, mask: u32, max_hp: i16, max_sp: i16, now: u64) -> Option<(i16, i16, u32)> {
         if mask & (0b111 << 14) != 0 {
             return None;
         }
-        let mask = mask & !(0b11110 | (1 << 13));
+        let mask = Self::rested_conditions(mask);
         let divisor = if mask & (3 << 10) != 0 {
             4
         } else if mask & (3 << 8) != 0 {

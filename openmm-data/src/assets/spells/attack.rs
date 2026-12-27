@@ -173,10 +173,7 @@ impl Attack {
         if matches!(self.id, 2 | 35 | 39 | 45) && !defense.hit(attack, 1, 5 * i32::from(self.level), roll()) {
             return 0;
         }
-        let mut amount = self.roll(hp, &mut roll);
-        if conditions & 2 != 0 {
-            amount /= 2;
-        }
+        let amount = crate::save::rest::fatigue::outgoing_damage(conditions, self.roll(hp, &mut roll));
         // Destroy Undead skips 421dc0 after the family check at 4318f3.
         if self.undead_only() {
             return amount;

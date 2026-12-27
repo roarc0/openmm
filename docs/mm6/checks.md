@@ -92,7 +92,7 @@ These are local tests. Use the test name as a Cargo filter, for example `cargo t
 
 Tracker | Existing test filters
 ---|---
-TIME | `mm6_calendar_and_party_clock_agree`, `waits_do_not_spend_food_and_rest_cannot_double_charge`
+TIME | `mm6_calendar_and_party_clock_agree`, `short_wait_is_free_sleep_charges_once_and_long_waits_cause_weakness`
 NPC | `peasant_identity_follows_the_sprite_and_survives_roster_filtering`, `experience_hirelings_stack_by_profession_and_leave_on_defeat`
 QUEST | `journal_resolves_live_asset_labels`
 ECON | `training_costs_a_week_and_ends_at_nine`, `native_services_use_the_live_world_and_existing_transition_queue`
@@ -288,6 +288,24 @@ Run `cargo test --workspace --lib npc_reply -- --include-ignored` with MM6 insta
 MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x48BEBE and 0x46DAC1 elapsed days equal to the interval trigger regeneration. OpenMM rerolls random encounters on return to a map in fresh campaigns. It preserves placed NPCs, quest summons, doors and quest state. The New Sorpigal test checks day 168, including serialization, early returns and same-map reload. All eight schedule records on each of the 342 installed actors are zero. No daily route is inferred from those records.
 
 Run `map_refill_retires_the_ambush_without_resetting_letter_progress` for a fresh party with an injected ambush. It drives dialogue events, simulates travel via Goblinwatch, advances the clock to the refill deadline and reopens checkpoints. It checks that the encounter seed changes, the old ambush expires and delivery still awards all four party members.
+
+## Sleep deprivation and temple healing
+
+MM6.exe 0x41DE79 calls 0x41D330 once per rest-screen draw. Each step advances six minutes and picks the sky frame by hour and minute. OpenMM plays 60 steps per second regardless of render rate, so eight hours take about 1.33 seconds. This is a presentation choice. MM6's actual speed depends on draw rate. Escape finishes the remaining interval (0x42BB84). Waiting leaves the panel open. A successful camp restores the party before advancing 480 minutes, shows sleeping portraits and closes on waking (0x42C840 and 0x41D48B).
+
+Ordinary play and waits pass the same 03:00 check (0x4879D1, 0x4881C4–0x4883C5). The Wait until Dawn button targets 05:00. The counter lives at party.bin +0xFC. A camp resets it at the start, so sleeping across 03:00 can leave it at one. Inn stays, training, paid travel and defeat reset fatigue. Temple healing leaves the counter alone.
+
+| Check since rest | Effect |
+| --- | --- |
+| First | Refresh daily hireling actions. No fatigue penalty. |
+| Second and later | Apply Weak and spend one ration for the party. With no food, replace each HP total with HP divided by (days + 1), truncated toward zero, plus one. |
+| Fourth and later | Also clear temporary bonuses (0x484520). Skip death and insanity rolls for dead, petrified or eradicated characters. Each other member rolls death at 5% per day awake, then insanity at 10% per day awake on survival. Death zeros HP and SP. |
+
+On check four, 20% die and 40% of survivors go insane. Weakness halves outgoing melee, arrow and spell damage before resistance (0x430F24, 0x4315BA, 0x4318D4). Only the primary condition scales base attributes using the seven rows at 0x4C27B4. For insanity, Might doubles, Endurance becomes 150%, Speed becomes 120% and Intellect and Personality fall to 10%. Bonuses are added afterwards.
+
+Sleep clears weakness, sleep, fear, drunkenness and unconsciousness. Poison and disease limit restored HP and SP to half, a third or a quarter by severity. Insanity prevents SP recovery (0x485000–0x4850F6). Temple treatment checks eligibility at 0x49DAD0, clears conditions before restoring full HP and SP at 0x49E08A and applies the exceptions at 0x49E43C. Temple 78 cannot treat death, stone or eradication. Only temple 70 treats eradication.
+
+Run the library tests with installed data and filters `fatigue`, `rest`, `paused_physical_attack` and `temple_treats` using `-- --include-ignored`. In a windowed New Sorpigal check, waiting from 02:50 through the second check made all four members weak and consumed one ration. A subsequent camp showed the sleeping portraits and returned to the world at 13:00. Original wall-clock timing and random sequences have not been compared side by side.
 
 ## Interrupted camps
 

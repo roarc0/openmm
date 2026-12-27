@@ -826,3 +826,63 @@ fn incapacitated_speaker_cannot_keep_a_shop_page_or_order_a_drink() {
     assert!(app.world().resource::<HouseProfile>().notice.is_empty());
     assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 199);
 }
+
+#[test]
+#[ignore = "installed MM6 temple prices and character template"]
+fn temple_treats_rest_resistant_conditions_without_resetting_fatigue() {
+    let mut app = service_app();
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = 100000;
+    app.world_mut().resource_mut::<ActiveSave>().party.start_campaign();
+    let mut p = app.world_mut().resource_mut::<ActiveSave>();
+    for day in 1..=4 {
+        p.party.missed_rest(day * 1440 + 180, || 30);
+    }
+    let c = &mut p.party.characters[0];
+    c.class = 3;
+    c.level = 1;
+    c.base_stats.fill(13);
+    c.base_stats[3] = 15;
+    let mask = c.condition_mask();
+    assert_eq!(mask, (1 << 1) | (1 << 5));
+    let mut party = app.world_mut().resource_mut::<Party>();
+    let m = &mut party.members[0];
+    m.conditions = mask;
+    m.max_hp = 25;
+    m.max_sp = 15;
+    m.hp = 30;
+    m.sp = 0;
+    enter(&mut app, 69, "temple");
+    click(&mut app, 0);
+    let party = app.world().resource::<Party>();
+    let m = &party.members[0];
+    assert_eq!((m.conditions, m.hp, m.sp), (0, 24, 13));
+    let saved = &app.world().resource::<ActiveSave>().party;
+    assert_eq!(saved.characters[0].condition_mask(), 0);
+    assert_eq!(saved.days_awake(), 4);
+    for (house, condition, cured) in [
+        (69, 0, true),
+        (69, 10, true),
+        (69, 11, true),
+        (69, 12, true),
+        (78, 14, false),
+        (69, 14, true),
+        (78, 15, false),
+        (69, 15, true),
+        (69, 16, false),
+        (70, 16, true),
+    ] {
+        let mask = 1 << condition;
+        app.world_mut().resource_mut::<Party>().members[0].conditions = mask;
+        app.world_mut().resource_mut::<ActiveSave>().party.characters[0].sync_conditions(mask, 9000);
+        let before = app.world().resource::<WorldState>().game_vars.gold;
+        enter(&mut app, house, "temple");
+        click(&mut app, 0);
+        assert_eq!(app.world().resource::<WorldState>().game_vars.gold < before, cured);
+        let expected = if cured { 0 } else { mask };
+        assert_eq!(app.world().resource::<Party>().members[0].conditions, expected);
+        assert_eq!(
+            app.world().resource::<ActiveSave>().party.characters[0].condition_mask(),
+            expected
+        );
+    }
+}
