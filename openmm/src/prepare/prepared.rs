@@ -105,6 +105,8 @@ pub struct PreparedDoorFace {
 
 /// Data for a clickable indoor face.
 pub struct ClickableFaceData {
+    /// Door index and moving vertices in the original polygon order.
+    pub door_motion: Option<(usize, Vec<bool>)>,
     pub event_id: u16,
     pub normal: Vec3,
     pub plane_dist: f32,

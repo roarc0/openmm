@@ -8,7 +8,7 @@ use crate::game::sprites::loading::SpriteSheet;
 use crate::game::ui::UiState;
 
 use super::clickable;
-use super::raycast::{billboard_hit_test, point_in_polygon, ray_plane_intersect, resolve_event_name};
+use super::raycast::{billboard_hit_test, resolve_event_name};
 use super::{DecorationInfo, MAX_INTERACT_RANGE, MonsterInteractable, NpcInteractable, facing_rotation};
 use crate::system::config::GameConfig;
 
@@ -56,17 +56,11 @@ pub(crate) fn hover_hint_system(
             {
                 perf.hover_face_tests += 1;
             }
-            if let Some(t) = ray_plane_intersect(origin, dir, face.normal, face.plane_dist) {
-                if t > MAX_INTERACT_RANGE {
-                    continue;
-                }
-                let hit = origin + dir * t;
-                if point_in_polygon(hit, &face.vertices, face.normal)
-                    && let Some(name) = resolve_event_name(face.event_id, map_events.as_deref())
-                    && (nearest.is_none() || t < nearest.as_ref().unwrap().0)
-                {
-                    nearest = Some((t, name));
-                }
+            if let Some(t) = face.hit_distance(origin, dir, occluder_t)
+                && nearest.as_ref().is_none_or(|n| t < n.0)
+                && let Some(name) = resolve_event_name(face.event_id, map_events.as_deref())
+            {
+                nearest = Some((t, name));
             }
         }
     }
