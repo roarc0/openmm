@@ -258,17 +258,57 @@ fn quick_start_to_victory() {
         );
     }
 
-    let UiMode::Ending(mut stage) = app.world().resource::<UiState>().mode else {
-        panic!("no ending");
-    };
-    for next in [Ending::Dome, Ending::FinalSequence, Ending::Victory] {
-        assert_eq!(stage.next(), Some(next));
-        stage = next;
-    }
-    assert_eq!(stage.screen(), "ending_victory");
-    assert_eq!(stage.next(), None);
+    verify_result(&mut app);
     println!(
         "Victory after {} checkpoint reloads",
         app.world().resource::<Checkpoints>().0.len()
     );
+}
+
+/// Complete each movie at the UI boundary and exercise the real result bindings.
+fn verify_result(app: &mut App) {
+    use crate::{
+        game::ui::overlay::OverlayPlugin,
+        screens::{PropertyRegistry, runtime::ScreenActions},
+    };
+    app.add_plugins(bevy::state::app::StatesPlugin)
+        .init_state::<GameState>()
+        .init_resource::<PropertyRegistry>()
+        .add_message::<ScreenActions>()
+        .add_plugins(OverlayPlugin);
+    app.world_mut()
+        .resource_mut::<NextState<GameState>>()
+        .set(GameState::Game);
+    for expected in [
+        Ending::start(true),
+        Ending::Dome,
+        Ending::FinalSequence,
+        Ending::Victory,
+    ] {
+        app.update();
+        assert_eq!(app.world().resource::<UiState>().mode, UiMode::Ending(expected));
+        let shown = format!(r#"ShowScreen("{}")"#, expected.screen());
+        assert!(
+            app.world_mut()
+                .resource_mut::<Messages<ScreenActions>>()
+                .drain()
+                .any(|batch| batch.actions.contains(&shown)),
+            "{shown}"
+        );
+        if let Some(next) = expected.next() {
+            app.world_mut().resource_mut::<UiState>().mode = UiMode::Ending(next);
+        }
+    }
+    let registry = app.world().resource::<PropertyRegistry>();
+    for (i, member) in app.world().resource::<Party>().members.iter().enumerate() {
+        assert!(
+            registry
+                .resolve(&format!("ending.member_{i}"))
+                .unwrap()
+                .contains(&member.name)
+        );
+    }
+    for field in ["ending.title", "ending.story_0", "ending.elapsed", "ending.score"] {
+        assert!(!registry.resolve(field).unwrap().is_empty(), "{field}");
+    }
 }
