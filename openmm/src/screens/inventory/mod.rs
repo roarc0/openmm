@@ -17,6 +17,18 @@ use openmm_data::save::{
     character::SaveCharacter,
     inventory::equipment::{Location, Slot},
 };
+fn use_on_portrait(id: u16) -> bool {
+    matches!(id,160..=188 | 200..=298 | openmm_data::save::inventory::use_item::MAGIC_HORSESHOE)
+}
+
+#[test]
+fn horseshoe_stays_on_cursor_for_portrait_use() {
+    assert!(use_on_portrait(463));
+    assert!(!use_on_portrait(462));
+    assert!(use_on_portrait(160));
+    assert!(use_on_portrait(200));
+}
+
 const WIDTH: u32 = REF_W as u32;
 const HEIGHT: u32 = 353;
 const CELL: f32 = SaveCharacter::CELL_SIZE as f32;
@@ -215,7 +227,14 @@ pub(super) fn update(
     } else if let Some(p) = pos
         && !reset
     {
-        let hit = state.hit(p).and_then(|loc| {
+        // MM6 410AB1 starts its 32-pixel hit grid one pixel left and
+        // one below the frame. Transparent holes still belong to the item.
+        let pack_cell = grid.and_then(|origin| cell_at(p - origin - Vec2::new(-1., 1.)));
+        let location = match pack_cell {
+            Some(cell) => c.pack_item_at(cell).map(|item| Location::Pack(item.cell)),
+            None => state.hit(p),
+        };
+        let hit = location.and_then(|loc| {
             let id = match loc {
                 Location::Pack(i) => c.pack_item(i)?.id,
                 Location::Worn(slot) => c.equipped(slot)?,
@@ -286,20 +305,13 @@ pub(super) fn update(
                 state.closing_scroll = true;
                 state.drag = None;
                 dirty = true;
-            } else if mouse.just_released(left)
-                && !d.picked
-                && d.start.distance(p) < 4.
-                && matches!(d.id, 160..=188 | 200..=298)
-            {
+            } else if mouse.just_released(left) && !d.picked && d.start.distance(p) < 4. && use_on_portrait(d.id) {
                 state.drag = Some(Drag { picked: true, ..d });
             } else if (d.picked && mouse.just_pressed(left)) || (!d.picked && mouse.just_released(left)) {
                 if let Some(destination) =
                     release(d, p, grid, &Layout { toggle, doll }, &layers, state.rings, &assets, c)
                 {
-                    if matches!(destination, Destination::Use(_))
-                        && matches!(d.id, 160..=188 | 200..=298)
-                        && doll.contains(p)
-                    {
+                    if matches!(destination, Destination::Use(_)) && use_on_portrait(d.id) && doll.contains(p) {
                         actions.gear.write(Command {
                             member: state.member,
                             from: d.from,

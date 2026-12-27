@@ -736,3 +736,18 @@ Run `cargo test -p openmm-archive -p openmm-data --lib -- lod:: archive_tests sa
 directory offsets, truncated records, shared payloads, duplicate names,
 opaque metadata, save time, trailing bytes and destination protection.
 These checks cover OpenMM readback. Original-executable reload remains open.
+
+## Ground pickups and portrait feedback
+
+Run `cargo test --locked --workspace --lib -- --include-ignored` with the installed MM6 archives.
+
+- `stable_shoes_and_reagents` reads New Sorpigal's 42 placed objects. The 100-byte table follows the actors in DDM and DLV. Offset 0 holds the sprite, 2 the descriptor, 4–15 the signed position and 36 the item number. Slots 38 and 39 contain Magic Horseshoes at (-11272, -8968, 160) and (-10616, -8944, 160). `known_elevation_distinguishes_stalls_and_roofs` checks that outdoor loading respects the height of a saved position under a roof.
+- `encounter_refills_use_elapsed_days_and_preserve_quest_slots` checks collected slots through session serialization and the 168-day New Sorpigal refill on re-entry. OpenMM saves this history in its session. Imported saves use their existing delta and retain the existing imported-map refill policy. Individual modifiers on imported loose items and native write-back of removals remain open.
+- `horseshoe_awards_the_right_clicked_character_once` covers the 0x459B58 branch for item 463. Right-clicking a recipient consumes the held item, adds two skill points and plays sound 217, overlay 20 and reaction 93.
+- `fountain_sparkles_only_on_the_drinker` runs OUTE3 event 150. The Set Might bonus path at 0x440F3C selects overlay 22, sound 20001 and reaction 91. DOVERLAY 20, 22 and 24 resolve to over01, over02 and over03. Each contains six 69×90 frames. At 0x4358F0 the total duration is eight 128 Hz ticks per DSFT unit. Some sprite rows are stored raw.
+- `idle_glance_uses_the_native_duration_then_returns_to_neutral` checks DPFT duration at 0x484980 and 0x488F50. Idle portraits roll a variation one time in five after 32–287 ticks. The character sheet shares those portraits.
+- `a_long_fall_plays_the_hurt_voice_only_on_landing` and `descent_warns_once_and_only_long_unprotected_landings_hurt` cover 0x4646B4 and 0x46601A. Below −500 native units per second, indoor falls request expression 46 and outdoor falls request animation 66. The installed outdoor row contains expression 5 and no voice. Drops exceeding 512 units can trigger damage and reaction 24 through 0x47FEE0. OpenMM scales speed for its gravity and signals the face once per descent. Exact recovery penalties and equipment exceptions still need comparison.
+
+For a live check, use a disposable Classic checkpoint at (-10970, -8968, 160), heading 1024, pitch −150. In separate runs Space and a click near (234, 181) removed the visible horseshoe and logged one item 463. The first member's pack showed the shoe. In ten frames sampled with the pack open, portraits one and four changed while the other two stayed still.
+
+MM6 0x410AB1 starts the backpack hit grid at (14, 17) and follows negative cell links at 0x410AE8. Check the empty center of a horseshoe and the lower cells of a large item. Only the original anchor should be painted and consumed. For the Might fountain, stand at (-8336, -5810, 160), heading 512, pitch −145 and click the water near (219, 157). The first use shows sparkles, adds autonote 3 and displays the script's short Might message. The repeat branch says “Refreshing!” and grants no second bonus.

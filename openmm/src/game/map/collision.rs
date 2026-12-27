@@ -652,6 +652,14 @@ pub fn sample_terrain_height(height_map: &[u8], world_x: f32, world_z: f32) -> f
     h_top + (h_bot - h_top) * frac_row
 }
 
+/// A known elevation distinguishes the stable floor from the awning above it.
+pub(crate) fn support_height(heights: &[u8], buildings: Option<&BuildingColliders>, pos: Vec3) -> f32 {
+    let terrain = sample_terrain_height(heights, pos.x, pos.z);
+    buildings
+        .and_then(|b| b.floor_height_at(pos.x, pos.z, pos.y, MAX_STEP_UP))
+        .map_or(terrain, |floor| floor.max(terrain))
+}
+
 /// Probe for the ground height at a world position from above.
 ///
 /// Uses the `BuildingColliders` spatial grid to prune the floor-triangle
@@ -841,6 +849,14 @@ mod tests {
     /// isolate the floor-triangle probe path from terrain interpolation.
     fn flat_heightmap() -> Vec<u8> {
         vec![0u8; ODM_SIZE * ODM_SIZE]
+    }
+
+    #[test]
+    fn known_elevation_distinguishes_stalls_and_roofs() {
+        let hm = flat_heightmap();
+        let roof = colliders_with_one_floor(320.);
+        assert_eq!(support_height(&hm, Some(&roof), Vec3::ZERO), 0.);
+        assert_eq!(support_height(&hm, Some(&roof), Vec3::Y * 320.), 320.);
     }
 
     fn colliders_with_one_floor(height: f32) -> BuildingColliders {

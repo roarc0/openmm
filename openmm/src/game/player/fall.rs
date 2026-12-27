@@ -51,9 +51,7 @@ fn injury(max_hp: i16, drop: f32) -> i16 {
 
 pub(super) fn react(
     mut players: Query<(&Transform, &PlayerPhysics, &mut Descent), With<Player>>,
-    settings: Res<PlayerSettings>,
-    state: Res<WorldState>,
-    air: Res<AirMagic>,
+    (settings, state, air): (Res<PlayerSettings>, Res<WorldState>, Res<AirMagic>),
     clock: Res<GameTime>,
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,

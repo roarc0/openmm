@@ -38,7 +38,9 @@ pub fn pickups(a: &Assets, save: Option<&SaveFile>, map: &MapName) -> Option<Vec
     let data = delta(a, save, map)?;
     Some(
         data[objects(&data, map.is_outdoor())?]
-            .chunks_exact(100)
+            .as_chunks::<100>()
+            .0
+            .iter()
             .enumerate()
             .filter_map(|(slot, row)| {
                 let sprite = i16::from_le_bytes(row[..2].try_into().ok()?);

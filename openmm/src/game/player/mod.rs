@@ -360,8 +360,8 @@ fn spawn_player(
         // otherwise use the map's default "party start" spawn point
         let pos = active_save.spawn_position;
         if has_save_pos {
-            let y =
-                probe_ground_height(&prepared.map.height_map, colliders.as_deref(), pos.x, pos.z) + settings.eye_height;
+            let y = crate::game::map::collision::support_height(&prepared.map.height_map, colliders.as_deref(), pos)
+                + settings.eye_height;
             let y = if world.game_vars.flying {
                 y.max(pos.y + settings.eye_height)
             } else {

@@ -3,7 +3,7 @@ use super::{DropItem, Flags, GameAssets, InGame, Visual};
 use crate::game::{
     map::{
         CurrentMap,
-        collision::{TerrainHeightMap, sample_terrain_height},
+        collision::{BuildingColliders, TerrainHeightMap, support_height},
         coords::mm6_position_to_bevy,
     },
     save::ActiveSave,
@@ -16,6 +16,7 @@ pub(super) fn place(
     save: Option<Res<ActiveSave>>,
     assets: Res<GameAssets>,
     terrain: Option<Res<TerrainHeightMap>>,
+    buildings: Option<Res<BuildingColliders>>,
     existing: Query<&DropItem>,
 ) {
     let (Some(map), Some(save)) = (map, save) else { return };
@@ -38,7 +39,7 @@ pub(super) fn place(
         if map.0.is_outdoor()
             && let Some(h) = terrain.as_ref()
         {
-            at.y = at.y.max(sample_terrain_height(&h.heights, at.x, at.z));
+            at.y = at.y.max(support_height(&h.heights, buildings.as_deref(), at));
         }
         let radius = f32::from(obj.radius).max(1.);
         at.y += f32::from(obj.height) * 0.5;

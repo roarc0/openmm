@@ -30,6 +30,10 @@ mod tests {
         assert_eq!(reloaded.characters[0].raw[ITEMS + 8], 7);
         assert_eq!(reloaded.characters[0].cell(0), 1);
         assert_eq!(reloaded.characters[0].cell(15), -1);
+        assert_eq!(reloaded.characters[0].pack_item_at(15).unwrap().cell, 0);
+        assert!(reloaded.characters[0].pack_item(15).is_none());
+        assert!(reloaded.characters[0].pack_item_at(2).is_none());
+        assert!(reloaded.characters[0].pack_item_at(126).is_none());
         assert_eq!(reloaded.characters[0].cell(2), 0);
         assert!(reloaded.shop_item(1, Stock::Standard, SLOTS).is_none());
     }
@@ -208,6 +212,20 @@ impl SaveCharacter {
     pub const PACK_CELLS: usize = ROWS * COLS;
     pub const COLUMNS: usize = COLS;
     pub const CELL_SIZE: u32 = CELL_PIXELS;
+    /// 410AE8 resolves a covered cell through its negative one-based anchor.
+    /// Keep iteration on pack_item so large items still draw exactly once.
+    pub fn pack_item_at(&self, cell: usize) -> Option<PackItem> {
+        if cell >= Self::PACK_CELLS {
+            return None;
+        }
+        let link = self.cell(cell);
+        self.pack_item(if link < 0 {
+            link.unsigned_abs() as usize - 1
+        } else {
+            cell
+        })
+    }
+
     /// Only positive anchors are actionable. Equipment has no backpack anchor.
     pub fn pack_item(&self, cell: usize) -> Option<PackItem> {
         if cell >= Self::PACK_CELLS {

@@ -51,15 +51,27 @@ impl Marker {
         Some(Self { member, art })
     }
 }
+type NearbyActors<'w, 's> =
+    Query<'w, 's, (&'static Transform, &'static Actor), (Without<DyingTimer>, Without<ActorDead>)>;
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct PortraitTimers<'w, 's> {
+    time: Res<'w, Time>,
+    effects: MessageReader<'w, 's, PortraitEffect>,
+    starts: Local<'s, [Option<(Sparkle, f64)>; 4]>,
+}
+
 pub(super) fn update(
     party: Res<Party>,
     save: Res<ActiveSave>,
     settings: Res<PlayerSettings>,
-    time: Res<Time>,
+    PortraitTimers {
+        time,
+        mut effects,
+        mut starts,
+    }: PortraitTimers,
     player: Query<&Transform, With<Player>>,
-    actors: Query<(&Transform, &Actor), (Without<DyingTimer>, Without<ActorDead>)>,
-    mut effects: MessageReader<PortraitEffect>,
-    mut starts: Local<[Option<(Sparkle, f64)>; 4]>,
+    actors: NearbyActors,
     mut markers: Query<(&Marker, &mut ImageNode, &mut Visibility)>,
 ) {
     if markers.is_empty() {

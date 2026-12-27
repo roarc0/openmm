@@ -917,4 +917,9 @@ fn fountain_sparkles_only_on_the_drinker() {
     }
     assert_eq!(Sparkle::Temporary.frame(0., 12), Some(0));
     assert_eq!(Sparkle::Temporary.frame(0.75, 12), None);
+    assert!(w.resource::<WorldState>().game_vars.has_autonote(3));
+    assert_eq!(w.resource::<UiState>().footer.text(), "+10 Might temporary.");
+    map_event(&mut app, 150);
+    assert_eq!(app.world().resource::<UiState>().footer.text(), "Refreshing!");
+    assert!(app.world().resource::<Messages<PortraitEffect>>().is_empty());
 }

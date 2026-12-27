@@ -226,6 +226,7 @@ pub(crate) fn process_events(
     let qb = game_assets.quests();
     party.active_target = target;
     let mut reward_sound = false;
+    let mut scripted_status = false;
     let mut pending_actors = 0;
     let mut pc = sequence.entry;
     let mut iterations = 0u32;
@@ -336,6 +337,7 @@ pub(crate) fn process_events(
             }
             GameEvent::StatusText { str_id, text } => {
                 debug!("StatusText(id={}): {}", str_id, text);
+                scripted_status = true;
                 output.ui.footer.set_status(text, 2.0, output.time.elapsed_secs_f64());
             }
             GameEvent::LocationName { .. } => {}
@@ -599,7 +601,7 @@ pub(crate) fn process_events(
                         &mut feedback.ui_sound,
                     );
                 }
-                if show_note {
+                if show_note && !scripted_status {
                     event_handlers::show_autonote_text(
                         *value,
                         game_assets,
@@ -615,7 +617,7 @@ pub(crate) fn process_events(
                 let show_note =
                     *var == EvtVariable::AUTONOTES_BITS && *value != 0 && !world_state.game_vars.has_autonote(*value);
                 variables::set_variable(&mut world_state.game_vars, &mut party, *var, *value);
-                if show_note {
+                if show_note && !scripted_status {
                     event_handlers::show_autonote_text(
                         *value,
                         game_assets,
