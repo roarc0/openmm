@@ -38,6 +38,9 @@ impl GameConfig {
     }
 
     pub fn apply_profile(&mut self, profile: Profile) {
+        if profile == Profile::Modern && self.profile != Profile::Modern {
+            self.modern_hud = false;
+        }
         self.profile = profile;
         if profile == Profile::Custom {
             return;

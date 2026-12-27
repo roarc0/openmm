@@ -88,7 +88,9 @@ choose Modern or Custom and select **Advanced → World → Compact HUD (experim
 `--profile modern --modern-hud`. The saved key is `modern_hud`.
 Saving in Advanced switches the HUD in place. Turn the option off to
 restore the original layout without changing lighting or leaving Modern.
-Classic uses the original layout while retaining the compact HUD preference.
+Switching from Classic or Custom to Modern starts with the original layout.
+An explicit Modern opt-in survives a restart. Switching back to Custom
+restores its saved HUD preference.
 
 The camera fills the letterboxed play area. Click the time for the calendar or
 the round minimap for the map book. The map uses the original terrain and indoor

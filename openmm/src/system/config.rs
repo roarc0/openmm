@@ -732,13 +732,14 @@ impl GameConfig {
             .unwrap_or_else(|| cli.profile.is_none() && !marker.is_file());
         let mut resolved = GameConfig {
             welcome: None,
-            profile,
+            // Apply the requested preset as a transition from the saved profile.
+            profile: file_cfg.profile.unwrap_or(profile),
             custom_profile: if file_cfg.profile == Some(Profile::Custom) {
                 Some(Self::preferences(&file_cfg))
             } else {
                 file_cfg.custom_profile
             },
-            modern_hud: cli.modern_hud.or(file_cfg.modern_hud).unwrap_or_default(),
+            modern_hud: file_cfg.modern_hud.unwrap_or_default(),
             open_world: cli.open_world.or(file_cfg.open_world).unwrap_or_default(),
             weather: file_cfg.weather.unwrap_or_default(),
             weather_override: None,
@@ -836,6 +837,9 @@ impl GameConfig {
             editor: cli.editor || file_cfg.editor.unwrap_or(d.editor),
         };
         resolved.apply_profile(profile);
+        if let Some(enabled) = cli.modern_hud {
+            resolved.modern_hud = enabled;
+        }
         macro_rules! override_setting {
             ($key:ident) => {
                 if let Some(value) = cli.$key
@@ -1223,6 +1227,9 @@ fn modern_hud_requires_opt_in_and_respects_cli_override() {
     assert!(!resolve(modern, &["openmm"]));
     assert!(!resolve("", &["openmm", "--profile", "modern"]));
     assert!(resolve(modern, &["openmm", "--modern-hud"]));
+    let custom = "profile = 'custom'\nmodern_hud = true";
+    assert!(!resolve(custom, &["openmm", "--profile", "modern"]));
+    assert!(resolve(custom, &["openmm", "--profile", "modern", "--modern-hud"]));
     assert!(resolve(enabled, &["openmm"]));
     assert!(!resolve(enabled, &["openmm", "--modern-hud", "false"]));
 }
