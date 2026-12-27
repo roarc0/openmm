@@ -10,6 +10,8 @@ mod interact;
 mod occlusion;
 mod spawn;
 #[cfg(test)]
+pub(crate) use spawn::install_geometry;
+#[cfg(test)]
 pub(crate) use spawn::{build_blv_doors, spawn_indoor_monsters};
 mod types;
 

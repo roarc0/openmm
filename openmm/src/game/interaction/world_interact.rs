@@ -9,7 +9,7 @@ use crate::game::player::party::turns::Command as Turn;
 use crate::game::sprites::loading::SpriteSheet;
 
 use super::clickable;
-use super::raycast::{billboard_hit_test, point_in_polygon, ray_plane_intersect, resolve_event_name};
+use super::raycast::{billboard_hit_test, resolve_event_name};
 use super::{
     DecorationInfo, DecorationTrigger, MAX_INTERACT_RANGE, MonsterInteractable, NpcInteractable, check_interact_input,
     facing_rotation,
@@ -135,19 +135,11 @@ pub(crate) fn world_interact_system(
     }
     let mut nearest: Option<(f32, Hit)> = None;
 
-    // One pick for BLV and BSP faces. MM6 0x420880 rejects packed depth >= 512.
-    // The target face can also be the occluder, so allow a small plane tolerance.
     if !loot_only && let Some(faces) = params.clickable_faces.as_ref() {
         for face in &faces.faces {
-            let face_hit = |ray, limit: f32| {
-                let t = ray_plane_intersect(origin, ray, face.normal, face.plane_dist)?;
-                let hit = origin + ray * t;
-                (t < MAX_INTERACT_RANGE && t <= limit + 0.01 && point_in_polygon(hit, &face.vertices, face.normal))
-                    .then_some(t)
-            };
-            if let Some(t) = face_hit(dir, occluder_t).or_else(|| {
+            if let Some(t) = face.hit_distance(origin, dir, occluder_t).or_else(|| {
                 let (ray, limit) = probe(face.center())?;
-                face_hit(ray, limit)
+                face.hit_distance(origin, ray, limit)
             }) && nearest.as_ref().is_none_or(|n| t < n.0)
             {
                 let name = resolve_event_name(face.event_id, params.map_events.as_deref());

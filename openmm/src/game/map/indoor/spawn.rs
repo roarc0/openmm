@@ -16,6 +16,19 @@ use super::types::{
 };
 use super::{OccluderFaceInfo, OccluderFaces};
 
+/// Install the playable geometry independently of rendering and actor spawning.
+pub(crate) fn install_geometry(commands: &mut Commands, prepared: &PreparedIndoorWorld, doors: BlvDoors) {
+    let mut colliders = build_door_colliders(prepared);
+    let mut occlusion = build_occluder_faces(prepared);
+    super::doors::rebuild_geometry(&doors, &mut colliders, Some(&mut occlusion));
+    commands.insert_resource(doors);
+    commands.insert_resource(colliders);
+    commands.insert_resource(occlusion);
+    commands.insert_resource(build_clickable_faces(prepared));
+
+    commands.insert_resource(build_touch_triggers(prepared));
+}
+
 /// Main entry point: spawn the entire indoor world from prepared data.
 pub(crate) fn spawn_indoor_world(
     save: Res<crate::game::save::ActiveSave>,
@@ -52,15 +65,7 @@ pub(crate) fn spawn_indoor_world(
     commands.insert_resource(textures);
     let mut doors = build_blv_doors(&prepared.doors);
     save.restore_doors(&current.0, &mut doors);
-    let mut colliders = build_door_colliders(&prepared);
-    let mut occlusion = build_occluder_faces(&prepared);
-    super::doors::rebuild_geometry(&doors, &mut colliders, Some(&mut occlusion));
-    commands.insert_resource(doors);
-    commands.insert_resource(colliders);
-    commands.insert_resource(occlusion);
-    commands.insert_resource(build_clickable_faces(&prepared));
-
-    commands.insert_resource(build_touch_triggers(&prepared));
+    install_geometry(&mut commands, &prepared, doors);
     spawn_decorations(
         &prepared,
         &mut commands,
