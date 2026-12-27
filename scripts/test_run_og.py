@@ -93,6 +93,14 @@ class ProtonSelection(unittest.TestCase):
         result = self.launch("-nomovie", NoDefaultCurrentDirectoryInExePath="1")
         self.assertIn("MM6.exe -nomovie|unset", result.stdout)
 
+    def test_gamescope_scales_the_native_desktop_to_fullscreen(self):
+        gamescope = self.home / "bin/gamescope"
+        gamescope.write_text('#!/bin/sh\necho "gamescope $*"\n')
+        gamescope.chmod(0o755)
+        result = self.launch("-nomovie", OPENMM_OG_DESKTOP="1920x1080")
+        self.assertIn("gamescope -f -w 640 -h 480 ", result.stdout)
+        self.assertIn("/desktop=MM6,640x480 MM6.exe -nomovie", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

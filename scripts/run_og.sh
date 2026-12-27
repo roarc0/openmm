@@ -175,8 +175,9 @@ if [ -n "$files" ]; then
 fi
 
 export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-mm6}"
-set -- "$wine" explorer "/desktop=MM6,${OPENMM_OG_DESKTOP:-640x480}" MM6.exe "$@"
 if command -v gamescope >/dev/null; then
-    exec gamescope -w 640 -h 480 -W 1920 -H 1080 -- "$@"
+    # gamescope scales the native frame to a centered fullscreen picture.
+    exec gamescope -f -w 640 -h 480 -W 1920 -H 1080 -- \
+        "$wine" explorer /desktop=MM6,640x480 MM6.exe "$@"
 fi
-exec "$@"
+exec "$wine" explorer "/desktop=MM6,${OPENMM_OG_DESKTOP:-640x480}" MM6.exe "$@"
