@@ -127,3 +127,31 @@ fn build(
         )
     }
 }
+
+#[test]
+#[ignore = "uses the installed MM6 maps and native save template"]
+fn route_population_replaces_stale_roll_and_retains_map_tail() {
+    use openmm_data::assets::lod_data::LodData;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.session.spawn_seed = Some(1234);
+    let source = SaveFile::open(&save.path).unwrap();
+    let map = "oute3.odm".parse().unwrap();
+    let ticks = 230135;
+    let (name, packed) = build(&assets, &save, &source, &map, ticks).unwrap();
+    let native = LodData::try_from(packed.as_slice()).unwrap().data;
+    let original = source.chunk(&name).unwrap();
+    let actors = Ddm::parse_from_data(&native).unwrap();
+    let old_count = Ddm::parse_from_data(&original).unwrap().len();
+    assert_eq!(actors.len(), 207);
+    assert_eq!(actors[69].position, [-21331, -657, 160]);
+    // The decoder exposes zero-based dmonlist indices. MM6 stores one-based IDs.
+    assert_eq!((actors[69].monlist_id, native[1948 + 69 * 548 + 52]), (75, 76));
+    assert_eq!((actors[111].monlist_id, native[1948 + 111 * 548 + 52]), (135, 136));
+    assert_eq!(&native[4..8], &1u32.to_le_bytes());
+    assert_eq!(&native[native.len() - 56..native.len() - 48], &ticks.to_le_bytes());
+    assert_eq!(
+        &native[1948 + actors.len() * 548..native.len() - 56],
+        &original[1948 + old_count * 548..original.len() - 56]
+    );
+}

@@ -20,6 +20,7 @@ use crate::mm6::game::state::tick::GameTickSet;
 use openmm_data::ActorSoundSlot;
 use openmm_data::assets::monsters::behavior::{MELEE, MISSILE_HOLD, PURSUIT};
 
+mod contact;
 mod route;
 pub(super) use route::Route;
 mod steering;
@@ -53,6 +54,7 @@ type Movers<'w, 's> = Query<
     'w,
     's,
     (
+        Entity,
         &'static mut Transform,
         &'static mut Actor,
         &'static mut AnimationState,
@@ -94,7 +96,12 @@ pub(super) fn monster_ai_system(
 
     let turn_movement = matches!(timing.phase(), Step::Move(_));
     let mut searches = route::SEARCHES_PER_TICK;
-    for (mut transform, mut actor, mut anim_state, mut ai_mode) in query.iter_mut() {
+    let pack = if !turn_movement && navigation.outdoors() {
+        contact::Pack::nearby(&query, player_pos)
+    } else {
+        contact::Pack::default()
+    };
+    for (id, mut transform, mut actor, mut anim_state, mut ai_mode) in query.iter_mut() {
         if actor.hp <= 0 {
             continue;
         }
@@ -237,11 +244,20 @@ pub(super) fn monster_ai_system(
                     && navigation.outdoors()
                     && distance < PURSUIT
                 {
-                    actor.route.approach(my_pos, goal, distance, elapsed.seconds, || {
+                    let mut roll = || {
                         random
                             .get_or_insert_with(crate::mm6::game::player::party::creation::SplitMix64::seeded)
                             .next_u64()
-                    })
+                    };
+                    if !actor.route.separating()
+                        && let Some(delta) = pack.blocker(id, my_pos, &actor, goal)
+                    {
+                        let (heading, seconds) = contact::break_away(delta, goal - my_pos, actor.move_speed, roll());
+                        actor.route.separate(heading, seconds);
+                        actor.decision_delay = actor.decision_delay.max(seconds);
+                    }
+                    actor.fleeing = actor.route.separating();
+                    actor.route.approach(my_pos, goal, distance, elapsed.seconds, roll)
                 } else {
                     actor.route.reset_heading();
                     goal

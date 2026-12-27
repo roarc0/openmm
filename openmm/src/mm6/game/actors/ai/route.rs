@@ -22,6 +22,7 @@ pub(in crate::mm6::game::actors) struct Route {
     shortcut_delay: f32,
     heading: Vec3,
     heading_remaining: f32,
+    separating: bool,
 }
 
 impl Route {
@@ -33,6 +34,17 @@ impl Route {
 
     pub(super) fn reset_heading(&mut self) {
         self.heading_remaining = 0.;
+        self.separating = false;
+    }
+
+    pub(super) fn separating(&self) -> bool {
+        self.separating && self.heading_remaining > 0.
+    }
+
+    pub(super) fn separate(&mut self, heading: Vec3, seconds: f32) {
+        self.heading = heading;
+        self.heading_remaining = seconds;
+        self.separating = true;
     }
 
     /// MM6 0x402619, 0x402AE3 and 0x402CB7. A normal melee pursuit
@@ -52,6 +64,7 @@ impl Route {
         }
         let delta = goal - pos;
         if self.heading_remaining <= 0. {
+            self.separating = false;
             self.heading = delta.with_y(0.).normalize_or_zero();
             if distance >= super::MISSILE_HOLD {
                 let sign = if roll() & 1 == 0 { -1. } else { 1. };

@@ -132,7 +132,7 @@ impl Actor {
         feet_delta(pos, self.sprite_half_height, player, eye_height)
     }
 
-    fn reach_radius(&self) -> f32 {
+    pub(super) fn reach_radius(&self) -> f32 {
         (self.attack_range - openmm_data::assets::monsters::behavior::MELEE).max(0.)
     }
 
