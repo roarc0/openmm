@@ -179,7 +179,8 @@ fi
 export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-mm6}"
 if command -v gamescope >/dev/null; then
     # gamescope scales the native frame to a centered fullscreen picture.
+    # Its file capabilities make the loader drop LD_LIBRARY_PATH, so set it again for Wine.
     exec gamescope -f -w 640 -h 480 -W 1920 -H 1080 -- \
-        "$wine" explorer /desktop=MM6,640x480 MM6.exe "$@"
+        env ${LD_LIBRARY_PATH:+"LD_LIBRARY_PATH=$LD_LIBRARY_PATH"} "$wine" explorer /desktop=MM6,640x480 MM6.exe "$@"
 fi
 exec "$wine" explorer "/desktop=MM6,${OPENMM_OG_DESKTOP:-640x480}" MM6.exe "$@"

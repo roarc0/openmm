@@ -27,7 +27,7 @@ class ProtonSelection(unittest.TestCase):
         # Keep host Wine and gamescope out of the test.
         tools = self.home / "bin"
         tools.mkdir()
-        for name in ("sh", "cp", "mkdir", "mktemp", "readlink", "tr", "dirname"):
+        for name in ("sh", "cp", "env", "mkdir", "mktemp", "readlink", "tr", "dirname"):
             source = next(p for p in ("/usr/bin", "/bin") if Path(p, name).exists())
             (tools / name).symlink_to(Path(source, name))
         self.env = {"HOME": str(self.home), "PATH": str(tools), "OPENMM_PATH_MM6": str(self.game)}
@@ -102,11 +102,19 @@ class ProtonSelection(unittest.TestCase):
 
     def test_gamescope_scales_the_native_desktop_to_fullscreen(self):
         gamescope = self.home / "bin/gamescope"
-        gamescope.write_text('#!/bin/sh\necho "gamescope $*"\n')
+        # File capabilities make the real one drop LD_LIBRARY_PATH.
+        gamescope.write_text(
+            '#!/bin/sh\necho "gamescope $*"\nunset LD_LIBRARY_PATH\n'
+            'while [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n'
+        )
         gamescope.chmod(0o755)
-        result = self.launch("-nomovie", OPENMM_OG_DESKTOP="1920x1080")
+        wine = self.home / STEAM / "steamapps/common/Proton 11.0/files/bin/wine"
+        wine.write_text('#!/bin/sh\necho "libraries=$LD_LIBRARY_PATH $*"\n')
+        result = self.launch("-nomovie", OPENMM_OG_DESKTOP="1920x1080", LD_LIBRARY_PATH="/game-libs")
         self.assertIn("gamescope -f -w 640 -h 480 ", result.stdout)
-        self.assertIn("/desktop=MM6,640x480 MM6.exe -nomovie", result.stdout)
+        game = result.stdout.splitlines()[-1]
+        self.assertIn("/game-libs", game)
+        self.assertIn("/desktop=MM6,640x480 MM6.exe -nomovie", game)
 
 
 if __name__ == "__main__":
