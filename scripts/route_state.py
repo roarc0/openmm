@@ -44,11 +44,40 @@ def _bits(raw, first=0):
     return [first + i for i in range(len(raw) * 8) if raw[i // 8] & (128 >> (i % 8))]
 
 
-def _member(raw):
-    items = [unpack_from("<I", raw, 0x144 + 28 * i)[0] for i in range(138)]
+def _possessions(raw):
+    """Compare by logical location so different allocation orders are equivalent."""
+    records = [unpack_from("<6I", raw, 0x144 + 28 * i) for i in range(138)]
+    grid = unpack_from("<126i", raw, 0x105C)
     links = unpack_from("<16I", raw, 0x1428)
-    if any(link > len(items) for link in links):
-        raise ValueError("Invalid worn item link")
+    fields = ("id", "bonus", "strength", "special", "charges", "flags")
+    locations = {}
+
+    def add(key, link):
+        if not 1 <= link <= len(records) or not records[link - 1][0]:
+            raise ValueError(f"Invalid item link at {key}")
+        locations[key] = dict(zip(fields, records[link - 1]))
+
+    for cell, link in enumerate(grid):
+        if link > 0:
+            add(f"cell{cell}", link)
+    # 0x420340..0x42035a follows a negative cell back to -1 - link.
+    for cell, link in enumerate(grid):
+        if link < 0:
+            anchor = locations.get(f"cell{-1 - link}")
+            if anchor is None:
+                raise ValueError(f"Invalid backpack footprint at cell {cell}")
+            anchor.setdefault("also_occupies", []).append(cell)
+    for slot, link in zip(_SLOTS, links):
+        if link:
+            add(slot, link)
+    return {
+        "inventory": sorted(row[0] for row in records if row[0]),
+        "equipment": {slot: locations[slot]["id"] for slot in _SLOTS if slot in locations},
+        "items": locations,
+    }
+
+
+def _member(raw):
     points, hp, sp = unpack_from("<3i", raw, 0x1410)
     return {
         "class": raw[0x12],
@@ -61,9 +90,7 @@ def _member(raw):
         "awards": _bits(raw[0x7F:0x8A]),
         "skill_points": points,
         "skills": list(raw[0x60:0x7F]),
-        # Include worn items in ownership, but ignore allocation order.
-        "inventory": sorted(item for item in items if item),
-        "equipment": {slot: items[n - 1] for slot, n in zip(_SLOTS, links) if n},
+        **_possessions(raw),
     }
 
 
@@ -71,7 +98,7 @@ def read_save(path):
     """Return a JSON-ready state in native coordinates, with 256 ticks per game minute.
 
     Quest bits start at 0, autonotes at 1. Inventory is a multiset of item
-    IDs per portrait. Grid placement, modifiers and charges are outside scope.
+    IDs per portrait. Located items also retain modifiers, charges, flags and footprints.
     """
     header, party = _chunks(Path(path).read_bytes())
     name = bytes(header[20:40]).split(b"\0", 1)[0].decode("ascii").lower()

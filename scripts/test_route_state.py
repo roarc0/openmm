@@ -70,13 +70,36 @@ class Checkpoint(unittest.TestCase):
         pack_into("<I", self.party, items, 65)
         pack_into("<I", self.party, items + 28, 544)
         pack_into("<I", self.party, links + 4, 1)
-        self.assertEqual(route_state.compare(original, self.read(archive(self.party))), [])
+        changed = route_state.compare(original, self.read(archive(self.party)))
+        self.assertEqual(changed, [])
         pack_into("<I", self.party, items + 56, 544)
         pack_into("<I", self.party, links + 4, 0)
-        self.assertEqual(route_state.compare(original, self.read(archive(self.party))), [
+        changed = route_state.compare(original, self.read(archive(self.party)))
+        self.assertEqual(changed[-1]["field"], "members[0].items.main_hand")
+        self.assertEqual(changed[:-1], [
             {"field": "members[0].equipment.main_hand", "original": 65, "openmm": None},
             {"field": "members[0].inventory", "original": [65, 544], "openmm": [65, 544, 544]},
         ])
+
+    def test_pack_links_and_modifiers_survive_reordering(self):
+        base = 708 + 0x144
+        grid = 708 + 0x105C
+        pack_into("<6I", self.party, base, 99, 2, 4, 7, 21, 1)
+        pack_into("<ii", self.party, grid + 4, 1, -2)
+        original = self.read(archive(self.party))
+        self.assertEqual(original["members"][0]["items"]["cell1"]["also_occupies"], [2])
+        self.party[base + 28:base + 56] = self.party[base:base + 28]
+        self.party[base:base + 28] = bytes(28)
+        pack_into("<i", self.party, grid + 4, 2)
+        self.assertFalse(route_state.compare(original, self.read(archive(self.party))))
+        pack_into("<II", self.party, base + 28 + 12, 8, 20)
+        changes = route_state.compare(original, self.read(archive(self.party)))
+        self.assertEqual([d["field"] for d in changes],
+                         ["members[0].items.cell1.charges", "members[0].items.cell1.special"])
+        for bad in (-999, -3, 1, 139):
+            pack_into("<i", self.party, grid + 8, bad)
+            with self.assertRaises(ValueError):
+                self.read(archive(self.party))
 
     def test_reject_invalid_or_incomplete_lods(self):
         for data in [b"", archive(self.party, b"MMVII"), archive(self.party)[:-1],
