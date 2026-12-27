@@ -46,7 +46,26 @@ impl OccluderFaces {
     pub(crate) fn surface_hit(&mut self, origin: Vec3, dir: Vec3, max_t: f32) -> (f32, Option<Vec3>) {
         let (limit, normal) = self.fixed.trace(origin, dir, max_t, true);
         let (distance, panel) = self.panels.trace(origin, dir, limit, false);
-        (distance, panel.or(normal))
+        let n = panel
+            .map(|i| self.panels.faces[i].normal)
+            .or_else(|| normal.map(|i| self.fixed.faces[i].normal));
+        (distance, n)
+    }
+
+    /// Index into the prepared static geometry. A moving panel hides the face behind it.
+    pub(crate) fn visible_face(&mut self, origin: Vec3, dir: Vec3, max_t: f32) -> Option<usize> {
+        // The grid visits the cells in a ray's bounds. Keep short indoor rays cheap.
+        let mut limit = max_t.min(1024.);
+        loop {
+            let (distance, face) = self.fixed.trace(origin, dir, limit, true);
+            if self.panels.trace(origin, dir, distance, false).1.is_some() {
+                return None;
+            }
+            if face.is_some() || limit >= max_t {
+                return face;
+            }
+            limit = (limit * 2.).min(max_t);
+        }
     }
 
     pub(crate) fn blocked(&mut self, from: Vec3, to: Vec3) -> bool {
@@ -108,7 +127,7 @@ impl FaceGrid {
     }
 
     // Static geometry is oriented. A thin sliding panel blocks from either side.
-    fn trace(&mut self, origin: Vec3, dir: Vec3, max_t: f32, cull_backfaces: bool) -> (f32, Option<Vec3>) {
+    fn trace(&mut self, origin: Vec3, dir: Vec3, max_t: f32, cull_backfaces: bool) -> (f32, Option<usize>) {
         if self.faces.is_empty() {
             return (max_t, None);
         }
@@ -120,7 +139,7 @@ impl FaceGrid {
         let cz1 = (origin.z.max(end.z) / OCCLUDER_CELL_SIZE).floor() as i32;
 
         let mut min_t = max_t;
-        let mut normal = None;
+        let mut nearest = None;
         // Bump generation counter for dedup — no per-frame allocation needed.
         self.current_gen = self.current_gen.wrapping_add(1);
         if self.current_gen == 0 {
@@ -155,12 +174,29 @@ impl FaceGrid {
                         let hit = origin + dir * t;
                         if point_in_polygon(hit, &face.vertices, face.normal) {
                             min_t = t;
-                            normal = Some(face.normal);
+                            nearest = Some(fi);
                         }
                     }
                 }
             }
         }
-        (min_t, normal)
+        (min_t, nearest)
     }
+}
+
+#[test]
+fn indoor_map_samples_the_first_face_and_respects_closed_panels() {
+    let wall = |z| OccluderFaceInfo {
+        normal: Vec3::Z,
+        plane_dist: z,
+        vertices: [(-5., -5.), (5., -5.), (5., 5.), (-5., 5.)]
+            .map(|(x, y)| Vec3::new(x, y, z))
+            .to_vec(),
+    };
+    let mut walls = OccluderFaces::new(vec![wall(-2300.), wall(-1500.)]);
+    assert_eq!(walls.visible_face(Vec3::ZERO, Vec3::NEG_Z, 10000.), Some(1));
+    walls.set_panels(vec![wall(-500.)]);
+    assert_eq!(walls.visible_face(Vec3::ZERO, Vec3::NEG_Z, 10000.), None);
+    walls.set_panels(vec![]);
+    assert_eq!(walls.visible_face(Vec3::ZERO, Vec3::NEG_Z, 10000.), Some(1));
 }

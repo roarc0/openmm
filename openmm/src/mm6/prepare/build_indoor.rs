@@ -98,21 +98,53 @@ pub(crate) fn extract_blv_collision(
 }
 
 /// Resolve the authored BLV automap edges while the vertex table is still available.
-pub(crate) fn map_edges(blv: &Blv) -> Vec<[Vec2; 2]> {
+pub(crate) fn map_edges(blv: &Blv) -> Vec<super::prepared::MapEdge> {
     let point = |index: u16| {
         let v = blv.vertices.get(index as usize)?;
         Some(Vec3::from(mm6_position_to_bevy(v.x as i32, v.y as i32, v.z as i32)).xz())
     };
     blv.map_outlines
         .iter()
-        .filter_map(|edge| {
+        .enumerate()
+        .filter_map(|(slot, edge)| {
             // MM6 0x43734b and 0x437362 skip edges with either face invisible.
             let front = blv.faces.get(edge.face1_id as usize)?;
             let back = blv.faces.get(edge.face2_id as usize)?;
             if front.is_invisible() || back.is_invisible() {
                 return None;
             }
-            Some([point(edge.vertex1_id)?, point(edge.vertex2_id)?])
+            Some(super::prepared::MapEdge {
+                slot,
+                points: [point(edge.vertex1_id)?, point(edge.vertex2_id)?],
+                faces: [edge.face1_id, edge.face2_id],
+                known: edge.flags & 1 != 0 || (front.attributes | back.attributes) & 0x80 != 0,
+            })
+        })
+        .collect()
+}
+
+/// The occlusion grid and the automap must share this order.
+pub(crate) fn occluder_faces(
+    blv: &Blv,
+    door_faces: &std::collections::HashSet<usize>,
+) -> Vec<super::prepared::OccluderFaceData> {
+    blv.faces
+        .iter()
+        .enumerate()
+        .filter(|(i, f)| !f.is_invisible() && !f.is_portal() && f.num_vertices >= 3 && !door_faces.contains(i))
+        .filter_map(|(face_id, face)| {
+            let verts = blv_face_verts(face, blv);
+            if verts.len() < 3 {
+                return None;
+            }
+            let normal = blv_face_normal(face);
+            let plane_dist = normal.dot(verts[0]);
+            Some(super::prepared::OccluderFaceData {
+                face_id,
+                normal,
+                plane_dist,
+                vertices: verts,
+            })
         })
         .collect()
 }

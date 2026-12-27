@@ -21,10 +21,18 @@ pub fn texture_emissive(name: &str) -> LinearRgba {
     }
 }
 
+/// Keep source indices even when adjacent invisible faces filter out earlier outlines.
+pub struct MapEdge {
+    pub slot: usize,
+    pub points: [Vec2; 2],
+    pub faces: [u16; 2],
+    pub known: bool,
+}
+
 /// Resource for indoor (BLV) maps — the indoor equivalent of PreparedWorld.
 #[derive(Resource)]
 pub struct PreparedIndoorWorld {
-    pub map_edges: Vec<[Vec2; 2]>,
+    pub map_edges: Vec<MapEdge>,
     pub models: Vec<PreparedModel>,
     pub start_points: Vec<StartPoint>,
     /// Wall collision geometry extracted from BLV faces.
@@ -116,6 +124,7 @@ pub struct ClickableFaceData {
 
 /// Data for a solid indoor face used for ray occlusion.
 pub struct OccluderFaceData {
+    pub face_id: usize,
     pub normal: Vec3,
     pub plane_dist: f32,
     pub vertices: Vec<Vec3>,

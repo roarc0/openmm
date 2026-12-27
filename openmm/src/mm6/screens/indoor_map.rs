@@ -1,6 +1,10 @@
 //! One projection for the BLV outlines, journal arrow, HUD scroll and Wizard Eye.
+use crate::mm6::{
+    game::{map::indoor::OccluderFaces, player::PlayerCamera, state::WorldState},
+    prepare::prepared::MapEdge,
+};
 use bevy::prelude::*;
-use openmm_data::utils::MapName;
+use openmm_data::{save::exploration::IndoorExploration, utils::MapName};
 
 use super::ui_assets::{hud_sampler, load_map_overview};
 use crate::mm6::{assets::GameAssets, prepare::loading::PreparedIndoorWorld, system::config::GameConfig};
@@ -29,7 +33,10 @@ fn installed_outlines_align_with_their_world_vertices() {
         .filter(|f| f.to_ascii_lowercase().ends_with(".blv"))
     {
         let blv = openmm_data::blv::Blv::load(&assets, file).unwrap_or_else(|err| panic!("{file}: {err}"));
-        let edges = crate::mm6::prepare::build_indoor::map_edges(&blv);
+        let edges: Vec<_> = crate::mm6::prepare::build_indoor::map_edges(&blv)
+            .into_iter()
+            .map(|edge| edge.points)
+            .collect();
         let Some(view) = Projection::fit(&edges) else {
             assert!(blv.map_outlines.is_empty(), "{file}");
             continue;
@@ -108,9 +115,71 @@ impl Projection {
     }
 }
 
+// MM6 0x492ACD / 0x493410 / 0x494FEB mark drawn faces. Our geometry
+// is batched, so sample first hits through the player's camera instead.
+// Shared occlusion includes the current positions of moving doors.
+pub(super) fn discover(
+    indoor: Option<Res<PreparedIndoorWorld>>,
+    world: Option<ResMut<WorldState>>,
+    occlusion: Option<ResMut<OccluderFaces>>,
+    cameras: Query<(&Camera, &GlobalTransform), With<PlayerCamera>>,
+    time: Res<Time<Real>>,
+    mut next: Local<std::time::Duration>,
+    mut visible: Local<std::collections::HashSet<usize>>,
+) {
+    let (Some(map), Some(mut world), Some(mut walls), Ok((camera, tf))) = (indoor, world, occlusion, cameras.single())
+    else {
+        return;
+    };
+    if !matches!(&world.map.name, MapName::Indoor(stem) if stem == &map.map_base)
+        || (!map.is_added() && time.elapsed() < *next)
+    {
+        return;
+    }
+    *next = time.elapsed() + std::time::Duration::from_millis(100);
+    visible.clear();
+    sample_view(camera, tf, &mut walls, &map.occluder_faces, &mut visible);
+    let key = world.map.name.filename();
+    let mask = world.game_vars.indoor_exploration.entry(key).or_default();
+    mark_seen(&map.map_edges, &visible, mask);
+}
+
+fn sample_view(
+    camera: &Camera,
+    tf: &GlobalTransform,
+    walls: &mut OccluderFaces,
+    faces: &[crate::mm6::prepare::loading::OccluderFaceData],
+    visible: &mut std::collections::HashSet<usize>,
+) {
+    let Some(rect) = camera.logical_viewport_rect() else {
+        return;
+    };
+    for y in 0..13 {
+        for x in 0..17 {
+            let uv = Vec2::new((x as f32 + 0.5) / 17., (y as f32 + 0.5) / 13.);
+            if let Ok(ray) = camera.viewport_to_world(tf, rect.min + uv * rect.size())
+                && let Some(index) = walls.visible_face(tf.translation(), *ray.direction, 10000.)
+                && let Some(face) = faces.get(index)
+            {
+                visible.insert(face.face_id);
+            }
+        }
+    }
+}
+
+// 0x43736B..0x4373AD (HUD), 0x437FF4..0x437FFE (book).
+fn mark_seen(edges: &[MapEdge], visible: &std::collections::HashSet<usize>, mask: &mut IndoorExploration) {
+    for edge in edges {
+        if !mask.seen(edge.slot) && (edge.known || edge.faces.iter().any(|id| visible.contains(&usize::from(*id)))) {
+            mask.reveal(edge.slot);
+        }
+    }
+}
+
 #[derive(Resource, Default)]
 pub(super) struct MapCache {
     name: Option<MapName>,
+    outlines: Option<IndoorExploration>,
     pub(super) projection: Projection,
     pub(super) hud: Option<Handle<Image>>,
     pub(super) overview: Option<Handle<Image>>,
@@ -119,13 +188,17 @@ pub(super) struct MapCache {
 impl MapCache {
     pub(super) fn resolve(
         &mut self,
-        name: Option<&MapName>,
+        world: Option<&WorldState>,
         indoor: Option<&PreparedIndoorWorld>,
         game_assets: &GameAssets,
         images: &mut Assets<Image>,
         cfg: &GameConfig,
     ) {
-        if self.name.as_ref() == name {
+        let name = world.map(|w| &w.map.name);
+        let outlines = world
+            .filter(|w| w.map.name.is_indoor())
+            .and_then(|w| w.game_vars.indoor_exploration.get(&w.map.name.filename()));
+        if self.name.as_ref() == name && self.outlines.as_ref() == outlines {
             return;
         }
         *self = Self::default();
@@ -139,10 +212,18 @@ impl MapCache {
                     // Retry next frame if the new world's geometry isn't available yet.
                     return;
                 };
-                if let Some(view) = Projection::fit(&map.map_edges) {
+                // Keep projection stable while revealing new corridors.
+                let edges: Vec<_> = map.map_edges.iter().map(|edge| edge.points).collect();
+                if let Some(view) = Projection::fit(&edges) {
+                    let seen: Vec<_> = map
+                        .map_edges
+                        .iter()
+                        .filter(|edge| edge.known || outlines.is_some_and(|mask| mask.seen(edge.slot)))
+                        .map(|edge| edge.points)
+                        .collect();
                     self.projection = view;
                     let mut draw = |size, color| {
-                        let pixels = view.render(&map.map_edges, size, image::Rgba(color));
+                        let pixels = view.render(&seen, size, image::Rgba(color));
                         let mut image = crate::mm6::assets::rgba8_to_bevy_image(pixels);
                         image.sampler = hud_sampler(cfg);
                         images.add(image)
@@ -154,6 +235,60 @@ impl MapCache {
             }
             None => {}
         }
+        self.outlines = outlines.cloned();
         self.name = name.cloned();
     }
+}
+
+#[test]
+#[ignore = "requires installed MM6 Goblinwatch"]
+fn goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning() {
+    use crate::mm6::{
+        game::map::{coords::mm6_to_bevy_yaw, indoor::OccluderFaceInfo},
+        prepare::build_indoor,
+    };
+    use bevy::camera::{CameraProjection, RenderTargetInfo};
+    use openmm_data::{blv::Blv, dlv::Dlv};
+
+    let assets = openmm_data::Assets::new(openmm_data::get_data_path()).unwrap();
+    let blv = Blv::load(&assets, "d01.blv").unwrap();
+    let mut dlv = Dlv::new(&assets, "d01.blv", blv.door_count, blv.doors_data_size).unwrap();
+    blv.initialize_doors(&mut dlv.doors);
+    let faces = build_indoor::occluder_faces(&blv, &Blv::door_face_set(&dlv.doors, &blv.faces));
+    let edges = build_indoor::map_edges(&blv);
+    let mut walls = OccluderFaces::new(
+        faces
+            .iter()
+            .map(|f| OccluderFaceInfo {
+                normal: f.normal,
+                plane_dist: f.plane_dist,
+                vertices: f.vertices.clone(),
+            })
+            .collect(),
+    );
+    let mut camera = Camera::default();
+    camera.computed.target_info = Some(RenderTargetInfo {
+        physical_size: UVec2::new(460, 344),
+        ..default()
+    });
+    camera.computed.clip_from_view = PerspectiveProjection {
+        fov: 60f32.to_radians(),
+        aspect_ratio: 460. / 344.,
+        ..default()
+    }
+    .get_clip_from_view();
+    let mut mask = IndoorExploration::default();
+    let mut counts = vec![];
+    // Entrance pose of the original re-save with a 16-step heading.
+    for yaw in [1280, 256] {
+        let tf = GlobalTransform::from(
+            Transform::from_xyz(601., 177. + 100., -6871.).with_rotation(Quat::from_rotation_y(mm6_to_bevy_yaw(yaw))),
+        );
+        let mut visible = std::collections::HashSet::new();
+        sample_view(&camera, &tf, &mut walls, &faces, &mut visible);
+        mark_seen(&edges, &visible, &mut mask);
+        counts.push(edges.iter().filter(|edge| mask.seen(edge.slot)).count());
+    }
+    println!("Outlines seen {counts:?} out of {}", edges.len());
+    assert!(counts[0] > 0 && counts[0] < counts[1] && counts[1] < edges.len());
 }

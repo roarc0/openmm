@@ -4,8 +4,8 @@ use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
 use openmm_data::{blv::Blv, utils::OdmName};
 
 use super::{
-    ClickableFaceData, LoadRequest, LoadingProgress, OccluderFaceData, PreparedDoorCollision, PreparedDoorFace,
-    PreparedIndoorWorld, PreparedModel, PreparedSubMesh, SectorAmbient, StartPoint, TouchTriggerFaceData, helpers,
+    ClickableFaceData, LoadRequest, LoadingProgress, PreparedDoorCollision, PreparedDoorFace, PreparedIndoorWorld,
+    PreparedModel, PreparedSubMesh, SectorAmbient, StartPoint, TouchTriggerFaceData, helpers,
 };
 use crate::mm6::prepare::build_indoor::{blv_face_normal, blv_face_verts, extract_blv_collision};
 use crate::mm6::{
@@ -217,25 +217,7 @@ pub(super) fn step_build_models_indoor(
         .collect();
 
     // Collect all solid faces for ray occlusion (wall/floor/ceiling, no portals, no door faces).
-    let occluder_faces: Vec<OccluderFaceData> = blv
-        .faces
-        .iter()
-        .enumerate()
-        .filter(|(i, f)| !f.is_invisible() && !f.is_portal() && f.num_vertices >= 3 && !door_faces.contains(i))
-        .filter_map(|(_, face)| {
-            let verts = blv_face_verts(face, blv);
-            if verts.len() < 3 {
-                return None;
-            }
-            let normal = blv_face_normal(face);
-            let plane_dist = normal.dot(verts[0]);
-            Some(OccluderFaceData {
-                normal,
-                plane_dist,
-                vertices: verts,
-            })
-        })
-        .collect();
+    let occluder_faces = crate::mm6::prepare::build_indoor::occluder_faces(blv, &door_faces);
 
     let models = vec![PreparedModel {
         sub_meshes: textured

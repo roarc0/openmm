@@ -123,7 +123,11 @@ impl Plugin for BindingsPlugin {
             .add_observer(map_book::navigate)
             .add_systems(
                 Update,
-                map_book::discover
+                (
+                    map_book::discover,
+                    super::indoor_map::discover
+                        .run_if(crate::mm6::game::ui::game_input_active.or_else(crate::mm6::game::ui::battle_view)),
+                )
                     .before(minimap_scroll)
                     .run_if(in_state(GameState::Game)),
             );
@@ -425,7 +429,7 @@ fn minimap_scroll(
     let sy = window.height() / REF_H;
 
     map.resolve(
-        world_state.as_ref().map(|ws| &ws.map.name),
+        world_state.as_deref(),
         indoor.as_deref(),
         &game_assets,
         &mut images,
