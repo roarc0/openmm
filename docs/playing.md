@@ -185,7 +185,8 @@ A named preset supplies its managed settings, including weather. Use
 Try `--profile modern --weather classic` for one run.
 
 **Advanced → World → Weather style** offers **Classic** and **Enhanced**. Classic
-uses the MM6 map’s fog chances. Enhanced follows a six-hour forecast.
+uses the MM6 map’s fog chances. Enhanced rolls every six game hours with
+50% clear skies, 25% overcast and 25% fog.
 To check the current weather, use `weather` in the [in-game console](console.md).
 Only the console can force conditions. Try `set_weather fog`, then
 `set_weather auto` to resume the selected style. Overrides expire on restart.

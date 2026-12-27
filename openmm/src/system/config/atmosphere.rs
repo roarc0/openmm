@@ -62,9 +62,13 @@ impl WeatherCondition {
     pub(crate) fn forecast(minutes: u64) -> Self {
         let block = minutes / (6 * MINS_PER_HOUR);
         let sample = block.wrapping_mul(0x9e3779b97f4a7c15);
-        match (sample ^ (sample >> 32)) % 8 {
-            0 => Self::Fog,
-            1..=3 => Self::Overcast,
+        Self::from_roll(sample ^ (sample >> 32))
+    }
+
+    fn from_roll(roll: u64) -> Self {
+        match roll % 8 {
+            0..=1 => Self::Fog,
+            2..=3 => Self::Overcast,
             _ => Self::Clear,
         }
     }
@@ -108,4 +112,13 @@ fn forecast_blends_and_replays() {
         assert_eq!(cfg.weather_cover(now), WeatherCondition::forecast(now).cover());
     }
     assert_ne!(WeatherCondition::forecast(0), WeatherCondition::forecast(edge));
+}
+
+#[test]
+fn enhanced_forecast_weights_clear_overcast_and_fog() {
+    use WeatherCondition::{Clear, Fog, Overcast};
+    let outcomes = (0..8).map(WeatherCondition::from_roll);
+    for (condition, expected) in [(Clear, 4), (Overcast, 2), (Fog, 2)] {
+        assert_eq!(outcomes.clone().filter(|&w| w == condition).count(), expected);
+    }
 }
