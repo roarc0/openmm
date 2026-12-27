@@ -38,7 +38,7 @@ pub(super) fn spawn_video_element(
         return;
     };
 
-    let decoder = match SmkDecoder::new(bytes.clone()) {
+    let decoder = match SmkDecoder::new(bytes) {
         Ok(d) => d,
         Err(e) => {
             warn!("video element '{}': failed to decode '{}': {e}", vid.id, vid.video);
@@ -66,7 +66,7 @@ pub(super) fn spawn_video_element(
         ));
     }
 
-    let mut playback = playback(images, bytes, decoder);
+    let mut playback = playback(images, decoder);
     playback.looping = vid.looping;
     playback.skippable = vid.skippable;
     playback.on_skip = vid.on_skip.clone();
@@ -162,25 +162,16 @@ pub(super) fn video_tick(
                 }
                 None => {
                     if vid.looping {
-                        // Restart decoder from beginning.
-                        match SmkDecoder::new(vid.smk_bytes.clone()) {
-                            Ok(mut new_dec) => {
-                                // Immediately fetch the first frame of the new loop to prevent
-                                // a one-frame "blank" or "last-frame" gap.
-                                if let Some(rgba) = new_dec.next_frame()
-                                    && let Some(mut img) = images.get_mut(&vid.image_handle)
-                                {
-                                    img.data = Some(rgba);
-                                }
-                                vid.decoder = new_dec;
-                                vid.frames_shown = 1;
-                                // Note: we keep the remaining frame_timer to preserve timing alignment.
-                            }
-                            Err(e) => {
-                                warn!("video element '{}': loop restart failed: {e}", vid.id_str());
-                                vid.finished = true;
-                                break;
-                            }
+                        // Preserve the remaining timer and display the first frame immediately.
+                        vid.decoder.rewind();
+                        vid.frames_shown = 0;
+                        let Some(rgba) = vid.advance_frame() else {
+                            warn!("video loop restart failed");
+                            vid.finished = true;
+                            break;
+                        };
+                        if let Some(mut img) = images.get_mut(&vid.image_handle) {
+                            img.data = Some(rgba);
                         }
                     } else {
                         vid.finished = true;
@@ -210,14 +201,9 @@ impl InlineVideo {
         self.frames_shown += 1;
         Some(rgba)
     }
-
-    fn id_str(&self) -> &str {
-        // Simple helper for error logging since InlineVideo doesn't store the ID string directly.
-        "InlineVideo"
-    }
 }
 
-pub(super) fn playback(images: &mut Assets<Image>, bytes: Vec<u8>, mut decoder: SmkDecoder) -> InlineVideo {
+pub(super) fn playback(images: &mut Assets<Image>, mut decoder: SmkDecoder) -> InlineVideo {
     let (native_w, native_h) = (decoder.width, decoder.height);
     let spf = if decoder.fps > 0.0 {
         1.0 / decoder.fps
@@ -253,7 +239,6 @@ pub(super) fn playback(images: &mut Assets<Image>, bytes: Vec<u8>, mut decoder: 
         skippable: false,
         on_skip: Vec::new(),
         on_end: Vec::new(),
-        smk_bytes: bytes,
         finished: false,
         life_timer: 0.,
     }

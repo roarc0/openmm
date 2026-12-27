@@ -92,8 +92,6 @@ pub(super) fn step_build_models_indoor(
             mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, dfm.normals);
             let base_uvs = dfm.uvs.clone();
             mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, dfm.uvs);
-            // Skip generate_tangents — door vertices are animated and
-            // tangents would become stale. Not needed for flat surfaces.
             let texture = textures.get(&dfm.texture_name).cloned();
             PreparedDoorFace {
                 face_index: dfm.face_index,
@@ -223,7 +221,7 @@ pub(super) fn step_build_models_indoor(
         sub_meshes: textured
             .into_iter()
             .map(|tm| {
-                let mesh = world::lit_mesh(tm.positions, tm.normals, tm.uvs);
+                let mesh = world::build_textured_mesh(tm.positions, tm.normals, tm.uvs);
                 let texture = textures.get(&tm.texture_name).cloned();
                 PreparedSubMesh {
                     mesh,

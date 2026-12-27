@@ -1,6 +1,31 @@
 use bevy::{ecs::message::MessageReader, prelude::*};
 
+use bevy::audio::{AddAudioSource, Decodable};
+use std::{io::Cursor, sync::Arc};
+
 use crate::mm6::game::InGame;
+
+// PlaybackMode::Loop buffers every decoded sample on its first pass.
+// Rewind compressed input instead, keeping one decoder per active track.
+#[derive(Asset, TypePath)]
+pub(super) struct Track(pub(super) Arc<[u8]>);
+
+impl Decodable for Track {
+    type Decoder = Box<dyn rodio::Source + Send>;
+    fn decoder(&self) -> Self::Decoder {
+        match rodio::Decoder::builder()
+            .with_byte_len(self.0.len() as u64)
+            .with_data(Cursor::new(self.0.clone()))
+            .build_looped()
+        {
+            Ok(decoder) => Box::new(decoder),
+            Err(error) => {
+                warn!("Failed to decode map music: {error}");
+                Box::new(rodio::source::Empty::new())
+            }
+        }
+    }
+}
 
 /// Marker for the map music entity, so we can despawn it on map change.
 #[derive(Component)]
@@ -17,19 +42,21 @@ pub struct MusicPlugin;
 
 impl Plugin for MusicPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<PlayMusicEvent>().add_systems(
-            Update,
-            (
-                handle_play_music.run_if(resource_exists::<super::SoundManager>),
-                sync_music_volume,
-            ),
-        );
+        app.add_audio_source::<Track>()
+            .add_message::<PlayMusicEvent>()
+            .add_systems(
+                Update,
+                (
+                    handle_play_music.run_if(resource_exists::<super::SoundManager>),
+                    sync_music_volume,
+                ),
+            );
     }
 }
 
 fn handle_play_music(
     mut commands: Commands,
-    mut audio_sources: ResMut<Assets<AudioSource>>,
+    mut audio_sources: ResMut<Assets<Track>>,
     mut events: MessageReader<PlayMusicEvent>,
     existing_music: Query<Entity, With<MapMusic>>,
     game_assets: Res<crate::mm6::assets::GameAssets>,
@@ -52,7 +79,7 @@ fn handle_play_music(
             commands.spawn((
                 AudioPlayer(handle),
                 PlaybackSettings {
-                    mode: bevy::audio::PlaybackMode::Loop,
+                    mode: bevy::audio::PlaybackMode::Once,
                     volume: bevy::audio::Volume::Linear(ev.volume),
                     ..default()
                 },
@@ -90,7 +117,7 @@ fn loading_while_muted_keeps_a_track_to_unmute() {
     let mut app = App::new();
     app.insert_resource(assets)
         .insert_resource(manager)
-        .init_resource::<Assets<AudioSource>>()
+        .init_resource::<Assets<Track>>()
         .add_message::<PlayMusicEvent>()
         .add_systems(Update, handle_play_music);
     for (track, expected) in [(2, 1), (0, 0)] {
@@ -103,4 +130,20 @@ fn loading_while_muted_keeps_a_track_to_unmute() {
             assert_eq!(query.single(world).unwrap().volume, bevy::audio::Volume::Linear(0.));
         }
     }
+}
+
+#[test]
+fn track_rewinds_after_the_last_sample() {
+    // Mono PCM at 8 kHz, two silent samples. Exercise the decoder without an audio device.
+    let bytes = b"RIFF(\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x04\0\0\0\0\0\0\0";
+    let track = Track(bytes.as_slice().into());
+    let mut decoder = track.decoder();
+    for _ in 0..10 {
+        assert_eq!(decoder.next(), Some(0.));
+    }
+}
+
+#[test]
+fn invalid_track_finishes_without_panicking() {
+    assert_eq!(Track(Arc::from(&b"bad"[..])).decoder().next(), None);
 }

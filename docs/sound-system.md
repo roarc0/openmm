@@ -26,6 +26,7 @@ See [building audio checks](mm6/checks.md#building-audio) for the original branc
 ## Music
 
 - Music loads from `Music/{track}.mp3` or `Sounds/{track}.mp3` in the installation root. Loading a map while muted keeps the track available for unmuting.
+- The music cache holds compressed tracks. The decoder loops by rewinding the input. Bevy plays that source once because its own repeat mode retains the decoded samples.
 - The `MapMusic` component marks the music entity so it is despawned on map change
 - Volume syncs from `cfg.music_volume` whenever `GameConfig` changes (e.g. after a console command)
 

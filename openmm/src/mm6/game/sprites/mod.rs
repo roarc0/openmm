@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::mm6::GameState;
+use crate::mm6::game::map::outdoor::continent::{Scenery, SceneryCopy};
 use crate::mm6::game::map::spatial_index::SpatialIndexSet;
 
 pub mod loading;
@@ -225,10 +226,14 @@ fn flicker_system(
 fn billboard_face_camera(
     camera_query: Query<&GlobalTransform, With<crate::mm6::game::player::PlayerCamera>>,
     mut last_view: Local<Option<(Vec3, Vec3)>>,
+    mut near_scenery: Local<bool>,
     mut billboard_query: Query<
         (&mut Transform, Ref<GlobalTransform>, Ref<Visibility>),
-        (With<Billboard>, Without<loading::SpriteSheet>),
+        (With<Billboard>, Without<loading::SpriteSheet>, Without<SceneryCopy>),
     >,
+    roots: Query<(&Scenery, Ref<Transform>, Ref<Visibility>), (Without<Billboard>, Without<SceneryCopy>)>,
+    groups: Query<(Ref<Children>, Ref<Visibility>)>,
+    mut copies: Query<&mut Transform, With<SceneryCopy>>,
     #[cfg(feature = "perf_log")] mut perf: ResMut<crate::mm6::screens::debug::perf_log::PerfCounters>,
 ) {
     #[cfg(feature = "perf_log")]
@@ -241,7 +246,15 @@ fn billboard_face_camera(
     let cam_forward = camera_gt.forward().as_vec3();
 
     let view = (cam_pos, cam_forward);
-    let view_changed = last_view.replace(view) != Some(view);
+    let previous = last_view.replace(view);
+    let view_changed = previous != Some(view);
+    // Far yaw depends only on horizontal camera position. Remember whether
+    // any static copy was in the close blend when we last moved.
+    let moved = previous.is_none_or(|(pos, _)| pos.xz() != cam_pos.xz());
+    if moved {
+        *near_scenery = false;
+    }
+    let refresh_scenery = moved || (view_changed && *near_scenery);
     for (mut transform, global_transform, vis) in billboard_query.iter_mut() {
         #[cfg(feature = "perf_log")]
         {
@@ -260,6 +273,43 @@ fn billboard_face_camera(
             #[cfg(feature = "perf_log")]
             {
                 perf.billboard_rot_writes += 1;
+            }
+        }
+    }
+
+    // Parked maps have static, render-only copies. Check one root per map
+    // instead of reading every tree's transform each frame. A crossing can
+    // move or reveal a group before global transforms propagate in PostUpdate.
+    for (scenery, root, visibility) in &roots {
+        if *visibility == Visibility::Hidden {
+            continue;
+        }
+        let Ok((children, group)) = groups.get(scenery.0) else {
+            continue;
+        };
+        if *group == Visibility::Hidden
+            || !(refresh_scenery
+                || root.is_changed()
+                || visibility.is_changed()
+                || group.is_changed()
+                || children.is_changed())
+        {
+            continue;
+        }
+        let mut sprites = copies.iter_many_mut(children.iter()).matched();
+        while let Some(mut transform) = sprites.fetch_next() {
+            let center = root.translation + transform.translation;
+            if (cam_pos - center).xz().length_squared() < CLOSE_BLEND_END_DIST_SQ {
+                *near_scenery = true;
+            }
+            let rotation = billboard_face_rotation(cam_pos, cam_forward, center);
+            #[cfg(feature = "perf_log")]
+            {
+                perf.billboard_iter += 1;
+                perf.billboard_rot_writes += u32::from(transform.rotation != rotation);
+            }
+            if transform.rotation != rotation {
+                transform.rotation = rotation;
             }
         }
     }
@@ -300,6 +350,45 @@ mod tests {
             app.world().get::<Transform>(sprite).unwrap().rotation,
             billboard_face_rotation(Vec3::ZERO, Vec3::NEG_Z, center)
         );
+    }
+
+    #[test]
+    fn parked_scenery_skips_hidden_maps_and_tracks_crossings() {
+        let mut app = App::new();
+        #[cfg(feature = "perf_log")]
+        app.init_resource::<crate::mm6::screens::debug::perf_log::PerfCounters>();
+        app.add_systems(Update, billboard_face_camera);
+        let world = app.world_mut();
+        world.spawn((crate::mm6::game::player::PlayerCamera, GlobalTransform::IDENTITY));
+        let root = world
+            .spawn((Transform::from_xyz(500., 0., 0.), Visibility::Hidden))
+            .id();
+        let group = world
+            .spawn((ChildOf(root), Transform::default(), Visibility::Inherited))
+            .id();
+        world.entity_mut(root).insert(Scenery(group));
+        let tree = world
+            .spawn((
+                ChildOf(group),
+                Billboard,
+                SceneryCopy,
+                Transform::default(),
+                Visibility::Inherited,
+            ))
+            .id();
+        app.update();
+        assert_eq!(app.world().get::<Transform>(tree).unwrap().rotation, Quat::IDENTITY);
+        app.world_mut().entity_mut(root).insert(Visibility::Inherited);
+        app.update();
+        let facing = |x| billboard_face_rotation(Vec3::ZERO, Vec3::NEG_Z, Vec3::X * x);
+        assert_eq!(app.world().get::<Transform>(tree).unwrap().rotation, facing(500.));
+        app.world_mut().entity_mut(group).insert(Visibility::Hidden);
+        app.world_mut().get_mut::<Transform>(root).unwrap().translation.x = -500.;
+        app.update();
+        assert_eq!(app.world().get::<Transform>(tree).unwrap().rotation, facing(500.));
+        app.world_mut().entity_mut(group).insert(Visibility::Inherited);
+        app.update();
+        assert_eq!(app.world().get::<Transform>(tree).unwrap().rotation, facing(-500.));
     }
 
     #[test]

@@ -1,5 +1,9 @@
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
+use bevy::render::{
+    RenderPlugin,
+    settings::{MemoryHints, WgpuSettings},
+};
 use bevy::window::{PresentMode, Window, WindowMode, WindowResolution};
 use bevy_framepace::{FramepacePlugin, FramepaceSettings, FrametimeLimit, Limiter};
 use std::time::Duration;
@@ -126,7 +130,22 @@ impl Plugin for EngineConfigPlugin {
         let level_str = log_level_name(level);
         let log_filter = format!("warn,openmm={level_str},lod={level_str}");
 
+        // VI uploads thousands of small sprite frames. Favor smaller GPU
+        // allocation blocks so unused capacity stays available to the system.
+        let render = if cfg.game == openmm_data::games::Game::Mm6 {
+            RenderPlugin {
+                render_creation: WgpuSettings {
+                    memory_hints: MemoryHints::MemoryUsage,
+                    ..default()
+                }
+                .into(),
+                ..default()
+            }
+        } else {
+            RenderPlugin::default()
+        };
         let plugins = DefaultPlugins
+            .set(render)
             .set(WindowPlugin {
                 primary_window: Some(Window {
                     title: APP_NAME.into(),

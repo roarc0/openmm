@@ -22,13 +22,13 @@ Uses mold linker for fast linking (`.cargo/config.toml`). Install: `pacman -S mo
 
 The Cargo workspace contains three crates.
 
-- **`openmm-archive`** — Native LOD, SND and VID archive access and shared compression
+- **`openmm-archive`** — Native LOD, SND and VID archive access and shared compression. SND readers share the same bytes. VID readers keep the directory and an open file handle. Opening a video reads one clip and looping rewinds its decoder without another disk read.
 - **`openmm-data`** — Game-specific maps, models, tables, palettes, images and saves, independent of the engine
 - **`openmm`** — Bevy 0.20 game engine application
   - `lib.rs` selects one runtime. Keep gameplay in `mm6/`, `mm7/` or `mm8/`. VII and VIII install the title menu and outdoor preview.
   - Keep edition assets under `openmm/assets/mm6/`, `mm7/` and `mm8/`. Each has its own `screens/menu.ron`. Shared shader programs live under `openmm/assets/shared/shaders/`.
   - `shared/` holds engine setup, image sampling, sky geometry and the outdoor preview. Keep it independent of game modules.
-  - `shared/world.rs` prepares terrain and textured meshes. Keep actor spawning, event bindings and collision rules in the game runtime.
+  - `shared/world.rs` prepares terrain and textured meshes. Both outdoor modes compute smooth normals from the height grid before splitting vertices at tile boundaries. Each tile has four atlas corners and six indices. Lighting and shadow bias use vertex normals. Terrain, indoor and BSP materials have no tangent-space maps. Reflective water computes wave normals in its shader. Keep actor spawning, event bindings and collision rules in the game runtime.
   - `openmm-data/src/games/mm6/tables/` owns VI startup tables. The shared map catalog reads only common fields from each edition's table archive.
   - `mm6/screens/`, `mm6/prepare/` and `mm6/editor/` own VI UI, loading and editing. VI save payloads live in `openmm-data/src/games/mm6/save/`.
   - `shared/collision.rs` contains geometry queries. `shared/walking.rs` handles preview movement. VI keeps its party physics in `mm6/game/player/`.

@@ -1,4 +1,11 @@
-use std::{collections::HashMap, error::Error, fs, path::Path};
+use std::{
+    collections::HashMap,
+    error::Error,
+    fs::{self, File},
+    io::{Read, Seek, SeekFrom},
+    path::Path,
+    sync::Mutex,
+};
 
 use crate::{Archive, ArchiveEntry};
 
@@ -7,80 +14,61 @@ const ENTRY_LEN: usize = ENTRY_NAME_LEN + 4; // name + u32 offset
 
 /// An archive format used for Smacker videos (historically .vid).
 pub struct SmkArchive {
-    data: Vec<u8>,
+    file: Mutex<File>,
     entries: Vec<ArchiveEntry>,
     lookup: HashMap<String, usize>,
-    _offsets: Vec<usize>,
+    offsets: Vec<usize>,
 }
 
 impl SmkArchive {
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, Box<dyn Error>> {
-        let data = fs::read(path)?;
-        if data.len() < 4 {
-            return Err("SMK archive too short".into());
+        // A VID can be hundreds of MiB. Keep the directory and an open file
+        // so lookups still refer to the indexed archive if the path changes.
+        let mut file = File::open(path)?;
+        let len = file.metadata()?.len();
+        let mut count = [0; 4];
+        file.read_exact(&mut count)?;
+        let num_files = u32::from_le_bytes(count) as usize;
+        let table_len = num_files.checked_mul(ENTRY_LEN).ok_or("SMK table overflow")?;
+        let table_end = 4 + table_len as u64;
+        if table_end > len {
+            return Err("SMK table truncated".into());
         }
-
-        let num_files = u32::from_le_bytes(data[0..4].try_into()?) as usize;
-        let table_end = 4 + num_files * ENTRY_LEN;
-        if data.len() < table_end {
-            return Err(format!("SMK table truncated: need {table_end}, have {}", data.len()).into());
-        }
+        let mut directory = vec![0; table_len];
+        file.read_exact(&mut directory)?;
 
         let mut entries = Vec::with_capacity(num_files);
         let mut lookup = HashMap::with_capacity(num_files);
         let mut offsets = Vec::with_capacity(num_files);
 
-        for i in 0..num_files {
-            let base = 4 + i * ENTRY_LEN;
-            let name_bytes = &data[base..base + ENTRY_NAME_LEN];
+        for (i, record) in directory.as_chunks::<ENTRY_LEN>().0.iter().enumerate() {
+            let (name_bytes, raw_offset) = record.split_at(ENTRY_NAME_LEN);
             let null = name_bytes.iter().position(|&b| b == 0).unwrap_or(ENTRY_NAME_LEN);
             let name = String::from_utf8_lossy(&name_bytes[..null]).into_owned();
-            let offset = u32::from_le_bytes(data[base + ENTRY_NAME_LEN..base + ENTRY_LEN].try_into()?) as usize;
-
+            let offset = u32::from_le_bytes(raw_offset.try_into()?) as usize;
+            if (offset as u64) < table_end || offset as u64 > len || offsets.last().is_some_and(|&prev| prev > offset) {
+                return Err(format!("Invalid SMK offset at entry {i}").into());
+            }
+            lookup.insert(name.to_lowercase(), i);
             entries.push(ArchiveEntry {
-                name: name.clone(),
-                size: 0, // Calculated correctly next step
+                name,
+                size: 0,
                 decompressed_size: 0,
                 name_tail: [0; 4],
             });
             offsets.push(offset);
         }
 
-        // Compute sizes and verify SMK magic headers
-        for i in 0..num_files {
-            let next = if i + 1 < num_files { offsets[i + 1] } else { data.len() };
-            let start = offsets[i];
-            let size = next.saturating_sub(start);
-            entries[i].size = size;
-
-            if size > 0 && start + 3 <= data.len() {
-                let magic = &data[start..start + 3];
-                if magic != b"SMK" {
-                    let preview = if start + 16 <= data.len() {
-                        format!("{:02x?}", &data[start..start + 16])
-                    } else {
-                        "N/A".to_string()
-                    };
-                    log::warn!(
-                        "SMK magic mismatch for '{}' (idx={}) at 0x{:x}: expected 'SMK', found {:?} (data={})",
-                        entries[i].name,
-                        i,
-                        start,
-                        String::from_utf8_lossy(magic),
-                        preview
-                    );
-                }
-            }
-
-            // Case-insensitive mapping BY DEFAULT
-            lookup.insert(entries[i].name.to_lowercase(), i);
+        for (i, entry) in entries.iter_mut().enumerate() {
+            let end = offsets.get(i + 1).map_or(len, |&next| next as u64);
+            entry.size = usize::try_from(end - offsets[i] as u64)?;
         }
 
         Ok(Self {
-            data,
+            file: Mutex::new(file),
             entries,
             lookup,
-            _offsets: offsets,
+            offsets,
         })
     }
 }
@@ -91,19 +79,22 @@ impl Archive for SmkArchive {
     }
 
     fn get_file_raw(&self, name: &str) -> Option<Vec<u8>> {
-        let lower = name.to_lowercase();
-        // The provider searches multiple VID files and reports a miss only
-        // after checking all of them. The intro lives in the second archive.
-        let idx = self.lookup.get(&lower)?;
-        let start = self._offsets[*idx];
-        let size = self.entries[*idx].size;
-
-        if start + size <= self.data.len() {
-            Some(self.data[start..start + size].to_vec())
-        } else {
-            log::error!("SMK file data out of bounds: '{}' (idx={})", name, idx);
-            None
+        let &idx = self.lookup.get(&name.to_lowercase())?;
+        let mut data = vec![0; self.entries[idx].size];
+        // Serialize seek and read together. Decoding happens outside the lock.
+        let mut file = self.file.lock().ok()?;
+        if let Err(err) = file
+            .seek(SeekFrom::Start(self.offsets[idx] as u64))
+            .and_then(|_| file.read_exact(&mut data))
+        {
+            log::error!("Failed to read VID entry '{name}': {err}");
+            return None;
         }
+        drop(file);
+        if !data.is_empty() && !data.starts_with(b"SMK") {
+            log::warn!("SMK magic mismatch for '{name}'");
+        }
+        Some(data)
     }
 
     fn get_file(&self, name: &str) -> Option<Vec<u8>> {
@@ -156,4 +147,38 @@ impl SmkWriter {
         fs::write(path, buf)?;
         Ok(())
     }
+}
+
+#[test]
+fn indexed_videos_support_concurrent_reads_and_report_truncation() {
+    let path = std::env::temp_dir().join(format!("openmm-vid-{}.vid", std::process::id()));
+    let mut writer = SmkWriter::new();
+    writer.add("Intro", b"SMK2a".to_vec());
+    writer.add("empty", Vec::new());
+    writer.add("Outro", b"SMK4end".to_vec());
+    writer.save(&path).unwrap();
+    let archive = SmkArchive::open(&path).unwrap();
+    assert_eq!(archive.get_file("empty"), Some(vec![]));
+    assert_eq!(archive.get_file("missing"), None);
+    std::thread::scope(|scope| {
+        for (name, data) in [("INTRO", b"SMK2a".as_slice()), ("outro", b"SMK4end")] {
+            let archive = &archive;
+            scope.spawn(move || {
+                for _ in 0..32 {
+                    assert_eq!(archive.get_file(name).as_deref(), Some(data));
+                }
+            });
+        }
+    });
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.pop();
+    fs::write(&path, &bytes).unwrap();
+    assert!(archive.get_file("Outro").is_none());
+    drop(archive);
+    bytes[44..48].copy_from_slice(&u32::MAX.to_le_bytes());
+    fs::write(&path, &bytes).unwrap();
+    assert!(SmkArchive::open(&path).is_err());
+    fs::write(&path, u32::MAX.to_le_bytes()).unwrap();
+    assert!(SmkArchive::open(&path).is_err());
+    fs::remove_file(path).unwrap();
 }
