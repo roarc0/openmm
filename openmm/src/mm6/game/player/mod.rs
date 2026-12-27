@@ -406,13 +406,11 @@ pub(super) fn spawn_player(
         )
     };
 
-    let turning = controls
-        .as_ref()
-        .map_or(crate::mm6::game::controls::Turning::Profile, |c| c.turning);
+    let turning = controls.as_ref().map(|c| c.turning).unwrap_or_default();
     let start_yaw = if beacon.is_some() {
         start_yaw
     } else {
-        turning.loaded_yaw(&cfg, start_yaw)
+        turning.loaded_yaw(start_yaw)
     };
     info!(
         "Player spawn: pos=({:.1}, {:.1}, {:.1}) yaw={:.1}deg indoor={}",

@@ -74,6 +74,7 @@ UI-01 | Tested | Select map arrow by facing and blink the book marker independen
 UI-02 | Tested | Retain discovered Goblinwatch outlines after turning | [Discovery](checks.md#discovery-and-dropped-items) | goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning
 UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -
 UI-04 | Open | Compare thin faces and moving doors with native outline flags at matched poses | [Discovery](checks.md#discovery-and-dropped-items) | -
+UI-05 | Tested | Default Classic to smooth turning and allow either stepped turn mode | [Preferences](checks.md#advanced-preferences) | classic_defaults_to_smooth_turning_and_allows_stepped_turns
 GPU-01 | Difference | Match Goblinwatch wall edges at fixed effective pose, then measure wall brightness with identical Torch Light state | [Frames](checks.md#classic-frame-review) | -
 GPU-02 | Difference | Match D02 corridor lighting and revealed minimap at the entrance | [Temple readback](checks.md#temple-readback) | -
 MEDIA-01 | Tested | Trigger hurt speech on landing after a long fall | [Feedback](checks.md#ground-pickups-and-portrait-feedback) | a_long_fall_plays_the_hurt_voice_only_on_landing

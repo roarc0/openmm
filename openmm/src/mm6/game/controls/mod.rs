@@ -177,24 +177,23 @@ impl Default for ControlSettings {
         Self {
             walk_sound: true,
             show_damage: true,
-            turning: Turning::Profile,
+            turning: Turning::default(),
             voice_volume: 1.,
         }
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) enum Turning {
-    Profile,
     Sixteen,
     ThirtyTwo,
+    #[default]
     Smooth,
 }
 
 impl Turning {
-    pub fn steps(self, cfg: &crate::system::config::GameConfig) -> Option<u8> {
+    pub fn steps(self) -> Option<u8> {
         match self {
-            Self::Profile => (cfg.profile == crate::system::config::Profile::Classic).then_some(16),
             Self::Sixteen => Some(16),
             Self::ThirtyTwo => Some(32),
             Self::Smooth => None,
@@ -202,9 +201,9 @@ impl Turning {
     }
 
     /// MM6.exe 0x44f2fc..0x44f307 divides and multiplies by TurnDelta on load.
-    pub fn loaded_yaw(self, cfg: &crate::system::config::GameConfig, yaw: f32) -> f32 {
+    pub fn loaded_yaw(self, yaw: f32) -> f32 {
         use crate::mm6::game::map::coords::{bevy_to_mm6_direction, mm6_to_bevy_yaw};
-        let Some(steps) = self.steps(cfg) else { return yaw };
+        let Some(steps) = self.steps() else { return yaw };
         let step = 2048 / i32::from(steps);
         mm6_to_bevy_yaw(bevy_to_mm6_direction(yaw) / step * step)
     }
@@ -212,20 +211,14 @@ impl Turning {
 
 #[test]
 fn loaded_heading_matches_goblinwatch_readback() {
-    use crate::mm6::{
-        game::map::coords::{bevy_to_mm6_direction, mm6_to_bevy_yaw},
-        system::config::{GameConfig, Profile},
-    };
-    let mut cfg = GameConfig::default();
+    use crate::mm6::game::map::coords::{bevy_to_mm6_direction, mm6_to_bevy_yaw};
     let raw = mm6_to_bevy_yaw(1400);
-    assert_eq!(Turning::Profile.loaded_yaw(&cfg, raw), raw);
-    cfg.apply_profile(Profile::Classic);
+    assert_eq!(ControlSettings::default().turning.loaded_yaw(raw), raw);
     for (mode, expected) in [
-        (Turning::Profile, 1280),
         (Turning::Sixteen, 1280),
         (Turning::ThirtyTwo, 1344),
         (Turning::Smooth, 1400),
     ] {
-        assert_eq!(bevy_to_mm6_direction(mode.loaded_yaw(&cfg, raw)), expected);
+        assert_eq!(bevy_to_mm6_direction(mode.loaded_yaw(raw)), expected);
     }
 }

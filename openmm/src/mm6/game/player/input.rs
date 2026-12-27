@@ -269,7 +269,7 @@ pub(super) fn player_movement(
         if !strafe && keys.pressed(left) != keys.pressed(right) {
             let sign = if keys.pressed(left) { 1. } else { -1. };
             let delta = turn_speed * time.delta_secs();
-            let turn = if let Some(steps) = controls.as_ref().and_then(|c| c.turning.steps(&cfg)) {
+            let turn = if let Some(steps) = controls.as_ref().and_then(|c| c.turning.steps()) {
                 let step = std::f32::consts::TAU / f32::from(steps);
                 if keys.any_just_pressed([left, right]) {
                     *turn_progress = step;

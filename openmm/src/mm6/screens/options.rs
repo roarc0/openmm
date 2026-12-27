@@ -13,6 +13,20 @@ use bevy::{prelude::*, window::PrimaryWindow};
 const PANEL: &str = "ingame_controls_menu";
 
 #[test]
+fn classic_defaults_to_smooth_turning_and_allows_stepped_turns() {
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(crate::system::config::Profile::Classic);
+    let mut settings = ControlSettings::default();
+    assert!(selected("smoo", &cfg, &settings));
+    for id in ["16x", "32x", "smoo"] {
+        change(id, &mut cfg, &mut settings);
+        for option in ["16x", "32x", "smoo"] {
+            assert_eq!(selected(option, &cfg, &settings), option == id);
+        }
+    }
+}
+
+#[test]
 fn native_controls_have_ten_steps_per_channel_and_repeatable_toggles() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
     let screen = super::loader::load_screen_in(&dir, PANEL).unwrap();
@@ -84,9 +98,9 @@ fn selected(id: &str, cfg: &GameConfig, settings: &ControlSettings) -> bool {
         "low" => cfg.render_scale < 0.625,
         "med" => (0.625..0.875).contains(&cfg.render_scale),
         "high" => cfg.render_scale >= 0.875,
-        "16x" => settings.turning.steps(cfg) == Some(16),
-        "32x" => settings.turning.steps(cfg) == Some(32),
-        "smoo" => settings.turning.steps(cfg).is_none(),
+        "16x" => settings.turning.steps() == Some(16),
+        "32x" => settings.turning.steps() == Some(32),
+        "smoo" => settings.turning.steps().is_none(),
         "walk" => settings.walk_sound,
         "damage" => settings.show_damage,
         _ => {

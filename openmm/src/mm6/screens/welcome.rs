@@ -67,7 +67,7 @@ impl Advanced {
         } else {
             c.apply_profile(profile);
             c.mouse_look = profile == Profile::Modern;
-            c.always_run = c.mouse_look;
+            c.always_run = true;
             c.crosshair = c.mouse_look;
             c.always_strafe = false;
         }
@@ -208,8 +208,9 @@ fn presets_leave_independent_settings_and_cancel_leaves_original() {
     cfg.mouse_look = false;
     let mut editor = Advanced::new(&cfg);
     editor.draft.debug = true;
+    editor.draft.always_run = false;
     editor.preset(Profile::Classic);
-    assert!(!editor.draft.mouse_look && !editor.draft.always_run && !editor.draft.crosshair);
+    assert!(!editor.draft.mouse_look && editor.draft.always_run && !editor.draft.crosshair);
     editor.preset(Profile::Modern);
     assert!(editor.draft.mouse_look && editor.draft.always_run);
     editor.preset(Profile::Custom);

@@ -39,7 +39,7 @@ Default values from `PlayerSettings`:
 ## Input
 
 - `PlayerInputSet` system set label — all systems that read player position or react to player input must run `.after(PlayerInputSet)`
-- `always_run` sets the starting pace. Caps Lock toggles it during play. Holding Shift temporarily reverses it. Indoors, movement speeds use a 0.6 multiplier.
+- Classic and Modern start with `always_run` enabled. Disable it in Advanced to start walking. Caps Lock toggles it during play. Holding Shift temporarily reverses it. Indoors, movement speeds use a 0.6 multiplier.
 - Jump key default is `X` (not Space)
 - With Fly active, climb with Page Up, descend with Insert and land with Home. Ctrl+Home or gamepad Select toggles developer flight, stored in `WorldState.player.fly_mode`
 - `MouseLookEnabled` starts from `mouse_look` when entering the game. F3 toggles it when `capslock_toggle_mouse_look` is enabled. Both run and look toggles persist through map transitions.

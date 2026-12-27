@@ -30,9 +30,9 @@ OpenMM/
 
 **Advanced** has three tabs. Click a tab, press Tab, or use left and right on the D-pad. Save applies all three tabs together.
 
-- **World** offers Classic with original lighting, animated water, a free pointer and walking. Modern enables mouse look, the crosshair, running and dynamic lighting. Custom restores your last saved combination or starts from the current settings on first use.
+- **World** offers Classic with original lighting, animated water and a free pointer. Modern enables mouse look, the crosshair and dynamic lighting. Both default to running and smooth turning. Custom restores your last saved combination or starts from the current settings on first use.
   **Open world** is optional in Modern and Custom. Save and reload the map to rebuild the connected terrain. Leave it off for the normal border prompt, travel time and food cost. Enable it for seamless outdoor crossings. You can also use `--profile modern --open-world`, YAML `open_world: true` or TOML `open_world = true`. [Loading and memory use](loading-pipeline.md#experimental-connected-outdoors)
-- **Controls** lets you mix those choices. Pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
+- **Controls** lets you mix those choices. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
 - **Developer** controls the F1 console, debug HUD and outdoor map boundaries independently. Boundary lines default to off even when the HUD is enabled.
 
 Click **Save** or press **Enter**. After the intro, choose **New** to create a party. **Esc** skips setup without saving changes. Once you reach the main menu, setup stays out of the way.
