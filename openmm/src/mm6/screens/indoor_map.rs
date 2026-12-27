@@ -107,15 +107,22 @@ impl Projection {
 
     fn render(self, edges: &[[Vec2; 2]], size: u32, ink: image::Rgba<u8>) -> image::RgbaImage {
         let mut canvas = image::RgbaImage::new(size, size);
+        self.paint(&mut canvas, edges.iter().copied(), ink);
+        canvas
+    }
+
+    fn paint(self, canvas: &mut image::RgbaImage, edges: impl Iterator<Item = [Vec2; 2]>, ink: image::Rgba<u8>) {
+        let size = canvas.width();
         for edge in edges {
             let [start, end] = edge.map(|v| self.project(v) * (size - 1) as f32);
             let steps = (end - start).abs().max_element().ceil().max(1.) as u32;
             for step in 0..=steps {
-                let p = start.lerp(end, step as f32 / steps as f32).round().as_uvec2();
-                canvas.put_pixel(p.x, p.y, ink);
+                let p = start.lerp(end, step as f32 / steps as f32).round().as_ivec2();
+                if let Some(pixel) = canvas.get_pixel_mut_checked(p.x as u32, p.y as u32) {
+                    *pixel = ink;
+                }
             }
         }
-        canvas
     }
 }
 
@@ -182,6 +189,7 @@ fn mark_seen(edges: &[MapEdge], visible: &std::collections::HashSet<usize>, mask
 
 #[derive(Resource, Default)]
 pub(super) struct MapCache {
+    master: bool,
     name: Option<MapName>,
     outlines: Option<IndoorExploration>,
     pub(super) projection: Projection,
@@ -192,6 +200,7 @@ pub(super) struct MapCache {
 impl MapCache {
     pub(super) fn resolve(
         &mut self,
+        master: bool,
         world: Option<&WorldState>,
         indoor: Option<&PreparedIndoorWorld>,
         game_assets: &GameAssets,
@@ -202,10 +211,12 @@ impl MapCache {
         let outlines = world
             .filter(|w| w.map.name.is_indoor())
             .and_then(|w| w.game_vars.indoor_exploration.get(&w.map.name.filename()));
-        if self.name.as_ref() == name && self.outlines.as_ref() == outlines {
+        let master = master && matches!(name, Some(MapName::Indoor(_)));
+        if self.master == master && self.name.as_ref() == name && self.outlines.as_ref() == outlines {
             return;
         }
         *self = Self::default();
+        self.master = master;
         match name {
             Some(MapName::Outdoor(odm)) => {
                 self.hud = load_map_overview(&odm.base_name(), game_assets, images, cfg);
@@ -227,7 +238,15 @@ impl MapCache {
                         .collect();
                     self.projection = view;
                     let mut draw = |size, color| {
-                        let pixels = view.render(&seen, size, image::Rgba(color));
+                        let mut pixels = view.render(&seen, size, image::Rgba(color));
+                        if master && size == 516 {
+                            let edges = map
+                                .clickable_faces
+                                .iter()
+                                .filter(|f| f.event_id != 0)
+                                .flat_map(|f| polygon_edges(&f.vertices));
+                            view.paint(&mut pixels, edges, image::Rgba([0, 255, 255, 255]));
+                        }
                         let mut image = crate::mm6::assets::rgba8_to_bevy_image(pixels);
                         image.sampler = hud_sampler(cfg);
                         images.add(image)
@@ -295,4 +314,25 @@ fn goblinwatch_reveals_only_seen_outlines_and_retains_them_when_turning() {
     }
     println!("Outlines seen {counts:?} out of {}", edges.len());
     assert!(counts[0] > 0 && counts[0] < counts[1] && counts[1] < edges.len());
+}
+
+fn polygon_edges(vertices: &[Vec3]) -> impl Iterator<Item = [Vec2; 2]> + '_ {
+    vertices
+        .iter()
+        .zip(vertices.iter().cycle().skip(1))
+        .map(|(a, b)| [a.xz(), b.xz()])
+}
+#[test]
+fn clickable_outline_closes_and_clips_at_map_border() {
+    let points = [Vec3::ZERO, Vec3::X, Vec3::Z];
+    let edges: Vec<_> = polygon_edges(&points).collect();
+    assert_eq!(edges[2], [Vec2::Y, Vec2::ZERO]);
+    let mut image = image::RgbaImage::new(8, 8);
+    let ink = image::Rgba([0, 255, 255, 255]);
+    Projection {
+        span: 1.,
+        center: Vec2::ZERO,
+    }
+    .paint(&mut image, edges.into_iter(), ink);
+    assert_eq!(*image.get_pixel(4, 4), ink);
 }

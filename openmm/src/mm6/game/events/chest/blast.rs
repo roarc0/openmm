@@ -104,9 +104,11 @@ pub(crate) fn advance(
                     });
                     continue;
                 }
-                let damage = save
-                    .party
-                    .resist_spell(i, now, data.growth.as_ref(), element, blast.raw, || rng.next_u64());
+                let damage =
+                    save.party
+                        .resist_spell(&save.npcs, i, now, data.growth.as_ref(), element, blast.raw, || {
+                            rng.next_u64()
+                        });
                 if damage > 0 {
                     reactions.write(wound(&mut party, &mut save, i, damage, now));
                 }

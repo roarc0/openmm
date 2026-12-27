@@ -75,3 +75,17 @@ Each family occupies three adjacent class IDs. Advancement in class comes from q
 - [ ] Track the 17 saved condition timestamps and the main-condition priority. Include curse, weakness, sleep, fear, drunkenness, insanity, three poison and three disease severities, paralysis, unconsciousness, death, stone and eradication. Compare simultaneous conditions against 0x482D30.
 - [ ] Distinguish elapsed time from severity. Test partial cures, cure windows, temple services, natural recovery, magical aging, permanent changes, birthday transitions, rejuvenation and revived characters.
 - [ ] Gate action, spellcasting, training, resting and XP separately. Test whether HP healing wakes a character, when negative HP kills, and when party defeat takes control. Persist delayed recovery and spell effects.
+
+## Worn effects and Wizard Eye
+
+Windows VI b804fda03f56 runs a five-minute pass at 0x4879f0. Intact gear
+can restore one HP and one SP per pass. Duplicate sources do not multiply
+the effect. Relic 415 drains HP after healing. Loading a saved clock skips
+historical passes. At 0x482bcf the Recovery enchantment adds 50% to elapsed
+recovery. This follows the executable for Pellinore, which differs from
+MM6R 590da7fb I17.
+
+The spell resistance check includes follower Luck and profession 37 for
+the four elements (0x47f68a and 0x482a45). Expert Wizard Eye marks settled
+objects. Master adds projected clickable polygons to the indoor HUD
+(0x4373c1 and 0x4379ad). Check moving doors and the exact colors in live play.

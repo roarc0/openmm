@@ -1,7 +1,11 @@
 //! Keep Wizard Eye dots inside the minimap crop by parenting to its scrolling image.
 use super::{bindings::MinimapBinding, indoor_map::MapCache};
 use crate::mm6::game::{
-    actors::{Actor, combat::ActorDead},
+    actors::{
+        Actor,
+        combat::ActorDead,
+        projectile::{DropItem, Flight},
+    },
     interaction::DecorationInfo,
     save::ActiveSave,
     state::GameTime,
@@ -38,6 +42,7 @@ pub(super) fn update(
     cache: Res<MapCache>,
     map: Query<(Entity, Option<&super::modern_hud::map::RoundMap>), With<MinimapBinding>>,
     actors: Query<(&Actor, &Transform, Has<ActorDead>)>,
+    ground: Query<&Transform, (With<DropItem>, Without<Flight>)>,
     decorations: Query<&DecorationInfo>,
     mut dots: Query<(&mut Node, &mut BackgroundColor, &mut Visibility), With<Dot>>,
 ) {
@@ -77,6 +82,11 @@ pub(super) fn update(
                 Color::srgb(0., 1., 0.)
             };
             mark(tf.translation, color);
+        }
+        if buff.mastery >= 2 {
+            for tf in &ground {
+                mark(tf.translation, Color::srgb(0.3, 0.65, 1.));
+            }
         }
         if buff.mastery >= 3 {
             for dec in &decorations {

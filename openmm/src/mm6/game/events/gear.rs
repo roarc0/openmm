@@ -165,7 +165,9 @@ pub(crate) fn handle(
                         c.hp = m.hp.into();
                         c.sp = m.sp.into();
                         use openmm_data::save::inventory::use_item::BlastOutcome;
+                        let save = &mut *save;
                         let outcome = save.party.blast(
+                            &save.npcs,
                             member,
                             tier,
                             &mut m.conditions,

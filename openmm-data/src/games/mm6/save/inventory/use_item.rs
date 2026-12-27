@@ -92,13 +92,13 @@ mod tests {
         p.characters[0].hp = 100;
         p.characters[0].resistances[0] = 50;
         let mut mask = 0;
-        p.blast(0, 2, &mut mask, 10, None, || 30);
+        p.blast(&[], 0, 2, &mut mask, 10, None, || 30);
         let c = &p.characters[0];
         assert_eq!(c.hp, 97);
         assert!(c.pack_item(0).unwrap().broken());
         assert!(!c.pack_item(1).unwrap().broken());
         p.characters[0].sp = 40;
-        p.blast(0, 4, &mut mask, 10, None, || panic!("eradication needs no rolls"));
+        p.blast(&[], 0, 4, &mut mask, 10, None, || panic!("eradication needs no rolls"));
         assert_eq!((p.characters[0].hp, p.characters[0].sp), (0, 0));
         assert_ne!(mask & (1 << 16), 0);
         assert!(p.characters[0].pack_item(1).unwrap().broken());
@@ -110,8 +110,8 @@ mod tests {
         p.characters[0].hp = 30;
         p.grant_protection(PartyBuff::Fire, 76, 3, 10);
         // 10 + 30 % 11 = 18. Four successful resistance rolls leave one point.
-        assert_eq!(p.blast(0, 1, &mut 0, 9, None, || 30), BlastOutcome::Fire(1));
-        assert_eq!(p.blast(0, 1, &mut 0, 10, None, || 30), BlastOutcome::Fire(18));
+        assert_eq!(p.blast(&[], 0, 1, &mut 0, 9, None, || 30), BlastOutcome::Fire(1));
+        assert_eq!(p.blast(&[], 0, 1, &mut 0, 10, None, || 30), BlastOutcome::Fire(18));
         assert_eq!(p.characters[0].hp, 11);
     }
 
@@ -129,7 +129,7 @@ mod tests {
             p.characters[0].hp = 25;
             p.characters[1] = pair(1, 134);
             p.characters[1].hp = 300;
-            p.blast(1, tier, &mut 0, 10, None, || roll);
+            p.blast(&[], 1, tier, &mut 0, 10, None, || roll);
             assert_eq!(p.characters[0].hp, 25);
             let c = &p.characters[1];
             assert_eq!(c.hp, 300 - damage);
@@ -343,6 +343,7 @@ pub enum BlastOutcome {
 impl SaveParty {
     pub fn blast(
         &mut self,
+        npcs: &[SavedNpc],
         member: usize,
         tier: u8,
         mask: &mut u32,
@@ -358,7 +359,7 @@ impl SaveParty {
             _ => return BlastOutcome::Fire(0),
         };
         let damage = if damage > 0 {
-            self.resist_spell(member, now, growth, "Fire", damage, &mut next)
+            self.resist_spell(npcs, member, now, growth, "Fire", damage, &mut next)
         } else {
             0
         };

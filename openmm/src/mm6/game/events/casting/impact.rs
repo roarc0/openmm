@@ -261,6 +261,7 @@ impl Impact<'_, '_> {
                 if SaveCharacter::can_receive_healing(party.members[i].conditions) {
                     let amount = attack.splash(|| rng.next_u64());
                     let amount = save.party.resist_spell(
+                        &save.npcs,
                         i,
                         now,
                         data.growth.as_ref(),

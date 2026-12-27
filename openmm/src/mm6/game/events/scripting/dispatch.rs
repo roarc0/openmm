@@ -862,6 +862,7 @@ pub(crate) fn process_events(
                 let now = feedback.minutes(&transition.active_save);
                 for i in party.target_indices(target) {
                     let damage = transition.active_save.party.resist_spell(
+                        &transition.active_save.npcs,
                         i,
                         now,
                         game_assets.data().growth.as_ref(),

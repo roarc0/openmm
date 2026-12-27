@@ -17,6 +17,26 @@ mod tests {
     }
 
     #[test]
+    fn periodic_gear_stacks_once_and_ignores_broken_items() {
+        let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+        wear(&mut c, Slot::Ring1, 120, 0, 0, 37);
+        wear(&mut c, Slot::Ring2, 120, 0, 0, 37);
+        wear(&mut c, Slot::Armor, 66, 0, 0, 38);
+        wear(&mut c, Slot::MainHand, 415, 0, 0, 0);
+        c.base_stats[3] = 10;
+        c.hp = 4;
+        let mut mask = 0;
+        c.worn_steps(2, 10, 1, &mut mask, 10);
+        assert_eq!((c.hp, c.sp), (4, 1));
+        c.raw[ITEMS + Slot::MainHand as usize * ITEM_SIZE + FLAGS] = 2;
+        c.worn_steps(10, 9, 1, &mut mask, 60);
+        assert_eq!((c.hp, c.sp), (9, 1));
+        wear(&mut c, Slot::Ring1, 120, 0, 0, 17);
+        assert!(c.gear_bonuses().recovery);
+        c.raw[ITEMS + Slot::Ring1 as usize * ITEM_SIZE + FLAGS] = 2;
+        assert!(!c.gear_bonuses().recovery);
+    }
+    #[test]
     fn missile_protections_stack_once_per_source_and_ignore_broken_gear() {
         use crate::save::buffs::Personal;
         let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
@@ -91,8 +111,8 @@ mod tests {
         assert_eq!(c.armor_class(items, growth, Default::default()), 9);
         c.class = 3;
         assert_eq!(growth.maxima(c), Some((39, 36)));
-        assert_eq!(party.resist_spell(0, 0, Some(growth), "Fire", 32, || 30), 2);
-        assert_eq!(party.resist_spell(0, 0, Some(growth), "Cold", 32, || 30), 32);
+        assert_eq!(party.resist_spell(&[], 0, 0, Some(growth), "Fire", 32, || 30), 2);
+        assert_eq!(party.resist_spell(&[], 0, 0, Some(growth), "Cold", 32, || 30), 32);
     }
 }
 
@@ -105,6 +125,10 @@ pub struct GearBonuses {
     pub armor: i16,
     pub resistances: [i16; 5],
     pub level: i16,
+    regenerate: bool,
+    mana: bool,
+    drain: bool,
+    pub recovery: bool,
 }
 
 impl SaveCharacter {
@@ -122,6 +146,8 @@ impl SaveCharacter {
             let Some(id) = number(record) else { continue };
             let field = |offset: usize| i32::from_le_bytes(record[offset..offset + 4].try_into().unwrap());
             if id >= 400 {
+                total.regenerate |= id == 407;
+                total.drain |= id == 415;
                 total.artifact(id);
                 continue;
             }
@@ -130,7 +156,13 @@ impl SaveCharacter {
             if (1..=14).contains(&standard) {
                 total.add((standard - 1) as usize, strength);
             }
-            total.special(field(12), standard);
+            let special = field(12);
+            if id < 135 {
+                total.regenerate |= matches!(special, 37 | 44 | 50 | 54);
+                total.mana |= matches!(special, 38 | 47 | 55);
+                total.recovery |= special == 17;
+            }
+            total.special(special, standard);
         }
         total
     }
@@ -334,6 +366,46 @@ impl GearBonuses {
                 self.add(MIGHT, -40);
             }
             _ => {}
+        }
+    }
+}
+
+impl SaveCharacter {
+    /// Five-minute equipment pass (MM6.exe 0x4879f0). Apply healing before drain.
+    pub fn worn_steps(&mut self, steps: u64, max_hp: i16, max_sp: i16, mask: &mut u32, now: u64) {
+        let gear = self.gear_bonuses();
+        if gear.mana && self.sp < i32::from(max_sp) {
+            self.sp = self
+                .sp
+                .saturating_add(steps.min(i32::MAX as u64) as i32)
+                .min(max_sp.into());
+        }
+        if !gear.regenerate && !gear.drain {
+            return;
+        }
+        for remaining in (0..steps).rev() {
+            if !Self::can_receive_healing(*mask) {
+                break;
+            }
+            if gear.regenerate && self.hp < i32::from(max_hp) {
+                self.hp += 1;
+                if self.hp > 0 {
+                    self.wake_from_unconsciousness(mask);
+                }
+            }
+            if gear.drain {
+                self.hp = self.hp.saturating_sub(1);
+                if self.hp < 0 {
+                    *mask |= 1 << 13;
+                }
+                if self.hp.saturating_add(i32::from(self.base_stats[3])) < 1 {
+                    *mask |= 1 << 14;
+                }
+            }
+            self.sync_conditions(*mask, (now / 5).saturating_sub(remaining) * 5);
+            if !gear.drain && self.hp >= i32::from(max_hp) {
+                break;
+            }
         }
     }
 }

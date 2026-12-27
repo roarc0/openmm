@@ -255,12 +255,30 @@ impl SaveCharacter {
 }
 
 #[test]
+fn elemental_hireling_leaves_magic_alone() {
+    let p = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
+    let mut npc = super::npc::SavedNpc {
+        id: 1,
+        profession: 37,
+        hired: true,
+        location: 0,
+        topics: [0; 3],
+        news_slot: 0,
+    };
+    let damage =
+        |npc: &super::npc::SavedNpc, kind| p.resist_spell(std::slice::from_ref(npc), 0, 0, None, kind, 32, || 32);
+    assert_eq!(damage(&npc, "Fire"), 2);
+    assert_eq!(damage(&npc, "Magic"), 32);
+    npc.hired = false;
+    assert_eq!(damage(&npc, "Fire"), 32);
+}
+#[test]
 fn protections_affect_only_matching_damage_and_expire() {
     let mut party = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
     party.grant_protection(PartyBuff::Fire, 15, 3, 200);
-    assert_eq!(party.resist_spell(1, 199, None, "Fire", 32, || 32), 2);
-    assert_eq!(party.resist_spell(1, 199, None, "Cold", 32, || 32), 32);
-    assert_eq!(party.resist_spell(1, 200, None, "Fire", 32, || 32), 32);
+    assert_eq!(party.resist_spell(&[], 1, 199, None, "Fire", 32, || 32), 2);
+    assert_eq!(party.resist_spell(&[], 1, 199, None, "Cold", 32, || 32), 32);
+    assert_eq!(party.resist_spell(&[], 1, 200, None, "Fire", 32, || 32), 32);
 }
 
 impl SaveParty {
@@ -276,6 +294,7 @@ impl SaveParty {
     /// Party splash and Armageddon follow the same four resistance rolls as missiles.
     pub fn resist_spell(
         &self,
+        npcs: &[super::npc::SavedNpc],
         i: usize,
         now: u64,
         growth: Option<&crate::assets::progression::Growth>,
@@ -291,8 +310,14 @@ impl SaveParty {
             "magic" => 4,
             _ => return amount,
         };
-        let c = self.protected(i, now);
-        let resist = c.resistance_with_gear(slot) + growth.map_or(0, |g| g.effect(&c, 6));
+        let mut c = self.protected(i, now);
+        c.stat_bonuses[6] = c.stat_bonuses[6].saturating_add(self.hireling_luck(npcs) as i16);
+        let protection = if slot < 4 && self.has_profession(npcs, 37) {
+            20
+        } else {
+            0
+        };
+        let resist = protection + c.resistance_with_gear(slot) + growth.map_or(0, |g| g.effect(&c, 6));
         for _ in 0..4 {
             if next() % (30 + resist.max(0) as u64) < 30 {
                 break;
