@@ -17,7 +17,7 @@ use openmm_data::{
     assets::global_text::Label,
     save::inventory::{
         Stock,
-        equipment::{Failure, Location, Slot},
+        equipment::{Failure, InspectedItem, Location, Slot},
     },
 };
 
@@ -59,6 +59,35 @@ impl InventoryFeedback<'_, '_> {
             let center = eye.translation() + eye.forward() * BLAST_DISTANCE;
             projectile::flash(&mut self.commands, BLAST_OBJECT, center, 0.);
         }
+    }
+}
+
+/// MM6.exe 0x41c556–0x41c764. One portrait reaction and voice per inspection.
+pub(crate) fn appraisal_feedback(
+    before: InspectedItem,
+    after: InspectedItem,
+    member: usize,
+    assets: &GameAssets,
+    reactions: &mut MessageWriter<Reaction>,
+    ui: &mut UiState,
+    now: f64,
+) {
+    let (animation, message) = if after.broken() {
+        (11, Label::RepairFailed)
+    } else if before.broken() {
+        (10, Label::Repaired)
+    } else if !after.identified() {
+        (9, Label::IdentifyFailed)
+    } else {
+        let valuable = after.value(assets.assets()).is_some_and(|v| v >= 1000);
+        (if valuable { 8 } else { 7 }, Label::Identified)
+    };
+    reactions.write(Reaction {
+        member,
+        kind: Kind::Animation(animation),
+    });
+    if let Some(text) = assets.data().text.get(message) {
+        ui.footer.set_status(text, 2., now);
     }
 }
 
@@ -105,27 +134,28 @@ pub(crate) fn handle(
         let book = info.book_spell().is_some();
         let result = match destination {
             Destination::Examine => {
-                if party.capable(member) {
-                    let before = c.inspect_item(from);
+                if party.capable(member)
+                    && let Some(before) = c.inspect_item(from)
+                    && (!before.identified() || before.broken())
+                {
                     let save = &mut *save;
                     if let Some(after) = save.party.examine(member, from, db, &save.npcs) {
-                        let message = if !after.identified() {
-                            "Identify skill too low"
-                        } else if after.broken() {
-                            "Repair skill too low"
-                        } else if before.is_some_and(|b| b.broken()) {
-                            if matches!(from, Location::Worn(_)) {
-                                party.members[member].refresh_maxima(
-                                    data.growth.as_ref(),
-                                    &save.party.characters[member],
-                                    clock.total_minutes(),
-                                );
-                            }
-                            "Item repaired"
-                        } else {
-                            "Item identified"
-                        };
-                        ui.footer.set_status(message, 2., time.elapsed_secs_f64());
+                        if before.broken() && !after.broken() && matches!(from, Location::Worn(_)) {
+                            party.members[member].refresh_maxima(
+                                data.growth.as_ref(),
+                                &save.party.characters[member],
+                                clock.total_minutes(),
+                            );
+                        }
+                        appraisal_feedback(
+                            before,
+                            after,
+                            member,
+                            &assets,
+                            &mut reactions,
+                            &mut ui,
+                            time.elapsed_secs_f64(),
+                        );
                     }
                 }
                 continue;

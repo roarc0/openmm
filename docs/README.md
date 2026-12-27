@@ -123,7 +123,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Combat, monster AI and spellcasting](mm6/combat.md)
 - [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair)
 - [Event execution and compatibility defects](mm6/events.md)
-- [Party, character development and training](mm6/party.md)
+- [Party, chest inspection, character development and training](mm6/party.md)
 - [Skill effects and executable comparisons](mm6/skills.md)
 - [LODs, new game and save compatibility](mm6/persistence.md)
 - [House and profession coverage](mm6/services.md)
