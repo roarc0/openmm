@@ -55,9 +55,14 @@ class ProgressTests(unittest.TestCase):
         self.assertLessEqual(set(planned), {key for key, _, _ in cases})
         self.assertLessEqual({key for key, _, test in cases if test == "-"}, set(planned))
 
+    def test_claude_links_to_the_shared_guide(self):
+        link = progress.DOCS.parent / "CLAUDE.md"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(link.readlink().as_posix(), "AGENTS.md")
+
     def test_project_guide_indexes_each_feature_doc_once(self):
         root = progress.DOCS.parent
-        guide = (root / "CLAUDE.md").read_text(encoding="utf-8").split("## Documentation Index", 1)[1]
+        guide = (root / "AGENTS.md").read_text(encoding="utf-8").split("## Documentation Index", 1)[1]
         indexed = re.findall(r"^- `(docs/[^`]+)`", guide, re.M)
         actual = [path.relative_to(root).as_posix() for path in progress.DOCS.rglob("*.md")]
         self.assertCountEqual(indexed, actual)
