@@ -106,6 +106,10 @@ mesh tag, so actors can share animation materials. Classic clears the tint.
 
 Sun shadows use two cascades with a split at 1,600 world units and the
 existing 10,000-unit maximum distance.
+Actor and billboard shadows are off by default, and neither preset turns
+them on. Copies of neighbouring maps' decorations follow `billboard_shadows`.
+Projectiles and trails never cast or receive shadows. See
+`scenery_copies_keep_the_billboard_shadow_choice`.
 The console `profile` command leaves controls unchanged. Selecting a preset
 in Advanced also sets mouse look, always run, strafe and crosshair defaults.
 Both keep reflective water and SSAO independent. See the [world settings guide](playing.md#world-settings).

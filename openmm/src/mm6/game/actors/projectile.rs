@@ -688,10 +688,13 @@ fn render(
         for f in frames.iter() {
             if tick < f.ticks {
                 if previous.is_none_or(|m| m.0 != f.mesh) {
+                    // Effect sprites never cast or receive shadows.
                     commands.entity(entity).insert((
                         Mesh3d(f.mesh.clone()),
                         MeshMaterial3d(f.material.clone()),
                         Billboard,
+                        bevy::light::NotShadowCaster,
+                        bevy::light::NotShadowReceiver,
                     ));
                 }
                 break;
