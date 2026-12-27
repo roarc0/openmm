@@ -5,9 +5,11 @@ mod battle;
 mod council;
 mod endgame;
 mod handoffs;
+mod healing;
 mod hive;
 mod oracle;
 mod promotions;
+mod training;
 
 use super::{ActiveSave, load::restore_session, write::write_checkpoint};
 use crate::{

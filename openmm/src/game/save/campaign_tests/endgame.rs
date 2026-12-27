@@ -243,6 +243,9 @@ fn finish_campaign(mut app: App) {
     restore_oracle(&mut app);
     ancient_weapons(&mut app);
     obtain_ritual(&mut app);
+    super::training::train(&mut app);
+    invest(&mut app);
+    super::healing::prepare(&mut app);
     let mut app = hive::battle(app);
     map_event(&mut app, 60);
     assert_eq!(
