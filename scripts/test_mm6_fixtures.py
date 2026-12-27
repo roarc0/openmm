@@ -75,3 +75,19 @@ class Fixtures(unittest.TestCase):
                 route_diff.main()
             export.assert_not_called()
             self.assertFalse(out.exists())
+
+    def test_gameplay_report_cannot_write_into_installation(self):
+        report = self.data / "report.json"
+        with patch("sys.argv", ["gameplay.py", "combat", "--report", str(report)]), \
+                patch("gameplay.test_binary", side_effect=AssertionError("built before checking output")), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            gameplay.main()
+        self.assertFalse(report.exists())
+
+    def test_games_lod_spelling_must_be_discoverable_by_rust(self):
+        path = self.data / "Games.lod"
+        path.rename(self.data / "GaMeS.lod")
+        if path.exists():
+            self.skipTest("case-insensitive filesystem")
+        with self.assertRaisesRegex(ValueError, "games.lod"):
+            gameplay.installation()

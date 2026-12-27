@@ -14,7 +14,10 @@ def installation(*, campaign=False):
     data = root / "data"
     files = {p.name.lower(): p for p in data.iterdir()} if data.is_dir() else {}
     required = [root / "MM6.exe", data / "new.lod"]
-    for name in ("games.lod", "icons.lod", "sprites.lod", "bitmaps.lod"):
+    # Match has_mm6_lods in openmm-data/src/lib.rs before the general archive scan.
+    names = ("games.lod", "Games.lod", "GAMES.LOD")
+    required.append(next((data / name for name in names if (data / name).is_file()), data / names[0]))
+    for name in ("icons.lod", "sprites.lod", "bitmaps.lod"):
         required.append(files.get(name, data / name))
     missing = [str(p) for p in required if not p.is_file() or not p.stat().st_size]
     if campaign:
@@ -27,6 +30,11 @@ def installation(*, campaign=False):
     if missing:
         raise ValueError("Missing or empty MM6 fixtures: " + ", ".join(missing))
     return root
+
+
+def check_output(path, root):
+    if path.resolve().is_relative_to(root):
+        raise ValueError("Choose an output path outside the MM6 installation")
 
 
 def route_environment():

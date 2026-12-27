@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from mm6_fixtures import ROOT, installation, route_environment
+from mm6_fixtures import ROOT, check_output, installation, route_environment
 
 # Use unique test names so moving a test between Rust modules is harmless.
 ROUTES = {
@@ -128,6 +128,8 @@ def main():
     args = parser.parse_args()
     try:
         root = installation(campaign=args.route in ("campaign", "all"))
+        if args.report:
+            check_output(args.report, root)
     except (ValueError, OSError) as error:
         parser.error(str(error))
     env = route_environment()

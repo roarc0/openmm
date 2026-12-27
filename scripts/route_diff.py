@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 
 from gameplay import test_binary
-from mm6_fixtures import ROOT, installation, route_environment
+from mm6_fixtures import ROOT, check_output, installation, route_environment
 from route_report import write_page
 from route_state import read_save, compare as state_diff
 
@@ -127,10 +127,9 @@ def main():
     if args.command in ("export", "live"):
         try:
             game = installation()
+            check_output(args.out, game)
         except (ValueError, OSError) as error:
             parser.error(str(error))
-        if args.out.resolve().is_relative_to(game):
-            parser.error("Choose an output directory outside the MM6 installation")
         os.environ["OPENMM_PATH_MM6"] = str(game)
     if args.command == "export":
         export(args.out, route)
