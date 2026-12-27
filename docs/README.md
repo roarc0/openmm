@@ -99,7 +99,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md)
 - [Classic frames, controls, audio and performance](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)
-- [Services, travel, timers and optional content](mm6/world-runs.md)
+- [Services, hireling portraits, travel, timers and optional content](mm6/world-runs.md)
 
 ### VI content inventories
 

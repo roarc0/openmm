@@ -15,6 +15,7 @@ use crate::mm6::{
         state::{GameTime, WorldState},
         ui::set_ui_mode,
     },
+    screens::runtime::ScreenLayers,
 };
 use bevy::{
     prelude::*,
@@ -239,8 +240,42 @@ pub(crate) fn handle(
     }
 }
 
+// Character tabs and books can cover the playing HUD without changing UiMode.
+fn occupied_portrait_visibility(layers: &ScreenLayers) -> Visibility {
+    if layers.input_screen("playing").is_some() {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    }
+}
+
+#[test]
+fn hired_portraits_hide_under_modals_and_return_to_play() {
+    let mut layers = ScreenLayers::default();
+    let push = |layers: &mut ScreenLayers, id: &str| {
+        layers.order.push(id.into());
+        layers
+            .screens
+            .insert(id.into(), crate::mm6::screens::load_screen(id).unwrap());
+    };
+    push(&mut layers, "playing");
+    assert_eq!(occupied_portrait_visibility(&layers), Visibility::Inherited);
+    for overlay in [&["chdetails", "chdetails_inventory"][..], &["spellbook"]] {
+        for &id in overlay {
+            push(&mut layers, id);
+            assert_eq!(occupied_portrait_visibility(&layers), Visibility::Hidden, "{id}");
+        }
+        for &id in overlay.iter().rev() {
+            layers.order.pop();
+            layers.screens.remove(id);
+        }
+        assert_eq!(occupied_portrait_visibility(&layers), Visibility::Inherited);
+    }
+}
+
 /// 0x48679a uses two linear framebuffer offsets at 0x4c28d0.
 pub(super) fn portraits(
+    layers: Res<ScreenLayers>,
     save: Res<ActiveSave>,
     assets: Res<GameAssets>,
     mut images: ResMut<Assets<Image>>,
@@ -268,7 +303,7 @@ pub(super) fn portraits(
             {
                 node.image = image.clone();
             }
-            visibility.set_if_neq(Visibility::Inherited);
+            visibility.set_if_neq(occupied_portrait_visibility(&layers));
         } else {
             visibility.set_if_neq(Visibility::Hidden);
         }

@@ -25,10 +25,17 @@ impl Plugin for NpcDialoguePlugin {
             .add_message::<hire::Command>()
             .add_systems(
                 Update,
-                (hire::reset_daily, hire::handle, hire::portraits)
+                (hire::reset_daily, hire::handle)
                     .chain()
                     .run_if(in_state(crate::mm6::GameState::Game)),
             );
+        // Screen actions open and close modals during Update.
+        app.add_systems(
+            PostUpdate,
+            hire::portraits
+                .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
+                .run_if(in_state(crate::mm6::GameState::Game)),
+        );
         app.add_systems(
             Update,
             swap_npc_portrait

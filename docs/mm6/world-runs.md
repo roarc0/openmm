@@ -10,6 +10,8 @@ Train two eligible members during one visit. Repeat with a visit between purchas
 
 **N7.** Build a row for each eligible [profession](services.md). Start with a Guide on a long route, a Healer with one injured member and a Merchant quoting one item. Record fee, displayed promise, measured benefit, share on found gold, repeated use, midnight reset, reload and dismissal. Compare no hire, one hire and two overlapping bonuses. Keep scripted followers separate from hired professions.
 
+In Classic and Modern, open the inventory and spellbook with both hire slots filled. Check that neither portrait covers the window and both return on closing it. Dismiss one hire and repeat to check that the empty slot stays hidden.
+
 ## Travel
 
 **G6.** [The six portal records](travel.md#town-portal) describe destinations. Test each before and after a visit. For lower mastery record last visited town and cast success separately. At Master compare keyboard selection with a click near each button edge. Cancel, try indoors, then complete a trip. Compare destination, supported feet, facing, SP, recovery and whether one or two transfers occurred.
