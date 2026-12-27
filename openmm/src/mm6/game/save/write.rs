@@ -33,6 +33,12 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     world.game_vars.map_vars[17] = 2;
     world
         .game_vars
+        .indoor_exploration
+        .entry("d01.blv".into())
+        .or_default()
+        .reveal(29);
+    world
+        .game_vars
         .exploration
         .entry("oute3".into())
         .or_default()
@@ -83,6 +89,10 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     let npc = restored.npcs.iter().find(|npc| npc.id == 1).unwrap();
     assert_eq!((npc.location, npc.topics[1]), (111, 123));
     super::load::populate_state_from_save(&restored, &mut world, &mut party, &mut time);
+    assert!(world.game_vars.indoor_exploration["d01.blv"].seen(29));
+    if let Some(delta) = SaveFile::open(&file).unwrap().get_file_ci("d01.dlv") {
+        assert_ne!(delta[8 + 29 / 8] & (0x80 >> (29 % 8)), 0);
+    }
     assert_eq!(party.active, 2);
     assert_eq!(world.game_vars.map_vars[17], 2);
     assert_eq!(
@@ -235,6 +245,9 @@ fn publish(
     // The data writer creates the staging file exclusively. Only clean up a file we own.
     let mut maps = std::collections::BTreeMap::<&str, openmm_data::save::actors::MapUpdates>::new();
     if !session.fresh_maps {
+        for (map, mask) in &session.variables.indoor_exploration {
+            maps.entry(map).or_default().outlines = Some(mask);
+        }
         for (map, actors) in session.actors.native_updates() {
             maps.entry(map).or_default().actors = actors;
         }

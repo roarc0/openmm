@@ -186,7 +186,17 @@ impl ActiveSave {
             .unwrap_or_default();
         if !session.fresh_maps {
             for file in save_file.list_files() {
-                if let Some(stem) = file.to_ascii_lowercase().strip_suffix(".ddm")
+                let lower = file.to_ascii_lowercase();
+                if let Some(stem) = lower.strip_suffix(".dlv") {
+                    let key = format!("{stem}.blv");
+                    if !session.variables.indoor_exploration.contains_key(&key)
+                        && let Some(bytes) = save_file.chunk(&file)
+                        && let Some(mask) = openmm_data::save::exploration::IndoorExploration::from_delta(&bytes)
+                    {
+                        session.variables.indoor_exploration.insert(key, mask);
+                    }
+                }
+                if let Some(stem) = lower.strip_suffix(".ddm")
                     && !session.variables.exploration.contains_key(stem)
                     && let Some(bytes) = save_file.get_file_ci(&file)
                     && let Some(mask) = openmm_data::save::exploration::Exploration::from_delta(&bytes)
