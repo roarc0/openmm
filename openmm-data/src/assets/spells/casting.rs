@@ -59,10 +59,45 @@ fn healing_and_cure_scale_with_rank() {
         effect(72, 4, 1),
         Some(Effect::Cure {
             mask: 0x540,
-            minutes: 240,
+            minutes: 720,
             all: false
         })
     );
+}
+
+#[test]
+fn illness_cures_scale_per_skill_and_check_each_severity_separately() {
+    use crate::monsters::bonus::Effect::{Disease1, Disease2, Disease3, Poison1, Poison2, Poison3};
+    use crate::utils::time::TICKS_PER_MINUTE;
+    for (id, tiers, other) in [
+        (72, [Poison1, Poison2, Poison3], Disease3),
+        (74, [Disease1, Disease2, Disease3], Poison3),
+    ] {
+        for (rank, per_point) in [3, 180, 4320].into_iter().enumerate() {
+            let Some(Effect::Cure {
+                mask,
+                minutes,
+                all: false,
+            }) = effect(id, 4, rank)
+            else {
+                panic!()
+            };
+            assert_eq!(minutes, 4 * per_point);
+            let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+            let mut conditions = 0;
+            let onset = 100 * TICKS_PER_MINUTE + 123;
+            for (i, tier) in tiers.into_iter().enumerate() {
+                assert!(c.apply_monster_bonus_at_tick(tier, &mut conditions, onset + i as u64));
+            }
+            assert!(c.apply_monster_bonus_at_tick(other, &mut conditions, onset + 2));
+            assert!(!c.apply_monster_bonus_at_tick(tiers[0], &mut conditions, onset + 100));
+            let mut loaded = SaveCharacter::parse(&c.to_bytes());
+            loaded.cure_at_tick(&mut conditions, mask, onset + 1 + minutes * TICKS_PER_MINUTE, minutes);
+            let expected = (1 << tiers[0] as u8) | (1 << tiers[1] as u8) | (1 << other as u8);
+            assert_eq!(conditions, expected);
+            assert_eq!(loaded.condition_mask(), expected);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -356,9 +391,14 @@ fn casting_bonuses_and_free_minutes_keep_mastery_and_base_costs() {
 // Spells.txt mastery descriptions. Unknown effects remain inspectable and cost nothing to attempt.
 fn effect(id: usize, level: i16, rank: usize) -> Option<Effect> {
     use Effect::*;
+    // 0x42800D and 0x428288 use 180, 10800 or 259200 seconds per skill point.
+    let cure_minutes = match id {
+        72 | 74 => [3, 180, 4320],
+        _ => [3, 60, 1440],
+    };
     let cure = |mask| Cure {
         mask,
-        minutes: [3, 60, 1440][rank] * level as u64,
+        minutes: cure_minutes[rank] * level as u64,
         all: id == 23,
     };
     let buff = |kind, minutes| Buff {

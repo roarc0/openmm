@@ -501,13 +501,14 @@ fn cure_only_removes_recent_matching_conditions() {
     }
     let mut c = SaveCharacter::parse(&raw);
     let mut conditions = c.condition_mask();
-    c.cure(&mut conditions, 3, 15, 3);
+    c.cure_at_tick(&mut conditions, 3, 15 * 256, 3);
     assert_eq!(conditions, 5);
     assert_eq!(SaveCharacter::parse(&c.to_bytes()).condition_mask(), 5);
 }
 
 impl SaveCharacter {
-    pub fn cure(&mut self, conditions: &mut u32, mask: u32, now_minutes: u64, limit_minutes: u64) {
+    /// 0x484840 requires onset strictly after the cutoff, even within a minute.
+    pub fn cure_at_tick(&mut self, conditions: &mut u32, mask: u32, now_ticks: u64, limit_minutes: u64) {
         use crate::utils::time::TICKS_PER_MINUTE;
         for i in 0..CONDITION_COUNT {
             let bit = 1 << i;
@@ -516,10 +517,7 @@ impl SaveCharacter {
             }
             let start = self.condition_timer(i).max(0) as u64;
             // EVT-only transient conditions need not have party.bin timestamps.
-            if start != 0
-                && now_minutes.saturating_mul(TICKS_PER_MINUTE).saturating_sub(start)
-                    >= limit_minutes.saturating_mul(TICKS_PER_MINUTE)
-            {
+            if start != 0 && now_ticks.saturating_sub(start) >= limit_minutes.saturating_mul(TICKS_PER_MINUTE) {
                 continue;
             }
             *conditions &= !bit;
@@ -541,12 +539,16 @@ impl SaveCharacter {
     /// Preserve existing onset times. EVT may have changed a condition bit
     /// without writing its corresponding party.bin timer.
     pub fn sync_conditions(&mut self, mask: u32, now_minutes: u64) {
+        self.sync_conditions_at_tick(mask, now_minutes.saturating_mul(crate::utils::time::TICKS_PER_MINUTE));
+    }
+
+    pub(super) fn sync_conditions_at_tick(&mut self, mask: u32, ticks: u64) {
         for i in 0..CONDITION_COUNT {
             let present = mask & (1 << i) != 0;
             if present != (self.condition_timer(i) != 0) {
                 let at = CONDITIONS_OFFSET + 8 * i;
                 let start = if present {
-                    (now_minutes as i64).saturating_mul(256).max(1)
+                    ticks.clamp(1, i64::MAX as u64) as i64
                 } else {
                     0
                 };

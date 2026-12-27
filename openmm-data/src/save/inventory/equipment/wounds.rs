@@ -79,11 +79,11 @@ impl SaveCharacter {
 
 impl SaveCharacter {
     /// Apply a failed monster bonus save, retaining the original onset on repeat hits.
-    pub fn apply_monster_bonus(
+    pub fn apply_monster_bonus_at_tick(
         &mut self,
         effect: crate::monsters::bonus::Effect,
         conditions: &mut u32,
-        now: u64,
+        ticks: u64,
     ) -> bool {
         use crate::monsters::bonus::Effect::*;
         let protection = match effect {
@@ -128,7 +128,7 @@ impl SaveCharacter {
                 if matches!(effect, Dead | Eradicated) {
                     self.sp = 0;
                 }
-                self.sync_conditions(*conditions, now);
+                self.sync_conditions_at_tick(*conditions, ticks);
             }
         }
         true
@@ -142,13 +142,13 @@ fn melee_status_respects_worn_protection_and_survives_reload() {
     let mut mask = 0;
     c.raw[Slot::Armor.offset()] = 1;
     c.raw[ITEMS + 12] = 21;
-    assert!(!c.apply_monster_bonus(Poison2, &mut mask, 10));
+    assert!(!c.apply_monster_bonus_at_tick(Poison2, &mut mask, 10));
     c.raw[ITEMS + FLAGS] = 2;
-    assert!(c.apply_monster_bonus(Poison2, &mut mask, 10));
-    assert!(!c.apply_monster_bonus(Poison2, &mut mask, 20));
+    assert!(c.apply_monster_bonus_at_tick(Poison2, &mut mask, 10));
+    assert!(!c.apply_monster_bonus_at_tick(Poison2, &mut mask, 20));
     c.hp = 50;
     c.sp = 30;
-    assert!(c.apply_monster_bonus(Dead, &mut mask, 25));
+    assert!(c.apply_monster_bonus_at_tick(Dead, &mut mask, 25));
     let loaded = SaveCharacter::parse(&c.to_bytes());
     assert_eq!(
         (loaded.hp, loaded.sp, loaded.condition_mask()),

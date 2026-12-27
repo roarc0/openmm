@@ -128,7 +128,7 @@ mod tests {
         let c = &mut p.characters[0];
         c.base_stats = [10; 7];
         for id in [166, 167, 168, 178, 181] {
-            assert!(c.drink(id, &mut 0, 10, 10, 0));
+            assert!(c.drink_at_tick(id, &mut 0, 10, 10, 0));
         }
         assert_eq!(c.level_bonus(), 20);
         p.end_rest_buffs();
@@ -141,15 +141,28 @@ mod tests {
         assert_eq!(c.raw[0x36], 1);
     }
     #[test]
+    fn illness_from_a_bottle_keeps_the_first_tick_until_cured() {
+        let mut c = pair(160, 169);
+        let mut mask = 0;
+        let start = 12345;
+        assert!(c.drink_at_tick(160, &mut mask, 20, 10, start));
+        assert!(c.drink_at_tick(160, &mut mask, 20, 10, start + 80));
+        c.cure_at_tick(&mut mask, 1 << 6, start + 3 * 256, 3);
+        assert_eq!(mask, 1 << 6);
+        c.cure_at_tick(&mut mask, 1 << 6, start + 3 * 256 - 1, 3);
+        assert_eq!(mask, 0);
+    }
+
+    #[test]
     fn inspect_black_potion_persists_and_cannot_stack() {
         let mut c = pair(181, 181);
         c.base_stats = [12; 7];
         let mut mask = 0;
-        assert!(c.drink(181, &mut mask, 100, 100, 10));
+        assert!(c.drink_at_tick(181, &mut mask, 100, 100, 10));
         let mut c = SaveCharacter::parse(&c.to_bytes());
-        assert!(!c.drink(181, &mut mask, 100, 100, 10));
+        assert!(!c.drink_at_tick(181, &mut mask, 100, 100, 10));
         assert_eq!(c.base_stats, [27, 7, 12, 12, 12, 12, 12]);
-        assert!(c.drink(175, &mut mask, 100, 100, 10));
+        assert!(c.drink_at_tick(175, &mut mask, 100, 100, 10 * 256));
         assert_eq!(c.personal_minutes(Personal::Haste, 20), Some(350));
         assert_eq!(c.personal_minutes(Personal::Haste, 370), None);
     }
@@ -349,7 +362,7 @@ impl SaveParty {
 
 impl SaveCharacter {
     /// MM6 0x459040. The caller owns the source record, which may be on another member.
-    pub fn drink(&mut self, id: u16, mask: &mut u32, max_hp: i16, max_sp: i16, now: u64) -> bool {
+    pub fn drink_at_tick(&mut self, id: u16, mask: &mut u32, max_hp: i16, max_sp: i16, ticks: u64) -> bool {
         if !Self::can_receive_healing(*mask) {
             return false;
         }
@@ -370,7 +383,7 @@ impl SaveCharacter {
             174..=177 => {
                 let kind =
                     [Personal::Heroism, Personal::Haste, Personal::StoneSkin, Personal::Bless][usize::from(id - 174)];
-                self.grant_personal(kind, 5, 3, now + 360);
+                self.grant_personal(kind, 5, 3, ticks / crate::utils::time::TICKS_PER_MINUTE + 360);
             }
             178..=180 => {
                 match id {
@@ -410,7 +423,7 @@ impl SaveCharacter {
         if self.hp > 0 {
             self.wake_from_unconsciousness(mask);
         }
-        self.sync_conditions(*mask, now);
+        self.sync_conditions_at_tick(*mask, ticks);
         true
     }
 }
