@@ -186,7 +186,6 @@
             ],
             on_hover: [],
             bindings: {},
-            click_sound: "clickin",
         )),
         Text((
             id: "member0.name",
@@ -789,7 +788,6 @@
             ],
             on_hover: [],
             bindings: {},
-            click_sound: "clickin",
         )),
         Image((
             id: "member2.portrait",
@@ -806,7 +804,6 @@
             ],
             on_hover: [],
             bindings: {},
-            click_sound: "clickin",
         )),
         Image((
             id: "member3.portrait",
@@ -823,7 +820,6 @@
             ],
             on_hover: [],
             bindings: {},
-            click_sound: "clickin",
         )),
         Text((
             id: "member1.class",
@@ -960,7 +956,6 @@
             ],
             on_hover: [],
             bindings: {},
-            click_sound: "clickin",
         )),
         Image((
             id: "icons/MAKEMINU",
@@ -977,7 +972,6 @@
             ],
             on_hover: [],
             bindings: {},
-            click_sound: "clickin",
         )),
         Text((
             id: "might_1",

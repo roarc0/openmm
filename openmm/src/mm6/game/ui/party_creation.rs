@@ -28,9 +28,11 @@ pub struct PartyCreationState {
     editing: Option<String>,
     message: String,
     /// Currently highlighted attribute for the active member.
-    pub selected_attribute: [Attribute; 4],
+    pub selected_attribute: Attribute,
+    named: [bool; 4],
+    message_until: f64,
     /// Remaining bonus points shared across all members.
-    pub bonus_points: u8,
+    pub bonus_points: i16,
     /// Chosen optional skills per member (index into class_available_skills, or None).
     pub chosen_skills: [[Option<usize>; 2]; 4],
 }
@@ -41,8 +43,10 @@ impl Default for PartyCreationState {
             active_member: 0,
             editing: None,
             message: String::new(),
-            selected_attribute: [Attribute::default(); 4],
-            bonus_points: CREATION_POINTS,
+            selected_attribute: Attribute::default(),
+            named: [false; 4],
+            message_until: 0.,
+            bonus_points: CREATION_POINTS.into(),
             chosen_skills: [[None; 2]; 4],
         }
     }
@@ -203,7 +207,7 @@ impl PropertySource for PartyMemberSource {
 /// Property source for global creation state (bonus points, etc.).
 struct CreationSource {
     message: String,
-    bonus_points: u8,
+    bonus_points: i16,
 }
 
 impl PropertySource for CreationSource {
@@ -249,7 +253,7 @@ pub fn update_party_creation_registry(
             index: i,
             class_base_attrs: creation::class_base_attrs(member.class),
             member,
-            selected_attribute: creation_state.selected_attribute[i],
+            selected_attribute: creation_state.selected_attribute,
             chosen_skills: creation_state.chosen_skills[i],
         }));
     }
@@ -265,7 +269,7 @@ pub fn update_party_creation_registry(
         index: ACTIVE_SOURCE_INDEX,
         class_base_attrs: creation::class_base_attrs(active_member.class),
         member: active_member.clone(),
-        selected_attribute: creation_state.selected_attribute[active],
+        selected_attribute: creation_state.selected_attribute,
         chosen_skills: creation_state.chosen_skills[active],
     }));
     // Register global creation state.
@@ -281,7 +285,7 @@ pub fn sync_creation_arrows(creation_state: Res<PartyCreationState>, mut query: 
         return;
     }
     let active = creation_state.active_member;
-    let y = match creation_state.selected_attribute[active] {
+    let y = match creation_state.selected_attribute {
         Attribute::Might => 161.0,
         Attribute::Intellect => 177.0,
         Attribute::Personality => 193.0,
@@ -307,8 +311,13 @@ pub fn sync_creation_arrows(creation_state: Res<PartyCreationState>, mut query: 
 
 // ── Party mutation helpers (called from interaction.rs action handlers) ──────
 
-/// Cycle portrait for a party member. Updates name to match new gender.
-pub fn cycle_member_portrait(party: &mut Party, member_idx: usize, delta: i32) {
+/// Keep explicitly typed names when changing faces.
+fn cycle_member_portrait(
+    party: &mut Party,
+    member_idx: usize,
+    delta: i32,
+    names: Option<&openmm_data::assets::NpcNamePools>,
+) {
     let all = PortraitId::ALL;
     let current = all
         .iter()
@@ -316,11 +325,21 @@ pub fn cycle_member_portrait(party: &mut Party, member_idx: usize, delta: i32) {
         .unwrap_or(0);
     let next = (current as i32 + delta).rem_euclid(all.len() as i32) as usize;
     party.members[member_idx].portrait = all[next];
-    party.members[member_idx].name = creation::random_name(all[next].is_male()).to_string();
+    if let Some(names) = names {
+        let pool = if all[next].is_male() {
+            &names.male
+        } else {
+            &names.female
+        };
+        if !pool.is_empty()
+            && let Some(name) = pool.get(creation::SplitMix64::seeded().index(pool.len()))
+        {
+            party.members[member_idx].name.clone_from(name);
+        }
+    }
 }
 
 /// Set the class for a party member (resets base attrs to class defaults).
-/// Returns the bonus points that should be refunded (caller updates PartyCreationState).
 pub fn set_member_class(party: &mut Party, member_idx: usize, class: Class) {
     party.members[member_idx].class = class;
     party.members[member_idx].base_attrs = creation::class_base_attrs(class);
@@ -370,6 +389,29 @@ pub(crate) enum CreationAction {
 }
 
 impl CreationAction {
+    /// Reference coordinates for the creation controls. The stat buttons
+    /// share boundaries, so give each displayed line one unambiguous target.
+    pub(crate) fn hit_box(self) -> Option<[usize; 4]> {
+        Some(match self {
+            Self::Member(i) => [5 + 158 * i, 21, 153, 365],
+            Self::Name(i) => [8 + 158 * i, 120, 145, 25],
+            Self::Portrait(i, delta) => [86 + 158 * i + if delta == 1 { 32 } else { 0 }, 31, 32, 16],
+            Self::Attribute(stat, Some(i)) => {
+                let row = ATTRIBUTES.iter().position(|a| *a == stat)?;
+                [23 + 158 * i, 162 + 16 * row, 120, if row == 6 { 20 } else { 16 }]
+            }
+            Self::Remove(i, slot) => [8 + 158 * i, 340 + 16 * slot, 150, 16],
+            Self::Adjust(1) => [580, 392, 22, 35],
+            Self::Adjust(-1) => [482, 392, 20, 35],
+            Self::Class(class) => {
+                let k = class.id() as usize / 3;
+                [60 + 80 * (k / 3), 417 + 16 * (k % 3), 70, 16]
+            }
+            Self::Skill(i) => [230 + 80 * (i % 3), 417 + 16 * (i / 3), 80, 16],
+            _ => return None,
+        })
+    }
+
     pub(crate) fn parse(s: &str) -> Option<Self> {
         use crate::mm6::screens::scripting::{parse_string_arg as arg, parse_string_int_args as pair};
         match s {
@@ -412,11 +454,22 @@ impl CreationAction {
     }
 }
 
+pub(crate) const ATTRIBUTES: [Attribute; 7] = [
+    Attribute::Might,
+    Attribute::Intellect,
+    Attribute::Personality,
+    Attribute::Endurance,
+    Attribute::Accuracy,
+    Attribute::Speed,
+    Attribute::Luck,
+];
+
 impl PartyCreationState {
     fn finish_name(&mut self, party: &mut Party) {
         if let Some(name) = self.editing.take()
             && !name.trim().is_empty()
         {
+            self.named[self.active_member] = true;
             party.members[self.active_member].name = name.trim().to_owned();
         }
     }
@@ -428,31 +481,40 @@ impl PartyCreationState {
     fn change_class(&mut self, party: &mut Party, class: Class) {
         let index = self.active_member;
         let member = &party.members[index];
-        if member.class == class {
-            return;
-        }
         let base = creation::class_base_attrs(member.class);
         let spent: i16 = member.base_attrs.iter().zip(base).map(|(a, b)| a - b).sum();
-        let Ok(refund) = u8::try_from(i16::from(self.bonus_points) + spent) else {
-            return;
-        };
-        self.bonus_points = refund;
+        // A reset can put the pool in debt if another member used refunded points.
+        self.bonus_points += spent;
         self.chosen_skills[index] = [None; 2];
         set_member_class(party, index, class);
     }
 
-    fn adjust(&mut self, party: &mut Party, delta: i16) {
+    fn adjust(&mut self, party: &mut Party, delta: i16) -> bool {
         let index = self.active_member;
-        let attr = self.selected_attribute[index].attr_index();
+        let attr = self.selected_attribute.attr_index();
         let member = &mut party.members[index];
         let base = creation::class_base_attrs(member.class)[attr];
         let next = member.base_attrs[attr] + delta;
-        if (base - STAT_MIN_DEFICIT..=STAT_MAX).contains(&next)
-            && let Ok(left) = u8::try_from(i16::from(self.bonus_points) - delta)
-        {
-            self.bonus_points = left;
+        if (base - STAT_MIN_DEFICIT..=STAT_MAX).contains(&next) && (delta < 0 || self.bonus_points >= delta) {
+            self.bonus_points -= delta;
             member.base_attrs[attr] = next;
+            return true;
         }
+        false
+    }
+
+    fn navigate(&mut self, key: KeyCode) {
+        let row = ATTRIBUTES.iter().position(|a| *a == self.selected_attribute).unwrap();
+        let pos = self.active_member * 7 + row;
+        let next = match key {
+            KeyCode::ArrowLeft if self.active_member > 0 => pos - 7,
+            KeyCode::ArrowRight if self.active_member < 3 => pos + 7,
+            KeyCode::ArrowUp => (pos + 27) % 28,
+            KeyCode::ArrowDown => (pos + 1) % 28,
+            _ => return,
+        };
+        self.active_member = next / 7;
+        self.selected_attribute = ATTRIBUTES[next % 7];
     }
 
     fn apply_to(&self, party: &Party, data: &mut openmm_data::save::party::SaveParty) -> Result<(), &'static str> {
@@ -490,7 +552,44 @@ impl PartyCreationState {
     }
 }
 
+fn point_key(
+    keys: &ButtonInput<KeyCode>,
+    now: f64,
+    held: Option<(KeyCode, f64)>,
+    repeat: &mut Option<(KeyCode, f64)>,
+) -> Option<CreationAction> {
+    let fresh = [
+        KeyCode::Equal,
+        KeyCode::NumpadAdd,
+        KeyCode::Minus,
+        KeyCode::NumpadSubtract,
+    ]
+    .into_iter()
+    .find(|&key| keys.just_pressed(key));
+    let key = if let Some(key) = fresh {
+        *repeat = Some((key, now + 0.35));
+        key
+    } else {
+        let (key, due) = held.filter(|(key, _)| keys.pressed(*key))?;
+        if now < due {
+            *repeat = held;
+            return None;
+        }
+        *repeat = Some((key, now + 0.075));
+        key
+    };
+    Some(CreationAction::Adjust(
+        if matches!(key, KeyCode::Equal | KeyCode::NumpadAdd) {
+            1
+        } else {
+            -1
+        },
+    ))
+}
+
 pub(crate) fn handle_creation_actions(
+    time: Res<Time>,
+    mut repeat: Local<Option<(KeyCode, f64)>>,
     pads: Query<&Gamepad>,
     console: Option<Res<crate::mm6::screens::debug::console::ConsoleState>>,
     mut commands: Commands,
@@ -504,6 +603,7 @@ pub(crate) fn handle_creation_actions(
     keys: Res<ButtonInput<KeyCode>>,
     mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
 ) {
+    let mut held = repeat.take();
     if layers.input_screen("makeme").is_none() {
         events.clear();
         keyboard.clear();
@@ -512,13 +612,16 @@ pub(crate) fn handle_creation_actions(
         }
         return;
     }
+    if console.is_some_and(|c| c.open) {
+        keyboard.clear();
+        events.clear();
+        return;
+    }
     if cs.editing.is_some() {
-        if !console.is_some_and(|c| c.open) {
-            if pads.iter().any(|pad| pad.just_pressed(GamepadButton::East)) {
-                cs.editing = None;
-            } else if pads.iter().any(|pad| pad.just_pressed(GamepadButton::South)) {
-                cs.finish_name(party.as_mut());
-            }
+        if pads.iter().any(|pad| pad.just_pressed(GamepadButton::East)) {
+            cs.editing = None;
+        } else if pads.iter().any(|pad| pad.just_pressed(GamepadButton::South)) {
+            cs.finish_name(party.as_mut());
         }
         for key in keyboard.read().filter(|k| k.state.is_pressed()) {
             let Some(name) = cs.editing.as_mut() else { break };
@@ -546,43 +649,48 @@ pub(crate) fn handle_creation_actions(
         return;
     }
     keyboard.clear();
-    // Handle keyboard navigation
-    if keys.just_pressed(KeyCode::ArrowLeft) {
-        cs.active_member = (cs.active_member + 3) % 4;
-    }
-    if keys.just_pressed(KeyCode::ArrowRight) {
-        cs.active_member = (cs.active_member + 1) % 4;
-    }
-    if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::ArrowDown) {
-        let delta = if keys.just_pressed(KeyCode::ArrowUp) { -1 } else { 1 };
-        let order = [
-            Attribute::Might,
-            Attribute::Intellect,
-            Attribute::Personality,
-            Attribute::Endurance,
-            Attribute::Accuracy,
-            Attribute::Speed,
-            Attribute::Luck,
-        ];
-        let active = cs.active_member;
-        let p = order
-            .iter()
-            .position(|&s| s == cs.selected_attribute[active])
-            .unwrap_or(0);
-        let next_pos = (p as isize + delta).rem_euclid(order.len() as isize) as usize;
-        cs.selected_attribute[active] = order[next_pos];
-    }
-
-    if keys.just_pressed(KeyCode::NumpadAdd) || keys.just_pressed(KeyCode::Equal) {
-        cs.adjust(&mut party, 1);
-    }
-    if keys.just_pressed(KeyCode::NumpadSubtract) || keys.just_pressed(KeyCode::Minus) {
-        cs.adjust(&mut party, -1);
-    }
-
-    for &action in events.read() {
-        use CreationAction::*;
+    let now = time.elapsed_secs_f64();
+    if !cs.message.is_empty() && now >= cs.message_until {
         cs.message.clear();
+    }
+    for key in [
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowRight,
+        KeyCode::ArrowUp,
+        KeyCode::ArrowDown,
+    ] {
+        if keys.just_pressed(key) {
+            cs.navigate(key);
+            held = None;
+        }
+    }
+    // A held key must never spill into a new character, class or name field.
+    let adjust = if events.is_empty() {
+        point_key(&keys, now, held, &mut repeat)
+    } else {
+        None
+    };
+    for action in events.read().copied().chain(adjust) {
+        use CreationAction::*;
+        if let Adjust(delta) = action
+            && !cs.adjust(&mut party, delta)
+        {
+            *repeat = None;
+            continue;
+        }
+        let cue = match action {
+            Adjust(1) => Some(23),
+            Adjust(-1) => Some(20),
+            Skill(_) | Remove(..) => Some(24),
+            Class(_) => Some(66),
+            Member(i) | Attribute(_, Some(i)) if i != cs.active_member => Some(66),
+            _ => None,
+        };
+        if let Some(sound_id) = cue
+            && let Some(w) = &mut sound_writer
+        {
+            w.write(crate::mm6::game::sound::effects::PlayUiSoundEvent { sound_id });
+        }
         match action {
             Begin => {
                 *cs = PartyCreationState::default();
@@ -594,7 +702,12 @@ pub(crate) fn handle_creation_actions(
             }
             Portrait(i, delta) => {
                 cs.active_member = i;
-                cycle_member_portrait(&mut party, i, delta);
+                let names = if cs.named[i] {
+                    None
+                } else {
+                    assets.data().name_pool.as_ref()
+                };
+                cycle_member_portrait(&mut party, i, delta, names);
                 play_portrait_sound(&party, i, &sound_manager, &mut sound_writer);
             }
             Class(class) => cs.change_class(&mut party, class),
@@ -602,22 +715,27 @@ pub(crate) fn handle_creation_actions(
             Attribute(a, i) => {
                 let index = i.unwrap_or(cs.active_member);
                 cs.active_member = index;
-                cs.selected_attribute[index] = a;
+                cs.selected_attribute = a;
             }
-            Adjust(delta) => cs.adjust(&mut party, delta),
+            Adjust(_) => {}
             Skill(i) => {
                 let active = cs.active_member;
+                let available = creation::class_available_skills(party.members[active].class);
                 let choices = &mut cs.chosen_skills[active];
-                if i < creation::class_available_skills(party.members[active].class).len()
+                if i < available.len()
                     && !choices.contains(&Some(i))
                     && let Some(slot) = choices.iter_mut().find(|s| s.is_none())
                 {
                     *slot = Some(i);
+                    choices.sort_by_key(|pick| pick.map_or(usize::MAX, |j| available[j] as usize));
                 }
             }
             Remove(i, slot) => {
                 cs.active_member = i;
                 cs.chosen_skills[i][slot] = None;
+                if slot == 0 {
+                    cs.chosen_skills[i].swap(0, 1);
+                }
             }
             Confirm => {
                 use crate::mm6::game::save::ActiveSave;
@@ -626,15 +744,17 @@ pub(crate) fn handle_creation_actions(
                     continue;
                 };
                 if let Err(reason) = cs.apply_to(&party, &mut save.party) {
+                    cs.message_until = now + 4.;
                     cs.message = assets
                         .data()
                         .text
-                        .get(openmm_data::assets::global_text::Label::CreationError)
+                        .get(if cs.bonus_points < 0 {
+                            openmm_data::assets::global_text::Label::CreationOverspent
+                        } else {
+                            openmm_data::assets::global_text::Label::CreationError
+                        })
                         .unwrap_or(reason)
                         .to_owned();
-                    if let Some(i) = cs.chosen_skills.iter().position(|slots| slots.contains(&None)) {
-                        cs.active_member = i;
-                    }
                     continue;
                 }
                 if let Err(reason) = save.finish_creation(&assets, false) {
@@ -749,7 +869,12 @@ mod tests {
         party.members[0].base_attrs[0] -= 2;
         cs.bonus_points = 0;
         cs.change_class(&mut party, Class::Knight(0));
-        assert_eq!(party.members[0].class, Class::Cleric(0));
+        assert_eq!(party.members[0].class, Class::Knight(0));
+        assert_eq!(cs.bonus_points, -2);
+        cs.adjust(&mut party, 1);
+        assert_eq!(cs.bonus_points, -2);
+        cs.adjust(&mut party, -1);
+        assert_eq!(cs.bonus_points, -1);
     }
 
     #[test]
@@ -775,5 +900,127 @@ mod tests {
         );
         assert_eq!(member.skills.iter().filter(|s| **s != 0).count(), 4);
         assert_eq!(member.skills[openmm_data::skills::Skill::SpiritMagic as usize], 1);
+    }
+}
+
+#[test]
+#[ignore = "requires installed MM6 party data"]
+fn installed_creation_controls() {
+    use crate::mm6::{assets::GameAssets, screens::load_screen};
+    use CreationAction::*;
+    use bevy::input::keyboard::KeyboardInput;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut layers = ScreenLayers::default();
+    layers.order.push("makeme".into());
+    layers.screens.insert("makeme".into(), load_screen("makeme").unwrap());
+    let mut app = App::new();
+    app.insert_resource(assets)
+        .insert_resource(layers)
+        .init_resource::<PartyCreationState>()
+        .init_resource::<Party>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<Time>()
+        .add_message::<KeyboardInput>()
+        .add_message::<CreationAction>()
+        .add_systems(Update, handle_creation_actions);
+    let send = |app: &mut App, events: &[CreationAction]| {
+        for &e in events {
+            app.world_mut().write_message(e);
+        }
+        app.update();
+    };
+    send(&mut app, &[Begin, Skill(8), Skill(0), Skill(0), Skill(1)]);
+    assert_eq!(
+        app.world().resource::<PartyCreationState>().chosen_skills[0],
+        [Some(0), Some(8)]
+    );
+    send(&mut app, &[Member(1), Remove(0, 0)]);
+    let cs = app.world().resource::<PartyCreationState>();
+    assert_eq!(cs.active_member, 0);
+    assert_eq!(cs.chosen_skills[0], [Some(8), None]);
+    send(
+        &mut app,
+        &[
+            Adjust(1),
+            Class(crate::mm6::game::player::party::member::Class::Paladin(0)),
+        ],
+    );
+    let cs = app.world().resource::<PartyCreationState>();
+    assert_eq!(cs.bonus_points, 50);
+    assert_eq!(cs.chosen_skills[0], [None; 2]);
+    for (key, member, stat) in [
+        (KeyCode::ArrowLeft, 0, "might"),
+        (KeyCode::ArrowUp, 3, "luck"),
+        (KeyCode::ArrowDown, 0, "might"),
+        (KeyCode::ArrowDown, 0, "intellect"),
+        (KeyCode::ArrowRight, 1, "intellect"),
+    ] {
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+        app.update();
+        let cs = app.world().resource::<PartyCreationState>();
+        assert_eq!((cs.active_member, cs.selected_attribute.name()), (member, stat));
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+    }
+    let advance = |app: &mut App, millis| {
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(millis));
+        app.update();
+    };
+    for (key, delta) in [
+        (KeyCode::NumpadAdd, 1),
+        (KeyCode::Minus, -1),
+        (KeyCode::Equal, 1),
+        (KeyCode::NumpadSubtract, -1),
+    ] {
+        let start = app.world().resource::<PartyCreationState>().bonus_points;
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+        app.update();
+        advance(&mut app, 340);
+        assert_eq!(app.world().resource::<PartyCreationState>().bonus_points, start - delta);
+        advance(&mut app, 11);
+        advance(&mut app, 76);
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        advance(&mut app, 100);
+        assert_eq!(
+            app.world().resource::<PartyCreationState>().bonus_points,
+            start - 3 * delta
+        );
+    }
+    send(&mut app, &[Begin]);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Equal);
+    app.update();
+    send(&mut app, &[Member(1)]);
+    advance(&mut app, 450);
+    assert_eq!(app.world().resource::<PartyCreationState>().bonus_points, 49);
+    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+    send(&mut app, &[Member(0)]);
+    send(&mut app, &[Adjust(1); 20]);
+    assert_eq!(app.world().resource::<PartyCreationState>().bonus_points, 39);
+    send(&mut app, &[Adjust(-1); 20]);
+    assert_eq!(app.world().resource::<PartyCreationState>().bonus_points, 52);
+    send(&mut app, &[Begin, Confirm]);
+    assert!(!app.world().resource::<PartyCreationState>().message.is_empty());
+    advance(&mut app, 4100);
+    assert!(app.world().resource::<PartyCreationState>().message.is_empty());
+    for i in 0..4 {
+        send(&mut app, &[Member(i), Skill(8), Skill(0)]);
+    }
+    for (stat, count) in ATTRIBUTES.into_iter().zip([11, 18, 11, 10]) {
+        send(&mut app, &[Attribute(stat, Some(0)), Attribute(stat, Some(0))]);
+        send(&mut app, &vec![Adjust(1); count]);
+    }
+    let cs = app.world().resource::<PartyCreationState>();
+    let party = app.world().resource::<Party>();
+    let assets = app.world().resource::<GameAssets>();
+    let mut save = crate::mm6::game::save::ActiveSave::new_campaign(assets).unwrap();
+    cs.apply_to(party, &mut save.party).unwrap();
+    save.finish_creation(assets, false).unwrap();
+    assert_eq!(&save.party.characters[0].base_stats[..4], &[25, 25, 25, 21]);
+    for c in &save.party.characters {
+        assert_eq!(c.skills.iter().filter(|s| **s != 0).count(), 4);
     }
 }

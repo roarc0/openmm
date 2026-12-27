@@ -2,54 +2,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::member::{ATTR_COUNT, Class, Skill};
 
-/// Male character names — MM6-style mix of fantasy and classic.
-const MALE_NAMES: &[&str] = &[
-    "Zoltan", "Harry", "Roderick", "Henry", "George", "Trent", "Randall", "Franklyn", "Newt", "Armand", "Zorex",
-    "Quentin", "Dal", "Bo", "Frank", "Barney", "Abe", "Albert", "Joseph", "Trevor", "Roland", "Drake", "Stefan",
-    "Marcus", "Cain", "Bors", "Edmund", "Gareth", "Owen", "Morton", "Warren", "Cecil", "Percival", "Victor", "Duncan",
-    "Erik", "Leopold", "Conrad", "Gilbert", "Wade", "Aldric", "Brennan", "Corvin", "Desmond", "Evander",
-];
-
-/// Female character names — MM6-style mix of fantasy and classic.
-const FEMALE_NAMES: &[&str] = &[
-    "Serena",
-    "Alexis",
-    "Cornelia",
-    "Emma",
-    "Sharon",
-    "Marcia",
-    "Jenny",
-    "Patricia",
-    "Mamie",
-    "Linda",
-    "Regina",
-    "Sylvia",
-    "Meredith",
-    "Vivian",
-    "Agnes",
-    "Hildegard",
-    "Miriam",
-    "Winifred",
-    "Claire",
-    "Dorothea",
-    "Elspeth",
-    "Florence",
-    "Irene",
-    "Lavinia",
-    "Octavia",
-    "Penelope",
-    "Roberta",
-    "Theresa",
-    "Ursula",
-    "Vera",
-    "Wilma",
-    "Adela",
-    "Brenna",
-    "Cora",
-    "Della",
-    "Evangeline",
-];
-
 pub fn class_base_attrs(class: Class) -> [i16; ATTR_COUNT] {
     openmm_data::save::inventory::starting::creation_attributes(class.id()).expect("valid MM6 class")
 }
@@ -164,11 +116,4 @@ impl SplitMix64 {
         }
         self.next_u64() as usize % len
     }
-}
-
-/// Pick a random name from the male or female pool.
-pub fn random_name(is_male: bool) -> &'static str {
-    let mut rng = SplitMix64::seeded();
-    let pool = if is_male { MALE_NAMES } else { FEMALE_NAMES };
-    pool[rng.index(pool.len())]
 }

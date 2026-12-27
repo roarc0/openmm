@@ -18,6 +18,45 @@ use crate::mm6::game::{sound::music::MusicVolume, ui::UiState};
 use crate::mm6::screens::ui_assets::UiAssets;
 use crate::system::config::GameConfig;
 
+// MM6's creation buttons cover whole rows, independent of the visible glyphs.
+// Keep them separate from the artwork so text layout and transparent pixels
+// cannot shrink a target. Specific controls take precedence over a column.
+fn creation_input(entity: &mut EntityCommands, layer: &ScreenLayer, actions: &[String]) -> bool {
+    use crate::mm6::game::ui::party_creation::CreationAction;
+    if layer.0 != "makeme" {
+        return false;
+    }
+    let Some(action) = actions.first().and_then(|a| CreationAction::parse(a)) else {
+        return false;
+    };
+    let Some([x, y, w, h]) = action.hit_box() else {
+        return false;
+    };
+    let input = entity
+        .commands()
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: percent(x as f32 * 100. / REF_W),
+                top: percent(y as f32 * 100. / REF_H),
+                width: percent(w as f32 * 100. / REF_W),
+                height: percent(h as f32 * 100. / REF_H),
+                ..default()
+            },
+            ZIndex(if matches!(action, CreationAction::Member(_)) {
+                40
+            } else {
+                41
+            }),
+            Interaction::None,
+            bevy::ui::FocusPolicy::Block,
+            layer.clone(),
+        ))
+        .id();
+    entity.insert(super::interaction::InputNode(input));
+    true
+}
+
 // ── Element spawning ────────────────────────────────────────────────────────
 
 // The reference layout scales independently on each axis. Auto would
@@ -570,7 +609,9 @@ pub(super) fn spawn_image_element(
         if has_interaction {
             entity.insert((ScreenButton, BackgroundColor(Color::NONE)));
         }
-        if has_interaction && let Some(node) = img.hit_area.and_then(|area| area.node((w, h))) {
+        if has_interaction && creation_input(&mut entity, layer_tag, &img.on_click) {
+            // The input node replaces both image hit areas and alpha masks.
+        } else if has_interaction && let Some(node) = img.hit_area.and_then(|area| area.node((w, h))) {
             let input = entity
                 .commands()
                 .spawn((node, Interaction::None, bevy::ui::FocusPolicy::Block))
@@ -755,6 +796,7 @@ pub(super) fn spawn_text_element(
     }
     if !txt.on_click.is_empty() || !txt.on_hover.is_empty() || txt.hover_color.is_some() {
         entity.insert((ScreenButton, Interaction::None, BackgroundColor(Color::NONE)));
+        creation_input(&mut entity, layer_tag, &txt.on_click);
     }
 }
 
