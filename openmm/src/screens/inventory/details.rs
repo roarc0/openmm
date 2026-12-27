@@ -60,11 +60,18 @@ impl Skills {
         sheet
     }
 
+    fn spacing(&self, group: usize) -> f32 {
+        // Keep even a full list inside the frame above the tab buttons.
+        let column = group % 2;
+        let rows = self.counts[column].max(1) + self.counts[column + 2].max(1);
+        14_f32.min((221. / rows as f32).floor())
+    }
+
     fn header_y(&self, group: usize) -> f32 {
         if group < 2 {
             46.
         } else {
-            74. + 14. * self.counts[group - 2].max(1) as f32
+            74. + self.spacing(group) * self.counts[group - 2].max(1) as f32
         }
     }
 
@@ -78,7 +85,7 @@ impl Skills {
             "empty" => (i, 14.),
             "rank" | "skill" => {
                 let Some(row) = self.rows.get(i) else { return };
-                (row.group, 14. * (row.line + 1) as f32)
+                (row.group, self.spacing(row.group) * (row.line + 1) as f32)
             }
             _ => return,
         };
@@ -278,4 +285,32 @@ pub(crate) fn update(
         .min(lines.awards.len().saturating_sub(ROWS));
     lines.offset = scroll.1;
     registry.register(Box::new(lines));
+}
+
+#[test]
+#[ignore = "requires installed MM6 skill labels"]
+fn character_sheet_groups_follow_learned_order_and_fit_the_frame() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let text = &assets.data().text;
+    let mut ranks = [0; 31];
+    for slot in [1, 8, 10, 16] {
+        ranks[slot] = 1;
+    }
+    let skills = Skills::new(text, &ranks);
+    assert_eq!(skills.counts, [1, 2, 1, 0]);
+    assert_eq!((skills.header_y(2), skills.header_y(3)), (88., 102.));
+    let lines = Lines {
+        skills,
+        tab: "skills",
+        ..default()
+    };
+    assert_eq!(lines.resolve("tab_skills").as_deref(), Some("2"));
+    assert_eq!(lines.resolve("tab_stats").as_deref(), Some("1"));
+    assert_eq!(lines.resolve("empty_3").as_deref(), Some("None"));
+    assert_eq!(lines.resolve("skill_3").as_deref(), Some("Spirit Magic"));
+    let full = Skills::new(text, &[1; 31]);
+    for row in &full.rows {
+        let bottom = full.header_y(row.group) + full.spacing(row.group) * (row.line + 1) as f32 + 17.;
+        assert!(bottom <= 313., "{}", row.name);
+    }
 }
