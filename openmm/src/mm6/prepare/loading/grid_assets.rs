@@ -58,7 +58,6 @@ impl Textures {
 
 #[derive(Default)]
 pub(super) struct Sprites {
-    reused: sprites::SpriteGroups,
     remaining: Vec<AssetId<SpriteMaterial>>,
     handles: HashMap<AssetId<SpriteMaterial>, Handle<SpriteMaterial>>,
     images: Assets<Image>,
@@ -69,8 +68,9 @@ pub(super) struct Sprites {
 }
 
 impl Sprites {
-    pub(super) fn decode(p: &LoadingProgress, assets: &GameAssets) -> Self {
+    pub(super) fn decode(p: &LoadingProgress, assets: &GameAssets, resident: sprites::ResidentGroups) -> Self {
         let mut s = Self::default();
+        s.cache.resident = resident;
         // Preload the padded sizes selected by spawn_actor, including extra
         // animation states, rather than decoding unpadded groups twice.
         let mut actor = |standing: &str, walking: &str, attacking: &str, dying: &str, id, variant, palette| {
@@ -146,18 +146,19 @@ impl Sprites {
                 }
             }
         }
+        s.cache.resident = default();
         s.remaining = s.materials.ids().collect();
         s
     }
 
     // A worker's handles can have the same indices as live assets. Keep reused
     // groups separate until every worker-local handle has been translated.
-    pub(super) fn reuse(&mut self, shared: &sprites::SpriteGroups) {
+    pub(super) fn reuse(&mut self, shared: &sprites::ResidentGroups) {
         let mut skip = std::collections::HashSet::new();
         self.cache.groups.retain(|key, (frames, ..)| {
             let Some(group) = shared.get(key) else { return true };
             skip.extend(frames.iter().flatten().map(Handle::id));
-            self.reused.insert(key.clone(), group.clone());
+            self.cache.reused.insert(key.clone(), (**group).clone());
             false
         });
         self.remaining.retain(|id| !skip.contains(id));
@@ -185,7 +186,7 @@ impl Sprites {
         mut self,
         p: &mut LoadingProgress,
         meshes: &mut Assets<Mesh>,
-        shared: &mut sprites::SpriteGroups,
+        shared: &mut sprites::ResidentGroups,
     ) {
         let mut remap = |h: &mut Handle<SpriteMaterial>| {
             if *h != Handle::default() {
@@ -197,8 +198,13 @@ impl Sprites {
             remap(mat);
             *mesh = meshes.add(self.meshes.remove(mesh.id()).unwrap());
         }
-        shared.extend(self.cache.groups.clone());
-        self.cache.groups.extend(self.reused);
+        shared.extend(
+            self.cache
+                .groups
+                .iter()
+                .map(|(key, group)| (key.clone(), Arc::new(group.clone()))),
+        );
+        self.cache.groups.extend(std::mem::take(&mut self.cache.reused));
         p.sprite_cache = Some(self.cache);
         p.dec_sprite_cache = Some(self.statics);
     }
@@ -228,7 +234,7 @@ fn shared_groups_preserve_live_handles_and_distinct_lighting() {
         s.remaining = s.materials.ids().collect();
         s
     }
-    let mut shared = sprites::SpriteGroups::default();
+    let mut shared = sprites::ResidentGroups::default();
     let mut images = Assets::default();
     let mut materials = Assets::default();
     let mut meshes = Assets::default();
@@ -265,4 +271,44 @@ fn background_model_upload_respects_pair_budget() {
     assert_eq!(images.len(), 6);
     assert!(textures.upload(&mut images, &cfg, usize::MAX));
     assert_eq!(images.len(), 6);
+}
+
+#[test]
+#[ignore = "requires installed MM6 sprites"]
+fn worker_uses_resident_frames_before_decoding() {
+    let assets = openmm_data::Assets::new(openmm_data::get_data_path()).unwrap();
+    let m = openmm_data::provider::monster::resolve_entry(30, assets.data(), &assets).unwrap();
+    let load = |s: &mut Sprites, lit| {
+        sprites::load_sprite_frames(
+            &m.standing_sprite,
+            &assets,
+            &mut s.images,
+            &mut s.materials,
+            &mut Some(&mut s.cache),
+            m.variant,
+            0,
+            0,
+            m.palette_id,
+            lit,
+        )
+    };
+    let mut first = Sprites::default();
+    let original = load(&mut first, false);
+    assert!(!original.0.is_empty());
+    let mut worker = Sprites::default();
+    worker.cache.resident = first
+        .cache
+        .groups
+        .into_iter()
+        .map(|(key, group)| (key, Arc::new(group)))
+        .collect();
+    for _ in 0..2 {
+        let frames = load(&mut worker, false);
+        assert_eq!(frames.0, original.0);
+        assert!(Arc::ptr_eq(&frames.1[0][0], &original.1[0][0]));
+        assert!(worker.images.is_empty() && worker.materials.is_empty());
+    }
+    load(&mut worker, true);
+    assert!(!worker.images.is_empty());
+    assert_eq!(worker.cache.reused.len(), 1);
 }

@@ -213,6 +213,12 @@ attributes: u16
 - `p223` — palette_id. Only appended when variant > 1 AND palette_id > 0.
 - `@64x128` — minimum dimensions to pad to (walking sprites determine this, standing sprites are padded to match).
 
+The frame quad and hit mask use the full logical size. GPU images only
+retain one transparent texel on each padded edge. The UV transform maps the
+quad into the smaller texture, where clamp-to-edge sampling reproduces the
+transparent area. The shadow pass and the Modern coverage shader use the
+same UV transform. The bottom edge stays aligned with the feet.
+
 ### SpriteSheet component
 
 `states[state_idx][frame_idx] = [Handle<StandardMaterial>; 5]` (5 directions).
@@ -221,7 +227,7 @@ attributes: u16
 
 ### Lazy spawning
 
-`spawn_world` creates terrain/models immediately. `lazy_spawn` spawns billboards, NPCs, and monsters in time-budgeted batches per frame, sorted by distance from the player.
+`spawn_world` creates the active terrain and models immediately. Background maps batch buildings before spawning sprites. `lazy_spawn` spawns billboards, NPCs, and monsters in time-budgeted batches per frame, sorted by distance from the player.
 
 ### Per-frame systems
 

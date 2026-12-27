@@ -117,7 +117,7 @@ pub(crate) struct GridLoad {
     home: OdmName,
     save: Arc<ActiveSave>,
     total: usize,
-    shared: crate::mm6::game::sprites::loading::SpriteGroups,
+    shared: crate::mm6::game::sprites::loading::ResidentGroups,
     prepared: Arc<AtomicUsize>,
     startup: Option<bevy::tasks::TaskPool>,
 }
@@ -196,6 +196,7 @@ impl GridLoad {
         let name = key.clone();
         let map_name = MapName::Outdoor(key.clone());
         let prepared = self.prepared.clone();
+        let resident = self.shared.clone();
         let pool = self.startup.as_ref().unwrap_or_else(|| AsyncComputeTaskPool::get());
         let task = pool.spawn(async move {
             let tiles = map.tile_table(assets.assets()).map_err(|e| e.to_string())?;
@@ -227,7 +228,7 @@ impl GridLoad {
             }
             p.textures = Some(Textures::build(&mut p, &cfg));
             prepared.fetch_add(1, Ordering::Relaxed);
-            let sprites = Sprites::decode(&p, &assets);
+            let sprites = Sprites::decode(&p, &assets, resident);
             prepared.fetch_add(1, Ordering::Relaxed);
             p.preload_queue = None;
             p.step = LoadingStep::Done;

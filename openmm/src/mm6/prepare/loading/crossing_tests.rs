@@ -177,6 +177,29 @@ fn round_trip(home: OdmName, profile: Profile) {
     w.get_mut::<Transform>(player).unwrap().translation.z = -lim - 3.;
     terrain::cross_for_test(w);
     assert_eq!(w.resource::<CurrentMap>().0, MapName::Outdoor(distant));
+    // SetTextureOutdoors resolves the original model and facet numbers.
+    // Draining a batch must not restart those indices at zero.
+    let root = w.resource::<terrain::continent::Root>().0;
+    let map = w.resource::<PreparedWorld>().map.clone();
+    assert!(w.resource::<PreparedWorld>().models.is_empty());
+    let mut checked = 0;
+    for (sub, parent) in w.query::<(&terrain::BspSubMesh, &ChildOf)>().iter(w) {
+        if sub.root != root {
+            continue;
+        }
+        let source = &map.bsp_models[sub.model_index as usize];
+        assert_eq!(
+            w.get::<Name>(parent.parent()).unwrap().as_str(),
+            format!("model_{}", source.header.name)
+        );
+        assert!(
+            sub.face_indices
+                .iter()
+                .all(|&face| (face as usize) < source.faces.len())
+        );
+        checked += 1;
+    }
+    assert!(checked > 0);
     w.get_mut::<Transform>(player).unwrap().translation.z = lim + 3.;
     terrain::cross_for_test(w);
     assert_eq!(slots(w), away);

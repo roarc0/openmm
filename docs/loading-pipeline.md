@@ -42,11 +42,18 @@ changing Open world to rebuild the scene.
 
 Startup reads the outdoor sources together to stitch their borders, then
 builds only the starting map and its visible neighbors, including diagonals.
-For oute3 that means four maps. After entering gameplay, up to two worker
-tasks at a time build the remaining eleven, prioritizing proximity to the
-current map. Workers prepare terrain, filtered textures, encounter rosters
-and sprite frames in private asset stores. The main thread uploads up to
-32 sprite materials per frame and uses the normal budgeted spawn queue.
+For oute3 that means four maps. After entering gameplay, one worker prepares the next map
+while the previous one uploads. Jobs prioritize proximity to the current map.
+Workers check a snapshot of resident actor groups before decoding. The main
+thread checks again when a job finishes because a concurrent upload can
+publish another group in the meantime. Only new handles need translation
+from the worker's private asset stores.
+
+Each background frame uploads up to 32 sprite materials and 16 pairs of
+model textures. Buildings are installed in whole models targeting 96
+submeshes per frame. An oversized model gets its own batch. The original
+ODM indices still identify faces for scripted texture changes. The normal
+sprite spawn queue runs after the buildings are installed.
 
 Partial scenes stay hidden. Each spawn batch parks only its own entities
 and restores the active map resources and their change ticks before

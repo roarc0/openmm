@@ -30,7 +30,9 @@ use openmm_data::utils::MapName;
 use std::collections::BTreeMap;
 
 #[derive(Resource)]
-pub(super) struct Staging;
+pub(super) struct Staging {
+    pub(super) background: bool,
+}
 
 pub(crate) struct PartialScene {
     scene: Scene,
@@ -261,14 +263,18 @@ impl Continent {
         let restore_occluder_faces = suspend::<OccluderFaces>(world);
         let restore_model_textures = suspend::<ModelTextures>(world);
         let restore_spawn_progress = suspend::<lazy_spawn::SpawnProgress>(world);
-        world.insert_resource(Staging);
+        world.insert_resource(Staging { background });
         setup(world);
         world.insert_resource(CurrentMap(MapName::Outdoor(key.clone())));
         if background {
             world.resource_mut::<lazy_spawn::PendingSpawns>().frames_elapsed = lazy_spawn::EAGER_SPAWN_FRAMES;
         }
-        world.run_system_once(lazy_spawn::lazy_spawn).unwrap();
-        prepare_scenery(world);
+        if background && !world.resource::<PreparedWorld>().models.is_empty() {
+            world.run_system_once(super::bsp::resume_models).unwrap();
+        } else {
+            world.run_system_once(lazy_spawn::lazy_spawn).unwrap();
+            prepare_scenery(world);
+        }
         world.remove_resource::<CurrentMap>();
         let mut scene = Scene::park(world);
         sprites.append(&mut scene.sprites);

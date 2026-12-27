@@ -73,6 +73,7 @@ type Directions = [Handle<SpriteMaterial>; 5];
 type Masks = [Arc<AlphaMask>; 5];
 pub(crate) type SpriteFrames = (Vec<Directions>, Vec<Masks>, f32, f32);
 pub(crate) type SpriteGroups = HashMap<(String, bool), SpriteFrames>;
+pub(crate) type ResidentGroups = HashMap<(String, bool), Arc<SpriteFrames>>;
 type DecorationFrame = (Directions, Masks, f32, f32);
 
 /// Cache complete groups so repeated frames and groups longer than six
@@ -82,6 +83,10 @@ pub struct SpriteCache {
     hit_roots: HashMap<u16, Option<String>>,
     scales: HashMap<String, f32>,
     pub(crate) groups: SpriteGroups,
+    // Snapshot only while decoding a neighbor. Keep live handles separate
+    // from scratch handles even when their numeric asset IDs coincide.
+    pub(crate) resident: ResidentGroups,
+    pub(crate) reused: SpriteGroups,
     decorations: HashMap<(String, bool), DecorationFrame>,
     pub(crate) animations: HashMap<(String, u16, bool), SpriteFrames>,
 }
@@ -354,8 +359,14 @@ pub fn load_sprite_frames(
         root
     };
     let key = (cache_key(root, variant, min_w, min_h, palette_id), selflit);
-    if let Some(group) = cache.as_ref().and_then(|c| c.groups.get(&key)) {
-        return group.clone();
+    if let Some(cache) = cache.as_mut() {
+        if let Some(group) = cache.groups.get(&key).or_else(|| cache.reused.get(&key)) {
+            return group.clone();
+        }
+        if let Some(group) = cache.resident.remove(&key) {
+            cache.reused.insert(key, (*group).clone());
+            return (*group).clone();
+        }
     }
 
     // Try progressively shorter root names (e.g. "gobla" -> "gobl" -> "gob")
@@ -391,6 +402,49 @@ pub fn sprite_to_material_with_mask(
     let tex = images.add(crate::mm6::assets::rgba8_to_bevy_image(rgba));
     let mat = materials.add(unlit_billboard_material(tex, selflit));
     (mat, mask)
+}
+
+/// Keep the full logical quad and hit mask. The GPU only needs one
+/// transparent texel at each padded edge because the sampler clamps there.
+/// Unpadded edges (including the feet) retain the original edge pixels.
+fn frame_material(
+    src: image::RgbaImage,
+    width: u32,
+    height: u32,
+    images: &mut Assets<Image>,
+    materials: &mut Assets<SpriteMaterial>,
+    selflit: bool,
+) -> (Handle<SpriteMaterial>, Arc<AlphaMask>) {
+    let extra = width - src.width();
+    let w = src.width() + extra.min(2);
+    let h = src.height() + (height - src.height()).min(1);
+    let rgba = pad_sprite_image(src, w, h);
+    if (w, h) == (width, height) || w == 0 || h == 0 {
+        return sprite_to_material_with_mask(rgba, images, materials, selflit);
+    }
+
+    let left = (width - w) / 2;
+    let top = height - h;
+    let mut mask = AlphaMask {
+        width,
+        height,
+        data: vec![false; width as usize * height as usize],
+    };
+    let covered = openmm_data::image::sprite_alpha_mask(rgba.as_raw());
+    for (row, pixels) in covered.chunks_exact(w as usize).enumerate() {
+        let start = (row + top as usize) * width as usize + left as usize;
+        mask.data[start..start + pixels.len()].copy_from_slice(pixels);
+    }
+
+    let tex = images.add(crate::mm6::assets::rgba8_to_bevy_image(rgba));
+    let mut mat = unlit_billboard_material(tex, selflit);
+    let size = Vec2::new(w as f32, h as f32);
+    mat.base.uv_transform = bevy::math::Affine2::from_scale_angle_translation(
+        Vec2::new(width as f32, height as f32) / size,
+        0.,
+        -Vec2::new(left as f32, top as f32) / size,
+    );
+    (materials.add(mat), Arc::new(mask))
 }
 
 /// Decode sprite frames from the LOD, apply variant tinting, and pad to uniform size.
@@ -506,8 +560,7 @@ fn decode_sprite_frames(
         let mut dir_masks: [Arc<AlphaMask>; 5] = std::array::from_fn(|_| fallback_mask.clone());
         for (dir, img_opt) in dir_imgs.into_iter().enumerate() {
             if let Some(img) = img_opt {
-                let rgba = pad_sprite_image(img.into_rgba8(), max_w, max_h);
-                let (mat, mask) = sprite_to_material_with_mask(rgba, images, materials, selflit);
+                let (mat, mask) = frame_material(img.into_rgba8(), max_w, max_h, images, materials, selflit);
                 dir_materials[dir] = mat;
                 dir_masks[dir] = mask;
             } else if dir > 0 {
@@ -765,8 +818,7 @@ pub fn load_decoration_directions(
     let mut dir_masks: [Arc<AlphaMask>; 5] = std::array::from_fn(|_| fallback_mask.clone());
     for (dir, img_opt) in raw.into_iter().enumerate() {
         if let Some(img) = img_opt {
-            let rgba = pad_sprite_image(img.into_rgba8(), max_w, max_h);
-            let (mat, mask) = sprite_to_material_with_mask(rgba, images, materials, selflit);
+            let (mat, mask) = frame_material(img.into_rgba8(), max_w, max_h, images, materials, selflit);
             dirs[dir] = mat;
             dir_masks[dir] = mask;
         } else if dir > 0 {
@@ -844,6 +896,38 @@ mod tests {
         assert_eq!(frame(w), (3, 3));
     }
 
+    fn assert_frame_pixels(expected: &image::RgbaImage, image: &Image, uv: bevy::math::Affine2) {
+        let pixels = image.data.as_ref().unwrap();
+        let size = Vec2::new(expected.width() as f32, expected.height() as f32);
+        for (x, y, pixel) in expected.enumerate_pixels() {
+            let at = uv.transform_point2((Vec2::new(x as f32, y as f32) + 0.5) / size);
+            let u = ((at.x * image.width() as f32) as u32).min(image.width() - 1);
+            let v = ((at.y * image.height() as f32) as u32).min(image.height() - 1);
+            let start = ((v * image.width() + u) * 4) as usize;
+            assert_eq!(&pixels[start..start + 4], &pixel.0, "texel {x},{y}");
+        }
+    }
+
+    #[test]
+    fn compact_frames_preserve_texels_feet_and_picking() {
+        let mut images = Assets::default();
+        let mut materials = Assets::default();
+        let src = image::RgbaImage::from_fn(3, 2, |x, y| {
+            image::Rgba([1, x as u8, y as u8, if x == 1 { 0 } else { 255 }])
+        });
+        for width in 3..=10 {
+            for height in 2..=6 {
+                let padded = pad_sprite_image(src.clone(), width, height);
+                let (handle, mask) = frame_material(src.clone(), width, height, &mut images, &mut materials, false);
+                let mat = &materials.get(&handle).unwrap().base;
+                let image = images.get(mat.base_color_texture.as_ref().unwrap()).unwrap();
+                assert!(image.width() <= 5 && image.height() <= 3);
+                assert_frame_pixels(&padded, image, mat.uv_transform);
+                assert_eq!(mask.data, AlphaMask::from_image(&padded).data);
+            }
+        }
+    }
+
     #[test]
     #[ignore = "installed MM6 monster sprites and palettes"]
     fn native_pack_sprites_have_five_directions_and_distinct_tiers() {
@@ -870,7 +954,8 @@ mod tests {
                 assert!(!frames.is_empty(), "{}", m.internal_name);
                 for (dir, handle) in frames[0].iter().enumerate() {
                     let texture = materials.get(handle).unwrap().base.base_color_texture.as_ref().unwrap();
-                    let pixels = images.get(texture).unwrap().data.as_ref().unwrap();
+                    let image = images.get(texture).unwrap();
+                    let pixels = image.data.as_ref().unwrap();
                     let expected = assets
                         .lod()
                         .sprite_with_palette(
@@ -880,7 +965,7 @@ mod tests {
                         .unwrap()
                         .into_rgba8();
                     let expected = pad_sprite_image(expected, w as u32, h as u32);
-                    assert!(pixels == expected.as_raw(), "{} direction {}", m.internal_name, dir);
+                    assert_frame_pixels(&expected, image, materials.get(handle).unwrap().base.uv_transform);
                     if dir == 0 {
                         assert!(colors.insert(pixels.clone()));
                     }
