@@ -5,7 +5,9 @@ use super::interface::Interface;
 #[test]
 #[ignore = "uses installed MM6.exe, icons, sprites and sound tables"]
 fn native_portrait_art_and_voice() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let ui = &assets.data().interface;
     assert_eq!(ui.voice_id(0, 9, 0), Some(5018));
     assert_eq!(ui.voice_id(8, 9, 0), Some(5818));

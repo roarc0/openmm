@@ -8,7 +8,9 @@ use crate::save::{buffs::PartyBuff, npc::SavedNpc, party::SaveParty};
 #[test]
 #[ignore = "requires installed MM6"]
 fn native_spell_costs_override_text_and_track_mastery() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let data = assets.data();
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
     c.skills[12] = 3;
@@ -357,7 +359,9 @@ fn healing_touch_rolls_two_dice_and_power_reduces_recovery() {
 #[test]
 #[ignore = "uses the installed spell tables"]
 fn casting_bonuses_and_free_minutes_keep_mastery_and_base_costs() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let table = &assets.data().casting;
     let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
     let c = &mut party.characters[0];

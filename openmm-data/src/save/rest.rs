@@ -160,7 +160,7 @@ fn sleep_removes_temporary_combat_modifiers_without_erasing_age_or_adjacent_fiel
 #[test]
 #[ignore = "installed MM6 class growth"]
 fn sleep_uses_remaining_illness_for_maxima_before_dividing_vitals() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let g = a.data().growth.as_ref().unwrap();
     let mut p = SaveParty::parse(&[0; super::party::PARTY_BIN_SIZE]);
     let c = &mut p.characters[0];

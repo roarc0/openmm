@@ -79,7 +79,7 @@ fn rejects_truncated_tables_and_out_of_bounds_ids() {
 #[test]
 #[ignore = "uses the installed MM6 maps and items"]
 fn chest_map_tables_and_transfers() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let mut count = 0;
     for info in &a.data().mapstats.maps {
         let Ok(map) = MapName::try_from(info.filename.as_str()) else {

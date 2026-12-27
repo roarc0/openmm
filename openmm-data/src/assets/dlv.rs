@@ -395,7 +395,7 @@ mod tests {
     #[test]
     #[ignore = "requires installed MM6 indoor maps and actor tables"]
     fn native_indoor_rosters_preserve_hive_boss_slots() {
-        let assets = test_lod().unwrap();
+        let Some(assets) = test_lod() else { return };
         let mut maps = 0;
         let mut total = 0;
         for file in assets.files_in("games").unwrap() {

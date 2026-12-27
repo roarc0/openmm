@@ -60,7 +60,11 @@ pub fn find_path_case_insensitive(base: &std::path::Path, relative: &str) -> Opt
 
 #[cfg(test)]
 pub fn test_lod() -> Option<crate::Assets> {
-    crate::Assets::new(crate::get_data_path()).ok()
+    let path = crate::get_data_path();
+    if !crate::has_mm6_lods(std::path::Path::new(&path)) {
+        return None;
+    }
+    Some(crate::Assets::new(path).expect("open installed MM6 archives"))
 }
 
 pub mod odm_name;

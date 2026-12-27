@@ -196,12 +196,6 @@ mod tests {
     /// Offset where characters start in party.bin.
     const PARTY_CHARS_OFFSET: usize = 0x02C4;
 
-    /// Load party.bin from new.lod test data.
-    fn load_party_bin() -> Vec<u8> {
-        let save = crate::save::file::SaveFile::open("../data/mm6/data/new.lod").expect("open new.lod");
-        save.get_file("party.bin").expect("party.bin missing")
-    }
-
     /// Extract character N (0-based) from party.bin bytes.
     fn char_slice(party: &[u8], index: usize) -> &[u8] {
         let start = PARTY_CHARS_OFFSET + index * CHARACTER_SIZE;
@@ -210,7 +204,7 @@ mod tests {
 
     #[test]
     fn parse_starting_characters() {
-        let save = crate::save::SaveFile::open("../data/mm6/data/new.lod").unwrap();
+        let Some(save) = crate::save::test_save() else { return };
         let party = save.get_file("party.bin").unwrap();
         let (members, first_hp) = if crate::save::is_newsorpi(&save) {
             (
@@ -239,7 +233,8 @@ mod tests {
 
     #[test]
     fn round_trip_all_characters() {
-        let party = load_party_bin();
+        let Some(save) = crate::save::test_save() else { return };
+        let party = save.get_file("party.bin").unwrap();
         for i in 0..4 {
             let original = char_slice(&party, i);
             let parsed = SaveCharacter::parse(original);

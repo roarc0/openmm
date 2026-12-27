@@ -8,7 +8,7 @@ use crate::{
 #[test]
 #[ignore = "uses the installed spell table, object list and sprite archive"]
 fn installed_spell_missile_and_impact_graphics() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let data = a.data();
     let table = &data.projectiles;
     assert_eq!(table.spell(32), Some(3090));

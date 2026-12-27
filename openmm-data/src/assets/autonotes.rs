@@ -146,7 +146,9 @@ impl NoteTabs {
 #[test]
 #[ignore = "requires installed MM6.exe"]
 fn original_autonote_tab_order() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let tabs = &assets.data().note_tabs;
     assert_eq!([0, 1, 2, 3, 4].map(|index| tabs.ids(index).len()), [25, 48, 15, 9, 23]);
     assert_eq!([0, 1, 2, 3, 4].map(|index| tabs.ids(index)[0]), [54, 1, 79, 108, 97]);

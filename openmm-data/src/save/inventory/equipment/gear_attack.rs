@@ -109,7 +109,9 @@ impl GearAttack {
 #[test]
 #[ignore = "uses the installed MM6 items and growth tables"]
 fn broken_and_stolen_items_preserve_other_links() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let data = assets.data();
     let db = data.items_table.as_ref().unwrap();
     let growth = data.growth.as_ref().unwrap();

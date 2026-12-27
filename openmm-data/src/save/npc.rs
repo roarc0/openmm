@@ -24,7 +24,7 @@ pub struct SavedNpc {
 
 #[test]
 fn saved_topics_include_cleared_slots() {
-    let save = SaveFile::open("../data/mm6/data/new.lod").unwrap();
+    let Some(save) = crate::save::test_save() else { return };
     let rows = save.npcs().unwrap();
     let npc = rows.iter().find(|npc| npc.id == 1).unwrap();
     assert_eq!(npc.location, 92);
@@ -157,7 +157,7 @@ fn merchant_jobs_stack_before_mastery_once_per_profession() {
 
 #[test]
 fn npc_news_roundtrips_full_slot_without_touching_topics() {
-    let save = SaveFile::open("../data/mm6/data/new.lod").unwrap();
+    let Some(save) = crate::save::test_save() else { return };
     let mut rows = save.npcs().unwrap();
     let topics = rows[0].topics;
     rows[0].news_slot = 275;

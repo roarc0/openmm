@@ -1,9 +1,12 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub mod archive;
+pub use openmm_archive as archive;
+#[cfg(test)]
+mod archive_tests;
 
 pub use self::archive::lod::{LodArchive, Version};
 pub use self::archive::smk::SmkArchive;
@@ -263,11 +266,12 @@ impl Assets {
                 let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
 
                 match ext.to_lowercase().as_str() {
-                    "lod" => {
-                        if let Ok(lod) = LodArchive::open(&path) {
+                    "lod" => match LodArchive::open(&path) {
+                        Ok(lod) => {
                             self.lods.insert(stem, lod);
                         }
-                    }
+                        Err(e) => log::warn!("Skipping {}: {e}", path.display()),
+                    },
                     "snd" => {
                         if let Ok(snd) = SndArchive::open(&path) {
                             self.snds.insert(stem, snd);
@@ -303,6 +307,11 @@ impl Assets {
 
     /// Find raw bytes for an asset, searching through applicable archives.
     pub fn get_bytes<P: AsRef<Path>>(&self, path_or_name: P) -> Result<Vec<u8>, Box<dyn Error>> {
+        Ok(self.asset_bytes(path_or_name)?.into_owned())
+    }
+
+    /// Borrow LOD members and keep sound/video routing available for loose lookups.
+    pub fn asset_bytes(&self, path_or_name: impl AsRef<Path>) -> Result<Cow<'_, [u8]>, Box<dyn Error>> {
         let path = path_or_name.as_ref();
         let ext = path.extension().and_then(|s| s.to_str()).map(|s| s.to_lowercase());
         let name = path.file_name().and_then(|s| s.to_str()).ok_or("invalid path")?;
@@ -310,10 +319,10 @@ impl Assets {
         // 1. If it's a specific path like "icons/dsounds.bin"
         if let Some(parent) = path.parent()
             && let Some(archive_name) = parent.to_str().filter(|s| !s.is_empty())
-            && let Some(lod) = self.lods.get(&archive_name.to_lowercase())
-            && let Some(data) = lod.get_file(name)
+            && let Some(lod) = self.get_lod(archive_name)
+            && let Some(data) = lod.member(name)
         {
-            return Ok(data);
+            return Ok(data.into());
         }
 
         // 2. Route by extension
@@ -321,12 +330,12 @@ impl Assets {
             Some("wav") | Option::None => {
                 // Try sound routing
                 if let Ok(data) = self.get_sound(name) {
-                    return Ok(data);
+                    return Ok(data.into());
                 }
             }
             Some("smk") | Some("bik") => {
                 if let Ok(data) = self.get_smk(name) {
-                    return Ok(data);
+                    return Ok(data.into());
                 }
             }
             _ => {}
@@ -334,8 +343,8 @@ impl Assets {
 
         // 3. Fallback: Search all LODs (expensive, but might be needed for loose lookups)
         for lod in self.lods.values() {
-            if let Some(data) = lod.get_file(name) {
-                return Ok(data);
+            if let Some(data) = lod.member(name) {
+                return Ok(data.into());
             }
         }
 
@@ -417,10 +426,10 @@ impl Assets {
     }
 
     pub fn get_decompressed<P: AsRef<Path>>(&self, path: P) -> Result<Vec<u8>, Box<dyn Error>> {
-        let raw = self.get_bytes(path)?;
-        Ok(match LodData::try_from(raw.as_slice()) {
-            Ok(d) => d.data,
-            Err(_) => raw,
+        let raw = self.asset_bytes(path)?;
+        Ok(match LodData::decode_or_raw(&raw).1 {
+            Cow::Owned(decoded) => decoded,
+            Cow::Borrowed(_) => raw.into_owned(),
         })
     }
 
@@ -450,7 +459,7 @@ impl Assets {
     }
 
     pub fn get_lod(&self, name: &str) -> Option<&LodArchive> {
-        self.lods.get(&name.to_lowercase())
+        self.lods.get(name).or_else(|| self.lods.get(&name.to_lowercase()))
     }
 
     /// Retrieve an already-opened SND archive by stem name (e.g. `"audio"` for `Audio.snd`).
@@ -481,27 +490,22 @@ impl Assets {
         let palettes = self.palettes()?;
         fs::create_dir_all(out_path)?;
 
-        for entry in lod.list_files() {
+        for (entry, data) in lod.members() {
             let file_name = &entry.name;
             let logical = format!("{}/{}", archive, file_name);
-            let Some(data) = lod.get_file_raw(file_name) else {
-                log::warn!("dump_lod {}: missing raw data", logical);
-                continue;
-            };
-
-            if let Ok(image) = Image::try_from(data.as_slice()) {
+            if let Ok(image) = Image::try_from(data) {
                 let dest = out_path.join(format!("{}.png", file_name));
                 match image.save(&dest) {
                     Ok(()) => log::info!("dump_lod {} -> {} (bitmap)", logical, dest.display()),
                     Err(e) => log::warn!("dump_lod {}: failed to save bitmap: {}", logical, e),
                 }
-            } else if let Ok(sprite) = Image::try_from((data.as_slice(), palettes)) {
+            } else if let Ok(sprite) = Image::try_from((data, palettes)) {
                 let dest = out_path.join(format!("{}.png", file_name));
                 match sprite.save(&dest) {
                     Ok(()) => log::info!("dump_lod {} -> {} (sprite)", logical, dest.display()),
                     Err(e) => log::warn!("dump_lod {}: failed to save sprite: {}", logical, e),
                 }
-            } else if let Ok(lod_data) = LodData::try_from(data.as_slice()) {
+            } else if let Ok(lod_data) = LodData::try_from(data) {
                 let dest = out_path.join(file_name);
                 match lod_data.dump(&dest) {
                     Ok(()) => log::info!("dump_lod {} -> {} (lod_data)", logical, dest.display()),

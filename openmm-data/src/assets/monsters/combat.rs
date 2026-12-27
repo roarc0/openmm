@@ -4,7 +4,7 @@ use super::MonsterStats;
 #[test]
 #[ignore = "uses the installed monster, speech and armor tables"]
 fn goblin_rolls_and_neutral_profiles() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let db = &a.data().monsters;
     let goblin = db.get("Goblin", 1).unwrap().combat();
     assert_eq!(goblin.experience, 56);
@@ -250,7 +250,7 @@ pub fn attack_range(ranged: bool, distance: u32) -> u8 {
 #[test]
 #[ignore = "uses the installed monster list"]
 fn missiles_and_destroy_undead_families() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let monsters = &a.data().monsters;
     let archer = monsters.get("Archer", 2).unwrap().combat();
     assert_eq!(archer.missile(20).unwrap().id, 500);
@@ -391,7 +391,9 @@ fn melee_damage_uses_selected_dice_and_target_resistance() {
         buffs::Personal,
         character::{CHARACTER_SIZE, SaveCharacter},
     };
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let data = assets.data();
     let growth = data.growth.as_ref().unwrap();
     let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
@@ -467,7 +469,9 @@ impl Combat {
 #[test]
 #[ignore = "uses the installed MM6 monster records"]
 fn installed_enemy_choices_cover_all_profiles() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let data = assets.data();
     let mut totals = [0; 4];
     for stats in data.monsters.entries.values() {

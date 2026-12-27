@@ -50,7 +50,9 @@ mod tests {
     #[test]
     #[ignore = "requires installed MM6 items"]
     fn native_gear_and_books() {
-        let assets = crate::assets::test_lod().unwrap();
+        let Some(assets) = crate::assets::test_lod() else {
+            return;
+        };
         let db = assets.data().items_table.as_ref().unwrap();
         assert_eq!(db.get(1).unwrap().equip_x, 499);
         assert_eq!(db.get(115).unwrap().equip_y, 289);

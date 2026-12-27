@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn original_scripts_keep_every_record_in_source_order() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let mut maps = vec!["global".to_owned()];
     for name in assets.files_in("games").unwrap() {
         let lower = name.to_ascii_lowercase();
@@ -57,7 +57,7 @@ fn original_scripts_keep_every_record_in_source_order() {
 
 #[test]
 fn original_operands() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     macro_rules! check {
         ($map:literal, $id:literal, $step:literal, $pattern:pat $(if $guard:expr)?) => {{
             let file = EvtFile::parse(&assets, $map).unwrap();
@@ -205,7 +205,8 @@ fn original_operands() {
 #[test]
 fn malformed_records_and_string_indices() {
     assert_eq!(decode_strings(b"A\0\0\x85\0B"), ["A", "", "…", "B"]);
-    let assets = crate::assets::test_lod().unwrap();
+    let assets =
+        crate::Assets::new(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("missing-test-data")).unwrap();
     for bad in [&[0][..], &[10, 1, 0, 0, 1], &[5, 1, 0, 1, 8, 2], &[4, 1, 0, 0, 7]] {
         let mut bytes = vec![5, 1, 0, 0, 1, 0];
         bytes.extend_from_slice(bad);

@@ -246,8 +246,10 @@ impl SkyColors {
 #[test]
 #[ignore = "requires installed MM6.exe"]
 fn installed_classic_sky_colors() {
-    let assets = crate::test_lod().unwrap();
-    let path = crate::utils::find_path_case_insensitive(assets.game_dir().parent().unwrap(), "MM6.exe").unwrap();
+    let Some(assets) = crate::test_lod() else { return };
+    let Some(path) = crate::utils::find_path_case_insensitive(assets.game_dir().parent().unwrap(), "MM6.exe") else {
+        return;
+    };
     let exe = std::fs::read(path).unwrap();
     let colors = SkyColors::read(&exe).unwrap();
     assert_eq!(colors, SkyColors::default());
@@ -268,7 +270,9 @@ pub fn moon_phase(minutes: u64) -> usize {
 #[ignore = "requires installed MM6 executable"]
 fn installed_calendar_moon_cycle() {
     let path = std::path::PathBuf::from(crate::get_data_path());
-    let exe = crate::utils::find_path_case_insensitive(path.parent().unwrap(), "MM6.exe").unwrap();
+    let Some(exe) = crate::utils::find_path_case_insensitive(path.parent().unwrap(), "MM6.exe") else {
+        return;
+    };
     let data = std::fs::read(exe).unwrap();
     for day in 0..56 {
         assert_eq!(

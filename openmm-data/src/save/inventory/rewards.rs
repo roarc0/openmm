@@ -5,7 +5,7 @@ use crate::{Assets, assets::items::ItemInfo};
 #[test]
 #[ignore = "uses the installed item pictures and treasure tables"]
 fn reward_roundtrip_and_random_category() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
     assert!(c.receive_item(&a, 475));
     let mut saved = SaveCharacter::parse(&c.to_bytes());

@@ -30,7 +30,7 @@ mod tests {
     #[test]
     #[ignore = "installed MM6 useitems and item tables"]
     fn inspect_identifies_then_repairs_the_same_record() {
-        let a = crate::test_lod().unwrap();
+        let Some(a) = crate::test_lod() else { return };
         let db = crate::assets::items::ItemsTable::load(&a).unwrap();
         let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
         p.characters[0] = pair(2, 2);
@@ -50,7 +50,7 @@ mod tests {
     #[test]
     #[ignore = "installed MM6 useitems and item tables"]
     fn inspect_original_recipes_and_bottles() {
-        let a = crate::test_lod().unwrap();
+        let Some(a) = crate::test_lod() else { return };
         for (left, right, result) in [(162, 163, 164), (164, 165, 169), (164, 166, 167)] {
             let mut c = pair(left, right);
             let held = c.pack_item(0).unwrap();

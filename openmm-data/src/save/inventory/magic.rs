@@ -5,7 +5,7 @@ use crate::Assets;
 #[test]
 #[ignore = "uses installed item tables"]
 fn touch_enchants_then_prices_the_same_record_and_failures_break_it() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
     let mut r = [0; ITEM_SIZE];
     r[0] = 4;
@@ -64,7 +64,7 @@ fn quoted_value(record: &[u8], assets: &Assets) -> Option<i32> {
 #[test]
 #[ignore = "installed item and bonus tables"]
 fn inspection_reads_enchantment_and_value_from_the_same_item() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
     let mut record = [0; ITEM_SIZE];
     record[0] = 1;
@@ -278,7 +278,7 @@ impl SaveCharacter {
 #[test]
 #[ignore = "installed item and bonus tables"]
 fn quoted_value_survives_purchase_and_reload() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let mut bytes = vec![0; crate::save::party::PARTY_BIN_SIZE];
     let start = super::STANDARD + super::ROW_SIZE;
     bytes[start] = 1;

@@ -27,7 +27,7 @@ fn beacon_roundtrip_preserves_adjacent_records_and_expires() {
 #[test]
 #[ignore = "installed MM6 tables"]
 fn portals_are_in_button_order_and_beacon_map_is_zero_based() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let p = &a.data().portals;
     assert_eq!(
         p.0.iter().map(|(_, d)| d.map.as_str()).collect::<Vec<_>>(),

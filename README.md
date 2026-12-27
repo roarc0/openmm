@@ -360,7 +360,8 @@ Type `help` in-game for the current full list.
 
 ## Project Structure
 
-- **`openmm-data/`** - Library for reading MM6 data formats (LOD archives, maps, sprites, etc.)
+- **`openmm-archive/`** - [Native archive readers and writers](docs/openmm-data-crate.md) for tools and the game
+- **`openmm-data/`** - Game-specific maps, sprites, tables and MM6 save data
 - **`openmm/`** - Bevy game engine application
 - **`docs/`** - Technical documentation
 - **`assets/`** - Asset metadata and configuration files

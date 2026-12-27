@@ -23,7 +23,9 @@ mod tests {
     #[test]
     #[ignore = "requires MM6 executable and Games.lod"]
     fn new_sorpigal_services() {
-        let assets = crate::assets::test_lod().unwrap();
+        let Some(assets) = crate::assets::test_lod() else {
+            return;
+        };
         let db = assets.data().houses.as_ref().unwrap();
         let table = &db.services;
         assert_eq!(table.training_limit(79), Some(15));
@@ -409,7 +411,7 @@ pub const INCAPACITATED: u16 = 264;
 #[test]
 #[ignore = "installed MM6 house and destination tables"]
 fn scheduled_routes_and_training_limits_match_executable() {
-    let a = crate::test_lod().unwrap();
+    let Some(a) = crate::test_lod() else { return };
     let db = a.data().houses.as_ref().unwrap();
     let services = &db.services;
     assert_eq!(

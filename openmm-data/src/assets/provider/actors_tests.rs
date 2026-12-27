@@ -190,7 +190,7 @@ fn saved_actor_preserves_full_hp_and_omits_removed_slots() {
 #[ignore = "requires installed MM6 maps and actor tables"]
 fn placed_actor_factions() {
     use crate::assets::{ddm::Ddm, dlv::Dlv};
-    let assets = test_lod().unwrap();
+    let Some(assets) = test_lod() else { return };
     let mut count = 0;
     let mut hostile_npcs = 0;
     for file in assets.files_in("games").unwrap() {

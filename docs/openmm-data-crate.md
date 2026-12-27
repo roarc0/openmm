@@ -1,10 +1,97 @@
-# openmm-data crate structure
+# Native archives and game data
 
-Library crate for reading all MM6 data formats. No Bevy dependency; pure parsing, no side effects.
+`openmm-archive` owns single-directory LOD containers, sound archives, video
+indexes and bounded zlib decoding. `openmm-data` re-exports the existing API
+and interprets game-specific content such as MM6 maps, sprites, compressed
+member headers and save structures. Both libraries work independently of Bevy.
+The engine continues to open the installed archives directly.
+
+## Reading and writing archives
+
+Use `LodArchive::open(path)` or `LodArchive::from_bytes(vec)` for a single archive.
+The index validates offsets once. `member(name)` borrows the first case-insensitive
+match. `member_at(index)` and `members()` retain duplicates in directory order.
+Use `Assets::asset_bytes` for routed lookups and `Archive::get_file` for an owned copy.
+Raw members include compression headers. `SaveFile::chunk` borrows uncompressed
+bytes and owns decoded data. Use `LodData::pack_like(original)` after editing a
+decoded MM6 member to retain its size convention and opaque 48-byte header fields.
+
+For editor tools, export a copy of the original container to a **new path**.
+Supply raw bytes including any required member header. No conversion or
+intermediate asset database is required.
+
+```rust
+use openmm_archive::LodArchive;
+use std::path::Path;
+
+fn export(source: &Path, output: &Path, member: &str, bytes: &[u8])
+    -> Result<(), Box<dyn std::error::Error>>
+{
+    LodArchive::open(source)?.export(output, &[(member, bytes)])
+}
+```
+
+For a new archive, use `LodWriter::new(Version::MM6).with_root("chapter")`,
+`add_file` and `save_new` or `into_bytes`. New names take 1–15 UTF-8 bytes and
+exclude NUL. For existing data prefer `archive.into_patched(&[("name", bytes)])`
+or `LodWriter::patch`. They preserve unknown records and padding, update the
+first matching entry and append missing names. The last update to a name wins.
+Fixed-size edits reuse the input buffer when payloads do not overlap.
+`save` and `patch` replace their destination. `save_new` and save-slot writes
+require a filesystem supporting same-directory hard links and refuse to overwrite.
+
+```rust
+use openmm_data::save::SaveFile;
+
+fn copy_slot() -> Result<(), Box<dyn std::error::Error>> {
+    SaveFile::open("source.mm6")?.edit_native("copy.mm6", |header, party| {
+        header.save_name = "Expedition".into();
+        party.gold = 500;
+    })
+}
+```
+
+Header time drives the party clock. The editor preserves other members, including
+any existing OpenMM runtime data. Use `write_snapshot` for changes that also
+require new runtime state. Save publication reopens and verifies the updated
+members before linking the new slot.
+
+### Container layout and verification
+
+All integers are little-endian. The 256-byte header starts with LOD and NUL,
+then the version tag. Offset 172 holds the directory count. The 32-byte root
+has a 16-byte name, absolute directory offset at +16, size at +20 and u16
+entry count at +28. Member offsets are relative to that directory.
+
+Tag | Record bytes | Offset / size positions
+---|---:|---
+MMVI or GameMMVI | 32 | 16 / 20
+MMVII | 32 | 16 / 20
+MMVIII | 76 | 64 / 68
+
+Legacy OpenMM GameMM* files with zero roots use 32-byte records. The reader
+bounds members against the actual file because some editions understate root
+size. See the [OpenEnroth layouts](https://raw.githubusercontent.com/OpenEnroth/OpenEnroth/master/src/Library/Lod/LodSnapshots.h)
+and [reader](https://raw.githubusercontent.com/OpenEnroth/OpenEnroth/master/src/Library/Lod/LodReader.cpp).
+MM7 and MM8 coverage currently uses synthetic containers. Payload interpretation
+and typed saves remain MM6-specific.
+
+Installed-data tests return early when the installation is absent, including
+when explicitly enabled with `--include-ignored`. Rust reports those early
+returns as passing tests. Missing data therefore provides no compatibility evidence.
+
+Run `cargo test -p openmm-archive -p openmm-data --lib` without game files.
+To measure raw lookup time, run
+`cargo run --release -p openmm-archive --example lod_reads -- /path/to/SPRITES.LOD`.
+Optional archive
+checks use `OPENMM_PATH_MM6`, `OPENMM_PATH_MM7` and `OPENMM_PATH_MM8`.
+Run `cargo run -p openmm-data --example lod_roundtrip -- /path/to/Data`
+to rebuild each archive in memory and compare every member by ordinal.
+Fresh archives regenerate directory metadata. Use patching for preservation.
 
 ## Top-level modules
 
-- `lod.rs` — LOD archive reader (MM6's container format)
+- `openmm-archive/src/lod.rs` — shared LOD index and writer
 - `lod_data.rs` — raw LOD entry data helpers
 - `odm.rs` — Outdoor map parser (heightmap, tiles, models, billboards, spawn points), `mm6_to_bevy()` coordinate helper
 - `blv.rs` — Indoor map parser (BLV): vertices, faces, sectors, BSP nodes, lights, decorations, doors

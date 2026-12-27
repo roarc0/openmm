@@ -299,7 +299,9 @@ impl GlobalText {
 #[test]
 #[ignore = "requires installed MM6 data"]
 fn last_skill_rows() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::assets::test_lod() else {
+        return;
+    };
     let text = &assets.data().text;
     assert_eq!(
         [

@@ -35,7 +35,8 @@ mod snapshot_tests {
     use super::*;
     #[test]
     fn native_snapshot_roundtrip() {
-        let src = std::path::Path::new("../data/mm6/data/new.lod");
+        let Some(path) = super::test_template() else { return };
+        let src = path.as_path();
         let save = SaveFile::open(src).unwrap();
         let original = std::fs::read(src).unwrap();
         let mut h = save.header();
@@ -92,4 +93,15 @@ mod snapshot_tests {
             }
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn test_template() -> Option<std::path::PathBuf> {
+    let path = crate::find_path_case_insensitive(std::path::Path::new(&crate::get_data_path()), "new.lod")?;
+    path.is_file().then_some(path)
+}
+
+#[cfg(test)]
+fn test_save() -> Option<SaveFile> {
+    Some(SaveFile::open(test_template()?).expect("open installed new.lod"))
 }

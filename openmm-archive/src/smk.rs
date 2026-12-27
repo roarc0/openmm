@@ -1,6 +1,6 @@
 use std::{collections::HashMap, error::Error, fs, path::Path};
 
-use crate::assets::provider::archive::{Archive, ArchiveEntry};
+use crate::{Archive, ArchiveEntry};
 
 const ENTRY_NAME_LEN: usize = 40;
 const ENTRY_LEN: usize = ENTRY_NAME_LEN + 4; // name + u32 offset

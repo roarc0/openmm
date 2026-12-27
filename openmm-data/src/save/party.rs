@@ -269,15 +269,10 @@ impl SaveParty {
 mod tests {
     use super::*;
 
-    /// Load party.bin from new.lod test data.
-    fn load_party_bin() -> Vec<u8> {
-        let save = crate::save::file::SaveFile::open("../data/mm6/data/new.lod").expect("open new.lod");
-        save.get_file("party.bin").expect("party.bin missing")
-    }
-
     #[test]
     fn native_time_and_calendar_match() {
-        let mut party = SaveParty::parse(&load_party_bin());
+        let Some(save) = crate::save::test_save() else { return };
+        let mut party = save.party();
         let ticks = party.ticks();
         let date = (party.year, party.month, party.day, party.hour, party.minute);
         party.set_ticks(ticks);
@@ -290,7 +285,7 @@ mod tests {
 
     #[test]
     fn parse_starting_party() {
-        let save = crate::save::SaveFile::open("../data/mm6/data/new.lod").unwrap();
+        let Some(save) = crate::save::test_save() else { return };
         let party = save.party();
         let names = party.characters.each_ref().map(|member| member.name.as_str());
         if crate::save::is_newsorpi(&save) {
@@ -313,7 +308,8 @@ mod tests {
 
     #[test]
     fn roundtrip() {
-        let data = load_party_bin();
+        let Some(save) = crate::save::test_save() else { return };
+        let data = save.get_file("party.bin").unwrap();
         let party = SaveParty::parse(&data);
         let bytes = party.to_bytes();
         let reparsed = SaveParty::parse(&bytes);
@@ -339,7 +335,7 @@ mod tests {
 #[test]
 #[ignore = "uses the installed Awards.txt"]
 fn counted_awards_use_the_current_party_totals() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let awards = a.data().awards_table.as_ref().unwrap();
     let mut p = SaveParty::parse(&[0; PARTY_BIN_SIZE]);
     p.deaths = 4;

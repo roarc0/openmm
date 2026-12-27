@@ -100,7 +100,7 @@ impl Treasure {
 #[test]
 #[ignore = "uses the installed monster and treasure tables"]
 fn corpse_gold_fixed_items_and_repeat_boundary() {
-    let a = crate::assets::test_lod().unwrap();
+    let Some(a) = crate::assets::test_lod() else { return };
     let db = &a.data().monsters;
     let goblin = db.get("Goblin", 1).unwrap().combat().treasure;
     assert_eq!(goblin.search(&a, |_| 0).gold, 4);

@@ -724,3 +724,15 @@ The coach and training paths at 0x49d9b0 and 0x49a040 call 0x496180, as does ove
 A second difference was a character still recovering from a dungeon attack at Janice's desk. The headless waypoint walk now uses the same elapsed-time recovery as live turns. The route checks for zero recovery at hand-in. Combat frames still run the normal update once. This change affects the regression driver.
 
 The comparison is frame based. Rendering, exposure, field of view, NPC placement, map reveal state and animation phases can all change the measured area. An RGB difference percentage is not a measure of game completion.
+
+## LOD and save round trips
+
+The installed MM6 set passed the [in-memory rebuild](../openmm-data-crate.md#container-layout-and-verification)
+for 9,188 raw members across SPRITES (4,314), BITMAPS (1,958), icons (2,703),
+Games (134) and new (79). Compare names and bytes by ordinal because new.lod
+contains a duplicate. Counts apply to this installation.
+
+Run `cargo test -p openmm-archive -p openmm-data --lib -- lod:: archive_tests save::snapshot` for
+directory offsets, truncated records, shared payloads, duplicate names,
+opaque metadata, save time, trailing bytes and destination protection.
+These checks cover OpenMM readback. Original-executable reload remains open.

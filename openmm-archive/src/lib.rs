@@ -1,3 +1,8 @@
+//! Native archive containers. Game-specific interpretation belongs to the caller.
+pub use lod::{LodArchive, LodWriter, Version};
+pub use smk::SmkArchive;
+pub use snd::{SndArchive, SndWriter};
+
 /// Metadata for a single file contained within an archive.
 #[derive(Debug, Clone)]
 pub struct ArchiveEntry {
