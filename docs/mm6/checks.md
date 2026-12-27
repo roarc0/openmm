@@ -163,7 +163,7 @@ Run campaign_object_bursts_use_evt_speeds_and_drop_cd2_items. The 45 commands in
 
 ## C15
 
-**Goblinwatch · executable inspection and installed campaign regression.** Run `cargo test --workspace --lib goblinwatch -- --include-ignored`. It starts a fresh party and dispatches OUTE3 101, Town Hall entry via OUTE3 28, Janice's G3–G7, D01 buttons, chest 1 and D01 51. The fixture checks locked entry, failed hand-in, non-active key and code holders, initial unlock, departure, re-entry, the six door groups and chained checkpoints. It reloads into a fresh ECS world, checks messages against NPCText, verifies the reward and accepts G5 on the next visit without repeating the reward. The test supplies the Chime in the last backpack after a failed G6 hand-in, verifies removal and rewards, then checks G7 after reloading. It never writes to the original saves directory.
+**Goblinwatch · executable inspection and installed campaign regression.** Run `cargo test --workspace --lib goblinwatch -- --include-ignored`. It starts a fresh party and dispatches OUTE3 101, Town Hall entry via OUTE3 28, Janice's G3–G7, D01 buttons, chest 1 and D01 51. The fixture checks locked entry, failed hand-in, non-active key and code holders, initial unlock, departure, re-entry, the six door groups and chained checkpoints. It launches independent test processes with the door moving and after looting the chest, checks messages against NPCText, verifies the reward and accepts G5 on the next visit without repeating the reward. The test supplies the Chime in the last backpack after a failed G6 hand-in, verifies removal and rewards, then checks G7 after reloading. It never writes to the original saves directory.
 
 Observation | Executable evidence
 ---|---
@@ -468,3 +468,9 @@ Space | 0x42B26C queues 0x194, dispatched at 0x42F382 to 0x45B8A0 | Search once 
 The original scans every other pixel in a strip extending 50 reference pixels either side of center, sorts packed hits by depth and calls 0x421670 for a dead actor at 0x45BC45. OpenMM approximates this with the center ray and projected candidate points in the strip, using occlusion, sprite masks and a 512-unit reach. Thin or partially hidden objects and depth ties still need paired checks. Mouse and E retain precise aiming.
 
 Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_allows_jump_takeoff_and_landing`. With installed data and ignored tests enabled, run `quick_spell_requires_a_readied_spell_and_enough_mana` and `space_searches_below_crosshair_once_without_enter_or_click_side_effects`.
+
+### Gameplay regressions
+
+Run `just gameplay` from the workspace with the installed MM6 data. Select `campaign`, `town`, `world` or `combat` to run a subset. For a machine-readable result use `just gameplay all --report results.json` with a new filename. The runner compiles the library tests once, resolves each scenario by its unique Rust name and runs it in isolation. Missing, ambiguous, failed and timed-out cases fail the run.
+
+These routes drive headless systems, not screen coordinates. Goblinwatch opens checkpoints in two new processes so that only the save crosses those boundaries. Other scenarios can use seeded inventories and direct map setup. Hive and Oracle are separate late-game fixtures. A pass does not establish a continuous campaign or parity with MM6.exe.

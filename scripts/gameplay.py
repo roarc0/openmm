@@ -1,0 +1,109 @@
+"""Run named MM6 routes against the installed data without a renderer."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+# Use unique test names so moving a test between Rust modules is harmless.
+ROUTES = {
+    "campaign": [
+        "letter_quest_survives_two_checkpoint_loads",
+        "missing_letter_blocks_both_rewards",
+        "goblinwatch_round_trip",
+        "stable_reward_changes_on_the_31st_midnight",
+        "council_admission_requires_each_of_the_six_awards_after_exposure",
+        "oracle_crystals_and_cube_reward_survive_reordering_and_reload",
+        "hive_missing_ritual_loses_at_reactor_or_exit",
+        "hive_reactor_and_queen_survive_checkpoints_and_exit_consumes_ritual",
+    ],
+    "world": [
+        "orchard_each_tree_rewards_once_across_reload",
+        "goblinwatch_teleport_and_trap_reset",
+        "map_refill_retires_the_ambush_without_resetting_letter_progress",
+        "dragon_tower_requires_live_flight_and_an_intact_tower_after_reload",
+        "waits_do_not_spend_food_and_rest_cannot_double_charge",
+        "sleep_is_bounded_by_duration_and_independent_of_fps",
+    ],
+    "combat": [
+        "goblinwatch_ambush_survives_combat_and_checkpoint",
+        "casting_validates_mana_recovery_and_target_before_charging",
+        "a_learned_bolt_can_fire_into_empty_space",
+        "armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds",
+        "telekinesis_collects_only_the_nearest_visible_drop",
+        "scripted_conditions_reapply_and_clear_on_the_target_only",
+        "potion_blast_commits_once_with_sound_reaction_and_impact",
+    ],
+    "town": [
+        "native_services_use_the_live_world_and_existing_transition_queue",
+        "changing_pupil_refreshes_an_open_lesson_before_acceptance",
+        "guild_hides_known_and_forbidden_skills_and_rechecks_after_payment",
+        "shop_rejections_leave_backpack_and_gold_unchanged",
+        "temple_rewards_use_each_donor_and_survive_party_roundtrip",
+        "tavern_drink_unlocks_one_regional_tip_and_survives_reload",
+        "regional_news_survives_a_checkpoint_without_replacing_quest_topics",
+        "recruited_npc_remembers_move_and_returns_after_reload",
+    ],
+}
+
+
+def test_binary():
+    build = subprocess.run(
+        ["cargo", "test", "--locked", "-p", "openmm", "--lib", "--no-run",
+         "--message-format=json-render-diagnostics"],
+        cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True,
+    )
+    for line in build.stdout.splitlines():
+        artifact = json.loads(line)
+        if (artifact["reason"] == "compiler-artifact" and artifact.get("executable")
+                and artifact["target"]["name"] == "openmm" and artifact["profile"]["test"]):
+            return artifact["executable"]
+    raise SystemExit("Cargo did not provide the OpenMM library test executable")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("route", nargs="?", choices=["all", *ROUTES], default="all")
+    parser.add_argument("--report", type=Path, help="Create a new JSON result file")
+    args = parser.parse_args()
+    binary = test_binary()
+    cwd = ROOT / "openmm"
+    listing = subprocess.check_output([binary, "--list"], cwd=cwd, text=True)
+    names = [s.removesuffix(": test") for s in listing.splitlines() if s.endswith(": test")]
+    results = []
+    for group, cases in ROUTES.items():
+        if args.route not in ("all", group):
+            continue
+        for case in cases:
+            matches = [name for name in names if name.split("::")[-1] == case]
+            start = time.monotonic()
+            if len(matches) != 1:
+                error = f"Expected exactly one registered test, found {matches}"
+            else:
+                try:
+                    run = subprocess.run(
+                        [binary, "--exact", matches[0], "--include-ignored"],
+                        cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        text=True, errors="replace", timeout=120,
+                    )
+                    passed = run.returncode == 0 and "test result: ok. 1 passed;" in run.stdout
+                    error = None if passed else run.stdout or f"Exit code {run.returncode}"
+                except subprocess.TimeoutExpired:
+                    error = "Exceeded 120 seconds"
+            elapsed = round(time.monotonic() - start, 3)
+            results.append(dict(route=group, case=case, seconds=elapsed, error=error))
+            print(f"{'FAIL' if error else 'PASS'} {group}/{case} ({elapsed}s)", flush=True)
+            if error:
+                print(error, file=sys.stderr)
+    failed = sum(bool(row["error"]) for row in results)
+    print(f"{len(results)-failed}/{len(results)} gameplay scenarios passed")
+    if args.report:
+        with args.report.open("x", encoding="utf-8") as file:
+            json.dump(results, file, indent=2)
+    return int(bool(failed) or not results)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

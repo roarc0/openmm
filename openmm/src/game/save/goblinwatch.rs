@@ -173,7 +173,7 @@ impl Drop for Copies {
         }
     }
 }
-fn reload(mut w: World, copies: &mut Copies) -> World {
+fn checkpoint(w: &mut World, dir: &std::path::Path) -> std::path::PathBuf {
     w.run_system_once(
         |mut save: ResMut<ActiveSave>, map: Res<CurrentMap>, live: actors::LiveActors| {
             save.session.actors.record(&map.0, &live);
@@ -184,14 +184,18 @@ fn reload(mut w: World, copies: &mut Copies) -> World {
         let map = w.resource::<CurrentMap>().0.clone();
         w.resource_mut::<ActiveSave>().record_doors(&map, &doors);
     }
+    let save = w.resource::<ActiveSave>();
+    let transform = Transform::from_translation(save.spawn_position);
+    write::write_checkpoint(dir, save, w.resource(), w.resource(), w.resource(), &transform, 0.).unwrap()
+}
+
+fn reload(mut w: World, copies: &mut Copies) -> World {
     let dir = std::env::temp_dir().join(format!(
         "openmm-goblinwatch-{}-{}",
         std::process::id(),
         chrono::Utc::now().timestamp_micros()
     ));
-    let save = w.resource::<ActiveSave>();
-    let transform = Transform::from_translation(save.spawn_position);
-    let path = write::write_checkpoint(&dir, save, w.resource(), w.resource(), w.resource(), &transform, 0.).unwrap();
+    let path = checkpoint(&mut w, &dir);
     let restored = ActiveSave::from_file(path.clone()).unwrap();
     copies.0.push(path);
     start(restored, w.remove_resource().unwrap())
@@ -217,6 +221,30 @@ fn pose(w: &World, id: u32) -> DoorState {
 #[test]
 #[ignore = "uses the installed MM6 NPC, EVT, map, save and item archives"]
 fn goblinwatch_round_trip() {
+    use std::{env, fs, process::Command};
+    const STAGE: &str = "OPENMM_GOBLINWATCH_STAGE";
+    const CHECKPOINT: &str = "OPENMM_GOBLINWATCH_CHECKPOINT";
+
+    // Only the archive crosses process boundaries. Each worker reconstructs
+    // the game resources, original map data and event dispatcher independently.
+    if let Ok(stage) = env::var(STAGE) {
+        let path = std::path::PathBuf::from(env::var_os(CHECKPOINT).unwrap());
+        let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+        let save = ActiveSave::from_file(path.clone()).unwrap();
+        let mut world = start(save, assets);
+        match stage.as_str() {
+            "puzzle" => {
+                let mut copies = Copies::default();
+                world = solve(world, &mut copies);
+                let next = checkpoint(&mut world, path.parent().unwrap());
+                fs::hard_link(&next, path.with_file_name("looted.mm6")).unwrap();
+                copies.0.push(next);
+            }
+            "return" => turn_in(world),
+            _ => panic!("unknown Goblinwatch stage {stage}"),
+        }
+        return;
+    }
     let mut copies = Copies::default();
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::new_campaign(&assets).unwrap();
@@ -242,7 +270,38 @@ fn goblinwatch_round_trip() {
     local(&mut w, 20);
     assert_eq!(w.resource::<WorldState>().game_vars.map_vars[0], 1);
     assert_eq!(pose(&w, 55), DoorState::Closing);
-    w = reload(w, &mut copies);
+    let dir = env::temp_dir().join(format!(
+        "openmm-restart-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_micros()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let first = checkpoint(&mut w, &dir);
+    drop(w);
+    let looted = dir.join("looted.mm6");
+    copies.0.extend([first.clone(), looted.clone()]);
+    let test = concat!(module_path!(), "::goblinwatch_round_trip")
+        .split_once("::")
+        .unwrap()
+        .1;
+    for (stage, path) in [("puzzle", first), ("return", looted)] {
+        assert!(path.is_file(), "missing checkpoint before {stage}");
+        let result = Command::new(env::current_exe().unwrap())
+            .args(["--exact", test, "--ignored", "--nocapture"])
+            .env(STAGE, stage)
+            .env(CHECKPOINT, path)
+            .output()
+            .unwrap();
+        let out = String::from_utf8_lossy(&result.stdout);
+        assert!(
+            result.status.success() && out.contains("1 passed"),
+            "Goblinwatch {stage} failed: {out}\n{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+fn solve(mut w: World, copies: &mut Copies) -> World {
     assert_eq!(pose(&w, 55), DoorState::Closing);
     w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs(60));
     w.run_system_once(indoor::door_animation_system).unwrap();
@@ -250,7 +309,7 @@ fn goblinwatch_round_trip() {
     local(&mut w, 51);
     cross(&mut w, "oute3.odm");
     assert_eq!(w.resource::<WorldState>().game_vars.map_vars[0], 0);
-    w = reload(w, &mut copies);
+    w = reload(w, copies);
     local(&mut w, 101);
     cross(&mut w, "d01.blv");
     assert_eq!(pose(&w, 55), DoorState::Closed);
@@ -309,7 +368,13 @@ fn goblinwatch_round_trip() {
             .item_ids()
             .any(|id| id == 543)
     );
-    w = reload(w, &mut copies);
+    w
+}
+
+fn turn_in(mut w: World) {
+    let mut copies = Copies::default();
+    assert!(owns(&w, 543));
+    assert_eq!(w.resource::<Party>().active, 1);
     assert!(
         !w.resource::<ActiveSave>()
             .loaded_chest(&w.resource::<CurrentMap>().0, 1)

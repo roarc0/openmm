@@ -2,7 +2,7 @@
 
 [Project goals](README.md) · [Decision log](decisions.md) · [MM6 mechanics](mm6/README.md) · [Checks and reproduction](mm6/checks.md) · [Engineering tasks](todo.md)
 
-**Gameplay review at `2111f1e` with an [event audit](mm6/events.md#runtime-audit) on the `4736d79` baseline.** VI has a playable subset. No whole gameplay system has a recorded matched playthrough here. The strongest evidence is for [four narrow rules](mm6/checks.md#c01). VII and VIII are planned separately. The next useful milestone is a repeatable trip from New Sorpigal through Goblinwatch and back, including quitting the process.
+**Gameplay review at `2111f1e` with an [event audit](mm6/events.md#runtime-audit) on the `4736d79` baseline.** VI has a playable subset. No whole gameplay system has a recorded matched playthrough here. The strongest evidence is for [four narrow rules](mm6/checks.md#c01). VII and VIII are planned separately. Run [gameplay regressions](mm6/checks.md#gameplay-regressions) for a headless trip through Goblinwatch with process restarts. A paired manual playthrough is still open.
 
 ## Reading and updating this page
 
