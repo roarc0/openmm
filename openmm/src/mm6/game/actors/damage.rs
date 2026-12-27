@@ -341,9 +341,38 @@ impl Incoming<'_, '_> {
                         .write(crate::mm6::game::sound::effects::PlayUiSoundEvent { sound_id });
                 }
             }
+            // VI 0x431E2C checks the victim after the monster bonus, even on repeated hits.
+            if melee.is_some()
+                && let Some(warning) = low_health_reaction(i, self.party.members[i].hp)
+            {
+                self.reactions.write(warning);
+            }
             // Account for both broken enchantments and a new condition.
             self.party.members[i].refresh_maxima(Some(growth), &self.save.party.characters[i], now);
         }
+    }
+}
+
+fn low_health_reaction(member: usize, hp: i16) -> Option<Reaction> {
+    (1..=5).contains(&hp).then_some(Reaction {
+        member,
+        kind: Kind::Animation(48),
+    })
+}
+
+#[test]
+fn low_health_warning_only_for_conscious_hp_range() {
+    for hp in [-1, 0, 6] {
+        assert!(low_health_reaction(2, hp).is_none());
+    }
+    for hp in 1..=5 {
+        assert!(matches!(
+            low_health_reaction(2, hp),
+            Some(Reaction {
+                member: 2,
+                kind: Kind::Animation(48)
+            })
+        ));
     }
 }
 

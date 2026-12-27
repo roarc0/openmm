@@ -17,7 +17,7 @@ pub(crate) struct Reaction {
     pub member: usize,
     pub kind: Kind,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Kind {
     Expression(u8),
     Animation(u8),
@@ -120,6 +120,20 @@ impl Track {
         PortraitFrame::NEUTRAL
     }
 }
+fn voice_sound(
+    table: &openmm_data::assets::interface::Interface,
+    manager: &SoundManager,
+    portrait: PortraitId,
+    voice: VoiceLine,
+    roll: usize,
+) -> Option<u32> {
+    let face = PortraitId::ALL.iter().position(|p| *p == portrait)?;
+    table
+        .voice_id(face, voice.index(), roll)
+        .filter(|&id| manager.dsounds.get_by_id(id).is_some())
+        .or_else(|| portrait.voice_by_name(voice, manager, roll))
+}
+
 pub(crate) fn update(
     mut events: MessageReader<Reaction>,
     mut playback: Local<Playback>,
@@ -141,26 +155,16 @@ pub(crate) fn update(
             Kind::Animation(id) => table.reaction(id, seed),
             Kind::Expression(group) => (None, Some(group)),
         };
-        if let (Some(manager), Some(voice), Some(writer)) = (
-            manager.as_deref(),
-            speech.and_then(VoiceLine::from_index),
-            sounds.as_mut(),
-        ) {
-            let face = PortraitId::ALL.iter().position(|p| *p == member.portrait);
-            let native = face
-                .and_then(|i| table.voice_id(i, voice.index(), rng.next_u64() as usize))
-                .filter(|&id| manager.dsounds.get_by_id(id).is_some());
-            let sound = native.or_else(|| member.portrait.voice_by_name(voice, manager, seed));
-            if let Some(sound_id) = sound {
-                debug!(
-                    "portrait {} speech {} sound {} expression {:?}",
-                    event.member,
-                    voice.index(),
-                    sound_id,
-                    group
-                );
-                writer.write(PlayUiSoundEvent { sound_id });
-            }
+        let sound = manager.as_deref().and_then(|manager| {
+            let voice = VoiceLine::from_index(speech?)?;
+            voice_sound(table, manager, member.portrait, voice, rng.next_u64() as usize)
+        });
+        debug!(
+            "portrait {} {:?} speech {:?} sound {:?} expression {:?}",
+            event.member, event.kind, speech, sound, group
+        );
+        if let (Some(sound_id), Some(writer)) = (sound, sounds.as_mut()) {
+            writer.write(PlayUiSoundEvent { sound_id });
         }
         if let Some(id) = group
             && table.frame(id, 0).is_some()
@@ -175,6 +179,68 @@ pub(crate) fn update(
         }
     }
 }
+#[test]
+#[ignore = "uses installed MM6 reaction, portrait and sound tables"]
+fn installed_reaction_variants_resolve_for_each_portrait() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    use openmm_data::Archive;
+    let mut manager = SoundManager::from_game_assets(&assets).unwrap();
+    let mut audio = Assets::<AudioSource>::default();
+    let mut unavailable = std::collections::BTreeSet::new();
+    let table = &assets.data().interface;
+    let mut populated = 0;
+    for id in 0..=102 {
+        if table.reaction(id, 0) != (None, None) {
+            populated += 1;
+        }
+        // Two speech slots and five expression slots, with zero entries skipped.
+        for seed in 0..10 {
+            let (speech, group) = table.reaction(id, seed);
+            if let Some(group) = group {
+                assert!(
+                    table.frame(group, 0).and_then(PortraitFrame::from_index).is_some(),
+                    "reaction {id}, group {group}"
+                );
+            }
+            if let Some(line) = speech {
+                let voice = VoiceLine::from_index(line).unwrap();
+                for (face, portrait) in PortraitId::ALL.iter().enumerate() {
+                    for roll in 0..3 {
+                        let Some(sound) = voice_sound(table, &manager, *portrait, voice, roll) else {
+                            unavailable.insert((face, line));
+                            continue;
+                        };
+                        let name = manager
+                            .dsounds
+                            .get_by_id(sound)
+                            .unwrap()
+                            .name()
+                            .unwrap()
+                            .to_ascii_lowercase();
+                        assert!(
+                            name.starts_with(&format!("{}{:02}", portrait.prefix().to_ascii_lowercase(), line)),
+                            "reaction {id}, face {face}, speech {line}, got {name}"
+                        );
+                        if manager.snd_archive.contains(&name) {
+                            assert!(manager.load_sound(sound, &mut audio).is_some(), "unreadable {name}");
+                        } else {
+                            unavailable.insert((face, line));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(populated, 97);
+    // Missing samples in the VI reference install. Never borrow another character's voice.
+    assert!(
+        unavailable
+            .iter()
+            .all(|pair| matches!(pair, (5, 39) | (6, 37) | (10, 37))),
+        "{unavailable:?}"
+    );
+}
+
 #[test]
 #[ignore = "uses the installed audio archive and portrait tables"]
 fn speech_and_face_share_the_target_and_reset() {

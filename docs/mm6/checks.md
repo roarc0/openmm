@@ -682,6 +682,23 @@ MM6.exe 0x46CDB9 and 0x48B3AB use 4204 bytes per chest. At 0x41E162 secondary ce
 
 Only available, supported imported deltas are patched. New campaigns and legacy entries without footprint data keep OpenMM session state. Original-engine readback on copies is still open.
 
+## Character reactions
+
+VI uses 0x488CA0 to select speech and portrait groups independently. With the reference installation, run `just mm6-preflight` and then `cargo test -p openmm --lib -- --include-ignored installed_reaction_variants speech_and_face keyboard_pitch_steps low_health_warning recipient_reacts inspect_potion weakness_reaction overland_cancel`.
+
+The installed test visits 103 rows, including six empty ones, and checks initial frames, speaker identity and audio loading across all twelve portraits. Two duplicate DSOUNDS IDs would route different characters through the same cache entry. OpenMM uses the filename's portrait prefix to disambiguate these in memory. Three portrait and speech combinations lack samples in this installation. The debug log records the requested animation or expression, member index, speech, sound ID and group before condition filtering. A selected group can still be suppressed by a persistent condition.
+
+| Action | VI executable observation | Control |
+|---|---|---|
+| Look up or down | 0x46434B, 0x464399 and 0x465A92 request 63 or 64 for the active member even at the pitch limit | Centering the view sends neither. |
+| Take a direct monster hit | 0x431E2C–0x431E45 checks remaining HP after secondary effects and requests 48 at 1–5 HP | Zero and six are outside the range. The projectile path branches away. |
+| Consume an item | 0x45908C–0x4596DE requests 36 for the recipient except for reagent 160. 0x459977 selects sound 210 for potions or 211 for reagents | Replaying a consumed item command does nothing. |
+| Hand a book to an unskilled character | 0x459A98 requests 20 on the reader | The book stays with its owner. |
+| Cast Raise Dead, Resurrection or Cure Insanity | 0x4270BA, 0x427329 and 0x427AB0 request 25 on an affected patient before checking condition age | No request if already weak or the relevant condition is absent. |
+| Confirm travel without sufficient food | 0x42C192 and 0x42C1DB check each member for weakness after rest | Cancellation and supplied trips produce no weakness cue. |
+
+This checks resource coverage and selected gameplay paths. To compare further triggers, record the member and first argument at 0x488CA0 for a single action and a negative control, then compare the debug log in OpenMM. Direct expression requests bypass the speech table. Remaining comparisons include item interactions at 0x4A3EEB–0x4A41F1, timing of simultaneous voices, and expression duration during speech. No live side-by-side pass yet.
+
 ## Keyboard shortcuts
 
 See [controls](../playing.md#controls) for the playable bindings. These checks cover static dispatch in the installed MM6.exe and automated OpenMM behavior. An interactive comparison of both games is still pending.

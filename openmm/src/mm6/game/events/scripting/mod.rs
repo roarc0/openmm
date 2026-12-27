@@ -65,7 +65,13 @@ impl Plugin for EventDispatchPlugin {
                 super::reactions::update
                     .after(dispatch::process_events)
                     .after(super::houses::handle)
-                    .run_if(in_state(GameState::Game)),
+                    // Overland confirmation runs in PreUpdate, before the transition to Loading.
+                    .run_if(
+                        |state: Res<State<GameState>>, events: Res<Messages<super::reactions::Reaction>>| {
+                            *state.get() == GameState::Game
+                                || (*state.get() == GameState::Loading && !events.is_empty())
+                        },
+                    ),
             )
             .add_systems(Update, super::houses::handle.run_if(in_state(GameState::Game)))
             .add_systems(OnExit(GameState::Game), |mut queue: ResMut<EventQueue>| queue.clear())
