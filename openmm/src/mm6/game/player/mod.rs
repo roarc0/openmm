@@ -4,6 +4,8 @@ mod fall;
 mod input;
 pub(crate) mod party;
 pub(crate) mod physics;
+mod water;
+pub(crate) use water::{WaterWalking, update_water_walking};
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
@@ -11,21 +13,12 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use crate::mm6::GameState;
 use crate::mm6::game::InGame;
-use crate::mm6::game::map::collision::{BuildingColliders, MAX_STEP_UP, WaterMap, probe_ground_height};
+use crate::mm6::game::map::collision::{BuildingColliders, probe_ground_height};
 use crate::mm6::game::save::ActiveSave;
 use crate::mm6::prepare::loading::{PreparedIndoorWorld, PreparedWorld};
 use crate::system::config::GameConfig;
 
 use input::{cursor_grab, player_look, player_movement, toggle_fly_mode, toggle_mouse_look, toggle_run_mode};
-
-/// Whether the player can walk on water (e.g. from a spell).
-#[derive(Resource, Default, PartialEq, Eq, Debug)]
-pub(crate) enum WaterWalking {
-    #[default]
-    Inactive,
-    Ready,
-    Walking,
-}
 
 // --- Constants ---
 
@@ -222,7 +215,10 @@ impl Plugin for PlayerPlugin {
             .add_systems(
                 Update,
                 update_water_walking
-                    .after(PlayerInputSet)
+                    .after(physics::gravity_system)
+                    .after(crate::mm6::game::state::time::advance_game_time)
+                    .before(crate::mm6::game::events::reactions::update)
+                    .run_if(party::turns::simulation)
                     .run_if(in_state(GameState::Game)),
             );
     }
@@ -629,67 +625,6 @@ fn sync_player_to_world_state(
             world_state.player.yaw = yaw;
         }
     }
-}
-
-#[derive(bevy::ecs::system::SystemParam)]
-pub(crate) struct WaterContact<'w, 's> {
-    player: Query<'w, 's, (&'static Transform, &'static PlayerPhysics), With<Player>>,
-    water: Option<Res<'w, WaterMap>>,
-    colliders: Option<Res<'w, BuildingColliders>>,
-    settings: Res<'w, PlayerSettings>,
-}
-
-impl WaterContact<'_, '_> {
-    fn on_open_water(&self) -> Option<bool> {
-        let (transform, physics) = self.player.single().ok()?;
-        let pos = transform.translation;
-        let water = self.water.as_ref()?;
-        let feet_y = pos.y - self.settings.eye_height;
-        Some(
-            physics.on_ground
-                && water.is_water_at(pos.x, pos.z)
-                && self
-                    .colliders
-                    .as_ref()
-                    .and_then(|c| c.floor_height_at(pos.x, pos.z, feet_y, MAX_STEP_UP))
-                    .is_none(),
-        )
-    }
-}
-
-/// Maintain spell upkeep and publish the same state to movement and the HUD.
-pub(crate) fn update_water_walking(
-    contact: WaterContact,
-    walking: Option<ResMut<WaterWalking>>,
-    mut save: ResMut<ActiveSave>,
-    mut party: ResMut<party::Party>,
-    clock: Res<crate::mm6::game::state::GameTime>,
-    mut previous: Local<Option<u64>>,
-) {
-    let Some(mut state) = walking else { return };
-    let Some(on_water) = contact.on_open_water() else {
-        state.set_if_neq(WaterWalking::Inactive);
-        return;
-    };
-    let now = clock.total_minutes();
-    let last = previous.replace(now).unwrap_or(now);
-    let mut active = false;
-    if let Some(buff) = save.party.buff(openmm_data::save::buffs::PartyBuff::WaterWalk, now) {
-        active = true;
-        if let Some(i) = buff.caster {
-            if on_water && now / 20 > last / 20 {
-                let m = &mut party.members[i];
-                m.sp = m.sp.saturating_sub(1).max(0);
-                save.party.characters[i].sp = i32::from(m.sp);
-            }
-            active = party.members[i].sp > 0;
-        }
-    }
-    state.set_if_neq(match (active, on_water) {
-        (false, _) => WaterWalking::Inactive,
-        (true, false) => WaterWalking::Ready,
-        (true, true) => WaterWalking::Walking,
-    });
 }
 
 #[cfg(test)]

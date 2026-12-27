@@ -1142,3 +1142,15 @@ Use `hud_effects_follow_counters_and_saved_buffs` with installed data, plus `int
 * Activate Feather Fall and protections against fire, electricity, cold, poison and magic. The six symbols fill the stone strip above the books. Wizard Eye sits above the minimap. See 0x435500–0x4358E8 for DOverlay IDs and anchors, 0x444130 for sprite timing and 0x491959 for index-zero transparency.
 * Water Walk, Guardian Angel and Fly use world slots 201–203 at 0x435BD8–0x435C04. Check the lower left, upper left and upper right corners respectively. Enter a building, leave, and advance beyond expiry. These indicators follow the party buffs in party.bin. Transient overlay.bin records and their saved animation phases remain separate work.
 * At 0x436F01 flag bit 0 holds the current frame. The movement paths change this bit for Fly at 0x465CA2 and 0x465CD6, and for Water Walk at 0x466AEE–0x466B14. Run `water_walk_has_one_indicator_and_only_animates_on_water` and `fly_animation_pauses_on_landing_and_resets_on_expiry`. Look for one boots icon on open water and a held frame after stepping onto land or landing from flight.
+
+## Water Walk and drowning
+
+Spell 27 and WORLD. MM6.exe at 0x4883EB tests the drowning flag and requires the current clock to exceed the deadline. The next deadline is 128 ticks later, half a game minute. At 0x48856B the game multiplies each member’s maximum HP by 0.1 and passes the truncated amount to 0x47FEE0. A change in HP requests reaction 24 at 0x47FFF3. The reaction routine at 0x488CA0 selects portrait and speech variants. The upkeep pass at 0x4879F0 checks the Water Walk flag and skips free casts. The local mm6r reference also checks the caster’s remaining SP before applying drowning damage.
+
+Run the following headless checks with the installed MM6 data after preflight.
+
+- `shoreline_blocks_walking_in_but_allows_jumping_in_and_walking_out` and `water_timing_uses_game_ticks_and_resets_after_a_load` use synthetic inputs and clocks. Verify the boundary at 128 and 129 ticks, skipped five-minute intervals, rewinds and player replacement.
+- `unprotected_water_hurts_each_member_but_not_on_a_bridge_or_in_air` uses installed portraits and audio with staged terrain. Before the fix all four members stayed at 30 HP. At maximum HP of 49, 59, 69 and 79 they now drop to 26, 25, 24 and 23 on contact. Check hurt frames, four loaded sound sources, hidden boots and the next hit.
+- `water_walk_has_one_indicator_and_only_animates_on_water` seeds the buff and checks land, open water, SP depletion, restored mana and expiry. The boots hold while the buff is present without usable SP. They disappear at expiry.
+
+A live comparison of the shoreline, sound mix and portrait timing with the original game remains open.

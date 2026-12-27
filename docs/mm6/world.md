@@ -21,7 +21,7 @@ Dump lines 18964–19002 use a remainder of 28 days and 12 months. The reference
 - [ ] Advance one integral game clock. Derive dates, moon phases, seasons, sunrise, sunset and holidays. Verify month and day numbering at EVT boundaries and resolve the two altar quests Q118/Q119 against actual timestamps.
 - [ ] Process deadlines in chronological order across waits, travel, training, prison, death and large time jumps. Define same-tick order, catch-up, one-shot events and rewinds explicitly. Validate 23:59 on day 28, month 12, then one minute later.
 - [ ] Separate game time from render time and audio playback. Map switches, nested books, dialogues, pauses, movies, loading and focus loss should not leak elapsed host time. A fixed-noon lighting option should leave the calendar and schedules running.
-- [ ] Trace periodic regeneration and damage from the last-regeneration timestamp, VA 0x90E83C, dump lines 179397–179892. Include poison, disease, drowning, buffs, item effects, SP upkeep and depletion. Test several intervals skipped by one rest.
+- [ ] Trace periodic regeneration and damage from the last-regeneration timestamp, VA 0x90E83C, dump lines 179397–179892. See [Water Walk and drowning](checks.md#water-walk-and-drowning). Check poison, disease and other buffs. Compare worn equipment that restores HP, restores SP or drains HP against broken and unequipped controls. The original loop checks item IDs 407 and 415 and specials starting at 37. Test several intervals skipped by one rest.
 
 ## Rest, defeat and recovery
 

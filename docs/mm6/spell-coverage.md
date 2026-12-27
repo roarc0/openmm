@@ -32,7 +32,7 @@ ID | Spell | Regression | Scope and remaining check
 24 | Cold Beam | native_damage_rolls | Fixed roll yields six damage. Check live resistance.
 25 | Protection from Cold | - | Check cold damage before and after expiry.
 26 | Poison Spray | fan_casts_keep_the_native_arc_across_masteries | Launch height and angles at each rank. Check multiple hits on a nearby enemy.
-27 | Water Walk | - | Check traversal and mana use while crossing water.
+27 | Water Walk | water_walk_has_one_indicator_and_only_animates_on_water | Seeded buff protects until SP depletion or expiry. Check a live crossing from casting through landing.
 28 | Ice Bolt | - | Check impact damage against cold resistance.
 29 | Enchant Item | touch_enchants_then_prices_the_same_record_and_failures_break_it | Item mutation and repeat enchantment guard. Check inventory selection.
 30 | Acid Burst | native_damage_rolls | Level four damage endpoints. Check impact.

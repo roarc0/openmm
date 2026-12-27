@@ -1,5 +1,9 @@
 use super::*;
 use crate::mm6::game::ui::UiMode;
+use crate::mm6::game::{
+    events::reactions::{self, Reaction},
+    sound::{SoundManager, effects::EffectsPlugin},
+};
 
 fn hud_app() -> App {
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
@@ -16,6 +20,7 @@ fn hud_app() -> App {
     );
     app.world_mut().flush();
     app.insert_resource(save)
+        .insert_resource(assets)
         .insert_resource(images)
         .init_resource::<GameTime>()
         .init_resource::<UiState>()
@@ -89,15 +94,16 @@ fn water_walk_has_one_indicator_and_only_animates_on_water() {
     app.world_mut()
         .resource_mut::<ActiveSave>()
         .party
-        .grant_buff(PartyBuff::WaterWalk, 2, now + 120, 0);
+        .grant_buff(PartyBuff::WaterWalk, 2, now + 17, 0);
     let mut party = Party::default();
-    party.members[0].sp = 1;
+    party.members[0].sp = 2;
     app.insert_resource(party)
         .insert_resource(WaterMap {
             cells: vec![false; 128 * 128],
         })
         .init_resource::<PlayerSettings>()
         .init_resource::<WaterWalking>()
+        .add_message::<Reaction>()
         .add_systems(Update, update_water_walking.before(update));
     app.world_mut().spawn((
         Player,
@@ -127,9 +133,32 @@ fn water_walk_has_one_indicator_and_only_animates_on_water() {
     let moving = step(&mut app, true, WaterWalking::Walking);
     assert_ne!(moving, idle);
     assert_eq!(step(&mut app, false, WaterWalking::Ready), moving);
-    app.world_mut().resource_mut::<GameTime>().advance_hours(0.5);
-    assert_eq!(step(&mut app, true, WaterWalking::Inactive), moving);
+    app.world_mut().resource_mut::<GameTime>().advance_minutes(5);
+    step(&mut app, false, WaterWalking::Ready);
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 2);
+    app.world_mut().resource_mut::<GameTime>().advance_minutes(5);
+    step(&mut app, true, WaterWalking::Walking);
+    assert_eq!(app.world().resource::<Party>().members[0].sp, 1);
+    assert_eq!(app.world().resource::<ActiveSave>().party.characters[0].sp, 1);
+    assert_eq!(app.world().resource::<Party>().members[0].hp, 50);
+    app.world_mut().resource_mut::<GameTime>().advance_minutes(5);
+    step(&mut app, true, WaterWalking::Inactive);
+    assert_eq!(app.world().resource::<Party>().members[0].hp, 45);
     assert_eq!(app.world().resource::<Party>().members[0].sp, 0);
+    // Restoring mana restores protection only until the original expiry.
+    app.world_mut().resource_mut::<Party>().members[0].sp = 3;
+    app.world_mut().resource_mut::<GameTime>().advance_minutes(1);
+    step(&mut app, true, WaterWalking::Walking);
+    assert_eq!(app.world().resource::<Party>().members[0].hp, 45);
+    app.world_mut().resource_mut::<GameTime>().advance_minutes(1);
+    app.update();
+    assert_eq!(app.world().resource::<Party>().members[0].hp, 40);
+    assert_eq!(*app.world().resource::<WaterWalking>(), WaterWalking::Inactive);
+    let (_, vis, _) = query
+        .iter(app.world())
+        .find(|(effect, _, _)| effect.animation.source == Source::World(PartyBuff::WaterWalk))
+        .unwrap();
+    assert_eq!(*vis, Visibility::Hidden);
 }
 
 #[test]
@@ -165,4 +194,88 @@ fn fly_animation_pauses_on_landing_and_resets_on_expiry() {
         .party
         .grant_buff(PartyBuff::Fly, 2, now + 120, 0);
     assert_eq!(step(&mut app, false), Some(idle));
+}
+
+#[test]
+#[ignore = "installed MM6 artwork and party template"]
+fn unprotected_water_hurts_each_member_but_not_on_a_bridge_or_in_air() {
+    use crate::mm6::game::{
+        map::collision::{BuildingColliders, CollisionTriangle, WaterMap},
+        player::{Player, PlayerPhysics, PlayerSettings, party::Party, update_water_walking},
+    };
+    let mut app = hud_app();
+    let mut party = Party::default();
+    for (i, member) in party.members.iter_mut().enumerate() {
+        member.max_hp = 49 + 10 * i as i16;
+        member.hp = 30;
+    }
+    app.insert_resource(party)
+        .insert_resource(WaterMap {
+            cells: vec![true; 128 * 128],
+        })
+        .init_resource::<PlayerSettings>()
+        .init_resource::<WaterWalking>()
+        .add_message::<Reaction>()
+        .add_systems(Update, update_water_walking.before(update));
+    let sounds = SoundManager::from_game_assets(app.world().resource::<GameAssets>()).unwrap();
+    app.insert_resource(sounds)
+        .insert_resource(State::new(crate::mm6::GameState::Game))
+        .init_resource::<GameConfig>()
+        .init_resource::<Assets<AudioSource>>()
+        .add_plugins(EffectsPlugin)
+        .add_systems(Update, reactions::update.after(update_water_walking));
+    let player = app
+        .world_mut()
+        .spawn((
+            Player,
+            Transform::from_xyz(0., 160., 0.),
+            PlayerPhysics {
+                on_ground: false,
+                ..default()
+            },
+        ))
+        .id();
+    let hp = |app: &App| app.world().resource::<Party>().members.each_ref().map(|m| m.hp);
+    app.update();
+    assert_eq!(hp(&app), [30; 4]);
+    app.world_mut().get_mut::<PlayerPhysics>(player).unwrap().on_ground = true;
+    let mut bridge = BuildingColliders::default();
+    bridge.floors.push(CollisionTriangle::new(
+        Vec3::new(-50., 0., -50.),
+        Vec3::new(0., 0., 50.),
+        Vec3::new(50., 0., -50.),
+    ));
+    bridge.build_grid();
+    app.insert_resource(bridge);
+    app.update();
+    assert_eq!(hp(&app), [30; 4]);
+    app.world_mut().remove_resource::<BuildingColliders>();
+    app.update();
+    assert_eq!(hp(&app), [26, 25, 24, 23]);
+    let table = &app.world().resource::<GameAssets>().data().interface;
+    for member in &app.world().resource::<Party>().members {
+        assert!((34..=36).any(|group| table.frame(group, 0) == Some(member.expression.index())));
+    }
+    // Allow the sound reader to run even when scheduled before reactions.
+    app.update();
+    let mut audio = app.world_mut().query::<&AudioPlayer>();
+    let sources = app.world().resource::<Assets<AudioSource>>();
+    assert_eq!(audio.iter(app.world()).count(), 4);
+    for player in audio.iter(app.world()) {
+        assert!(sources.get(&player.0).unwrap().bytes.starts_with(b"RIFF"));
+    }
+    let mut query = app.world_mut().query::<(&Effect, &Visibility)>();
+    let (_, boots) = query
+        .iter(app.world())
+        .find(|(e, _)| e.animation.source == Source::World(PartyBuff::WaterWalk))
+        .unwrap();
+    assert_eq!(*boots, Visibility::Hidden);
+    let now = app.world().resource::<GameTime>().ticks();
+    app.insert_resource(GameTime::from_ticks(now + 128));
+    app.update();
+    assert_eq!(hp(&app), [26, 25, 24, 23]);
+    app.insert_resource(GameTime::from_ticks(now + 129));
+    app.update();
+    assert_eq!(hp(&app), [22, 20, 18, 16]);
+    assert_eq!(app.world().resource::<ActiveSave>().party.characters[0].hp, 22);
 }

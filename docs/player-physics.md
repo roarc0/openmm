@@ -79,7 +79,7 @@ Outdoor loading supplies the terrain cells in `WaterMap`. After movement, `updat
 | Ready | Yes | Held |
 | Walking | Yes | Advances |
 
-The player system handles spell-point upkeep. The [HUD](mm6/checks.md#hud-animations) owns the single boots indicator.
+While the party stands on open water, each five-minute boundary costs the caster one SP unless the effect is free. At zero SP or after expiry, each member takes [drowning damage](mm6/checks.md#water-walk-and-drowning). A jump can carry the party over the shoreline. They can still walk back to land. The [HUD](mm6/checks.md#hud-animations) owns the single boots indicator.
 
 ## Door Collision
 

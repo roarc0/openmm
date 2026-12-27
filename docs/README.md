@@ -137,7 +137,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [HUD camera, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
 - [LoadRequest, pipeline steps, PreparedWorld, spawn priorities](loading-pipeline.md)
 - [Full openmm-data crate module listing](openmm-data-crate.md)
-- [PlayerSettings, camera, input, gravity, collision, slopes, doors](player-physics.md)
+- [PlayerSettings, camera, input, gravity, collision, slopes, doors, drowning](player-physics.md)
 - [Engine quirks and workarounds](quirks.md)
 - [SoundManager, events, music, footsteps, spatial audio](sound-system.md)
 - [Tile table format, tileset enums, atlas generation](terrain-tileset.md)
