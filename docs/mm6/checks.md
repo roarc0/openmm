@@ -165,7 +165,7 @@ Run campaign_object_bursts_use_evt_speeds_and_drop_cd2_items. The 45 commands in
 
 **Goblinwatch movement and quest regression.** Run `just gameplay goblinwatch` with installed MM6 data. The Quick Start party walks to Town Hall, obtains Janice’s key and follows the ridge to the fort. The walker steers toward waypoints at 60 Hz with forward input, collision, gravity and game time. It checks the nearest outdoor door and aims interaction rays at indoor faces. In D01 it descends the stairs, retracts doors 1 and 17 and presses a keypad button. A fresh process resumes the moving-door checkpoint, walks to the exit, leaves and re-enters. It presses reset and NILBOG, follows the ramps through doors 2, 3 and 9, takes item 543 from chest 1 and returns to the exit. A second process checks the looted chest, leaves and walks back to Janice for the reward. A separate test checks entry without the key.
 
-The harness supplies steering, choices, transition confirmations and chest slot selection. It advances some animations directly. At the keypad the party fights three guards from seed 1234 with pursuit, attack windup, damage and XP. The test checks their deaths after re-entry. A separate close encounter checks the A binding, misses, portrait rotation, recovery and wounded actors through reload. Other roaming encounters and continuous rendered play remain open.
+The harness supplies steering, choices, transition confirmations and chest slot selection. It advances some animations directly. At the keypad the party fights three guards from seed 1234 with pursuit, attack windup, damage and XP. A damaging hit after windup must trigger a reaction on the wounded portrait. The walker searches a visible corpse after the fight and checks the resulting removals, gold and party HP through the restart. A separate close encounter checks the A binding, misses, portrait rotation, recovery and wounded actors through reload. Other roaming encounters and continuous rendered play remain open.
 
 MM6.exe 0x42a048–0x42a1d1 uses integer foot coordinates and rounded distance (0x445310) less monster radius to decide when to switch to a bow. The threshold at 0x4b9418 is 407.2. The HUD proximity indicator has its own range.
 
@@ -571,7 +571,7 @@ Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_a
 
 Run `just gameplay` from the workspace with the installed MM6 data. Select `campaign`, `town`, `world` or `combat` to run a subset. For a machine-readable result use `just gameplay all --report results.json` with a new filename. The runner compiles the library tests once, resolves each scenario by its unique Rust name and runs it in isolation. Missing, ambiguous, failed and timed-out cases fail the run.
 
-These routes drive headless systems, not screen coordinates. Goblinwatch opens checkpoints in two new processes so that only the save crosses those boundaries. Other scenarios can use seeded inventories and direct map setup. Hive and Oracle are separate late-game fixtures. A pass does not establish a continuous campaign or parity with MM6.exe.
+These routes drive headless systems, not screen coordinates. Goblinwatch opens checkpoints in two new processes so that only the save crosses those boundaries. Other scenarios can use seeded inventories and direct map setup. The victory test carries the same party into the Oracle and Hive. Standalone fixtures cover alternative endings and incoming fire. Later map visits still use scripted positioning.
 
 ### Native chest records
 
@@ -633,7 +633,15 @@ Run `just gameplay campaign` with installed data. In `quick_start_to_victory` th
 
 After G77, ORACLE 3 opens house 170. The house checks quest bit 169 when listing and selecting the exit. 2DEvents points to map 50. The destination Party Start marker gives (-9280, 4160, 196) in game coordinates. SCI-FI 61 teaches Blaster. Event 31 opens chest 2. The fourth member equips item 64 via the inventory handler and keeps it through reload.
 
-After the ritual, the party attacks the Reactor and Queen. The simulation stages a close position and selects each target. Weapon rolls, recovery, projectile collision, death, XP and quest triggers run through the game systems. A physical-only party originally left the immune Reactor at 1300 HP. The test checks victory, the four names and populated story, elapsed time and score after 74 reloads in the Council and Hive portion. Later travel, quest carrier deaths and movie completion still use scripted steps. The Hive test does not run hostile counterattacks, simulate reinforcements or verify score parity.
+The Devil’s Outpost and T7 carriers are fought through the party attack command before reloading and searching their corpses. The Hive uses the same headless combat setup. It positions the party facing each boss and sends untargeted attacks so the normal aim, recovery, damage and projectile systems resolve the hits. Mid-fight reloads rebuild the actors from the archive and check boss HP and party recovery. After death each defeated boss must stay absent. The installed run reached victory with the four names, story, elapsed time and score after 76 reloads in the Council and Hive portion.
+
+The victory route stages these later encounters at close range. It scripts later travel and movie completion and omits hostile retaliation in these staged battles. Run `hive_counterattacks_survive_windup_and_party_damage_reloads` for hostile turns against an untrained party. It reloads each boss during windup, checks the attack choice and remaining animation time, advances until a party member loses health, then reloads and compares injuries. Fighting reinforcements, uninterrupted survival and score parity remain open.
+
+## Turn indicator comparison
+
+The original Quick Start on Wine and an imported New Sorpigal save in OpenMM Classic were captured on separate 640×480 desktops. Enter showed a 22×41 hourglass at (434,306) followed by a 24×43 hand at (433,305). These are the visible bounds against a frame before entering turn mode. Both bounds matched in the new OpenMM captures. Repeated clicks on the original hand left the same portrait selected. B passed the turn. The prior OpenMM hand accepted a click as Pass.
+
+MM6.exe loads the two DSFT groups at 0x42a610. The draw path at 0x435f33 tests flag 4 and uses reference coordinates (444,326). Frame lookup at 0x444130 shifts the timer by three. OpenMM uses the same timed sprite loader for the portrait rim and turn indicators. The readiness check waits for movement, recovery and combat flights. Exact phase timing, palette and world rendering still need comparison. Run `just gameplay combat` for the installed sprite sizes, input and counterattack checks.
 
 ## Weapon and cover checks
 
