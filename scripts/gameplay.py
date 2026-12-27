@@ -13,6 +13,9 @@ ROUTES = {
         "installed_party_creation_defaults",
         "creation_stat_columns_and_load_calendar_stay_separate",
         "load_preview_uses_two_calendar_lines",
+        "checkpoint_reloads_live_values_without_overwriting_source",
+        "named_slots_edit_scroll_and_never_treat_double_click_as_load",
+        "save_confirmation_belongs_to_the_current_name_and_slot",
         "prologue_waits_then_stops_at_the_last_row",
         "letter_quest_survives_two_checkpoint_loads",
         "missing_letter_blocks_both_rewards",
@@ -63,6 +66,8 @@ ROUTES = {
     "combat": [
         "goblinwatch_ambush_survives_combat_and_checkpoint",
         "casting_validates_mana_recovery_and_target_before_charging",
+        "moon_ray_rolls_once_for_visible_monsters_and_healing",
+        "surplus_food_spends_mana_and_recovery_with_failure_feedback",
         "a_learned_bolt_can_fire_into_empty_space",
         "armageddon_spends_mana_now_and_hits_after_two_unpaused_seconds",
         "telekinesis_collects_only_the_nearest_visible_drop",
