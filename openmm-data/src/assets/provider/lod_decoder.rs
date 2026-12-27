@@ -41,31 +41,38 @@ impl BillboardSprite {
 }
 
 impl<'a> LodDecoder<'a> {
+    fn image_bytes(&self, archive: &str, name: &str) -> Option<std::borrow::Cow<'_, [u8]>> {
+        if let Some(bytes) = self.assets.get_lod(archive).and_then(|lod| lod.member(name)) {
+            return Some(bytes.into());
+        }
+        // Preserve the loose lookup fallback for qualified names and alternate archives.
+        self.assets.asset_bytes(format!("{archive}/{name}")).ok()
+    }
+
     pub fn new(assets: &'a Assets) -> Self {
         Self { assets }
     }
 
     /// Load a sprite image from the sprites archive.
     pub fn sprite(&self, name: &str) -> Option<DynamicImage> {
-        let sprite = self.assets.get_bytes(format!("sprites/{}", name.to_lowercase())).ok()?;
+        let sprite = self.image_bytes("sprites", name)?;
         let palettes = self.assets.palettes().ok()?;
-        let sprite = crate::assets::image::Image::try_from((sprite.as_slice(), palettes)).ok()?;
+        let sprite = crate::assets::image::Image::try_from((sprite.as_ref(), palettes)).ok()?;
         sprite.to_image_buffer().ok()
     }
 
     /// Load a sprite using a specific palette ID (for monster variant palette swaps).
     pub fn sprite_with_palette(&self, name: &str, palette_id: u16) -> Option<DynamicImage> {
-        let sprite_data = self.assets.get_bytes(format!("sprites/{}", name.to_lowercase())).ok()?;
+        let sprite_data = self.image_bytes("sprites", name)?;
         let palettes = self.assets.palettes().ok()?;
-        let sprite =
-            crate::assets::image::Image::try_from_with_palette(sprite_data.as_slice(), palettes, palette_id).ok()?;
+        let sprite = crate::assets::image::Image::try_from_with_palette(&sprite_data, palettes, palette_id).ok()?;
         sprite.to_image_buffer().ok()
     }
 
     /// Load a bitmap image from the bitmaps archive.
     pub fn bitmap(&self, name: &str) -> Option<DynamicImage> {
-        let bitmap = self.assets.get_bytes(format!("bitmaps/{}", name.to_lowercase())).ok()?;
-        let bitmap = crate::assets::image::Image::try_from(bitmap.as_slice()).ok()?;
+        let bitmap = self.image_bytes("bitmaps", name)?;
+        let bitmap = crate::assets::image::Image::try_from(bitmap.as_ref()).ok()?;
         bitmap.to_image_buffer().ok()
     }
 
@@ -89,8 +96,8 @@ impl<'a> LodDecoder<'a> {
 
     /// Item pictures use palette index zero as the mask. RGB keys vary per item.
     pub fn item_icon(&self, name: &str) -> Option<DynamicImage> {
-        let raw = self.assets.get_bytes(format!("icons/{}", name.to_lowercase())).ok()?;
-        let icon = crate::assets::image::Image::try_from(raw.as_slice()).ok()?;
+        let raw = self.image_bytes("icons", name)?;
+        let icon = crate::assets::image::Image::try_from(raw.as_ref()).ok()?;
         let mut pixels = icon.to_image_buffer().ok()?.into_rgba8();
         for (pixel, &index) in pixels.pixels_mut().zip(&icon.data) {
             pixel[3] = if index == 0 { 0 } else { 255 };
@@ -101,17 +108,12 @@ impl<'a> LodDecoder<'a> {
     /// Load a UI image from the icons archive.
     /// Handles PCX format (title screens, loading) and MM6 custom bitmap format (buttons).
     pub fn icon(&self, name: &str) -> Option<DynamicImage> {
-        let path = format!("icons/{}", name.to_lowercase());
-        let raw = self.assets.get_bytes(&path).ok()?;
-        // Try LodData decompression once; fall back to raw bytes if not compressed.
-        let data = match crate::assets::lod_data::LodData::try_from(raw.as_slice()) {
-            Ok(d) => d.data,
-            Err(_) => raw, // move: no copy needed when data is already uncompressed
-        };
+        let raw = self.image_bytes("icons", name)?;
+        let (_, data) = crate::assets::lod_data::LodData::decode_or_raw(&raw);
         if data.len() > 4 && data[0] == 0x0A {
             crate::assets::pcx::decode(&data)
         } else {
-            let img = crate::assets::image::Image::try_from(data.as_slice()).ok()?;
+            let img = crate::assets::image::Image::try_from(data.as_ref()).ok()?;
             img.to_image_buffer().ok()
         }
     }

@@ -33,21 +33,22 @@ impl SaveFile {
         let path = path.as_ref().to_path_buf();
         let slot = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
         let lod = LodArchive::open(&path)?;
+        if lod.version != crate::Version::MM6 {
+            return Err("MM6 save data required".into());
+        }
         // The infallible accessors below rely on these fixed-size native chunks.
         for (name, minimum) in [
             ("header.bin", super::header::HEADER_SIZE),
             ("party.bin", super::party::PARTY_BIN_SIZE),
         ] {
             let entry = lod
-                .list_files()
-                .iter()
-                .find(|e| e.name.eq_ignore_ascii_case(name))
+                .member(name)
                 .ok_or_else(|| format!("{} missing {name}", path.display()))?;
-            if entry.size < minimum {
+            if entry.len() < minimum {
                 return Err(format!(
                     "{}: {name} has {} bytes, expected at least {minimum}",
                     path.display(),
-                    entry.size
+                    entry.len()
                 )
                 .into());
             }
@@ -59,50 +60,49 @@ impl SaveFile {
     pub fn header(&self) -> SaveHeader {
         let data = self
             .lod
-            .get_file("header.bin")
+            .member("header.bin")
             .unwrap_or_else(|| panic!("save '{}' missing header.bin", self.path.display()));
-        SaveHeader::parse(&data)
+        SaveHeader::parse(data)
     }
 
     /// Parse the party data from `party.bin`.
     pub fn party(&self) -> SaveParty {
         let data = self
             .lod
-            .get_file("party.bin")
+            .member("party.bin")
             .unwrap_or_else(|| panic!("save '{}' missing party.bin", self.path.display()));
-        SaveParty::parse(&data)
+        SaveParty::parse(data)
     }
 
     /// Parse the clock data from `clock.bin`.
     pub fn clock(&self) -> SaveClock {
         self.lod
-            .get_file("clock.bin")
-            .as_deref()
+            .member("clock.bin")
             .map(SaveClock::parse)
             .unwrap_or_else(|| SaveClock::parse(&[]))
     }
 
     /// Decode the save screenshot (`image.pcx`), or `None` if absent/corrupt.
     pub fn screenshot(&self) -> Option<DynamicImage> {
-        let data = self.lod.get_file("image.pcx")?;
-        crate::assets::pcx::decode(&data)
+        let data = self.lod.member("image.pcx")?;
+        crate::assets::pcx::decode(data)
     }
 
-    /// Get file data by exact name, decompressing if needed.
+    /// Raw, unmodified container. Includes unknown chunks and duplicate names.
+    pub fn archive(&self) -> &LodArchive {
+        &self.lod
+    }
+
+    /// Get a case-insensitive member, borrowing uncompressed chunks.
+    pub fn chunk(&self, name: &str) -> Option<std::borrow::Cow<'_, [u8]>> {
+        Some(crate::assets::lod_data::LodData::decode_or_raw(self.lod.member(name)?).1)
+    }
+
     pub fn get_file(&self, name: &str) -> Option<Vec<u8>> {
-        self.lod.get_file(name).map(Self::try_decompress)
+        Some(self.chunk(name)?.into_owned())
     }
-
-    /// Get file data by case-insensitive name, decompressing if needed.
     pub fn get_file_ci(&self, name: &str) -> Option<Vec<u8>> {
-        self.lod.get_file_case_insensitive(name).map(Self::try_decompress)
-    }
-
-    /// Decompress LOD entry data if it has a zlib header, otherwise return as-is.
-    fn try_decompress(raw: Vec<u8>) -> Vec<u8> {
-        crate::assets::lod_data::LodData::try_from(raw.as_slice())
-            .map(|ld| ld.data)
-            .unwrap_or(raw)
+        self.get_file(name)
     }
 
     /// List all file names in the save archive.
@@ -128,10 +128,10 @@ impl SaveFile {
             .map_or(lower.as_str(), |(stem, _)| stem);
         let ddm_name = format!("{}.ddm", stem);
         let dlv_name = format!("{}.dlv", stem);
-        let (data, is_dlv) = if let Some(d) = self.get_file_ci(&ddm_name) {
+        let (data, is_dlv) = if let Some(d) = self.chunk(&ddm_name) {
             (d, false)
         } else {
-            let d = self.get_file_ci(&dlv_name)?;
+            let d = self.chunk(&dlv_name)?;
             (d, true)
         };
 
@@ -236,13 +236,10 @@ pub fn save_slot_order(slot: &str) -> (u8, std::cmp::Reverse<&str>, &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    const NEW_LOD: &str = "../data/mm6/data/new.lod";
 
     #[test]
     fn open_new_lod() {
-        let save = SaveFile::open(NEW_LOD).expect("failed to open new.lod");
+        let Some(save) = crate::save::test_save() else { return };
         let header = save.header();
         assert_eq!(
             header.map_name,
@@ -256,7 +253,7 @@ mod tests {
 
     #[test]
     fn party_access() {
-        let save = SaveFile::open(NEW_LOD).expect("failed to open new.lod");
+        let Some(save) = crate::save::test_save() else { return };
         let party = save.party();
         // new.lod default starting gold
         assert!(party.gold > 0, "gold should be positive");
@@ -264,7 +261,7 @@ mod tests {
 
     #[test]
     fn clock_access() {
-        let save = SaveFile::open(NEW_LOD).expect("failed to open new.lod");
+        let Some(save) = crate::save::test_save() else { return };
         let clock = save.clock();
         let bytes = clock.to_bytes();
         assert_eq!(bytes.len(), super::super::clock::CLOCK_SIZE);
@@ -272,7 +269,7 @@ mod tests {
 
     #[test]
     fn list_files_new_lod() {
-        let save = SaveFile::open(NEW_LOD).expect("failed to open new.lod");
+        let Some(save) = crate::save::test_save() else { return };
         let files = save.list_files();
         assert!(files.iter().any(|f| f == "header.bin"), "should contain header.bin");
         assert!(files.iter().any(|f| f == "clock.bin"), "should contain clock.bin");
@@ -280,7 +277,7 @@ mod tests {
 
     #[test]
     fn get_file_ci_ddm() {
-        let save = SaveFile::open(NEW_LOD).expect("failed to open new.lod");
+        let Some(save) = crate::save::test_save() else { return };
         // case-insensitive lookup should find DDM regardless of case
         let lower = save.get_file_ci("oute3.ddm");
         let upper = save.get_file_ci("OUTE3.DDM");
@@ -297,7 +294,10 @@ mod native_tests {
 
     #[test]
     fn patch_only_changes_requested_native_bytes() {
-        let src = Path::new("../data/mm6/data/new.lod");
+        let Some(path) = crate::save::test_template() else {
+            return;
+        };
+        let src = path.as_path();
         let save = SaveFile::open(src).unwrap();
         let mut expected = fs::read(src).unwrap();
         let mut p = save.party();
@@ -414,7 +414,10 @@ mod native_tests {
 
 #[test]
 fn native_patch_cannot_clobber_existing_slot() {
-    let src = Path::new("../data/mm6/data/new.lod");
+    let Some(path) = crate::save::test_template() else {
+        return;
+    };
+    let src = path.as_path();
     let dest = std::env::temp_dir().join(format!("openmm-preserve-{}.mm6", std::process::id()));
     std::fs::File::create_new(&dest).unwrap();
     std::fs::write(&dest, b"previous save").unwrap();
@@ -434,13 +437,12 @@ fn newest_quicksave_is_first_after_autosave() {
 
 #[test]
 fn invalid_patch_leaves_no_visible_or_partial_slot() {
+    let Some(src) = crate::save::test_template() else {
+        return;
+    };
     let dir = std::env::temp_dir().join(format!("openmm-reject-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
-    let result = SaveFile::write_patched(
-        Path::new("../data/mm6/data/new.lod"),
-        dir.join("slot.mm6"),
-        &[("header.bin", vec![0; 99])],
-    );
+    let result = SaveFile::write_patched(&src, dir.join("slot.mm6"), &[("header.bin", vec![0; 99])]);
     assert!(result.is_err());
     std::fs::remove_dir(dir).unwrap();
 }

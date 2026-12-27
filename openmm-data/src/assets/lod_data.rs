@@ -4,10 +4,10 @@ use std::{
     path::Path,
 };
 
-use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
+use byteorder::{LittleEndian, ReadBytesExt};
 
 #[allow(dead_code)]
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompressionKind {
     None,
     Zlib8,  // 8-byte header (compressed_size, uncompressed_size)
@@ -21,26 +21,27 @@ pub struct LodData {
     pub data: Vec<u8>,
 }
 
+impl LodData {
+    /// Decode recognized MM6 wrappers and borrow unwrapped bytes, including bitmaps.
+    pub fn decode_or_raw(data: &[u8]) -> (CompressionKind, std::borrow::Cow<'_, [u8]>) {
+        if let Ok(bytes) = decompress_with_8_bytes_header(data) {
+            (CompressionKind::Zlib8, bytes.into())
+        } else if let Ok(bytes) = decompress_with_48_bytes_header(data) {
+            (CompressionKind::Zlib48, bytes.into())
+        } else {
+            (CompressionKind::None, data.into())
+        }
+    }
+}
+
 impl TryFrom<&[u8]> for LodData {
     type Error = Box<dyn Error>;
-
     fn try_from(data: &[u8]) -> Result<Self, Self::Error> {
-        if let Ok(decompressed) = decompress_with_8_bytes_header(data) {
-            Ok(Self {
-                kind: CompressionKind::Zlib8,
-                data: decompressed,
-            })
-        } else if let Ok(decompressed) = decompress_with_48_bytes_header(data) {
-            Ok(Self {
-                kind: CompressionKind::Zlib48,
-                data: decompressed,
-            })
-        } else {
-            Ok(Self {
-                kind: CompressionKind::None,
-                data: data.to_vec(),
-            })
-        }
+        let (kind, bytes) = Self::decode_or_raw(data);
+        Ok(Self {
+            kind,
+            data: bytes.into_owned(),
+        })
     }
 }
 
@@ -74,36 +75,41 @@ fn decompress_with_8_bytes_header(data: &[u8]) -> Result<Vec<u8>, Box<dyn Error>
 }
 
 impl LodData {
+    /// Encode a new member with a canonical header.
     pub fn pack(&self) -> Vec<u8> {
-        match self.kind {
-            CompressionKind::None => self.data.clone(),
-            CompressionKind::Zlib8 => {
-                let compressed = crate::assets::zlib::compress(&self.data);
-                if compressed.len() >= self.data.len() {
-                    // Optimization: if compressed is larger, MM6 usually stores raw.
-                    // But for round-trip verification, we might want to follow original exactly.
-                }
-                let mut out = Vec::with_capacity(8 + compressed.len());
-                out.write_u32::<LittleEndian>(compressed.len() as u32).unwrap();
-                out.write_u32::<LittleEndian>(self.data.len() as u32).unwrap();
-                out.extend_from_slice(&compressed);
-                out
-            }
-            CompressionKind::Zlib48 => {
-                // MM6 48-byte header is complex and usually only for ODM or specific files.
-                // For now, if we can't perfectly replicate the 48-byte header bits, we fall back to raw
-                // or just re-compress with the 48-byte structure.
-                let compressed = crate::assets::zlib::compress(&self.data);
-                let mut out = vec![0u8; 48];
-                let mut cursor = Cursor::new(&mut out);
-                cursor.seek(std::io::SeekFrom::Start(20)).unwrap();
-                cursor.write_u32::<LittleEndian>(compressed.len() as u32).unwrap();
-                cursor.seek(std::io::SeekFrom::Current(16)).unwrap();
-                cursor.write_u32::<LittleEndian>(self.data.len() as u32).unwrap();
-                out.extend_from_slice(&compressed);
-                out
+        self.encode(None).expect("LOD payload exceeds format limits")
+    }
+
+    /// Re-encode an edited member with its original compression convention.
+    /// Pass the same raw member that was supplied to TryFrom.
+    pub fn pack_like(&self, original: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
+        self.encode(Some(original))
+    }
+
+    fn encode(&self, original: Option<&[u8]>) -> Result<Vec<u8>, Box<dyn Error>> {
+        let (header, compressed, expanded) = match self.kind {
+            CompressionKind::None => return Ok(self.data.clone()),
+            CompressionKind::Zlib8 => (8, 0, 4),
+            CompressionKind::Zlib48 => (48, 20, 40),
+        };
+        let expanded_len = u32::try_from(self.data.len())?;
+        let mut out = vec![0; header];
+        let mut include_header = false;
+        if let Some(raw) = original {
+            out.copy_from_slice(raw.get(..header).ok_or("short compression header")?);
+            let declared = u32::from_le_bytes(out[compressed..compressed + 4].try_into()?) as usize;
+            include_header = header == 8 && declared == raw.len();
+            if !include_header && declared != raw.len() - header {
+                return Err("invalid original compressed size".into());
             }
         }
+        let mut encoder = flate2::write::ZlibEncoder::new(out, flate2::Compression::default());
+        std::io::Write::write_all(&mut encoder, &self.data)?;
+        let mut out = encoder.finish()?;
+        let len = if include_header { out.len() } else { out.len() - header };
+        out[compressed..compressed + 4].copy_from_slice(&u32::try_from(len)?.to_le_bytes());
+        out[expanded..expanded + 4].copy_from_slice(&expanded_len.to_le_bytes());
+        Ok(out)
     }
 
     pub fn dump<Q>(&self, path: Q) -> Result<(), Box<dyn Error>>
@@ -113,5 +119,39 @@ impl LodData {
         use std::fs::write;
         write(path, self.data.as_slice())?;
         Ok(())
+    }
+}
+
+#[test]
+fn edit_keeps_compression_conventions_and_opaque_header_bytes() {
+    for (kind, total) in [
+        (CompressionKind::Zlib8, false),
+        (CompressionKind::Zlib8, true),
+        (CompressionKind::Zlib48, false),
+    ] {
+        let mut raw = LodData {
+            kind,
+            data: vec![1; 100],
+        }
+        .pack();
+        if total {
+            let len = raw.len() as u32;
+            raw[..4].copy_from_slice(&len.to_le_bytes());
+        }
+        let extended = matches!(kind, CompressionKind::Zlib48);
+        if extended {
+            raw[14] = 123;
+        }
+        let mut decoded = LodData::try_from(raw.as_slice()).unwrap();
+        assert_eq!(decoded.data, vec![1; 100]);
+        decoded.data.push(2);
+        let packed = decoded.pack_like(&raw).unwrap();
+        if extended {
+            assert_eq!(packed[14], 123);
+        } else {
+            let size = u32::from_le_bytes(packed[..4].try_into().unwrap()) as usize;
+            assert_eq!(size, if total { packed.len() } else { packed.len() - 8 });
+        }
+        assert_eq!(LodData::try_from(packed.as_slice()).unwrap().data, decoded.data);
     }
 }

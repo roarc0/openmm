@@ -42,6 +42,10 @@ These are project policies and design targets. Implementation progress belongs i
 
 **Adopted for MM6.** A shop click can fail or arrive twice. Rust checks the balance change per action and resolves the outcome through the mounted screens. The HUD supplies a DSounds name that individual screens can override or mute. This keeps mouse and controller feedback consistent. Use original tables when the sound varies by merchant or character. Revisit the screen lookup if feedback must play without a mounted HUD. See [building audio checks](mm6/checks.md#building-audio).
 
+## D08 · Separate LOD structure from game-specific payloads
+
+**Adopted.** Select the directory layout from the archive header. Keep compression conventions and typed save fields in the appropriate codec. Preserve unknown bytes when editing existing files and publish verified saves to new slots. Track each game's [evidence](status.md) independently.
+
 ## New decision template
 
 Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

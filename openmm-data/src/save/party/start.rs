@@ -5,7 +5,7 @@ use super::{PARTY_BIN_SIZE, SaveParty};
 
 #[test]
 fn reset_campaign_discards_developer_progress() {
-    let source = crate::save::SaveFile::open("../data/mm6/data/new.lod").unwrap();
+    let Some(source) = crate::save::test_save() else { return };
     let mut party = source.party();
     let stock = party.shop_item(1, crate::save::inventory::Stock::Standard, 0);
     party.start_campaign();

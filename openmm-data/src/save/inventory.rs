@@ -34,7 +34,7 @@ mod tests {
     }
     #[test]
     fn starting_stock() {
-        let save = crate::save::SaveFile::open("../data/mm6/data/new.lod").unwrap();
+        let Some(save) = crate::save::test_save() else { return };
         if crate::save::is_newsorpi(&save) {
             let party = save.party();
             assert_eq!(party.shop_item(1, Stock::Standard, 0), Some(23));

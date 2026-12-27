@@ -32,7 +32,7 @@ mod tests {
 
     #[test]
     fn clock_roundtrip() {
-        let save = crate::save::file::SaveFile::open("../data/mm6/data/new.lod").expect("failed to open new.lod");
+        let Some(save) = crate::save::test_save() else { return };
         let data = save.get_file("clock.bin").expect("clock.bin missing");
 
         let clock = SaveClock::parse(&data);

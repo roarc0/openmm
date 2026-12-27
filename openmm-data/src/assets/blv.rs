@@ -509,12 +509,11 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::{Assets, get_data_path};
 
     #[test]
     #[ignore = "requires installed MM6"]
     fn campaign_dungeons_with_stale_gog_trailers() {
-        let assets = Assets::new(get_data_path()).unwrap();
+        let Some(assets) = crate::test_lod() else { return };
         for (name, count) in [("cd3.blv", 1991), ("d08.blv", 1120)] {
             let map = Blv::load(&assets, name).unwrap();
             assert_eq!(map.map_outlines.len(), count);
@@ -528,7 +527,7 @@ mod tests {
 
     #[test]
     fn parse_d01_blv() {
-        let assets = Assets::new(get_data_path()).unwrap();
+        let Some(assets) = crate::test_lod() else { return };
         let blv = Blv::load(&assets, "d01.blv").unwrap();
 
         println!("d01.blv:");
@@ -674,7 +673,7 @@ mod tests {
 
     #[test]
     fn parse_sewer_blv() {
-        let assets = Assets::new(get_data_path()).unwrap();
+        let Some(assets) = crate::test_lod() else { return };
         let blv = Blv::load(&assets, "sewer.blv").unwrap();
 
         println!("sewer.blv:");
@@ -693,7 +692,7 @@ mod tests {
 
     #[test]
     fn textured_meshes_d01() {
-        let assets = Assets::new(get_data_path()).unwrap();
+        let Some(assets) = crate::test_lod() else { return };
         let blv = Blv::load(&assets, "d01.blv").unwrap();
 
         let texture_sizes = HashMap::new();
@@ -713,7 +712,7 @@ mod tests {
 
     #[test]
     fn face_extras_event_id() {
-        let assets = Assets::new(get_data_path()).unwrap();
+        let Some(assets) = crate::test_lod() else { return };
         let blv = Blv::load(&assets, "d01.blv").unwrap();
 
         let clickable: Vec<_> = blv
@@ -756,7 +755,7 @@ mod tests {
 
     #[test]
     fn initialize_doors_d01() {
-        let assets = Assets::new(get_data_path()).unwrap();
+        let Some(assets) = crate::test_lod() else { return };
         let blv = Blv::load(&assets, "d01.blv").unwrap();
         let dlv = crate::assets::dlv::Dlv::new(&assets, "d01.blv", blv.door_count, blv.doors_data_size).unwrap();
 
@@ -851,7 +850,7 @@ mod tests {
 
     #[test]
     fn hybrid_door_faces_d01() {
-        let assets = Assets::new(get_data_path()).unwrap();
+        let Some(assets) = crate::test_lod() else { return };
         let blv = Blv::load(&assets, "d01.blv").unwrap();
         let dlv = crate::assets::dlv::Dlv::new(&assets, "d01.blv", blv.door_count, blv.doors_data_size).unwrap();
 

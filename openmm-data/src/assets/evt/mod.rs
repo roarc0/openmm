@@ -723,7 +723,7 @@ impl EvtFile {
 #[test]
 
 fn npc_topics_use_full_width_text_indices() {
-    let assets = crate::assets::test_lod().unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let global = EvtFile::parse(&assets, "global").unwrap();
     assert!(
         global.events[&46]

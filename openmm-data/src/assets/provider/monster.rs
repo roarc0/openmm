@@ -535,7 +535,7 @@ impl Summon {
 
 #[test]
 fn original_campaign_summons_resolve() {
-    let assets = crate::test_lod().unwrap();
+    let Some(assets) = crate::test_lod() else { return };
     let mut total = 0;
     for file in assets.files_in("games").unwrap() {
         let name = file.to_lowercase();

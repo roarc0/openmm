@@ -5,7 +5,6 @@ use crate::assets::{
     ddm::{ACTOR_SIZE_MM6, Ddm},
     dlv::Dlv,
     lod_data::{CompressionKind, LodData},
-    zlib,
 };
 use std::{error::Error, path::Path};
 
@@ -43,17 +42,14 @@ impl SaveFile {
                     "blv" => format!("{stem}.dlv"),
                     _ => return None,
                 };
-                let raw = self.lod.get_file_case_insensitive(&name)?;
-                let bytes = patch(&raw, ext == "blv", &updates.actors, &updates.chests)?;
+                let raw = self.lod.member(&name)?;
+                let bytes = patch(raw, ext == "blv", &updates.actors, &updates.chests)?;
                 Some((name, bytes))
             })
             .collect();
-        if deltas.is_empty() {
-            return self.publish(dest, chunks);
-        }
-        let mut all = chunks.to_vec();
-        all.extend(deltas.iter().map(|(name, data)| (name.as_str(), data.clone())));
-        self.publish(dest, &all)
+        let mut all = super::snapshot::borrowed(chunks);
+        all.extend(deltas.iter().map(|(name, data)| (name.as_str(), data.as_slice())));
+        self.publish_borrowed(dest, &all)
     }
 }
 
@@ -96,19 +92,10 @@ fn patch(raw: &[u8], indoor: bool, updates: &[ActorUpdate], chests: &[(u8, &Ches
         // links. Keep their original native row and authoritative RON.
         chest.patch_native(&mut data, !indoor, id);
     }
-    match kind {
-        CompressionKind::None => Some(data),
-        CompressionKind::Zlib48 => None,
-        CompressionKind::Zlib8 => {
-            let total = u32::from_le_bytes(raw[..4].try_into().ok()?) as usize == raw.len();
-            let payload = zlib::compress(&data);
-            let len = payload.len() + if total { 8 } else { 0 };
-            let mut out = raw[..8].to_vec();
-            out[..4].copy_from_slice(&u32::try_from(len).ok()?.to_le_bytes());
-            out.extend(payload);
-            Some(out)
-        }
+    if matches!(kind, CompressionKind::None) {
+        return Some(data);
     }
+    LodData { kind, data }.pack_like(raw).ok()
 }
 
 #[test]

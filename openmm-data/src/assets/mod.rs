@@ -2,9 +2,7 @@
 pub mod provider;
 
 #[cfg(test)]
-pub fn test_lod() -> Option<crate::Assets> {
-    crate::Assets::new(crate::get_data_path()).ok()
-}
+pub use crate::utils::test_lod;
 
 pub mod actor_enums;
 pub mod autonotes;

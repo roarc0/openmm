@@ -149,11 +149,9 @@ fn pick_label<'a>(fields: &[&'a str]) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::get_data_path;
 
     fn load() -> Option<QuestNames> {
-        let path = get_data_path();
-        let lod = crate::Assets::new(path).ok()?;
+        let lod = crate::test_lod()?;
         Some(QuestNames::load(&lod).unwrap())
     }
 
