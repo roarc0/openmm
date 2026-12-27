@@ -14,12 +14,21 @@ pub enum Profile {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
-pub enum Weather {
+pub enum WeatherStyle {
+    // Migrate old configuration files without pinning a condition.
     #[default]
+    #[serde(alias = "clear")]
+    Classic,
+    #[serde(alias = "auto", alias = "fog", alias = "overcast")]
+    Enhanced,
+}
+
+/// Transient console override. Never serialized as a player preference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum WeatherCondition {
     Clear,
     Overcast,
     Fog,
-    Auto,
 }
 
 impl GameConfig {
@@ -40,35 +49,52 @@ impl GameConfig {
         self.flicker = modern;
         self.fixed_sun = false;
         self.bloom = false;
-        self.weather = if modern { Weather::Auto } else { Weather::Clear };
+        self.weather = if modern {
+            WeatherStyle::Enhanced
+        } else {
+            WeatherStyle::Classic
+        };
     }
 }
 
-impl Weather {
+impl WeatherCondition {
     // A repeatable six-hour forecast. No mutable RNG state to save or replay.
-    pub fn at(self, minutes: u64) -> Self {
-        if self != Self::Auto {
-            return self;
-        }
+    pub(crate) fn forecast(minutes: u64) -> Self {
         let block = minutes / (6 * MINS_PER_HOUR);
         let sample = block.wrapping_mul(0x9e3779b97f4a7c15);
-        match (sample ^ (sample >> 32)) % 8 {
-            0 => Self::Fog,
-            1..=3 => Self::Overcast,
+        Self::from_roll(sample ^ (sample >> 32))
+    }
+
+    fn from_roll(roll: u64) -> Self {
+        match roll % 8 {
+            0..=1 => Self::Fog,
+            2..=3 => Self::Overcast,
             _ => Self::Clear,
         }
     }
 
-    /// Cloud cover and haze, easing into a new forecast over half a game hour.
-    pub fn cover(self, minutes: u64) -> (f32, f32) {
-        let target = |t| match self.at(t) {
+    fn cover(self) -> (f32, f32) {
+        match self {
             Self::Fog => (0.8, 1.0),
             Self::Overcast => (1.0, 0.25),
-            _ => (0.0, 0.0),
-        };
+            Self::Clear => (0., 0.),
+        }
+    }
+}
+
+impl GameConfig {
+    /// Classic leaves map-specific fog to the game. Enhanced eases between
+    /// forecasts over half an hour. Console overrides take effect immediately.
+    pub fn weather_cover(&self, minutes: u64) -> (f32, f32) {
+        if let Some(condition) = self.weather_override {
+            return condition.cover();
+        }
+        if self.weather == WeatherStyle::Classic {
+            return (0., 0.);
+        }
         let duration = MINS_PER_HOUR / 2;
-        let (a, b) = target(minutes.saturating_sub(duration));
-        let (c, d) = target(minutes);
+        let (a, b) = WeatherCondition::forecast(minutes.saturating_sub(duration)).cover();
+        let (c, d) = WeatherCondition::forecast(minutes).cover();
         let t = (minutes % (6 * MINS_PER_HOUR)).min(duration) as f32 / duration as f32;
         (a + (c - a) * t, b + (d - b) * t)
     }
@@ -76,11 +102,23 @@ impl Weather {
 
 #[test]
 fn forecast_blends_and_replays() {
+    let mut cfg = GameConfig::default();
     let edge = 6 * MINS_PER_HOUR;
-    assert_eq!(Weather::Auto.cover(edge), Weather::Auto.cover(edge - 1));
+    assert_eq!(cfg.weather_cover(0), (0., 0.));
+    cfg.weather = WeatherStyle::Enhanced;
+    assert_eq!(cfg.weather_cover(edge), cfg.weather_cover(edge - 1));
     for hour in 0..48 {
         let now = hour * MINS_PER_HOUR + 30;
-        assert_eq!(Weather::Auto.cover(now), Weather::Auto.at(now).cover(now));
+        assert_eq!(cfg.weather_cover(now), WeatherCondition::forecast(now).cover());
     }
-    assert_ne!(Weather::Auto.at(0), Weather::Auto.at(edge));
+    assert_ne!(WeatherCondition::forecast(0), WeatherCondition::forecast(edge));
+}
+
+#[test]
+fn enhanced_forecast_weights_clear_overcast_and_fog() {
+    use WeatherCondition::{Clear, Fog, Overcast};
+    let outcomes = (0..8).map(WeatherCondition::from_roll);
+    for (condition, expected) in [(Clear, 4), (Overcast, 2), (Fog, 2)] {
+        assert_eq!(outcomes.clone().filter(|&w| w == condition).count(), expected);
+    }
 }

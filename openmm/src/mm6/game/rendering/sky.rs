@@ -8,8 +8,10 @@ use bevy::{
 use crate::mm6::GameState;
 use crate::mm6::assets::GameAssets;
 use crate::mm6::game::InGame;
-use crate::mm6::game::map::{is_indoor, is_outdoor};
+use crate::mm6::game::map::{CurrentMap, is_indoor, is_outdoor};
+use crate::mm6::game::save::ActiveSave;
 use crate::mm6::prepare::loading::PreparedWorld;
+use crate::system::config::WeatherStyle;
 
 pub struct SkyPlugin;
 
@@ -97,35 +99,66 @@ fn spawn_sky(
     ));
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+struct OutdoorSky<'w> {
+    assets: Option<Res<'w, GameAssets>>,
+    map: Option<Res<'w, CurrentMap>>,
+    save: Option<Res<'w, ActiveSave>>,
+}
+
+impl OutdoorSky<'_> {
+    fn visibility(&self, cfg: &crate::system::config::GameConfig, minutes: u64, haze: f32) -> Vec2 {
+        let fog_range = if cfg.weather == WeatherStyle::Classic
+            && cfg.weather_override.is_none()
+            && let Some(openmm_data::utils::MapName::Outdoor(outdoor)) = self.map.as_ref().map(|m| &m.0)
+            && let Some(assets) = self.assets.as_ref()
+        {
+            let table = &assets.data().fog_chances;
+            self.save.as_ref().map_or_else(
+                || table.range(outdoor, minutes, 0, None),
+                |s| s.classic_fog(table, outdoor, minutes),
+            )
+        } else {
+            None
+        };
+        match fog_range {
+            Some([start, end]) => Vec2::new(start as f32, end as f32),
+            None => Vec2::new(cfg.fog_start * (1.0 - 0.95 * haze), cfg.fog_end * (1.0 - 0.78 * haze)),
+        }
+    }
+}
+
 /// Update the clear color (sky background) based on time of day.
 /// Outdoor only — gated by `run_if` on `PreparedIndoorWorld` absence.
 fn update_sky_color(
     mut clear_color: ResMut<ClearColor>,
     game_time: Res<crate::mm6::game::state::GameTime>,
     cfg: Res<crate::system::config::GameConfig>,
-    assets: Option<Res<GameAssets>>,
-    mut last_sample: Local<Option<(f32, f32, f32, Vec4)>>,
+    outdoor: OutdoorSky,
+    mut last_sample: Local<Option<(f32, f32, Vec2, Vec4)>>,
     mut materials: ResMut<Assets<SkyMaterial>>,
     mut fogs: Query<&mut DistanceFog, With<crate::mm6::game::player::PlayerCamera>>,
 ) {
     let tod = super::lighting::outdoor_lighting_time(&game_time, &cfg);
-    let (cloud, haze) = cfg.weather.cover(game_time.total_minutes());
+    let (cloud, haze) = cfg.weather_cover(game_time.total_minutes());
     let moon = if cfg.lighting == "enhanced" && openmm_data::utils::time::daylight(tod) < 1. && cloud < 1. {
         moon_sample(game_time.total_minutes())
     } else {
         Vec4::ZERO
     };
-    let sample = (tod, cloud, haze, moon);
+    let range = outdoor.visibility(&cfg, game_time.total_minutes(), haze);
+    let sample = (tod, cloud, range, moon);
     let weather_changed = cfg.is_changed()
         || fogs.iter_mut().any(|fog| fog.is_added())
-        || last_sample.is_none_or(|(_, c, h, _)| (c, h) != (cloud, haze));
+        || last_sample.is_none_or(|(_, c, r, _)| (c, r) != (cloud, range));
     if *last_sample == Some(sample) && !clear_color.is_changed() && !weather_changed {
         return;
     }
     let day_amount = openmm_data::utils::time::daylight(tod);
     let classic = cfg.profile == crate::system::config::Profile::Classic;
     let [top, horizon] = if classic {
-        let colors = assets
+        let colors = outdoor
+            .assets
             .as_ref()
             .map(|assets| assets.data().sky_colors)
             .unwrap_or_default();
@@ -153,8 +186,8 @@ fn update_sky_color(
     if weather_changed {
         for mut fog in &mut fogs {
             fog.falloff = bevy::pbr::FogFalloff::Linear {
-                start: cfg.fog_start * (1.0 - 0.95 * haze),
-                end: cfg.fog_end * (1.0 - 0.78 * haze),
+                start: range.x,
+                end: range.y,
             };
         }
     }
@@ -195,7 +228,7 @@ fn sync_fog_to_sky(clear_color: Res<ClearColor>, mut fog_query: Query<&mut Dista
 fn weather_updates_a_paused_camera_and_restores_configured_range() {
     use crate::mm6::{
         game::{player::PlayerCamera, state::GameTime},
-        system::config::{GameConfig, Weather},
+        system::config::{GameConfig, WeatherCondition},
     };
     use bevy::pbr::FogFalloff;
     let mut app = App::new();
@@ -206,15 +239,15 @@ fn weather_updates_a_paused_camera_and_restores_configured_range() {
         .add_systems(Update, update_sky_color);
     app.world_mut().resource_mut::<GameTime>().set_paused(true);
     let entity = app.world_mut().spawn((PlayerCamera, DistanceFog::default())).id();
-    for weather in [Weather::Clear, Weather::Fog, Weather::Clear] {
-        app.world_mut().resource_mut::<GameConfig>().weather = weather;
+    for weather in [None, Some(WeatherCondition::Fog), None] {
+        app.world_mut().resource_mut::<GameConfig>().weather_override = weather;
         app.update();
         let fog = app.world().get::<DistanceFog>(entity).unwrap();
         let FogFalloff::Linear { start, end } = fog.falloff else {
             panic!("expected linear weather fog")
         };
         let cfg = app.world().resource::<GameConfig>();
-        if weather == Weather::Fog {
+        if weather == Some(WeatherCondition::Fog) {
             assert!(start < cfg.fog_start && end < cfg.fog_end && start < end);
         } else {
             assert_eq!((start, end), (cfg.fog_start, cfg.fog_end));
@@ -231,4 +264,48 @@ fn lunar_orbit_replays_and_phase_tracks_the_calendar() {
     assert!(moon_sample(MINS_PER_DAY / 2).y < 0.);
     assert!((moon_sample(month / 2).w.cos() + 1.).abs() < 1e-5);
     assert!(moon_sample(month / 4).w.cos().abs() < 1e-5);
+}
+
+#[test]
+#[ignore = "requires installed MM6 fog table and new-game data"]
+fn classic_weather_restores_map_fog_after_console_override() {
+    use crate::mm6::game::{player::PlayerCamera, state::GameTime};
+    use crate::system::config::{GameConfig, Profile, WeatherCondition};
+    use openmm_data::utils::{
+        MapName, OdmName,
+        time::{MINS_PER_DAY, TICKS_PER_MINUTE},
+    };
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let save = ActiveSave::new_campaign(&assets).unwrap();
+    let map = OdmName::default();
+    let (minutes, [near, far]) = (0..365)
+        .find_map(|day| {
+            let minutes = day * MINS_PER_DAY + 180;
+            save.classic_fog(&assets.data().fog_chances, &map, minutes)
+                .map(|range| (minutes, range))
+        })
+        .expect("expected fog on at least one New Sorpigal day");
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Classic);
+    let clear = [cfg.fog_start, cfg.fog_end];
+    let natural = [near as f32, far as f32];
+    let mut app = App::new();
+    app.init_resource::<ClearColor>()
+        .init_resource::<Assets<SkyMaterial>>()
+        .insert_resource(GameTime::from_ticks(minutes * TICKS_PER_MINUTE))
+        .insert_resource(CurrentMap(MapName::Outdoor(map)))
+        .insert_resource(cfg)
+        .insert_resource(save)
+        .insert_resource(assets)
+        .add_systems(Update, update_sky_color);
+    let camera = app.world_mut().spawn((PlayerCamera, DistanceFog::default())).id();
+    for (condition, expected) in [(None, natural), (Some(WeatherCondition::Clear), clear), (None, natural)] {
+        app.world_mut().resource_mut::<GameConfig>().weather_override = condition;
+        app.update();
+        let fog = app.world().get::<DistanceFog>(camera).unwrap();
+        let bevy::pbr::FogFalloff::Linear { start, end } = fog.falloff else {
+            panic!("expected linear fog")
+        };
+        assert_eq!([start, end], expected);
+    }
 }

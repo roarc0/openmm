@@ -269,12 +269,16 @@ fn execute_command(
         "hud_filtering" | "hf" => commands::cmd_hud_filtering(state, cfg, arg),
         "exit" | "quit" | "q" => commands::cmd_exit(exit),
         "clear" | "cls" => commands::cmd_clear(state),
-        "profile" | "weather" | "cycle" | "sun" | "flicker" if parts.len() > 2 => {
+        "profile" | "set_weather" | "cycle" | "sun" | "flicker" if parts.len() > 2 => {
             state.push_output(format!("Usage: {command} [value]"))
         }
         "cycle" | "sun" | "flicker" => commands::cmd_sky(state, cfg, command, arg),
         "profile" => commands::cmd_profile(state, cfg, arg),
-        "weather" => commands::cmd_weather(state, cfg, game_time, arg),
+        "weather" if parts.len() == 1 => {
+            commands::cmd_weather(state, cfg, &world.map.name, active_save, game_assets, game_time)
+        }
+        "weather" => state.push_output("Use weather to inspect or set_weather to override.".into()),
+        "set_weather" => commands::cmd_set_weather(state, cfg, arg),
         "settings" if arg.is_empty() => sheet.select_settings(),
         "settings" if parts.len() == 2 && arg == "save" => commands::cmd_save_cfg(state, cfg),
         "save_cfg" => commands::cmd_save_cfg(state, cfg),
@@ -343,7 +347,8 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  cycle [on|off]   - Follow game time or hold noon",
     "  flicker [on|off] - Animate torch and flame lights",
     "  sun [on|off]     - Show the sun disc in clear skies",
-    "  weather [auto|clear|overcast|fog]",
+    "  weather          - Show style and current outdoor forecast",
+    "  set_weather clear|overcast|fog|auto",
     "  time set HH:MM   - Change the clock on this date",
     "  time pause        - Pause the game clock",
     "  time resume      - Resume the game clock",

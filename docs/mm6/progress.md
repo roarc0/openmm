@@ -50,6 +50,7 @@ WORLD-01 | Tested | Move door collision for both movement and rays | [Door check
 WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](checks.md#temple-floor-boundary) | temple_shortcut_cannot_walk_out_of_the_dungeon
 WORLD-03 | Open | Follow Sunday route 3 to the Arena, exercise NPC 307 and verify reward and return | [Arena](world-runs.md#optional-activities) | -
 WORLD-04 | Tested | Launch a grounded X jump on short and long frames and land | [Jump](checks.md#combat-keys-and-space-search) | free_cursor_allows_jump_takeoff_and_landing
+WORLD-05 | Tested | Restore Classic map fog after a temporary clear override | [Weather](checks.md#classic-weather) | classic_weather_restores_map_fog_after_console_override
 AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
 AI-02 | Open | Check whether draw distance changes enemy recovery and Moon Ray targets at a fixed pose | [Reproduction](../todo.md#combat-comparisons) | -
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery

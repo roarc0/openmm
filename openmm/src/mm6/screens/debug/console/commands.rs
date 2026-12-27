@@ -14,7 +14,7 @@ use crate::mm6::game::save::ActiveSave;
 use crate::mm6::game::state::{GameTime, WorldState};
 use crate::mm6::prepare::loading::LoadRequest;
 use crate::system::config::GameConfig;
-use crate::system::config::{Profile, Weather};
+use crate::system::config::{Profile, WeatherCondition};
 use clap::ValueEnum;
 use openmm_data::utils::MapName;
 
@@ -649,20 +649,40 @@ pub(super) fn cmd_profile(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &
     state.push_output(format!("Profile: {:?}", cfg.profile));
 }
 
-pub(super) fn cmd_weather(state: &mut ConsoleState, cfg: &mut GameConfig, clock: &GameTime, arg: &str) {
-    if !arg.is_empty() {
-        let Ok(weather) = Weather::from_str(arg, true) else {
-            state.push_output("Usage: weather [auto|clear|overcast|fog]".into());
-            return;
-        };
-        cfg.profile = Profile::Custom;
-        cfg.weather = weather;
+pub(super) fn cmd_set_weather(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
+    if arg.eq_ignore_ascii_case("auto") {
+        cfg.weather_override = None;
+        state.push_output(format!("Automatic weather ({:?})", cfg.weather));
+    } else if let Ok(condition) = WeatherCondition::from_str(arg, true) {
+        cfg.weather_override = Some(condition);
+        state.push_output(format!("Forced {condition:?} outdoors. Use set_weather auto to reset."));
+    } else {
+        state.push_output("Usage: set_weather clear|overcast|fog|auto".into());
     }
-    state.push_output(format!(
-        "Weather: {:?} (outdoors: {:?})",
-        cfg.weather,
-        cfg.weather.at(clock.total_minutes())
-    ));
+}
+
+pub(super) fn cmd_weather(
+    state: &mut ConsoleState,
+    cfg: &GameConfig,
+    map: &MapName,
+    save: &ActiveSave,
+    assets: &crate::mm6::GameAssets,
+    clock: &GameTime,
+) {
+    let minutes = clock.total_minutes();
+    let status = match (map, cfg.weather_override) {
+        (MapName::Indoor(_), _) => "indoors".into(),
+        (_, Some(condition)) => format!("forced {condition:?}"),
+        (MapName::Outdoor(outdoor), None) if cfg.weather == crate::system::config::WeatherStyle::Classic => {
+            let forecast = match save.classic_fog(&assets.data().fog_chances, outdoor, minutes) {
+                Some([start, end]) => format!("fog {start}–{end}"),
+                None => "clear".into(),
+            };
+            format!("{forecast}, daily roll at 03:00")
+        }
+        _ => format!("forecast {:?}", WeatherCondition::forecast(minutes)),
+    };
+    state.push_output(format!("Weather style {:?}, {status}", cfg.weather));
 }
 
 pub(super) fn cmd_time(state: &mut ConsoleState, game_time: &mut GameTime, parts: &[&str]) {
@@ -735,11 +755,16 @@ fn atmosphere_commands_preserve_date_and_reject_invalid_values() {
     }
     let mut cfg = GameConfig::default();
     cmd_profile(&mut state, &mut cfg, "modern");
-    cmd_weather(&mut state, &mut cfg, &clock, "unknown");
+    cmd_set_weather(&mut state, &mut cfg, "unknown");
     assert_eq!(cfg.profile, Profile::Modern);
-    cmd_weather(&mut state, &mut cfg, &clock, "fog");
-    assert_eq!(cfg.profile, Profile::Custom);
-    assert_eq!(cfg.weather, Weather::Fog);
+    cmd_set_weather(&mut state, &mut cfg, "fog");
+    assert_eq!(cfg.profile, Profile::Modern);
+    assert_eq!(cfg.weather_override, Some(WeatherCondition::Fog));
+    let saved = toml::to_string(&cfg).unwrap();
+    assert!(!saved.contains("weather_override"));
+    assert!(saved.contains("weather = \"enhanced\""));
+    cmd_set_weather(&mut state, &mut cfg, "auto");
+    assert_eq!(cfg.weather_override, None);
 }
 
 #[test]

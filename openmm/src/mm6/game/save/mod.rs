@@ -58,6 +58,7 @@ struct Session {
     trap_warning: Option<chests::TrapWarning>,
     fresh_maps: bool,
     spawn_seed: Option<u32>,
+    native_fog: Option<openmm_data::games::mm6::tables::weather::SavedFog>,
     pub(crate) ambushes: std::collections::BTreeMap<String, Vec<openmm_data::assets::provider::monster::Ambush>>,
     refills: std::collections::BTreeMap<String, actors::Refill>,
     separate_indoor_rosters: bool,
@@ -73,6 +74,20 @@ struct DoorPose {
 }
 
 impl ActiveSave {
+    pub(crate) fn classic_fog(
+        &self,
+        table: &openmm_data::games::mm6::tables::weather::FogChances,
+        map: &openmm_data::utils::OdmName,
+        minutes: u64,
+    ) -> Option<[u32; 2]> {
+        table.range(
+            map,
+            minutes,
+            self.session.spawn_seed.unwrap_or_default(),
+            self.session.native_fog.as_ref(),
+        )
+    }
+
     pub(crate) fn blasts(&self) -> &[Blast] {
         &self.session.blasts
     }
@@ -156,6 +171,7 @@ impl ActiveSave {
             .map_err(|e| format!("invalid map '{}' detected from save: {e}", map_stem))?;
         info!("save map: '{}' -> {:?}", map_stem, &map_name);
 
+        let mut native = extra.is_none();
         let mut session: Session = extra
             .map(|data| ron::de::from_bytes(&data))
             .transpose()?
@@ -171,6 +187,13 @@ impl ActiveSave {
         {
             info!("Using native MM6 state at tick {ticks} instead of the older OpenMM snapshot at {last}");
             session = Session::default();
+            native = true;
+        }
+        if native
+            && let MapName::Outdoor(map) = &map_name
+            && let Some(delta) = save_file.chunk(&format!("{}.ddm", map.base_name()))
+        {
+            session.native_fog = openmm_data::games::mm6::tables::weather::SavedFog::from_delta(map, &delta);
         }
         if !session.fresh_maps {
             for file in save_file.list_files() {
