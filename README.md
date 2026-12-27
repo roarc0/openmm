@@ -476,14 +476,14 @@ Type `help` in-game for the current full list.
 
 ## Development
 
-See [CLAUDE.md](CLAUDE.md) for detailed development documentation, architecture, and conventions.
+See [AGENTS.md](AGENTS.md) for detailed development documentation, architecture, and conventions.
 
 ### Contributing
 
 Contributions are welcome! Please ensure:
 - Code passes `just lint` (formatting and clippy checks)
 - Tests pass with `just test`
-- Follow the conventions documented in CLAUDE.md
+- Follow the conventions documented in AGENTS.md
 
 See [COVERAGE.md](COVERAGE.md) for information about code coverage setup.
 

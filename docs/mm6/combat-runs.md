@@ -8,8 +8,17 @@
 
 1. Stand still and record acquisition, approach, start of windup, release, hit or miss, recovery and return strike. Keep portrait readiness separate from animation.
 2. Reload the same start. Break sight with the door before release, then after release. Step just inside and outside contact range. Record whether an attack begins, whether it connects and whether recovery is paid.
-3. Save during a windup where allowed. Reload, wait, count releases and record remaining recovery. Compare with uninterrupted playback. Use `native_spell_resumes_remaining_windup_and_releases_once` and `leaving_queued_impact_radius_before_release_avoids_the_blow` as local controls in [encounter tests](../../openmm/src/mm6/game/actors/encounter_tests.rs).
+3. Save during a windup where allowed. Reload, wait, count releases and record remaining recovery. Compare with uninterrupted playback.
 4. Kill, search, leave and return. Check one XP payment, body state, actual loot and whether any queued attack lands after death.
+
+Choose the [encounter regression](../../openmm/src/mm6/game/actors/encounter_tests.rs) that matches the first difference.
+
+| First difference | Local control |
+| --- | --- |
+| Combat continues while waiting for input | `turn_encounter_stops_for_input_and_resumes_after_pass` |
+| Recoil cancels or restarts a windup | `recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup` |
+| Leaving melee range still results in a hit | `leaving_queued_impact_radius_before_release_avoids_the_blow` |
+| A saved cast restarts or releases twice | `native_spell_resumes_remaining_windup_and_releases_once` |
 
 **K7.** Repeat with a crowd on both sides of the door. Track separate slots, target portraits and blocked paths. Use the [temperament thresholds](checks.md#monster-decisions-and-initiative) to test HP just below, equal and above each boundary. Hold distance fixed, then vary it. Record flight, pursuit and attack separately. For a multi-target attack log eligible portraits before the first hit and every affected member after it.
 
