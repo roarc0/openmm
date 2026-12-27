@@ -1,6 +1,8 @@
 (
     id: "chdetails_stats",
     elements: [
+        Image((id:"selected_tab",position:(22.0,318.0),size:(64.0,32.0),z:15,
+            states:{"default":(texture:"icons/stat_hot")})),
         Image((
             id: "icons/fr_stats",
             position: (17.0, 14.0),

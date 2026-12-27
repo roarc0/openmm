@@ -99,7 +99,6 @@ impl Skills {
 struct Lines {
     title: String,
     points: String,
-    tab: &'static str,
     stats: Vec<Stat>,
     skills: Skills,
     awards: Vec<String>,
@@ -115,9 +114,6 @@ impl PropertySource for Lines {
         }
         if key == "points" {
             return Some(self.points.clone());
-        }
-        if let Some(tab) = key.strip_prefix("tab_") {
-            return Some(if tab == self.tab { "2" } else { "1" }.into());
         }
         let (section, index) = key.split_once('_')?;
         let i = index.parse::<usize>().ok()?;
@@ -135,6 +131,9 @@ impl PropertySource for Lines {
         Some(line.cloned().unwrap_or_default())
     }
 }
+#[derive(Message)]
+pub(crate) struct ScrollAwards(pub isize);
+
 pub(crate) fn update(
     layers: Res<ScreenLayers>,
     save: Res<ActiveSave>,
@@ -144,15 +143,17 @@ pub(crate) fn update(
     mut registry: ResMut<PropertyRegistry>,
     mut scroll: Local<(usize, usize)>,
     keys: Res<ButtonInput<KeyCode>>,
+    mut arrows: MessageReader<ScrollAwards>,
     mut texts: Query<&mut RuntimeText>,
 ) {
+    let clicked = arrows.read().map(|a| a.0).sum::<isize>();
     if layers.input_screen("chdetails").is_none() {
         scroll.1 = 0;
         return;
     }
     let awards = layers.input_screen("chdetails_awards").is_some();
     let delta = if awards {
-        (keys.just_pressed(KeyCode::ArrowDown) as isize) - (keys.just_pressed(KeyCode::ArrowUp) as isize)
+        clicked + (keys.just_pressed(KeyCode::ArrowDown) as isize) - (keys.just_pressed(KeyCode::ArrowUp) as isize)
     } else {
         0
     };
@@ -176,15 +177,6 @@ pub(crate) fn update(
         } else {
             name
         },
-        tab: if skills {
-            "skills"
-        } else if awards {
-            "awards"
-        } else if layers.input_screen("chdetails_inventory").is_some() {
-            "inventory"
-        } else {
-            "stats"
-        },
         points: format!("{}: {}", label(SkillPoints), m.skill_points),
         ..default()
     };
@@ -194,7 +186,7 @@ pub(crate) fn update(
             lines.skills.position(&mut text);
         }
     }
-    if lines.tab == "stats" {
+    if layers.input_screen("chdetails_stats").is_some() {
         let mut stat = |key, value| {
             lines.stats.push(Stat {
                 label: label(key).to_owned(),
@@ -299,13 +291,7 @@ fn character_sheet_groups_follow_learned_order_and_fit_the_frame() {
     let skills = Skills::new(text, &ranks);
     assert_eq!(skills.counts, [1, 2, 1, 0]);
     assert_eq!((skills.header_y(2), skills.header_y(3)), (88., 102.));
-    let lines = Lines {
-        skills,
-        tab: "skills",
-        ..default()
-    };
-    assert_eq!(lines.resolve("tab_skills").as_deref(), Some("2"));
-    assert_eq!(lines.resolve("tab_stats").as_deref(), Some("1"));
+    let lines = Lines { skills, ..default() };
     assert_eq!(lines.resolve("empty_3").as_deref(), Some("None"));
     assert_eq!(lines.resolve("skill_3").as_deref(), Some("Spirit Magic"));
     let full = Skills::new(text, &[1; 31]);

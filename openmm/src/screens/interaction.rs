@@ -980,6 +980,11 @@ pub(super) fn process_pending_actions(
                         queue.speak_to(*id);
                     }
                 }
+                Action::ScrollAwards(delta) => {
+                    if params.layers.input_screen("chdetails_awards").is_some() {
+                        commands.write_message(super::inventory::details::ScrollAwards(delta));
+                    }
+                }
                 Action::TurnPage(delta) => params.journal.turn(delta),
                 Action::Journal(section) => params.journal.select(section),
                 Action::ShowScreen(id) => {

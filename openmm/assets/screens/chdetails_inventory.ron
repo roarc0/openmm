@@ -1,6 +1,8 @@
 (
     id: "chdetails_inventory",
     elements: [
+        Image((id:"selected_tab",position:(208.0,318.0),size:(64.0,32.0),z:15,
+            states:{"default":(texture:"icons/equi_hot")})),
         Image((
             id: "icons/fr_inven",
             position: (15.0, 16.0),

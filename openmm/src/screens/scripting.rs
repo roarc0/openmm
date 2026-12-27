@@ -37,6 +37,7 @@ pub enum Action {
     Quit,
     Journal(crate::game::ui::journal::Section),
     TurnPage(isize),
+    ScrollAwards(isize),
     Resident(usize),
     House(crate::game::events::houses::HouseAction),
     NpcTopic(usize),
@@ -196,6 +197,8 @@ pub fn parse_action(input: &str) -> Action {
         "DayTopic()" => return Action::DayTopic,
         "QuestLog()" => return Action::Journal(Section::Quests),
         "Autonotes()" => return Action::Journal(Section::Notes),
+        "NextAward()" => return Action::ScrollAwards(1),
+        "PreviousAward()" => return Action::ScrollAwards(-1),
         "NextPage()" => return Action::TurnPage(1),
         "PreviousPage()" => return Action::TurnPage(-1),
         _ => {}
