@@ -69,7 +69,12 @@ fn retract(w: &mut World, landing: Vec3, ray: Vec3, corridor: Vec3, id: u16) {
 }
 
 pub(super) fn button(w: &mut World, eye: Vec3, event: u16) {
-    // Aim at the tilted keypad's original BLV polygon, then let the same
+    let id = aimed_event(w, eye, event);
+    local(w, id);
+}
+
+fn aimed_event(w: &mut World, eye: Vec3, event: u16) -> u16 {
+    // Aim at the original BLV polygon, then let the same
     // reach, occlusion and nearest-polygon checks as a world click decide.
     let center = w
         .resource::<Faces>()
@@ -80,7 +85,7 @@ pub(super) fn button(w: &mut World, eye: Vec3, event: u16) {
         .center();
     let hit = pick(w, eye, (center - eye).normalize());
     assert_eq!(hit, Some(event), "aiming from {eye:?} to {center:?}");
-    local(w, hit.unwrap());
+    hit.unwrap()
 }
 
 const JUNCTION: Vec2 = Vec2::new(601., -4864.);
@@ -134,4 +139,40 @@ pub(super) fn panel(w: &mut World) -> Vec3 {
     assert_eq!(pick(w, approach, Vec3::X), None);
     walker.towards(w, KEYPAD);
     walker.finish(w)
+}
+
+/// Backtrack from the keypad to the west passage and follow the two BLV
+/// ramps into the lower vault. Door 9 covers the recess holding chest 1.
+pub(super) fn loot_and_return(w: &mut World, keypad: Vec3) {
+    let mut walker = Walker::new(w, keypad);
+    let eye = w.resource::<PlayerSettings>().eye_height;
+    let hall = Vec2::new(601., -6400.);
+    let upper = Vec2::new(-192., -6400.);
+    let bend = Vec2::new(-192., -5248.);
+    let lower = Vec2::new(-1216., -5248.);
+    let vault = Vec2::new(-1216., -5760.);
+    let aisle = Vec2::new(-1856., -5760.);
+    walker.towards(w, JUNCTION);
+    walker.towards(w, hall);
+    let top = walker.towards(w, upper);
+    retract(w, top, Vec3::Z, Vec3::new(-192., eye, -6100.), 2);
+    walker.towards(w, bend);
+    walker.towards(w, lower);
+    let base = walker.towards(w, vault);
+    assert!((base.y - eye + 512.).abs() < 1., "vault floor at {base:?}");
+    retract(w, base, Vec3::NEG_X, Vec3::new(-1680., base.y, -5760.), 3);
+    walker.towards(w, aisle);
+    let recess = walker.towards(w, Vec2::new(-1856., -4544.));
+    retract(w, recess, Vec3::NEG_X, Vec3::new(-2160., recess.y, -4544.), 9);
+    let chest = aimed_event(w, recess, 41);
+    take_from_chest(w, chest, 1, 543);
+    w.remove_resource::<chest::Open>();
+    w.resource_mut::<UiState>().mode = UiMode::World;
+    for waypoint in [aisle, vault, lower, bend, upper, hall, Vec2::new(601., -6871.)] {
+        walker.towards(w, waypoint);
+    }
+    let back = walker.finish(w);
+    assert_eq!(pick(w, back, Vec3::NEG_Z), Some(51));
+    let feet = Transform::from_translation(back - Vec3::Y * eye).looking_to(Vec3::NEG_Z, Vec3::Y);
+    w.resource_mut::<ActiveSave>().update_from_transform(&feet);
 }
