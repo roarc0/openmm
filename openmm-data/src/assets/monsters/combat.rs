@@ -210,6 +210,26 @@ pub fn attack_cue(ranged: bool, damage: i16, killed: bool, max_hp: i16, roll: u6
     }
 }
 
+/// MM6.exe 0x42a048–0x42a1d1 switches to a bow beyond 407.2 units
+/// from the monster's edge. The HUD threat colours use a different metric.
+pub fn party_melee_reaches(delta: [u32; 3], radius: u16) -> bool {
+    let squared = delta.into_iter().map(|n| u64::from(n).pow(2)).sum::<u64>();
+    let limit = 407 + u64::from(radius);
+    // 0x445310 rounds integer sqrt up when the remainder is >= root - 1.
+    // Compare against the first squared distance that would round past limit.
+    squared < limit * limit + limit - 1
+}
+
+#[test]
+fn party_melee_includes_radius_and_rounds_distance() {
+    assert!(party_melee_reaches([407, 0, 0], 0));
+    assert!(!party_melee_reaches([408, 0, 0], 0));
+    assert!(party_melee_reaches([310, 310, 0], 32));
+    assert!(party_melee_reaches([439, 0, 20], 32));
+    assert!(!party_melee_reaches([439, 0, 21], 32));
+    assert!(!party_melee_reaches([440, 0, 0], 32));
+}
+
 pub fn attack_range(ranged: bool, distance: u32) -> u8 {
     if !ranged {
         0

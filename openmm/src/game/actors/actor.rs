@@ -140,12 +140,23 @@ impl Actor {
         (self.party_delta(pos, player, eye).length().floor() - self.reach_radius()).max(0.)
     }
 
+    fn integer_delta(&self, pos: Vec3, player: Vec3, eye: f32) -> [u32; 3] {
+        let actor_feet = (pos - Vec3::Y * self.sprite_half_height).as_ivec3();
+        let party_feet = (player - Vec3::Y * eye).as_ivec3();
+        (actor_feet - party_feet).abs().as_uvec3().to_array()
+    }
+
+    pub(super) fn in_party_melee_reach(&self, pos: Vec3, player: Vec3, eye: f32) -> bool {
+        openmm_data::assets::monsters::combat::party_melee_reaches(
+            self.integer_delta(pos, player, eye),
+            self.reach_radius().round() as u16,
+        )
+    }
+
     /// 0x4074be–0x407515 uses integer foot coordinates and 0x445360 during
     /// turn movement. The check for a clear attack at 0x4078ef still uses sqrt.
     pub(super) fn turn_movement_distance(&self, pos: Vec3, player: Vec3, eye: f32) -> f32 {
-        let actor_feet = (pos - Vec3::Y * self.sprite_half_height).as_ivec3();
-        let party_feet = (player - Vec3::Y * eye).as_ivec3();
-        let delta = (actor_feet - party_feet).abs().as_uvec3().to_array();
+        let delta = self.integer_delta(pos, player, eye);
         (openmm_data::utils::approximate_distance(delta) as f32 - self.reach_radius()).max(0.)
     }
 

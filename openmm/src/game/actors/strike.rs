@@ -16,12 +16,12 @@ use crate::{
     screens::runtime::ScreenLayers,
 };
 use bevy::prelude::*;
+use openmm_data::ActorSoundSlot;
 use openmm_data::assets::global_text::Label;
 use openmm_data::assets::monsters::{
     combat::{attack_cue, attack_range},
     resist::Damage,
 };
-use openmm_data::{ActorSoundSlot, assets::portraits::Threat};
 
 #[test]
 fn attack_only_reaches_world_and_top_turn_layer() {
@@ -131,8 +131,7 @@ pub(super) fn attack(
     let mut ranged = true;
     if let Some((_, (actor, tf, _))) = &victim {
         point = Some(tf.translation());
-        let delta = actor.party_delta(tf.translation(), player.translation, settings.eye_height);
-        ranged = Threat::at(delta.abs().as_uvec3().to_array(), actor.collision_radius as u32) != Threat::Red;
+        ranged = !actor.in_party_melee_reach(tf.translation(), player.translation, settings.eye_height);
     }
     let (Some(db), Some(growth)) = (&data.items_table, &data.growth) else {
         return;
