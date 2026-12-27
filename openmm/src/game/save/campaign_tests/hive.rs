@@ -10,8 +10,7 @@ use crate::game::{
 };
 use openmm_data::{blv::Blv, dlv::Dlv};
 
-fn enter() -> App {
-    let mut app = campaign();
+pub(super) fn enter(mut app: App) -> App {
     visit(&mut app, "hive.blv");
     app.add_message::<KillActorEvent>()
         .add_systems(PostUpdate, monster_die_system);
@@ -58,7 +57,7 @@ fn enter() -> App {
     app.insert_resource(indoor::build_blv_doors(&dlv.doors));
     app
 }
-fn kill(app: &mut App, boss: Boss) {
+pub(super) fn kill(app: &mut App, boss: Boss) {
     let w = app.world_mut();
     let (e, _) = w.query::<(Entity, &Boss)>().iter(w).find(|(_, b)| **b == boss).unwrap();
     w.write_message(KillActorEvent(e));
@@ -68,7 +67,7 @@ fn kill(app: &mut App, boss: Boss) {
 #[test]
 #[ignore = "uses the installed Hive and campaign data"]
 fn hive_reactor_and_queen_survive_checkpoints_and_exit_consumes_ritual() {
-    let mut app = enter();
+    let mut app = enter(campaign());
     supply(&mut app, 544);
     let player = app
         .world_mut()
@@ -127,7 +126,7 @@ fn hive_reactor_and_queen_survive_checkpoints_and_exit_consumes_ritual() {
 #[ignore = "uses the installed Hive and campaign data"]
 fn hive_missing_ritual_loses_at_reactor_or_exit() {
     for boss in [Boss::Reactor, Boss::Queen] {
-        let mut app = enter();
+        let mut app = enter(campaign());
         kill(&mut app, boss);
         if boss == Boss::Queen {
             map_event(&mut app, 60);

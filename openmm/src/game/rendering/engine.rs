@@ -88,7 +88,7 @@ fn toggle_fullscreen(
             VideoModeSelection::Current,
         ))
     } else {
-        *previous = Some(window.mode.clone());
+        *previous = Some(window.mode);
         WindowMode::Windowed
     };
     cfg.window_mode = match next {

@@ -6,6 +6,7 @@
 //!
 //! The runtime spawns the components; this module owns the update logic.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::ui::DeprecatedInteraction as Interaction;
 use bevy::window::PrimaryWindow;
@@ -354,22 +355,42 @@ fn compass_scroll(
 
 // ── Minimap ────────────────────────────────────────────────────────────────
 
+type OverviewOnly = (With<MapOverview>, Without<MinimapBinding>);
+type MarkerOnly = (Without<MinimapBinding>, Without<MapOverview>);
+
+#[derive(SystemParam)]
+struct MapNodes<'w, 's> {
+    hud: Query<'w, 's, (&'static CroppedImage, &'static mut Node, &'static mut ImageNode), With<MinimapBinding>>,
+    overview: Query<'w, 's, (&'static mut ImageNode, &'static mut Visibility), OverviewOnly>,
+    markers: Query<'w, 's, (&'static OverviewMarker, &'static mut Node, &'static mut Visibility), MarkerOnly>,
+}
+
+#[derive(SystemParam)]
+struct MapSource<'w> {
+    world_state: Option<Res<'w, crate::game::state::WorldState>>,
+    game_assets: Res<'w, GameAssets>,
+    images: ResMut<'w, Assets<Image>>,
+    cfg: Res<'w, GameConfig>,
+    indoor: Option<Res<'w, crate::prepare::loading::PreparedIndoorWorld>>,
+}
+
 /// Load minimap texture and scroll based on player position.
 fn minimap_scroll(
     player_q: Query<&Transform, With<Player>>,
     windows: Query<&Window, With<PrimaryWindow>>,
-    world_state: Option<Res<crate::game::state::WorldState>>,
-    game_assets: Res<GameAssets>,
-    mut images: ResMut<Assets<Image>>,
-    cfg: Res<GameConfig>,
+    source: MapSource,
     zoom: Res<MapZoom>,
-    mut query: Query<(&CroppedImage, &mut Node, &mut ImageNode), With<MinimapBinding>>,
-    mut overview: Query<(&mut ImageNode, &mut Visibility), (With<MapOverview>, Without<MinimapBinding>)>,
-    mut markers: Query<(&OverviewMarker, &mut Node, &mut Visibility), (Without<MinimapBinding>, Without<MapOverview>)>,
+    mut nodes: MapNodes,
     layers: Res<super::runtime::ScreenLayers>,
-    indoor: Option<Res<crate::prepare::loading::PreparedIndoorWorld>>,
     mut map: ResMut<super::indoor_map::MapCache>,
 ) {
+    let MapSource {
+        world_state,
+        game_assets,
+        mut images,
+        cfg,
+        indoor,
+    } = source;
     let Ok(window) = windows.single() else { return };
     let sx = window.width() / REF_W;
     let sy = window.height() / REF_H;
@@ -382,7 +403,7 @@ fn minimap_scroll(
         &cfg,
     );
 
-    for (mut node, mut visibility) in &mut overview {
+    for (mut node, mut visibility) in &mut nodes.overview {
         if let Some(handle) = map.overview.as_ref() {
             if node.image != *handle {
                 node.image = handle.clone();
@@ -399,7 +420,7 @@ fn minimap_scroll(
         .flat_map(|screen| &screen.elements)
         .filter_map(|element| element.as_image())
         .find(|img| img.bindings.get("source").is_some_and(|s| s == "map.overview"));
-    for (marker, mut node, mut vis) in &mut markers {
+    for (marker, mut node, mut vis) in &mut nodes.markers {
         *vis = Visibility::Hidden;
         if map.overview.is_some()
             && let Some(layout) = overview_layout
@@ -415,7 +436,7 @@ fn minimap_scroll(
     let Some(handle) = map.hud.as_ref() else {
         // No usable map — hide the minimap.
         let offscreen = Val::Px(-9999.0);
-        for (_, mut node, _) in &mut query {
+        for (_, mut node, _) in &mut nodes.hud {
             if node.left != offscreen {
                 node.left = offscreen;
             }
@@ -428,7 +449,7 @@ fn minimap_scroll(
     let Vec2 { x: nx, y: nz } = map.projection.locate(player_tf.translation);
 
     let scale = if indoor.is_some() { zoom.indoor } else { zoom.outdoor };
-    for (crop, mut node, mut img_node) in &mut query {
+    for (crop, mut node, mut img_node) in &mut nodes.hud {
         let crop_w_px = crop.crop_w * sx;
         let crop_h_px = crop.crop_h * sy;
         // Square map image sized to crop width (matches original HUD behavior).
@@ -464,31 +485,52 @@ fn minimap_scroll(
 
 // ── Arrow ──────────────────────────────────────────────────────────────────
 
+#[derive(SystemParam)]
+struct HudTextures<'w> {
+    game_assets: Res<'w, GameAssets>,
+    ui_assets: ResMut<'w, UiAssets>,
+    images: ResMut<'w, Assets<Image>>,
+    cfg: Res<'w, GameConfig>,
+}
+
+impl HudTextures<'_> {
+    fn frames(
+        &mut self,
+        prefix: &str,
+        count: usize,
+        transform: fn(&mut image::DynamicImage),
+    ) -> Option<Vec<Handle<Image>>> {
+        (1..=count)
+            .map(|i| {
+                let name = format!("{prefix}{i}");
+                let key = format!("{name}_transparent");
+                self.ui_assets.get_or_load_transformed(
+                    &name,
+                    &key,
+                    &self.game_assets,
+                    &mut self.images,
+                    &self.cfg,
+                    transform,
+                )
+            })
+            .collect()
+    }
+}
+
 /// Swap arrow texture based on player yaw direction.
 /// mapdir assets: 1=NE, 2=N, 3=NW, 4=W, 5=SW, 6=S, 7=SE, 8=E (counterclockwise)
 fn arrow_update(
     player_q: Query<&Transform, With<Player>>,
     mut query: Query<&mut ImageNode, With<ArrowBinding>>,
     arrow_handles: Option<Res<ArrowHandles>>,
-    game_assets: Res<GameAssets>,
-    mut ui_assets: ResMut<UiAssets>,
-    mut images: ResMut<Assets<Image>>,
-    cfg: Res<GameConfig>,
+    mut textures: HudTextures,
     mut commands: Commands,
     mut initialized: Local<bool>,
 ) {
     // Load arrow textures once (mapdir1-8 with black transparency).
     if !*initialized {
         *initialized = true;
-        let make_black_transparent = super::ui_assets::make_black_transparent;
-        let handles: Vec<Handle<Image>> = (1..=8)
-            .filter_map(|i| {
-                let name = format!("mapdir{}", i);
-                let key = format!("{}_transparent", name);
-                ui_assets.get_or_load_transformed(&name, &key, &game_assets, &mut images, &cfg, make_black_transparent)
-            })
-            .collect();
-        if handles.len() == 8 {
+        if let Some(handles) = textures.frames("mapdir", 8, super::ui_assets::make_black_transparent) {
             commands.insert_resource(ArrowHandles(handles));
         }
         return;
@@ -523,30 +565,13 @@ fn tap_update(
     mut query: Query<&mut ImageNode, With<TapBinding>>,
     tap_handles: Option<Res<TapHandles>>,
     game_time: Option<Res<crate::game::state::time::GameTime>>,
-    game_assets: Res<GameAssets>,
-    mut ui_assets: ResMut<UiAssets>,
-    mut images: ResMut<Assets<Image>>,
-    cfg: Res<GameConfig>,
+    mut textures: HudTextures,
     mut commands: Commands,
     mut initialized: Local<bool>,
 ) {
     if !*initialized {
         *initialized = true;
-        let handles: Vec<Handle<Image>> = (1..=4)
-            .filter_map(|i| {
-                let name = format!("tap{}", i);
-                let key = format!("{}_transparent", name);
-                ui_assets.get_or_load_transformed(
-                    &name,
-                    &key,
-                    &game_assets,
-                    &mut images,
-                    &cfg,
-                    super::ui_assets::make_tap_key_transparent,
-                )
-            })
-            .collect();
-        if handles.len() == 4 {
+        if let Some(handles) = textures.frames("tap", 4, super::ui_assets::make_tap_key_transparent) {
             commands.insert_resource(TapHandles(handles));
         }
         return;
@@ -619,18 +644,17 @@ fn loading_anim_update(
 
 // ── Frame animation ────────────────────────────────────────────────────────
 
+type AnimatedImage = (
+    &'static mut super::runtime::FrameAnimation,
+    &'static mut ImageNode,
+    Option<&'static Interaction>,
+    Option<&'static super::runtime::ClickFlash>,
+    Option<&'static super::runtime::HoverAnimation>,
+    Option<&'static super::runtime::HoverTexture>,
+);
+
 /// Tick frame animations — cycles through pre-loaded texture handles at the configured FPS.
-pub(super) fn frame_animation_tick(
-    time: Res<Time>,
-    mut query: Query<(
-        &mut super::runtime::FrameAnimation,
-        &mut ImageNode,
-        Option<&Interaction>,
-        Option<&super::runtime::ClickFlash>,
-        Option<&super::runtime::HoverAnimation>,
-        Option<&super::runtime::HoverTexture>,
-    )>,
-) {
+pub(super) fn frame_animation_tick(time: Res<Time>, mut query: Query<AnimatedImage>) {
     for (mut anim, mut image_node, interaction, flash, hover_anim, hover_tex) in &mut query {
         anim.elapsed += time.delta_secs();
         let frame_duration = 1.0 / anim.fps;

@@ -74,7 +74,7 @@ pub fn editor_panel_ui(
                     if sound_id.is_empty() {
                         editor.screen.sound = crate::screens::Sound::None;
                     } else if old_start > 0.0 || !old_loop {
-                        editor.screen.sound = crate::screens::Sound::Sound {
+                        editor.screen.sound = crate::screens::Sound::Playback {
                             id: sound_id,
                             start_sec: old_start,
                             looping: old_loop,
@@ -102,7 +102,7 @@ pub fn editor_panel_ui(
                 }
             });
             if sound_changed {
-                editor.screen.sound = crate::screens::Sound::Sound {
+                editor.screen.sound = crate::screens::Sound::Playback {
                     id: editor.screen.sound.id().to_string(),
                     start_sec,
                     looping,
