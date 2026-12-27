@@ -255,6 +255,8 @@ fn render(paper: &RgbaImage, fonts: &GameFonts, choices: &Choices) -> RgbaImage 
     }
     let hint = if choices.error {
         "Save failed. Check file permissions."
+    } else if choices.tab == Tab::World && choices.draft.streaming() {
+        "Seamless borders. No food or time cost."
     } else if choices.tab == Tab::Controls && !choices.draft.mouse_look {
         "Free cursor. Use the arrows to turn."
     } else if choices.tab == Tab::Controls {

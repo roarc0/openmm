@@ -290,6 +290,27 @@ MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x4
 
 Run `map_refill_retires_the_ambush_without_resetting_letter_progress` for a fresh party with an injected ambush. It drives dialogue events, simulates travel via Goblinwatch, advances the clock to the refill deadline and reopens checkpoints. It checks that the encounter seed changes, the old ambush expires and delivery still awards all four party members.
 
+## Overland travel
+
+[Walking rules and executable evidence](travel.md#walking-across-a-border).
+With the installed maps, `overland_cancel_confirm_and_shortage` checks
+Classic and Modern, including cancellation, repeated confirmation, full
+rations, shortages, destination and elapsed minutes. The data test
+`transport_uses_matching_jobs_and_takes_at_least_one_day` checks party
+hireling discounts. Run with `cargo test --workspace --lib -- --include-ignored overland_cancel transport_uses_matching_jobs`.
+
+In a rendered Classic run from New Sorpigal toward Misty Islands, the
+prompt showed five days and four food on hand. Cancel returned to the
+source with the same four food and clock. Accepting the next offer
+arrived on oute2 with zero food, exactly 7,200 minutes later. Compare
+consecutive shortages with the original before claiming full parity.
+
+With Modern open world explicitly enabled, `crossing_tests` checks
+round trips through both a startup neighbor and a later streamed map.
+A rendered oute3 → oute2 → oute3 run preserved the player and camera,
+switched EVT tables and returned to the original set of actor slots
+without a loading screen. These checks do not cover every map script.
+
 ## Sleep deprivation and temple healing
 
 MM6.exe 0x41DE79 calls 0x41D330 once per rest-screen draw. Each step advances six minutes and picks the sky frame by hour and minute. OpenMM plays 60 steps per second regardless of render rate, so eight hours take about 1.33 seconds. This is a presentation choice. MM6's actual speed depends on draw rate. Escape finishes the remaining interval (0x42BB84). Waiting leaves the panel open. A successful camp restores the party before advancing 480 minutes, shows sleeping portraits and closes on waking (0x42C840 and 0x41D48B).

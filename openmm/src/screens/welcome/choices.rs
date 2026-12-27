@@ -19,6 +19,7 @@ pub(super) enum Action {
     Custom,
     Console,
     Water,
+    OpenWorld,
     Debug,
     Bounds,
     Look,
@@ -93,6 +94,7 @@ impl Choices {
                     cfg.always_strafe = false;
                 }
             }
+            OpenWorld if cfg.profile == Profile::Modern => cfg.open_world = !cfg.open_world,
             Water if cfg.profile != Profile::Classic => cfg.reflective_water = !cfg.reflective_water,
             Debug => cfg.debug = !cfg.debug,
             Bounds => cfg.debug_play_area = !cfg.debug_play_area,
@@ -126,6 +128,8 @@ impl Choices {
         let c = &self.draft;
         let on = match action {
             _ if self.selected(action) => return "Selected".into(),
+            OpenWorld if c.profile != Profile::Modern => return "Modern only".into(),
+            OpenWorld => c.open_world,
             Water if c.profile == Profile::Classic => return "Classic".into(),
             Water => c.reflective_water,
             Debug => c.debug,
@@ -154,4 +158,21 @@ impl Choices {
         };
         if on { "On" } else { "Off" }.into()
     }
+}
+
+#[test]
+fn open_world_requires_an_explicit_modern_choice() {
+    let cfg = GameConfig::default();
+    let mut choices = Choices::new(&cfg);
+    assert!(choices.visible().any(|r| r.action == Action::OpenWorld && r.key == "O"));
+    for action in [Action::Classic, Action::Custom] {
+        choices.change(action, &cfg);
+        choices.change(Action::OpenWorld, &cfg);
+        assert!(!choices.draft.open_world);
+    }
+    choices.change(Action::Modern, &cfg);
+    assert_eq!(choices.status(Action::OpenWorld), "Off");
+    choices.change(Action::OpenWorld, &cfg);
+    assert!(choices.draft.streaming());
+    assert!(!cfg.streaming());
 }

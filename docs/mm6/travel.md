@@ -1,6 +1,33 @@
-# Scheduled transport and portals
+# Overland travel, scheduled transport and portals
 
 [MM6 guide](README.md) · [Evidence and method](evidence.md)
+
+## Walking across a border
+
+On a normal crossing, Enter or the check mark confirms the trip. Escape
+or the cancel button leaves the party inside the original map without
+advancing the calendar or spending food. The panel uses EVPAN004,
+OUTSIDE and the destination from MapStats. The original wording uses
+GLOBAL.TXT 128 and 126. OpenMM also shows food on hand and the cost.
+
+The local dump at 0x43A5D0 starts a walk at five days. Professions
+5, 6, 7 and 44 subtract one, two, three and one days respectively.
+The minimum is one day. Each day costs one food for the whole party.
+The confirmation path around dump lines 63950–64030 advances the
+calendar in one jump and clamps remaining food at zero.
+
+In OpenMM a supplied party rests. A shortfall causes immediate weakness
+and counts as one missed rest. Subsequent hungry trips and 03:00 checks
+can lead to insanity or death under the [fatigue rules](checks.md#sleep-deprivation-and-temple-healing).
+OpenMM retains the counter through repeated shortages. The original
+appears to reset it in 0x484D40 before applying a shortage. The effect
+of consecutive hungry trips needs a live comparison.
+
+Only explicit Modern [open world](../loading-pipeline.md#experimental-connected-outdoors)
+skips the walking prompt and cost. Boats, coaches, portals and EVT
+entrances keep their own rules.
+
+## Scheduled houses
 
 Scheduled houses 48–67 have three route slots beginning at 0xC43A0. The selector at dump line 189955 uses (house − 48) × 3 + slot. Each zero-based index selects a 32-byte record at 0xC3F20. A repeated slot must not be blindly sold as another destination. OUTC2.EVT event 52 opens house 68 (Enterprise). Its 2DEvents note describes a free destination picker. In the installed executable the regular slot read at 0x49D13B and purchase at 0x49D6FD both address 0x4C43DC for the first choice, overlapping weapon stock. OpenMM uses the three observed indices explicitly to avoid coupling routes to weapon data. Verify these choices in a live original session. See [world](world.md).
 

@@ -34,7 +34,7 @@ fn round_trip(home: OdmName) {
     save.update_map(&MapName::Outdoor(home.clone()));
     let north = home.go_north().unwrap();
     let mut cfg = GameConfig::default();
-    cfg.preload_outdoors = true;
+    cfg.open_world = true;
     cfg.apply_profile(Profile::Modern);
     let mut ws = WorldState::default();
     ws.map.name = MapName::Outdoor(home.clone());
@@ -51,6 +51,7 @@ fn round_trip(home: OdmName) {
     w.insert_resource(State::new(GameState::Loading));
     w.init_resource::<NextState<GameState>>();
     w.init_resource::<GameTime>();
+    w.init_resource::<crate::game::ui::UiState>();
     w.init_resource::<terrain::SpawnProgress>();
     w.init_resource::<Assets<Mesh>>();
     w.init_resource::<Assets<Image>>();
