@@ -61,7 +61,13 @@ fn space_searches_below_crosshair_once_without_enter_or_click_side_effects() {
     assert!(app.world().get::<DropItem>(near).is_none());
     app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
     app.update();
-    for entity in [hidden, side, far, distant] {
+    assert!(app.world().get::<DropItem>(far).is_some());
+    let mut pad = Gamepad::default();
+    pad.digital_mut().press(GamepadButton::West);
+    app.world_mut().spawn(pad);
+    app.update();
+    assert!(app.world().get::<DropItem>(far).is_none());
+    for entity in [hidden, side, distant] {
         assert!(app.world().get::<DropItem>(entity).is_some());
     }
 }
@@ -69,6 +75,16 @@ fn space_searches_below_crosshair_once_without_enter_or_click_side_effects() {
 #[test]
 #[ignore = "uses the installed MM6 inventory and monster tables"]
 fn space_searches_opaque_corpse_pixels_once() {
+    check_body_search(None);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 inventory and monster tables"]
+fn gamepad_searches_opaque_corpse_pixels_once() {
+    check_body_search(Some(GamepadButton::West));
+}
+
+fn check_body_search(button: Option<GamepadButton>) {
     use crate::mm6::game::{
         actors::{Actor, ActorParams, MonsterAiMode, combat::ActorDead, damage::CombatProfile},
         events::casting::learned_spell,
@@ -157,10 +173,17 @@ fn space_searches_opaque_corpse_pixels_once() {
             CombatProfile(entry.combat),
         ))
         .id();
+    let pad = app.world_mut().spawn(Gamepad::default()).id();
     let press = |app: &mut App| {
-        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.reset_all();
-        keys.press(KeyCode::Space);
+        if let Some(button) = button {
+            let mut pad = app.world_mut().get_mut::<Gamepad>(pad).unwrap();
+            pad.digital_mut().reset_all();
+            pad.digital_mut().press(button);
+        } else {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(KeyCode::Space);
+        }
         app.update();
     };
     let count = |app: &App| app.world().resource::<WorldState>().game_vars.item_count(301);

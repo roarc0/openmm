@@ -619,6 +619,8 @@ The original scans every other pixel in a strip extending 50 reference pixels ei
 
 Headless regressions against 3c2cfe9 cover two input failures. With installed data, `space_searches_opaque_corpse_pixels_once` checks all five final Goblin facing masks. The previous three centerline samples hit padding on every one. A staged body behind a wall yields nothing, removing the wall allows one pickup, and a second press yields nothing. Native loot rolls and reload remain open under LOOT-04.
 
+OpenMM controller checks on base `06ea846` use simulated Bevy button presses. West (Xbox X or PlayStation Square) previously used a single forward ray and failed the turn-mode search condition. It now shares Space's search. `gamepad_searches_opaque_corpse_pixels_once` repeats the installed Goblin check with West. The ground item test also uses West to take the second item below the crosshair. `gamepad_interaction_reaches_the_world_picker_once_per_press` checks the turn-mode search condition and excludes held buttons, East, South, inspection and attack. The jump test checks South takes off once while held and West stays grounded. Physical device mappings remain unverified.
+
 The grounded X test checks 1, 16 and 150 ms launch frames and subsequent landing. At 1 ms the old floor tolerance cancelled the upward step. At 150 ms using only the final velocity lost the rise before the apex. These are OpenMM timing checks, without a paired native trajectory measurement.
 
 Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_allows_jump_takeoff_and_landing`. With installed data and ignored tests enabled, run `quick_spell_requires_a_readied_spell_and_enough_mana` and `space_searches_below_crosshair_once_without_enter_or_click_side_effects`.

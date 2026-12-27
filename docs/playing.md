@@ -247,7 +247,8 @@ See the [MM6 keyboard checks](mm6/checks.md#keyboard-shortcuts) for executable r
 | Xbox | PlayStation | Action |
 |------|-------------|--------|
 | Left / right stick | Left / right stick | Move / look |
-| X or B | Square or Circle | Interact with the target at the center of the screen |
+| X | Square | Search ahead for nearby items, bodies and interactions like Space. In turn-based combat, search for loot only |
+| B | Circle | Interact directly under the crosshair while exploring |
 | Hold right stick click | Hold R3 | Inspect the enemy under the crosshair or a focused help entry |
 | RB or RT | R1 or R2 | Attack |
 | LB or LT | L1 or L2 | Cast the ready spell |

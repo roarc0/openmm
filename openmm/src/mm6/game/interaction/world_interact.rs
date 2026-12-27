@@ -132,7 +132,7 @@ pub(crate) fn world_interact_system(
     } else {
         *cam_global.forward()
     };
-    let search = keys.just_pressed(KeyCode::Space);
+    let search = super::search_pressed(keys, gamepads);
     let loot_only = params.ui.mode == super::UiMode::TurnBattle;
     let range = if search {
         MAX_INTERACT_RANGE

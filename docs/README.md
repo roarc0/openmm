@@ -69,7 +69,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### Playing and building
 
-- [Installation, VI controls and VII and VIII previews](playing.md)
+- [Installation, VI controls and VII and VIII previews](playing.md) · [Controller bindings](playing.md#controller)
 - [VI developer console commands](console.md)
 - [Building, profiling and running the original games](building.md)
 

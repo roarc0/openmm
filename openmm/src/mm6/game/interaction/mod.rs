@@ -112,7 +112,7 @@ impl Plugin for InteractionPlugin {
                 hover_hint_system.run_if(crate::mm6::game::ui::game_input_active),
                 world_interact_system.run_if(
                     crate::mm6::game::ui::game_input_active
-                        .or_else(battle_search.and_then(crate::mm6::game::ui::battle_view)),
+                        .or_else(search_pressed.and_then(crate::mm6::game::ui::battle_view)),
                 ),
             )
                 .chain()
@@ -173,8 +173,8 @@ pub(crate) fn gamepad_interact(pad: &Gamepad) -> bool {
     pad.any_just_pressed([GamepadButton::West, GamepadButton::East])
 }
 
-fn battle_search(keys: Res<ButtonInput<KeyCode>>) -> bool {
-    keys.just_pressed(KeyCode::Space)
+fn search_pressed(keys: Res<ButtonInput<KeyCode>>, gamepads: Query<&Gamepad>) -> bool {
+    keys.just_pressed(KeyCode::Space) || gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::West))
 }
 
 pub(crate) fn check_interact_input(
@@ -220,9 +220,11 @@ fn interaction_input(
 fn gamepad_interaction_reaches_the_world_picker_once_per_press() {
     use bevy::ecs::system::RunSystemOnce;
     let mut world = World::new();
+    world.init_resource::<ButtonInput<KeyCode>>();
     let id = world.spawn(Gamepad::default()).id();
     let interact = |pads: Query<&Gamepad>| check_interact_input(&default(), &default(), &pads).2;
     for button in [
+        GamepadButton::South,
         GamepadButton::West,
         GamepadButton::East,
         GamepadButton::RightThumb,
@@ -235,7 +237,12 @@ fn gamepad_interaction_reaches_the_world_picker_once_per_press() {
             world.run_system_once(interact).unwrap(),
             matches!(button, GamepadButton::West | GamepadButton::East)
         );
+        assert_eq!(
+            world.run_system_once(search_pressed).unwrap(),
+            button == GamepadButton::West
+        );
         world.get_mut::<Gamepad>(id).unwrap().digital_mut().clear();
+        assert!(!world.run_system_once(search_pressed).unwrap());
         assert!(!world.run_system_once(interact).unwrap());
     }
 }
