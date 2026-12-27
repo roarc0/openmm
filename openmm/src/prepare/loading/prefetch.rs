@@ -14,11 +14,13 @@ type Maps = BTreeMap<OdmName, Odm>;
 
 // Use the same height at both copies of each border sample (four at a
 // corner). Include the exterior strips so there is no slit out to sea.
-fn stitch(maps: &mut Maps) {
+fn stitch(maps: &mut Maps, assets: &GameAssets) {
+    let lod = assets.lod();
     let mut samples = BTreeMap::<_, (usize, usize)>::new();
     let inset = (ODM_SIZE - ODM_PLAY_SIZE) / 2;
     for write in [false, true] {
         for (name, map) in maps.iter_mut() {
+            let original = map.height_map;
             for z in 0..ODM_SIZE {
                 for x in 0..ODM_SIZE {
                     if ![inset, inset + ODM_PLAY_SIZE].contains(&x) && ![inset, inset + ODM_PLAY_SIZE].contains(&z) {
@@ -35,8 +37,50 @@ fn stitch(maps: &mut Maps) {
                     }
                 }
             }
+            if write {
+                for billboard in &mut map.billboards {
+                    let [x, y, z] = billboard.data.position;
+                    let shift = ground_shift(&original, &map.height_map, x, y, z);
+                    if shift != 0
+                        && lod
+                            .billboard_item(billboard.data.declist_id)
+                            .is_some_and(|item| !item.is_marker() && !item.is_no_draw())
+                    {
+                        billboard.data.position[2] += shift;
+                    }
+                }
+            }
         }
     }
+}
+
+// Carry the authored ground offset across the seam. Raised lights, wall
+// fixtures and decorations on platforms must keep their absolute elevation.
+fn ground_shift(before: &[u8], after: &[u8], x: i32, y: i32, z: i32) -> i32 {
+    use crate::game::map::collision::sample_terrain_height;
+    let height = |map: &[u8]| sample_terrain_height(map, x as f32, -(y as f32));
+    let old = height(before);
+    if (z as f32 - old).abs() > openmm_data::odm::ODM_HEIGHT_SCALE {
+        return 0;
+    }
+    (height(after) - old).round() as i32
+}
+
+#[test]
+fn grounded_scenery_follows_the_seam_without_moving_elevated_props() {
+    use openmm_data::odm::{ODM_HEIGHT_SCALE, ODM_TILE_SCALE};
+    let before = vec![0; ODM_SIZE * ODM_SIZE];
+    let mut after = before.clone();
+    let row = (ODM_SIZE - ODM_PLAY_SIZE) / 2;
+    after[row * ODM_SIZE + ODM_SIZE / 2] = 4;
+    let north = (ODM_PLAY_SIZE as f32 * ODM_TILE_SCALE / 2.) as i32;
+    assert_eq!(ground_shift(&before, &after, 0, north, 0), 4 * ODM_HEIGHT_SCALE as i32);
+    assert_eq!(
+        ground_shift(&before, &after, 0, north - ODM_TILE_SCALE as i32 / 2, 0),
+        2 * ODM_HEIGHT_SCALE as i32
+    );
+    assert_eq!(ground_shift(&before, &after, 0, -north, 0), 0);
+    assert_eq!(ground_shift(&before, &after, 0, north, 500), 0);
 }
 
 type Job = Task<Result<LoadingProgress, String>>;
@@ -70,7 +114,7 @@ impl GridLoad {
                 Err(e) => warn!("Missing outdoor {key}: {e}"),
             }
         }
-        stitch(&mut maps);
+        stitch(&mut maps, assets);
         let mut jobs = VecDeque::new();
         let save = Arc::new(save.clone());
         for (key, map) in maps {
@@ -177,102 +221,6 @@ impl GridLoad {
     }
 }
 
-#[test]
-#[ignore = "requires installed MM6 maps and new.lod"]
-fn new_sorpigal_round_trip_preserves_slots_without_a_load() {
-    use crate::game::{
-        actors::Actor,
-        events::{MapEvents, scripting},
-        map::outdoor as terrain,
-        player::Player,
-        save::actors::Origin,
-        sound::music::PlayMusicEvent,
-        sprites::material::SpriteMaterial,
-        state::GameTime,
-    };
-    use crate::system::config::Profile;
-    use bevy::ecs::system::RunSystemOnce;
-    let mut app = App::new();
-    app.add_plugins(MinimalPlugins);
-    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
-    let mut save = ActiveSave::new_campaign(&assets).unwrap();
-    save.finish_creation(&assets, true).unwrap();
-    let home = OdmName::default();
-    let north = home.go_north().unwrap();
-    let mut cfg = GameConfig::default();
-    cfg.preload_outdoors = true;
-    cfg.apply_profile(Profile::Modern);
-    let mut ws = WorldState::default();
-    ws.map.name = MapName::Outdoor(home.clone());
-    let grid = GridLoad::from_keys(&home, &assets, &save, &ws, [home.clone(), north.clone()].into_iter());
-    let w = app.world_mut();
-    w.insert_resource(State::new(GameState::Loading));
-    w.init_resource::<NextState<GameState>>();
-    w.init_resource::<GameTime>();
-    w.init_resource::<terrain::SpawnProgress>();
-    w.init_resource::<Assets<Mesh>>();
-    w.init_resource::<Assets<Image>>();
-    w.init_resource::<Assets<StandardMaterial>>();
-    w.init_resource::<Assets<SpriteMaterial>>();
-    w.init_resource::<Messages<PlayMusicEvent>>();
-    w.init_resource::<LoadingStep>();
-    w.init_resource::<LoadingProgress>();
-    w.insert_resource(LoadRequest {
-        map_name: ws.map.name.clone(),
-        spawn_position: None,
-        spawn_yaw: None,
-    });
-    w.insert_resource(grid);
-    w.insert_resource(cfg);
-    w.insert_resource(save);
-    w.insert_resource(ws);
-    w.insert_resource(assets);
-    let start = std::time::Instant::now();
-    while w.contains_resource::<LoadingProgress>() {
-        assert!(start.elapsed().as_secs() < 90);
-        w.run_system_once(loading_step).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    w.remove_resource::<GridLoad>();
-    w.insert_resource(State::new(GameState::Game));
-    w.insert_resource(NextState::<GameState>::Unchanged);
-    terrain::spawn_for_test(w);
-    scripting::init_map_test(w);
-    scripting::enter_outdoor(w);
-    let lim = terrain::PLAY_WIDTH / 2.;
-    let player = w.spawn((Player, Transform::from_xyz(0., 2600., -lim - 2.))).id();
-    let slots = |w: &mut World| {
-        w.query::<(Entity, &Origin)>()
-            .iter(w)
-            .map(|(e, _)| e)
-            .collect::<std::collections::BTreeSet<_>>()
-    };
-    let event_count = |w: &World| w.resource::<MapEvents>().evt.as_ref().unwrap().events.len();
-    let original = slots(w);
-    let actor = *original.first().unwrap();
-    w.get_mut::<Actor>(actor).unwrap().hp = 17;
-    w.resource_mut::<WorldState>().game_vars.map_vars[96] = 9765;
-    let events = event_count(w);
-    let seam = |w: &World, row: usize| {
-        let start = row * ODM_SIZE + (ODM_SIZE - ODM_PLAY_SIZE) / 2;
-        w.resource::<PreparedWorld>().map.height_map[start..=start + ODM_PLAY_SIZE].to_vec()
-    };
-    let edge = seam(w, (ODM_SIZE - ODM_PLAY_SIZE) / 2);
-    terrain::cross_for_test(w);
-    assert_eq!(w.resource::<CurrentMap>().0, MapName::Outdoor(north));
-    assert_ne!(event_count(w), events);
-    assert_eq!(edge, seam(w, (ODM_SIZE + ODM_PLAY_SIZE) / 2));
-    assert_eq!(w.get::<Transform>(player).unwrap().translation.z, lim - 2.);
-    assert_ne!(w.resource::<WorldState>().game_vars.map_vars[96], 9765);
-    let away = slots(w);
-    assert!(!away.is_empty() && away.is_disjoint(&original));
-    w.get_mut::<Transform>(player).unwrap().translation.z = lim + 3.;
-    terrain::cross_for_test(w);
-    assert_eq!(w.resource::<CurrentMap>().0, MapName::Outdoor(home));
-    assert_eq!(w.resource::<WorldState>().game_vars.map_vars[96], 9765);
-    assert_eq!(w.get::<Actor>(actor).unwrap().hp, 17);
-    assert_eq!(slots(w), original);
-    assert_eq!(event_count(w), events);
-    assert!(!w.contains_resource::<LoadRequest>());
-    assert!(matches!(w.resource::<NextState<GameState>>(), NextState::Unchanged));
-}
+#[cfg(test)]
+#[path = "crossing_tests.rs"]
+mod crossing_tests;
