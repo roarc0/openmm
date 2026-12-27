@@ -154,6 +154,14 @@ impl Plugin for PlayerPlugin {
             .add_systems(OnEnter(GameState::Game), air::clear)
             .add_systems(
                 Update,
+                fall::react
+                    .after(physics::gravity_system)
+                    .before(crate::game::events::reactions::update)
+                    .run_if(in_state(GameState::Game))
+                    .run_if(crate::game::ui::is_world_mode),
+            )
+            .add_systems(
+                Update,
                 air::update
                     .after(toggle_fly_mode)
                     .before(player_movement)

@@ -72,44 +72,8 @@ impl TryFrom<(&[u8], &Palettes)> for Image {
     type Error = Box<dyn Error>;
 
     fn try_from(data: (&[u8], &Palettes)) -> Result<Self, Self::Error> {
-        let palettes = data.1;
-        let data = data.0;
-
-        let mut cursor = Cursor::new(data);
-        cursor.seek(std::io::SeekFrom::Start(12))?;
-
-        let compressed_size = cursor.read_u32::<LittleEndian>()? as usize;
-        let width = cursor.read_u16::<LittleEndian>()? as usize;
-        let height = cursor.read_u16::<LittleEndian>()? as usize;
-
-        let palette_id = cursor.read_u16::<LittleEndian>()?;
-        let palette = palettes
-            .get(palette_id)
-            .ok_or_else(|| "Palette not found!".to_string())?;
-
-        cursor.seek(std::io::SeekFrom::Current(6))?;
-        let uncompressed_size = cursor.read_u32::<LittleEndian>()? as usize;
-
-        let table_size: usize = height * 8;
-
-        if data.len() <= SPRITE_HEADER_SIZE + table_size {
-            return Err("Not enough data".into());
-        }
-
-        let table = &data[SPRITE_HEADER_SIZE..(SPRITE_HEADER_SIZE + table_size)];
-
-        let compressed_data = &data[SPRITE_HEADER_SIZE + table_size..];
-        let uncompressed_data = crate::assets::zlib::decompress(compressed_data, compressed_size, uncompressed_size)?;
-
-        let processed_data = process_sprite_data(uncompressed_data.as_slice(), table, width, height)?;
-
-        Ok(Self {
-            height,
-            width,
-            data: processed_data,
-            palette: palette.data,
-            transparency: true,
-        })
+        let id = sprite_palette_id(data.0).ok_or("Missing sprite palette")?;
+        Self::try_from_with_palette(data.0, data.1, id)
     }
 }
 
@@ -144,8 +108,18 @@ impl Image {
 
         let table = &data[SPRITE_HEADER_SIZE..(SPRITE_HEADER_SIZE + table_size)];
         let compressed_data = &data[SPRITE_HEADER_SIZE + table_size..];
-        let uncompressed_data = crate::assets::zlib::decompress(compressed_data, compressed_size, uncompressed_size)?;
-        let processed_data = process_sprite_data(uncompressed_data.as_slice(), table, width, height)?;
+        // A zero unpacked length means raw scanline bytes, e.g. Spark01a.
+        let inflated;
+        let pixels = if uncompressed_size == 0 {
+            if compressed_data.len() != compressed_size {
+                return Err("Invalid raw sprite size".into());
+            }
+            compressed_data
+        } else {
+            inflated = crate::assets::zlib::decompress(compressed_data, compressed_size, uncompressed_size)?;
+            &inflated
+        };
+        let processed_data = process_sprite_data(pixels, table, width, height)?;
 
         Ok(Self {
             height,

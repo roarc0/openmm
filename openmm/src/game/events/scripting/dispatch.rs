@@ -8,7 +8,7 @@ use openmm_data::evt::{EvtStep, GameEvent};
 use crate::GameState;
 use crate::assets::GameAssets;
 use crate::game::actors::Actor;
-use crate::game::events::reactions::{Kind, Reaction};
+use crate::game::events::reactions::{Kind, PortraitEffect, Reaction};
 use crate::game::interaction::DecorationInfo;
 use crate::game::map::outdoor::ApplyTextureOutdoors;
 use crate::game::optional::OptionalWrite;
@@ -68,6 +68,7 @@ pub(crate) struct MapEntityParams<'w, 's> {
 /// Dialogue profiles, game clock and feedback channels used by event scripts.
 #[derive(SystemParam)]
 pub(crate) struct EventFeedback<'w> {
+    effects: Option<MessageWriter<'w, PortraitEffect>>,
     pub reactions: MessageWriter<'w, Reaction>,
     pub spatial_sound: Option<MessageWriter<'w, crate::game::sound::effects::PlayOnceSoundEvent>>,
     pub ui_sound: Option<bevy::ecs::message::MessageWriter<'w, PlayUiSoundEvent>>,
@@ -244,6 +245,28 @@ pub(crate) fn process_events(
         pc += 1; // advance past current instruction
 
         info!("  ▶ [step {}] {}", step, qb.annotate(&event.to_string()));
+
+        // The script has already tested eligibility and resolved ForPartyMember.
+        // Set can renew a fountain bonus even when the numeric value is unchanged.
+        if let GameEvent::Add { var, .. } | GameEvent::Set { var, .. } = event
+            && let Some(sparkle) = openmm_data::assets::portraits::Sparkle::for_variable(*var)
+        {
+            for member in party.target_indices(party.active_target) {
+                feedback.effects.try_write(PortraitEffect { member, sparkle });
+                if let Some(id) = sparkle.reaction() {
+                    feedback.reactions.write(Reaction {
+                        member,
+                        kind: Kind::Animation(id),
+                    });
+                }
+            }
+            if !reward_sound {
+                feedback.ui_sound.try_write(PlayUiSoundEvent {
+                    sound_id: openmm_data::assets::portraits::REWARD_SOUND,
+                });
+                reward_sound = true;
+            }
+        }
 
         if let GameEvent::Add { var, .. } | GameEvent::Set { var, .. } | GameEvent::Subtract { var, .. } = event
             && let Some(changed) = progress::change(

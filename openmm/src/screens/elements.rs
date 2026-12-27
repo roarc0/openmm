@@ -527,7 +527,7 @@ pub(super) fn spawn_image_element(
                     entity.insert(icon);
                 }
             }
-            Some(kind @ ("party.active" | "party.ready")) => {
+            Some(kind @ ("party.active" | "party.ready" | "party.sparkle")) => {
                 if let Some(marker) =
                     super::portrait_status::Marker::load(kind, img, ui_assets, game_assets, images, cfg)
                 {

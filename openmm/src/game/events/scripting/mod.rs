@@ -19,6 +19,7 @@ pub struct EventDispatchPlugin;
 impl Plugin for EventDispatchPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EventQueue>()
+            .add_message::<super::reactions::PortraitEffect>()
             .add_systems(OnEnter(GameState::Game), decorations::initialize)
             .add_systems(PostUpdate, decorations::apply.run_if(in_state(GameState::Game)))
             .init_resource::<summons::Cursor>()

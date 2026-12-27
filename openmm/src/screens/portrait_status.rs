@@ -1,5 +1,6 @@
 //! Ready lights reflect the party's danger level. Only the animated rim follows selection.
 use super::{ImageElement, ui_assets::UiAssets};
+use crate::game::events::reactions::PortraitEffect;
 use crate::{
     assets::GameAssets,
     game::{
@@ -13,6 +14,7 @@ use crate::{
     system::config::GameConfig,
 };
 use bevy::prelude::*;
+use openmm_data::assets::portraits::Sparkle;
 use openmm_data::assets::portraits::{Threat, active_frame};
 
 #[derive(Component)]
@@ -22,6 +24,7 @@ pub(super) struct Marker {
 }
 enum Art {
     Rim(Vec<Handle<Image>>),
+    Sparkles([Vec<Handle<Image>>; 3]),
     Ready([Handle<Image>; 3]),
 }
 impl Marker {
@@ -38,6 +41,9 @@ impl Marker {
             let mut load =
                 |key| super::load_texture_with_transparency(img.texture_for_state(key)?, "", ui, assets, images, cfg);
             Art::Ready([load("default")?, load("yellow")?, load("red")?])
+        } else if kind == "party.sparkle" {
+            let mut load = |key: &str| group_cycle(img.bindings.get(key)?, assets, images, cfg);
+            Art::Sparkles([load("vital")?, load("temporary")?, load("permanent")?])
         } else {
             let cycle = sprite_cycle(img, assets, images, cfg)?;
             Art::Rim(cycle)
@@ -52,10 +58,18 @@ pub(super) fn update(
     time: Res<Time>,
     player: Query<&Transform, With<Player>>,
     actors: Query<(&Transform, &Actor), (Without<DyingTimer>, Without<ActorDead>)>,
+    mut effects: MessageReader<PortraitEffect>,
+    mut starts: Local<[Option<(Sparkle, f64)>; 4]>,
     mut markers: Query<(&Marker, &mut ImageNode, &mut Visibility)>,
 ) {
     if markers.is_empty() {
         return;
+    }
+    let now = time.elapsed_secs_f64();
+    for effect in effects.read() {
+        if let Some(slot) = starts.get_mut(effect.member) {
+            *slot = Some((effect.sparkle, now));
+        }
     }
     let mut danger = Threat::Clear;
     if let Ok(player) = player.single() {
@@ -76,6 +90,10 @@ pub(super) fn update(
     for (marker, mut image, mut vis) in &mut markers {
         let i = marker.member;
         let handle = match &marker.art {
+            Art::Sparkles(groups) => starts[i].and_then(|(kind, start)| {
+                let frames = &groups[kind as usize];
+                kind.frame(now - start, frames.len()).map(|index| &frames[index])
+            }),
             Art::Rim(frames) if party.active == i => Some(&frames[active_frame(time.elapsed_secs_f64(), frames.len())]),
             Art::Ready(handles) if party.capable(i) && save.party.characters[i].recovery_delay <= 0 => Some(
                 &handles[match danger {
@@ -111,8 +129,17 @@ fn sprite_cycle(
     images: &mut Assets<Image>,
     cfg: &GameConfig,
 ) -> Option<Vec<Handle<Image>>> {
+    group_cycle(img.bindings.get("group")?, assets, images, cfg)
+}
+
+fn group_cycle(
+    group: &str,
+    assets: &GameAssets,
+    images: &mut Assets<Image>,
+    cfg: &GameConfig,
+) -> Option<Vec<Handle<Image>>> {
     let mut cycle = Vec::new();
-    for frame in assets.data().dsft.group(img.bindings.get("group")?) {
+    for frame in assets.data().dsft.group(group) {
         let pic = assets
             .lod()
             .sprite_with_palette(&frame.sprite_name()?, frame.palette_id as u16)?;

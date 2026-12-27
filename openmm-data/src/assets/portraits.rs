@@ -165,3 +165,42 @@ pub fn is_character_voice(sound: u32) -> bool {
 pub const AWARD_REACTION: u8 = 96;
 pub const QUEST_REACTION: u8 = 93;
 pub const REWARD_SOUND: u32 = 20001;
+
+/// DOVERLAY entries selected by the character variable writers at 440A9A,
+/// 440F3C and 440DF1. The stat branches also request a facial reaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sparkle {
+    Vital,
+    Temporary,
+    Permanent,
+}
+impl Sparkle {
+    pub fn for_variable(var: crate::enums::EvtVariable) -> Option<Self> {
+        use crate::enums::EvtVariable as V;
+        if matches!(var, V::HP | V::SP) {
+            Some(Self::Vital)
+        } else if (V::MIGHT_BONUS.0..=V::LUCK_BONUS.0).contains(&var.0)
+            || (V::FIRE_RESISTANCE_BONUS.0..=V::MAGIC_RESISTANCE_BONUS.0).contains(&var.0)
+        {
+            Some(Self::Temporary)
+        } else if (V::BASE_MIGHT.0..=V::BASE_LUCK.0).contains(&var.0)
+            || (V::FIRE_RESISTANCE.0..=V::MAGIC_RESISTANCE.0).contains(&var.0)
+        {
+            Some(Self::Permanent)
+        } else {
+            None
+        }
+    }
+
+    pub fn reaction(self) -> Option<u8> {
+        match self {
+            Self::Vital => None,
+            Self::Temporary => Some(91),
+            Self::Permanent => Some(92),
+        }
+    }
+    pub fn frame(self, age: f64, length: usize) -> Option<usize> {
+        // 4358F0 sets lifetime to eight ticks per DSFT unit. No looping.
+        (age >= 0. && age * 16. < length as f64).then(|| active_frame(age, length))
+    }
+}

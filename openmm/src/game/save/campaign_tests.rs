@@ -874,3 +874,47 @@ fn dungeon_transition_does_not_intercept_unmarked_transfers() {
     map_event(&mut app, 104);
     assert!(app.world().contains_resource::<crate::prepare::loading::LoadRequest>());
 }
+
+#[test]
+#[ignore = "uses the New Sorpigal fountain EVT and installed DSFT"]
+fn fountain_sparkles_only_on_the_drinker() {
+    use crate::game::{
+        events::reactions::{Kind, PortraitEffect},
+        sound::effects::PlayUiSoundEvent,
+    };
+    use openmm_data::assets::portraits::{REWARD_SOUND, Sparkle};
+    let mut app = campaign();
+    app.add_message::<PortraitEffect>().add_message::<PlayUiSoundEvent>();
+    app.world_mut().resource_mut::<Party>().active = 2;
+    map_event(&mut app, 150);
+    let w = app.world_mut();
+    assert_eq!(w.resource::<Party>().members[2].attr_bonuses[0], 10);
+    let events = w.resource_mut::<Messages<PortraitEffect>>().drain().collect::<Vec<_>>();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].member, 2);
+    assert_eq!(events[0].sparkle, Sparkle::Temporary);
+    assert!(
+        w.resource_mut::<Messages<Reaction>>()
+            .drain()
+            .any(|r| r.member == 2 && matches!(r.kind, Kind::Animation(91)))
+    );
+    assert!(
+        w.resource_mut::<Messages<PlayUiSoundEvent>>()
+            .drain()
+            .any(|r| r.sound_id == REWARD_SOUND)
+    );
+    let a = w.resource::<GameAssets>();
+    for group in ["over01", "over02", "over03"] {
+        let frames = a.data().dsft.group(group);
+        assert_eq!(frames.len(), 6);
+        for f in frames {
+            let image = a
+                .lod()
+                .sprite_with_palette(&f.sprite_name().unwrap(), f.palette_id as u16)
+                .unwrap();
+            assert_eq!((image.width(), image.height()), (69, 90));
+        }
+    }
+    assert_eq!(Sparkle::Temporary.frame(0., 12), Some(0));
+    assert_eq!(Sparkle::Temporary.frame(0.75, 12), None);
+}

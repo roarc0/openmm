@@ -236,3 +236,9 @@ fn idle_glance_uses_the_native_duration_then_returns_to_neutral() {
     assert_eq!(face.frame(table, 1.5, 0, &mut rng).index(), 1);
     assert!((1.75..3.75).contains(&face.idle_at));
 }
+
+#[derive(Message, Clone, Copy)]
+pub(crate) struct PortraitEffect {
+    pub member: usize,
+    pub sparkle: openmm_data::assets::portraits::Sparkle,
+}
