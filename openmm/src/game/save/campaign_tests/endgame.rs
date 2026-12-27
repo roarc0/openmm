@@ -1,4 +1,4 @@
-//! Keep one party across the late campaign. Map travel and boss defeat are
+//! Keep one party from Quick Start through victory. Map travel and boss defeat are
 //! injected at the event boundary. The installed scripts own quest progress.
 use super::super::{
     actors::{LiveActors, Origin},
@@ -105,10 +105,7 @@ pub(super) fn recover_loot(app: &mut App, carriers: &[(usize, u16)]) {
 }
 
 fn recover_evidence(app: &mut App) {
-    // Start after the six council quests.
-    for award in 2..=7 {
-        app.world_mut().resource_mut::<ActiveSave>().party.characters[0].update_award(award, true);
-    }
+    visit(app, "outc2.odm");
     topic(app, 304, 380, 133, 380);
     topic(app, 4, 101, 177, 102);
     visit(app, "t7.blv");
@@ -221,9 +218,20 @@ fn obtain_ritual(app: &mut App) {
 
 #[test]
 #[ignore = "uses the installed MM6 campaign data, dungeon archives and NPC scripts"]
-fn council_to_hive_keeps_one_party_across_dungeon_and_story_events() {
+fn quick_start_to_victory() {
     let mut app = campaign();
     app.init_resource::<ScreenLayers>().add_message::<chest::Take>();
+    for c in &app.world().resource::<ActiveSave>().party.characters {
+        assert!((2..=7).all(|award| !c.has_award(award)));
+    }
+    topic(&mut app, 1, 1, 1, 2);
+    reload(&mut app);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.item_count(505), 1);
+    visit(&mut app, "outd3.odm");
+    topic(&mut app, 4, 9, 12, 10);
+    reload(&mut app);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.item_count(505), 0);
+    awards::earn(&mut app);
     recover_evidence(&mut app);
     restore_oracle(&mut app);
     obtain_ritual(&mut app);
@@ -243,6 +251,24 @@ fn council_to_hive_keeps_one_party_across_dungeon_and_story_events() {
     assert_eq!(v.item_count(544), 0);
     assert!(!v.has_qbit(198));
     for c in &app.world().resource::<ActiveSave>().party.characters {
-        assert!([32, 33, 34, 36].into_iter().all(|award| c.has_award(award)));
+        assert!(
+            [2, 3, 4, 5, 6, 7, 32, 33, 34, 36, 58]
+                .into_iter()
+                .all(|award| c.has_award(award))
+        );
     }
+
+    let UiMode::Ending(mut stage) = app.world().resource::<UiState>().mode else {
+        panic!("no ending");
+    };
+    for next in [Ending::Dome, Ending::FinalSequence, Ending::Victory] {
+        assert_eq!(stage.next(), Some(next));
+        stage = next;
+    }
+    assert_eq!(stage.screen(), "ending_victory");
+    assert_eq!(stage.next(), None);
+    println!(
+        "Victory after {} checkpoint reloads",
+        app.world().resource::<Checkpoints>().0.len()
+    );
 }
