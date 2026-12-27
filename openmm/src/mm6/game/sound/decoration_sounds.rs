@@ -1,7 +1,7 @@
 //! Outdoor time cues come from the current decoration, including EVT replacements.
 use bevy::prelude::*;
 
-use super::effects::PlaySoundEvent;
+use super::effects::PlayOnceSoundEvent;
 use crate::mm6::{
     GameState,
     game::{events::scripting::decorations::Hidden, map::is_outdoor, state::GameTime, ui::is_world_mode},
@@ -42,7 +42,7 @@ fn dawn_dusk_sound_system(
     game_time: Res<GameTime>,
     mut state: ResMut<DawnDuskState>,
     emitters: Query<&DecorationCue, Without<Hidden>>,
-    mut sound_events: MessageWriter<PlaySoundEvent>,
+    mut sound_events: MessageWriter<PlayOnceSoundEvent>,
 ) {
     let is_day = (6..18).contains(&game_time.hour());
     // Entering an outdoor map at midday is not a sunrise.
@@ -53,7 +53,7 @@ fn dawn_dusk_sound_system(
     for cue in &emitters {
         let play = if is_day { cue.dawn } else { cue.dusk };
         if play {
-            sound_events.write(PlaySoundEvent {
+            sound_events.write(PlayOnceSoundEvent {
                 sound_id: u32::from(cue.id),
                 position: cue.position,
             });
@@ -66,7 +66,7 @@ fn time_cues_follow_visible_replacements_once_per_transition() {
     let mut app = App::new();
     app.insert_resource(GameTime::from_calendar(1165, 0, 0, 12, 0))
         .init_resource::<DawnDuskState>()
-        .add_message::<PlaySoundEvent>()
+        .add_message::<PlayOnceSoundEvent>()
         .add_systems(Update, dawn_dusk_sound_system);
     let cue = |id| DecorationCue {
         id,
@@ -80,7 +80,7 @@ fn time_cues_follow_visible_replacements_once_per_transition() {
         app.world_mut().resource_mut::<GameTime>().advance_hours(hours);
         app.update();
         app.world_mut()
-            .resource_mut::<Messages<PlaySoundEvent>>()
+            .resource_mut::<Messages<PlayOnceSoundEvent>>()
             .drain()
             .map(|s| s.sound_id)
             .collect::<Vec<_>>()

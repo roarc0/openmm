@@ -214,7 +214,6 @@ fn background(ui: &mut Ui, r: Rect, art: &Textures) {
 pub(super) fn draw(
     ctx: &egui::Context,
     a: &mut Advanced,
-    original: &GameConfig,
     pads: &[&Gamepad],
     mut console: Option<(
         &mut crate::mm6::screens::debug::console::ConsoleState,
@@ -247,14 +246,11 @@ pub(super) fn draw(
         a.pad = true;
     }
     if !a.console_selected() && pressed(West) {
-        a.preset(
-            match a.draft.profile {
-                Profile::Classic => Profile::Modern,
-                Profile::Modern => Profile::Custom,
-                Profile::Custom => Profile::Classic,
-            },
-            original,
-        );
+        a.preset(match a.draft.profile {
+            Profile::Classic => Profile::Modern,
+            Profile::Modern => Profile::Custom,
+            Profile::Custom => Profile::Classic,
+        });
         a.pad = true;
     }
     if ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO) {
@@ -326,7 +322,7 @@ pub(super) fn draw(
                     label,
                     a.draft.profile == preset,
                 ) {
-                    a.preset(preset, original);
+                    a.preset(preset);
                 }
             }
             let query = a.search.trim().to_lowercase();
@@ -414,7 +410,7 @@ pub(super) fn draw(
             let hint = if a.pad {
                 "LB/RB  Page    X  Profile    Start  Save    B  Back"
             } else if a.section == 2 {
-                "Changing weather selects Custom."
+                "Open world skips travel costs. Reload to rebuild the map."
             } else {
                 "Some settings take effect after restart."
             };
@@ -455,7 +451,7 @@ fn opening_console_accepts_typing_without_a_click() {
             ..Default::default()
         };
         let mut output = ctx.run_ui(input, |_| {
-            draw(&ctx, &mut sheet, &cfg, &[], Some((&mut console, &diagnostics)));
+            draw(&ctx, &mut sheet, &[], Some((&mut console, &diagnostics)));
         });
         output.textures_delta.clear();
     }

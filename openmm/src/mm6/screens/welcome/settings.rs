@@ -171,8 +171,9 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
 impl Field {
     pub fn locked(&self, cfg: &GameConfig) -> Option<&'static str> {
         match self.key {
-            "open_world" | "modern_hud" if cfg.profile != Profile::Modern => Some("Modern only"),
-            "reflective_water" if cfg.profile == Profile::Classic => Some("Requires Modern or Custom"),
+            "open_world" | "modern_hud" | "reflective_water" if cfg.profile == Profile::Classic => {
+                Some("Requires Modern or Custom")
+            }
             _ => None,
         }
     }
@@ -242,6 +243,7 @@ fn catalog_matches_serialized_settings() {
     let mut keys = toml::Table::try_from(&cfg).unwrap();
     keys.insert("map".into(), "".into());
     keys.remove("profile");
+    keys.remove("custom_profile");
     for (_, fields) in SECTIONS {
         for f in *fields {
             assert!(keys.remove(f.key).is_some(), "{}", f.key);
@@ -276,4 +278,31 @@ fn typed_options_reject_bad_input_and_can_remove_start_map() {
     assert_eq!(draft.map.as_deref(), Some("d01"));
     find("map").edit(&mut draft, Some(""), 0).unwrap();
     assert_eq!(draft.map, None);
+}
+
+#[test]
+fn tuning_modern_keeps_world_options_editable() {
+    let mut cfg = GameConfig::default();
+    let toggle = |cfg: &mut GameConfig, key| {
+        SECTIONS
+            .iter()
+            .flat_map(|(_, fields)| *fields)
+            .find(|f| f.key == key)
+            .unwrap()
+            .edit(cfg, None, 1)
+    };
+    cfg.apply_profile(Profile::Modern);
+    toggle(&mut cfg, "open_world").unwrap();
+    toggle(&mut cfg, "modern_hud").unwrap();
+    toggle(&mut cfg, "shadows").unwrap();
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert!(cfg.streaming() && cfg.use_modern_hud());
+    for key in ["modern_hud", "open_world", "reflective_water"] {
+        toggle(&mut cfg, key).unwrap();
+    }
+    assert!(!cfg.streaming() && !cfg.use_modern_hud());
+    cfg.apply_profile(Profile::Classic);
+    for key in ["modern_hud", "open_world", "reflective_water"] {
+        assert!(toggle(&mut cfg, key).is_none());
+    }
 }

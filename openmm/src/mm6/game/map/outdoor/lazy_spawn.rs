@@ -160,8 +160,9 @@ pub(super) fn lazy_spawn(
             {
                 spawned += 1;
             }
-            if dec.sound_id > 0 && staging.is_none() {
+            if dec.sound_id > 0 && !dec.sound_on_dawn && !dec.sound_on_dusk {
                 sound_events.try_write(crate::mm6::game::sound::effects::PlaySoundEvent {
+                    terrain: terrain_entity,
                     sound_id: dec.sound_id as u32,
                     position: dec_pos,
                 });

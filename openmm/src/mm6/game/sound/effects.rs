@@ -1,4 +1,4 @@
-use bevy::{ecs::message::MessageReader, prelude::*};
+use bevy::{ecs::message::MessageReader, prelude::*, transform::TransformSystems};
 
 use super::SoundManager;
 use crate::mm6::{
@@ -72,16 +72,17 @@ use crate::mm6::game::player::Player;
 
 /// Marker for looping spatial sounds that should be distance-culled.
 #[derive(Component)]
-struct LoopingSpatialSound;
+struct LoopingSpatialSound(Handle<AudioSource>);
 
-/// Max distance (world units) for looping spatial sounds. Beyond this,
-/// the sound is paused to save CPU. At spatial scale 1/800, a sound at
+/// Max distance (world units) for looping spatial sounds.
+/// At spatial scale 1/800, a sound at
 /// 2000 units is ~2.5x reference distance — practically inaudible.
 const SOUND_CULL_DISTANCE: f32 = 2000.0;
 
 /// Message to play a sound effect at a 3D position.
 #[derive(Message)]
 pub struct PlaySoundEvent {
+    pub terrain: Entity,
     pub sound_id: u32,
     pub position: Vec3,
 }
@@ -111,32 +112,52 @@ impl Plugin for EffectsPlugin {
                 (handle_play_sound, handle_play_ui_sound, handle_play_once_sound),
             )
             .add_systems(
-                Update,
-                cull_distant_looping_sounds.run_if(in_state(crate::mm6::GameState::Game)),
+                PostUpdate,
+                cull_distant_looping_sounds
+                    .after(TransformSystems::Propagate)
+                    .run_if(in_state(crate::mm6::GameState::Game)),
             );
     }
 }
 
-/// Pause/resume looping spatial sounds based on distance from the player.
-/// Sounds beyond SOUND_CULL_DISTANCE are paused so Bevy's audio system
-/// skips spatial attenuation calculations for them. Avoids hundreds of
-/// inaudible ambient sounds eating CPU (causes ALSA underruns).
+/// PlaybackSettings only configures a sink when Bevy creates it. Keep distant
+/// sources out of the mixer entirely, including the ones on adjacent maps.
 fn cull_distant_looping_sounds(
+    mut commands: Commands,
+    cfg: Res<crate::system::config::GameConfig>,
     player_q: Query<&GlobalTransform, With<Player>>,
-    mut sounds: Query<(&GlobalTransform, &mut PlaybackSettings), With<LoopingSpatialSound>>,
+    mut sounds: Query<(
+        Entity,
+        &GlobalTransform,
+        &LoopingSpatialSound,
+        Option<&mut PlaybackSettings>,
+        Option<&mut SpatialAudioSink>,
+    )>,
 ) {
-    let Ok(player_gt) = player_q.single() else { return };
-    let player_pos = player_gt.translation();
-    let cull_sq = SOUND_CULL_DISTANCE * SOUND_CULL_DISTANCE;
-
-    for (sound_gt, mut settings) in sounds.iter_mut() {
-        let dist_sq = sound_gt.translation().distance_squared(player_pos);
-        let should_play = dist_sq < cull_sq;
-        let is_paused = settings.paused;
-        if should_play && is_paused {
-            settings.paused = false;
-        } else if !should_play && !is_paused {
-            settings.paused = true;
+    let Ok(player) = player_q.single() else { return };
+    let volume = bevy::audio::Volume::Linear(cfg.sfx_volume);
+    for (entity, transform, source, settings, sink) in &mut sounds {
+        let distance = transform.translation().distance_squared(player.translation());
+        let audible = cfg.sfx_volume > 0. && distance < SOUND_CULL_DISTANCE * SOUND_CULL_DISTANCE;
+        match (audible, settings) {
+            (true, None) => {
+                commands.entity(entity).insert((
+                    AudioPlayer(source.0.clone()),
+                    PlaybackSettings::LOOP.with_spatial(true).with_volume(volume),
+                ));
+            }
+            (true, Some(mut settings)) if settings.volume != volume => {
+                settings.volume = volume;
+                if let Some(mut sink) = sink {
+                    sink.set_volume(volume);
+                }
+            }
+            (false, Some(_)) => {
+                commands
+                    .entity(entity)
+                    .remove::<(AudioPlayer, PlaybackSettings, SpatialAudioSink)>();
+            }
+            _ => {}
         }
     }
 }
@@ -146,17 +167,11 @@ fn handle_play_sound(
     mut sound_manager: Option<ResMut<SoundManager>>,
     mut audio_sources: ResMut<Assets<AudioSource>>,
     mut events: MessageReader<PlaySoundEvent>,
-    cfg: Res<crate::system::config::GameConfig>,
 ) {
     let Some(ref mut sound_manager) = sound_manager else {
-        for _ in events.read() {}
+        events.clear();
         return;
     };
-
-    if cfg.sfx_volume <= 0.0 {
-        for _ in events.read() {}
-        return;
-    }
 
     for ev in events.read() {
         let Some(handle) = sound_manager.load_sound(ev.sound_id, &mut audio_sources) else {
@@ -164,19 +179,9 @@ fn handle_play_sound(
             continue;
         };
 
-        // Spawn paused — cull_distant_looping_sounds will unpause
-        // nearby ones. This avoids hundreds of active spatial audio
-        // sources slamming the audio thread during lazy spawn.
-        commands.spawn((
-            AudioPlayer(handle),
-            PlaybackSettings::LOOP
-                .with_spatial(true)
-                .with_volume(bevy::audio::Volume::Linear(cfg.sfx_volume))
-                .paused(),
-            Transform::from_translation(ev.position),
-            LoopingSpatialSound,
-            InGame,
-        ));
+        if let Ok(mut terrain) = commands.get_entity(ev.terrain) {
+            terrain.with_child((LoopingSpatialSound(handle), Transform::from_translation(ev.position)));
+        }
     }
 }
 
@@ -251,5 +256,40 @@ fn handle_play_once_sound(
             Transform::from_translation(ev.position),
             InGame,
         ));
+    }
+}
+
+#[test]
+fn ambient_audio_only_queues_nearby_sources_and_recovers_after_mute() {
+    let mut app = App::new();
+    app.init_resource::<crate::system::config::GameConfig>()
+        .add_systems(Update, cull_distant_looping_sounds);
+    app.world_mut().spawn((Player, GlobalTransform::IDENTITY));
+    let source = app
+        .world_mut()
+        .spawn((LoopingSpatialSound(Handle::default()), GlobalTransform::IDENTITY))
+        .id();
+    for (x, volume, audible) in [
+        (3000., 1., false),
+        (100., 1., true),
+        (100., 0., false),
+        (100., 0.5, true),
+        (100., 0.25, true),
+        (3000., 1., false),
+    ] {
+        app.world_mut()
+            .entity_mut(source)
+            .insert(GlobalTransform::from_xyz(x, 0., 0.));
+        app.world_mut()
+            .resource_mut::<crate::system::config::GameConfig>()
+            .sfx_volume = volume;
+        app.update();
+        let emitter = app.world().entity(source);
+        assert_eq!(emitter.contains::<AudioPlayer>(), audible);
+        if audible {
+            let settings = emitter.get::<PlaybackSettings>().unwrap();
+            assert!(!settings.paused && settings.spatial);
+            assert_eq!(settings.volume, bevy::audio::Volume::Linear(volume));
+        }
     }
 }

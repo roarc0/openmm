@@ -1,0 +1,26 @@
+name: Development checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  development:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check tracked files for private game data
+        run: python3 -B scripts/repo_guard.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test tools and validate the VI ledger without game data
+        run: |
+          python3 -m pip install Pillow
+          python3 -B -m unittest discover -s scripts
+          python3 -B scripts/mm6_progress.py

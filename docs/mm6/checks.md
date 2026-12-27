@@ -627,7 +627,7 @@ Only available, supported imported deltas are patched. New campaigns and legacy 
 
 ## Keyboard shortcuts
 
-See [controls](../../README.md#controls) for the playable bindings. These checks cover static dispatch in the installed MM6.exe and automated OpenMM behavior. An interactive comparison of both games is still pending.
+See [controls](../playing.md#controls) for the playable bindings. These checks cover static dispatch in the installed MM6.exe and automated OpenMM behavior. An interactive comparison of both games is still pending.
 
 - WM_CHAR at `0x454553` calls `0x417F90` to find a button by its shortcut on the active screen. `installed_mm6_keyboard_bindings` checks the immediate key arguments at button construction sites in the installed binary. Run `cargo test -p openmm --lib installed_mm6_keyboard_bindings -- --ignored` with the original installation available.
 - HUD `0x418743–0x418D2A` includes Tab, portraits 1–4, followers 5–6, Q/N/M/T, zoom, C/R and Z for quick reference. `0x4200E0` opens the active portrait. Ctrl in real time reaches `0x420178` and `0x48A470` to swap whole character records. Zoom doubles or halves at `0x42F39C/0x42F457` within 512–2048 outdoors and 256–4096 indoors.
@@ -1113,3 +1113,22 @@ objdump -d -Mintel --no-show-raw-insn --start-address=0x42e42c --stop-address=0x
 **Native re-save.** The third headless checkpoint (SHA-256 `df8cf1bb56ddb356f8885cf0566b41c84240db290cc093cc441babdb9e32db31`) was loaded and saved again under isolated MM6.exe (output `cea7a45e0315274264eaea8dc7c11eb2c1c456a4080b2fa6d988c198bc089bc5`). `just mm6-save-diff` found only the party clock advancing from 138240 to 138557 and party Z rising from the staged origin to 384. All three beacon slots kept position [0, 0, 0], yaw 0, map index 39, pitches +112, −83 and 0, and expiry 25943040 ticks. This verifies record preservation. The original game did not cast Recall in this run.
 
 The synthetic Python test `test_beacons_keep_signed_pitch_and_exact_expiry_per_slot` checks the independent reader, including a negative pitch and a fractional-minute expiry. It does not exercise gameplay. Compare native saves before and after recall with `just mm6-save-diff ORIGINAL OPENMM` and inspect both the member’s beacon and the party pitch.
+
+## Asset loading
+
+Run the installed-data tests `literal_effect_frames`, `original_autonote_tab_order` and `unavailable_samples_stay_silent` with ignored tests enabled.
+
+MM6.exe at 0x49089B reads zero at sprite offset 0x1C as literal scanline bytes. Check EXPLO04F/G and SPARK01A/F with both embedded and overridden palettes. At 0x46848B the game loads AUTONOTE.TXT. Its liquid notes 117–128 belong to the fifth tab and notes 94–95 name Snergle’s Iron Mines. Keep AUTONOTES.TXT as a fallback for installations lacking the singular file.
+
+The sample lookup at 0x48E0E1 searches Audio.snd by name. Playback at 0x48EF60 skips absent buffers. The English installation lacks samples for 1192, 1193, 1452, 5674, 6074, 18081 and 31405. Several civilian fidget slots including 1403, 1443 and 1453 have empty names. Check silence for these slots and playback for 227. A present sample that fails decoding still warrants a warning.
+
+## HUD animations
+
+`openmm-data/src/games/mm6/tables/interface/hud.rs` resolves the MM6 layout, timing and artwork from DIFT, DOverlay and DSFT at interface load. `openmm/src/mm6/screens/hud_effects.rs` displays those sequences and tracks their playback. Player movement supplies the current flight and water-walking state.
+
+Use `hud_effects_follow_counters_and_saved_buffs` with installed data, plus `interface_frame_layout` and `opaque_sprite_corner_does_not_replace_the_transparent_index`.
+
+* MM6.exe 0x457C90 initializes GLOW03 for food and GLOW05 for gold. Change either value in New Sorpigal and check for one sparkle over the apple or coins. The initial counter values should appear without a flash. DIFT stores duration, total, flags and runtime image index at +24, +26, +28 and +30. See 0x4895E0 and 0x435342.
+* Activate Feather Fall and protections against fire, electricity, cold, poison and magic. The six symbols fill the stone strip above the books. Wizard Eye sits above the minimap. See 0x435500–0x4358E8 for DOverlay IDs and anchors, 0x444130 for sprite timing and 0x491959 for index-zero transparency.
+* Water Walk, Guardian Angel and Fly use world slots 201–203 at 0x435BD8–0x435C04. Check the lower left, upper left and upper right corners respectively. Enter a building, leave, and advance beyond expiry. These indicators follow the party buffs in party.bin. Transient overlay.bin records and their saved animation phases remain separate work.
+* At 0x436F01 flag bit 0 holds the current frame. The movement paths change this bit for Fly at 0x465CA2 and 0x465CD6, and for Water Walk at 0x466AEE–0x466B14. Run `water_walk_has_one_indicator_and_only_animates_on_water` and `fly_animation_pauses_on_landing_and_resets_on_expiry`. Look for one boots icon on open water and a held frame after stepping onto land or landing from flight.

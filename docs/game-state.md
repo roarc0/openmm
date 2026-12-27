@@ -100,7 +100,7 @@ Sun shadows use two cascades with a split at 1,600 world units and the
 existing 10,000-unit maximum distance.
 The console `profile` command leaves controls unchanged. Selecting a preset
 in Advanced also sets mouse look, always run, strafe and crosshair defaults.
-Both keep reflective water and SSAO independent. See the [world settings guide](../README.md#world-settings).
+Both keep reflective water and SSAO independent. See the [world settings guide](playing.md#world-settings).
 
 The console accepts `time pause` and `time resume` alongside `stop` and
 `start`. The developer command `time set HH:MM` moves the gameplay clock

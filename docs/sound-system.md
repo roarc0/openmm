@@ -8,7 +8,8 @@
 
 ## Events
 
-- `PlaySoundEvent` — looping spatial audio at a 3D world position (use for decoration ambience, footsteps)
+- `PlaySoundEvent` — decoration ambience attached to the terrain so the emitter follows outdoor map changes. Only sources within 2,000 world units have a live player. Muting effects removes those players until unmuted.
+- `PlayOnceSoundEvent` — single spatial cues, including dawn and dusk
 - `PlayUiSoundEvent` — once-and-despawn non-positional audio (UI clicks, menu sounds)
 - `PlayMusicEvent` — requests map music by track number + volume
 
@@ -24,14 +25,14 @@ See [building audio checks](mm6/checks.md#building-audio) for the original branc
 
 ## Music
 
-- Music is loaded **from the filesystem** (`Music/{track}.mp3` relative to the game data directory), NOT from any LOD archive
+- Music loads from `Music/{track}.mp3` or `Sounds/{track}.mp3` in the installation root. Loading a map while muted keeps the track available for unmuting.
 - The `MapMusic` component marks the music entity so it is despawned on map change
 - Volume syncs from `cfg.music_volume` whenever `GameConfig` changes (e.g. after a console command)
 
 ## Spatial Audio
 
 - `SpatialListener` (ear gap=4.0) is on the `PlayerCamera` child entity
-- Spatial scale: `1.0 / 1000.0` — approximately 2 terrain tiles (1024 units) maps to normal attenuation distance
+- Spatial scale: `1.0 / 800.0` — 800 world units map to one audio unit
 
 ## Sound Loading
 
@@ -53,6 +54,14 @@ Footstep sound IDs by terrain tileset (from OpenEnroth `SoundEnums.h`):
 | CrackedSwamp/Swamp | 100 |
 | Road | 96 |
 
-- Footsteps use a looping audio entity that is despawned and respawned when the player transitions to a different tileset
+- Footsteps reuse one loop per terrain and gait. A 60 ms grace period bridges movement ticks. A new player entity resets the previous position and loop reference.
 - No footstep sound plays in fly mode
 - Decorations with `sound_id > 0` trigger `PlaySoundEvent` on spawn
+
+## Linux route captures
+
+Normal play uses the desktop audio session. The disposable Sway desktops in
+`scripts/route_live.py` compare frames and saves with audio disabled. Keep
+Pulse and PipeWire sockets inside the temporary runtime directory and disable
+ALSA device discovery there. Starting another WirePlumber instance can take
+the desktop’s physical audio devices even with separate sockets.

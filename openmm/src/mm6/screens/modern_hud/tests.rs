@@ -5,14 +5,14 @@ use crate::{
 };
 
 #[test]
-fn overlay_requires_explicit_modern_opt_in() {
+fn overlay_opt_in_survives_custom_but_classic_always_uses_original() {
     let mut cfg = GameConfig::default();
     cfg.apply_profile(Profile::Modern);
     assert!(!cfg.use_modern_hud());
     cfg.modern_hud = true;
     for profile in [Profile::Classic, Profile::Custom, Profile::Modern] {
         cfg.apply_profile(profile);
-        assert_eq!(cfg.use_modern_hud(), profile == Profile::Modern);
+        assert_eq!(cfg.use_modern_hud(), profile != Profile::Classic);
     }
 }
 

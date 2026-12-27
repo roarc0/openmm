@@ -71,7 +71,7 @@ pub struct StaticGameData {
     pub news_table: Option<npcnews::NpcNewsTable>,
     /// Award/achievement definitions (icons/awards.txt).
     pub awards_table: Option<awards::AwardsTable>,
-    /// Auto-journal entry definitions (icons/autonotes.txt).
+    /// Auto-journal entry definitions (icons/autonote.txt).
     pub note_tabs: autonotes::NoteTabs,
     pub autonotes_table: Option<autonotes::AutonotesTable>,
     /// Item definitions (icons/items.txt).
@@ -170,7 +170,7 @@ impl StaticGameData {
             decoration_events: decorations::GlobalDecorations::read(&exe),
             portals: crate::save::travel::Portals::read(&exe, assets),
             casting: spells::casting::CastingTable::read(&exe),
-            interface: interface::Interface::load(assets, &exe),
+            interface: interface::Interface::load(assets, &exe, &dsft),
             growth: progression::Growth::read(&exe),
             houses: crate::TwoDEvents::parse(assets)
                 .map(std::sync::Arc::new)

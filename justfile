@@ -134,8 +134,12 @@ mm6-progress *args:
 mm6-preflight *args:
     python3 -B scripts/mm6_fixtures.py "$@"
 
+# Inspect staged and tracked files, including forced additions.
+repo-check:
+    python3 -B scripts/repo_guard.py
+
 # Test local development tools without installed game data (Linux, Pillow).
-dev-check:
+dev-check: repo-check
     python3 -B -m unittest discover -s scripts
     python3 -B scripts/mm6_progress.py
 

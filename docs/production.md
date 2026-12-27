@@ -10,6 +10,7 @@ Audit at `1e684b5`. Recheck the workflow files before acting.
 
 | Inspect | Finding | Failure that can escape |
 | --- | --- | --- |
+| [Development checks](../.github/workflows/development.yml) | Pull requests run the Git index guard, Python tests and VI ledger checks on Linux. | A clean index cannot certify the release archive or identify every copied asset. Inspect the final package separately. |
 | [CI](../.github/workflows/ci.yml) | Manual dispatch and version tags trigger builds. Lint and test jobs have `if: false`. | A change can compile and still regress loading, rules or scripts. A green build does not establish a test run. |
 | [Coverage](../.github/workflows/coverage.yml) | A separate workflow invokes workspace coverage. | A data-dependent test can return early. A coverage upload cannot identify which player actions ran. |
 | [Publication](../.github/workflows/release.yml) | Each target builds and uploads from its own matrix job. The build omits `--locked`. There is no shared final verification step. | A partial set of platforms can become visible. An archive can lack a required runtime asset or differ from the tested build. |
@@ -18,7 +19,7 @@ Audit at `1e684b5`. Recheck the workflow files before acting.
 
 ## Proposed checks in order
 
-1. **Before merging.** Establish a data-free Linux job with Pillow for `just dev-check`. Run formatting, Clippy and locked Rust tests on a clean checkout. Reproduce and classify disabled-job failures first. Test parser fixtures without private assets. Record which installed tests are excluded. Build the actual target matrix.
+1. **Before merging.** Confirm the data-free development job passed on the candidate revision. Run formatting, Clippy and locked Rust tests on a clean checkout. Reproduce and classify disabled-job failures first. Test parser fixtures without private assets. Record which installed tests are excluded. Build the actual target matrix.
 2. **Before selecting a candidate.** Record revision, clean status, toolchain, lockfile, enabled features and target. Use [the fixture procedure](mm6/validation.md) privately. Run the installed suite and scorecard log check at that revision. Track flaky, skipped and staged tests separately. Reproduce any crash or save loss before proceeding.
 3. **Before distribution.** Build once per target, collect unpublished artifacts and inspect those exact bytes. Create a manifest with target, version, revision, archive digest and content listing. Verify that every advertised platform passed before publication. Test a deliberate failing target in a dry run.
 4. **Before claiming campaign support.** Attach [the continuous route evidence](mm6/campaign-runs.md) and [save recovery checks](mm6/save-runs.md). Record the last reachable objective if the route stops. List optional content gaps, support limits and deliberate deviations separately.

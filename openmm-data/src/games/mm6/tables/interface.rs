@@ -1,5 +1,6 @@
 //! Map-independent MM6 UI tables, read once from the installed game.
 use crate::Assets;
+pub mod hud;
 
 #[test]
 #[ignore = "requires MM6.exe and icons.lod"]
@@ -29,6 +30,7 @@ fn installed_reactions_and_spell_layout() {
 
 #[derive(Default)]
 pub struct Interface {
+    pub hud: Vec<std::sync::Arc<hud::Animation>>,
     pub(super) variants: Vec<u8>,
     pub(super) priority: Vec<u8>,
     pub doll: Option<super::doll::Doll>,
@@ -42,7 +44,7 @@ pub struct School {
     pub labels: [(u16, u16); 12],
 }
 impl Interface {
-    pub(super) fn load(assets: &Assets, exe: &[u8]) -> Self {
+    pub(super) fn load(assets: &Assets, exe: &[u8], dsft: &super::dsft::DSFT) -> Self {
         let mut table = Self {
             variants: exe.get(0xc20d0..0xc22f0).unwrap_or_default().to_vec(),
             priority: exe
@@ -54,6 +56,7 @@ impl Interface {
                 .map(|row| row[0])
                 .filter(|i| *i < 17)
                 .collect(),
+            hud: hud::load(assets, dsft),
             doll: super::doll::Doll::read(exe),
             ..Self::default()
         };
