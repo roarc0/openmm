@@ -1,11 +1,21 @@
 # OpenMM
 
-OpenMM is an open-source engine for **Might and Magic VI**, with outdoor previews for **VII and VIII**. You need an installed copy of the game you want to run.
+OpenMM is an open-source Rust engine for **Might and Magic VI, VII and VIII** on Windows, Linux and macOS. Play with the original artwork in Classic mode or try Modern mode with dynamic lighting and optional reflective water.
+
+[Download OpenMM](https://github.com/roarc0/openmm/releases) · [Watch the demo](https://www.youtube.com/watch?v=xBLvt3cBPcw) · [Project status](docs/status.md)
+
+## What you can play
+
+**Might and Magic VI** is the main focus. Create a party, take on quests in New Sorpigal, explore dungeons and save your progress. A full campaign and save compatibility with the original game are still being verified.
+
+**VII and VIII** offer interactive outdoor previews. Walk or fly across Emerald Island in VII or Dagger Wound Island in VIII, inspect characters and try different equipment. These previews do not yet support combat, dialogue, indoor maps or persistent saves.
 
 ## Quick start
 
-1. [Download OpenMM](https://github.com/roarc0/openmm/releases) for your system and extract the entire archive. Keep `assets/` next to the executable.
-2. In the extracted folder, create `openmm.toml`. Use the line for your game and replace the example path with the folder **containing** `data/`. Use forward slashes even on Windows.
+You need your own installed copy of the game you want to run. OpenMM reads the original files from that installation.
+
+1. Download the [release archive](https://github.com/roarc0/openmm/releases) for your system and extract it. Keep `assets/` next to the executable.
+2. Create `openmm.toml` in the extracted folder. Keep the line for your game and point it to the folder **containing** `data/`. Use forward slashes even on Windows.
 
    ```toml
    path_mm6 = "C:/Games/MM6"
@@ -21,6 +31,10 @@ OpenMM is an open-source engine for **Might and Magic VI**, with outdoor preview
    | VII | `.\openmm.exe --game 7` | `./openmm --game 7` |
    | VIII | `.\openmm.exe --game 8` | `./openmm --game 8` |
 
-For VI on Windows, you can also double-click `openmm.exe`.
+On Windows, double-clicking `openmm.exe` starts VI. In the VII and VIII previews, choose **New** to explore the starting island or **Load** to pick a map.
 
-[Setup and controls](docs/playing.md) · [Build from source](docs/building.md)
+## Guides
+
+[Setup and controls](docs/playing.md) · [Build from source](docs/building.md) · [Development guide](docs/README.md) · [Roadmap](docs/todo.md)
+
+OpenMM is an independent fan project licensed under [Apache 2.0](LICENSE). Original game data is not included.
