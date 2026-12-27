@@ -5,7 +5,10 @@ use crate::mm6::{
     GameState,
     assets::GameAssets,
     game::{
-        events::rest,
+        events::{
+            reactions::{Kind, Reaction},
+            rest,
+        },
         player::party::Party,
         save::ActiveSave,
         state::{GameTime, WorldState},
@@ -110,7 +113,7 @@ pub(super) fn confirm(
         request,
     }: Crossing,
     mut clock: ResMut<GameTime>,
-    mut party: ResMut<Party>,
+    (mut party, mut reactions): (ResMut<Party>, MessageWriter<Reaction>),
     assets: Res<GameAssets>,
 ) {
     if request.is_some() || ui.mode != UiMode::Transition || !panel.journey.as_ref().is_some_and(|j| j.confirmed) {
@@ -126,6 +129,15 @@ pub(super) fn confirm(
     let minutes = u32::from(trip.days) * MINS_PER_DAY as u32;
     rest::advance_with_rest(&mut party, &mut save, &mut clock, &assets, minutes);
     if !supplied {
+        // VI 0x42C192 and 0x42C1DB check each member before setting weakness.
+        for (member, m) in party.members.iter().enumerate() {
+            if m.conditions & 2 == 0 {
+                reactions.write(Reaction {
+                    member,
+                    kind: Kind::Animation(25),
+                });
+            }
+        }
         rest::fatigue::travel_shortage(&mut party, &mut save, &mut world, &assets, clock.total_minutes());
     }
     trip.depart(&mut commands, &mut world, &mut save, &mut state);
@@ -148,6 +160,7 @@ fn overland_cancel_confirm_and_shortage() {
     w.init_resource::<NextState<GameState>>();
     w.init_resource::<UiState>();
     w.init_resource::<Party>();
+    w.init_resource::<Messages<Reaction>>();
     w.init_resource::<WorldState>();
     w.insert_resource(save);
     w.insert_resource(assets);
@@ -175,6 +188,15 @@ fn overland_cancel_confirm_and_shortage() {
             w.resource_mut::<HouseProfile>().journey.as_mut().unwrap().confirmed = accept;
             w.run_system_once(confirm).unwrap();
             w.run_system_once(confirm).unwrap();
+            let speakers = w
+                .resource_mut::<Messages<Reaction>>()
+                .drain()
+                .map(|event| {
+                    assert!(matches!(event.kind, Kind::Animation(25)));
+                    event.member
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(speakers, if accept && food < 5 { vec![0, 1, 2, 3] } else { vec![] });
             w.remove_resource::<HouseProfile>();
             w.resource_mut::<UiState>().mode = UiMode::World;
             if !accept {

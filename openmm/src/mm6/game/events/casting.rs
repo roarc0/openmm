@@ -412,6 +412,13 @@ pub(crate) fn handle(
                         }
                         Effect::Cure { mask, minutes, .. } => {
                             let affected = member.conditions & mask != 0;
+                            // VI 0x4270BA, 0x427329 and 0x427AB0 check before the cure age limit.
+                            if affected && matches!(id, 53 | 55 | 64) && member.conditions & 2 == 0 {
+                                reactions.write(Reaction {
+                                    member: i,
+                                    kind: Kind::Animation(25),
+                                });
+                            }
                             saved.cure_at_tick(&mut member.conditions, mask, clock.ticks(), minutes);
                             if affected && member.conditions & mask == 0 && matches!(id, 53 | 55 | 64) {
                                 member.conditions |= 2;
@@ -696,6 +703,41 @@ fn telekinesis_collects_only_the_nearest_visible_drop() {
         w.resource::<ActiveSave>().party.characters[0].pack_item(0).unwrap().id,
         301
     );
+}
+
+#[test]
+#[ignore = "uses installed MM6 cure scrolls"]
+fn weakness_reaction_targets_only_a_newly_affected_patient() {
+    for (spell, condition) in [(53, 14), (55, 16), (64, 5)] {
+        for mask in [0, 1 << condition, (1 << condition) | 2] {
+            let mut app = learned_spell(12, 301, 2, 0);
+            let w = app.world_mut();
+            let mut save = w.remove_resource::<ActiveSave>().unwrap();
+            let caster = &mut save.party.characters[0];
+            assert!(caster.receive_item(w.resource::<GameAssets>().assets(), 199 + spell));
+            let item = caster.pack_item(0).unwrap();
+            w.insert_resource(save);
+            w.resource_mut::<Party>().members[2].conditions = mask;
+            w.write_message(Command::Scroll {
+                owner: 0,
+                item,
+                target: 2,
+            });
+            app.update();
+            let speakers = app
+                .world_mut()
+                .resource_mut::<Messages<Reaction>>()
+                .drain()
+                .filter(|e| matches!(e.kind, Kind::Animation(25)))
+                .map(|e| e.member)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                speakers,
+                if mask == 1 << condition { vec![2] } else { vec![] },
+                "spell {spell} mask {mask}"
+            );
+        }
+    }
 }
 
 #[test]

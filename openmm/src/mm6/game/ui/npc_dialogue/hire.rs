@@ -7,7 +7,7 @@ use crate::mm6::{
             npc_dialogue::NpcProfile,
             npc_text::{SubstitutionContext, substitute_npc_text},
         },
-        events::GENERATED_NPC_ID_BASE,
+        events::{GENERATED_NPC_ID_BASE, reactions::Reaction},
         optional::OptionalWrite,
         player::{air::AirMagic, party::Party},
         save::ActiveSave,
@@ -58,6 +58,7 @@ pub(super) fn reset_daily(mut day: ResMut<HireDay>, clock: Res<GameTime>, mut sa
 
 pub(crate) fn handle(
     mut requests: MessageReader<Command>,
+    mut reactions: Option<MessageWriter<Reaction>>,
     mut air: Option<ResMut<AirMagic>>,
     mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
     time: Option<Res<Time>>,
@@ -129,7 +130,9 @@ pub(crate) fn handle(
             continue;
         }
         if let Command::Persuade(index) = request {
-            npc.persuade(index, &assets, &mut save, &mut world, &party);
+            if let Some(id) = npc.persuade(index, &assets, &mut save, &mut world, &party) {
+                reactions.try_write(Reaction::animation(party.active, id));
+            }
             continue;
         }
         if npc.refused() {
@@ -228,8 +231,14 @@ pub(crate) fn handle(
                 continue;
             }
             let slot = match save.party.hire(candidate, job, &mut vars.gold) {
-                Ok(slot) => slot,
+                Ok(slot) => {
+                    reactions.try_write(Reaction::animation(party.active, 61));
+                    slot
+                }
                 Err(reason) => {
+                    if matches!(reason, Label::Insufficient) {
+                        reactions.try_write(Reaction::animation(party.active, 38));
+                    }
                     npc.greeting_text = Some(label(reason));
                     continue;
                 }
@@ -321,6 +330,7 @@ pub(super) fn portraits(
 #[test]
 #[ignore = "uses the installed MM6 NPC profession and portrait tables"]
 fn dialogue_offer_requires_confirmation_and_dismissal_is_not_a_refund() {
+    use crate::mm6::game::events::reactions::{Kind, Reaction};
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::from_file(crate::mm6::game::save::slots::new_game_template()).unwrap();
     save.party.dismiss(0);
@@ -351,35 +361,47 @@ fn dialogue_offer_requires_confirmation_and_dismissal_is_not_a_refund() {
             mode: UiMode::NpcDialogue,
             ..default()
         })
+        .add_message::<Reaction>()
         .add_message::<Command>()
         .add_systems(Update, handle);
     app.world_mut().resource_mut::<WorldState>().game_vars.gold = 199;
-    let run = |app: &mut App, command| {
+    let run = |app: &mut App, command, expected| {
         app.world_mut().write_message(command);
         app.update();
+        let events = app
+            .world_mut()
+            .resource_mut::<Messages<Reaction>>()
+            .drain()
+            .map(|event| {
+                assert_eq!(event.member, 0);
+                let Kind::Animation(id) = event.kind else { panic!() };
+                id
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(events, expected);
     };
-    run(&mut app, Command::Join);
+    run(&mut app, Command::Join, vec![]);
     assert_eq!(
         app.world().resource::<NpcProfile>().greeting_text.as_deref(),
         Some("Offer")
     );
-    run(&mut app, Command::Info);
+    run(&mut app, Command::Info, vec![]);
     assert_eq!(
         app.world().resource::<NpcProfile>().greeting_text.as_deref(),
         Some("Benefit")
     );
-    run(&mut app, Command::Join);
+    run(&mut app, Command::Join, vec![38]);
     assert_eq!(app.world().resource::<WorldState>().game_vars.gold, 199);
     assert!(app.world().resource::<ActiveSave>().party.hireling(0).is_none());
     app.world_mut().resource_mut::<WorldState>().game_vars.gold = 200;
-    run(&mut app, Command::Join);
+    run(&mut app, Command::Join, vec![61]);
     assert_eq!(app.world().resource::<WorldState>().game_vars.npcs_in_party, 1);
     assert_eq!(
         app.world().resource::<ActiveSave>().party.hireling(0).unwrap().name,
         "Ada"
     );
-    run(&mut app, Command::Follower(0));
-    run(&mut app, Command::Join);
+    run(&mut app, Command::Follower(0), vec![]);
+    run(&mut app, Command::Join, vec![]);
     let vars = &app.world().resource::<WorldState>().game_vars;
     assert_eq!((vars.npcs_in_party, vars.gold), (0, 0));
     assert!(app.world().resource::<ActiveSave>().party.hireling(0).is_none());

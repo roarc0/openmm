@@ -1,4 +1,8 @@
 use super::WaterWalking;
+use crate::mm6::game::{
+    events::reactions::{Kind, Reaction},
+    player::party::Party,
+};
 use bevy::ecs::system::SystemParam;
 use bevy::input::gamepad::{GamepadAxis, GamepadButton, GamepadInput};
 use bevy::input::mouse::AccumulatedMouseMotion;
@@ -468,6 +472,8 @@ pub(super) fn player_movement(
 // --- Camera look ---
 
 pub(super) fn player_look(
+    party: Res<Party>,
+    mut reactions: MessageWriter<Reaction>,
     mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
     keys: Res<ButtonInput<KeyCode>>,
     key_bindings: Res<PlayerKeyBindings>,
@@ -525,7 +531,21 @@ pub(super) fn player_look(
 
     // MM6 queues pitch actions on WM_KEYDOWN, including OS repeats.
     let just = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
-    let mut steps = i32::from(just(&key_bindings.look_up)) - i32::from(just(&key_bindings.look_down));
+    // VI 0x46434B/0x464399 and 0x465A92 react to the command even at the pitch limit.
+    let mut steps = 0;
+    let mut look = |direction| {
+        steps += direction;
+        reactions.write(Reaction {
+            member: party.active,
+            kind: Kind::Animation(if direction > 0 { 63 } else { 64 }),
+        });
+    };
+    if just(&key_bindings.look_up) {
+        look(1);
+    }
+    if just(&key_bindings.look_down) {
+        look(-1);
+    }
     let mut reset = just(&key_bindings.center_view);
     for event in keyboard
         .read()
@@ -533,9 +553,9 @@ pub(super) fn player_look(
     {
         let code = &event.key_code;
         if key_bindings.look_up.contains(code) {
-            steps += 1;
+            look(1);
         } else if key_bindings.look_down.contains(code) {
-            steps -= 1;
+            look(-1);
         } else if key_bindings.center_view.contains(code) {
             reset = true;
         }
@@ -726,6 +746,8 @@ mod tests {
             .insert_resource(MouseLookEnabled(false))
             .init_resource::<AccumulatedMouseMotion>()
             .add_message::<bevy::input::keyboard::KeyboardInput>()
+            .insert_resource(Party { active: 2, ..default() })
+            .add_message::<Reaction>()
             .add_systems(Update, player_look);
         app.world_mut()
             .spawn((Window::default(), PrimaryWindow, CursorOptions::default()));
@@ -735,6 +757,25 @@ mod tests {
             keys.reset_all();
             keys.press(key);
             app.update();
+            let events = app
+                .world_mut()
+                .resource_mut::<Messages<Reaction>>()
+                .drain()
+                .collect::<Vec<_>>();
+            let expected = match key {
+                KeyCode::PageDown | KeyCode::Period => Some(63),
+                KeyCode::Delete | KeyCode::Comma => Some(64),
+                _ => None,
+            };
+            assert_eq!(
+                events.first().map(|event| {
+                    assert_eq!(event.member, 2);
+                    let Kind::Animation(id) = event.kind else { panic!() };
+                    id
+                }),
+                expected
+            );
+            assert_eq!(events.len(), usize::from(expected.is_some()));
             app.world()
                 .get::<Transform>(camera)
                 .unwrap()

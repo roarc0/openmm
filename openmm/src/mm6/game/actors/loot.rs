@@ -3,6 +3,8 @@ use super::{Actor, MonsterAiMode, combat::ActorDead, damage::CombatProfile};
 use crate::mm6::{
     assets::GameAssets,
     game::{
+        events::reactions::Reaction,
+        optional::OptionalWrite,
         player::party::{Party, creation::SplitMix64},
         save::{ActiveSave, actors::Origin},
         sound::effects::Feedback,
@@ -28,6 +30,7 @@ pub(crate) struct Corpses<'w, 's> {
         With<ActorDead>,
     >,
     rng: Local<'s, Option<SplitMix64>>,
+    reactions: Option<MessageWriter<'w, Reaction>>,
     pub(crate) sounds: Feedback<'w>,
 }
 
@@ -76,8 +79,11 @@ impl Corpses<'_, '_> {
         if let Some((item, remains)) = actor.pending_loot {
             let id = item.id();
             let count = save.party.characters.len();
-            if (0..count).any(|i| save.party.characters[(party.active + i) % count].receive_loot(assets.assets(), item))
+            if let Some(member) = (0..count)
+                .map(|i| (party.active + i) % count)
+                .find(|&i| save.party.characters[i].receive_loot(assets.assets(), item))
             {
+                self.reactions.try_write(Reaction::animation(member, 60));
                 world.game_vars.give_item(id.into(), 1);
                 world.game_vars.mark_quest_pickup(id);
                 actor.pending_loot = None;

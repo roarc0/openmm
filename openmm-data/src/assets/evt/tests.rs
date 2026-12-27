@@ -403,3 +403,39 @@ fn timer_operands_preserve_flags_interval_and_reserved_word() {
         assert_eq!(encode_command(&event)[1..], bytes);
     }
 }
+
+#[test]
+#[ignore = "requires installed VI global and map scripts"]
+fn installed_reaction_commands() {
+    let assets = crate::test_lod().expect("MM6 installation required");
+    let mut maps = vec!["global".to_owned()];
+    for name in assets.files_in("games").unwrap() {
+        if let Some((stem, "odm" | "blv")) = name.to_ascii_lowercase().rsplit_once('.') {
+            maps.push(stem.to_owned());
+        }
+    }
+    let mut tally = std::collections::BTreeMap::new();
+    for map in &maps {
+        for step in EvtFile::parse(&assets, map).unwrap().events.values().flatten() {
+            let key = match step.event {
+                GameEvent::ShowFace { player, expression } => ("face", player, expression),
+                GameEvent::CharacterAnimation { player, anim_id } => ("animation", player, i32::from(anim_id)),
+                _ => continue,
+            };
+            *tally.entry(key).or_insert(0usize) += 1;
+        }
+    }
+    assert_eq!(maps.len(), 68);
+    // Count actual EVT instructions separately from engine-generated animations.
+    let mut targets = [0; 7];
+    let mut groups = std::collections::BTreeSet::new();
+    for ((kind, player, expression), count) in tally {
+        assert_eq!(kind, "face");
+        targets[usize::from(player)] += count;
+        let group = u8::try_from(expression).unwrap();
+        assert!(assets.data().interface.frame(group, 0).is_some());
+        groups.insert(group);
+    }
+    assert_eq!(targets, [0, 0, 0, 0, 15, 15, 17]);
+    assert_eq!(groups.len(), 15);
+}

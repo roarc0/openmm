@@ -91,6 +91,8 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Evidence, edition and repeatable checks](mm6/evidence.md)
 - [Fixture checks, independent play and save readback](mm6/validation.md)
 - [Executable observations, data comparisons and regression results](mm6/checks.md) · [MM6 sprite loading](mm6/checks.md#mm6-sprite-loading) · [Castle Ironfist corpse searches](mm6/checks.md#corpse-searches)
+- [Portrait and voice triggers](mm6/reactions.md)
+- [Character reactions and voice coverage](mm6/checks.md#character-reactions)
 - [Player-facing features and release verification](mm6/release.md)
 
 ### VI investigation procedures

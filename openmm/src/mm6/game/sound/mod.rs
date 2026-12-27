@@ -22,6 +22,51 @@ pub struct SoundManager {
     failed: HashSet<u32>,
 }
 
+// VI has duplicate speech IDs in DSOUNDS. Keep the original descriptor table intact
+// and correct the voice bank only in the playback copy, before caching by ID.
+fn playback_sounds(mut sounds: DSounds) -> DSounds {
+    use crate::mm6::game::player::party::portrait::PortraitId;
+    let mut ids = HashSet::new();
+    let duplicates: HashSet<_> = sounds
+        .items
+        .iter()
+        .map(|s| s.sound_id)
+        .filter(|id| !ids.insert(*id))
+        .collect();
+    for entry in &mut sounds.items {
+        let id = entry.sound_id;
+        if !duplicates.contains(&id) || !openmm_data::assets::portraits::is_character_voice(id) {
+            continue;
+        }
+        let Some(name) = entry.name() else { continue };
+        if let Some(face) = PortraitId::ALL
+            .iter()
+            .position(|p| name.get(..5).is_some_and(|s| s.eq_ignore_ascii_case(p.prefix())))
+        {
+            let corrected = 5000 + 100 * face as u32 + id % 100;
+            if ids.insert(corrected) {
+                entry.sound_id = corrected;
+            }
+        }
+    }
+    sounds
+}
+
+#[test]
+fn duplicate_voice_ids_are_separated_before_caching() {
+    let mut bytes = 3u32.to_le_bytes().to_vec();
+    for (name, id) in [("MaleB09a", 5018u32), ("MaleA09a", 5018), ("other", 210)] {
+        let mut row = [0; 112];
+        row[..name.len()].copy_from_slice(name.as_bytes());
+        row[32..36].copy_from_slice(&id.to_le_bytes());
+        bytes.extend(row);
+    }
+    let sounds = playback_sounds(DSounds::parse(&bytes).unwrap());
+    for (id, name) in [(5018, "malea09a"), (5118, "maleb09a"), (210, "other")] {
+        assert_eq!(sounds.get_by_id(id).unwrap().name().as_deref(), Some(name));
+    }
+}
+
 impl SoundManager {
     /// Build a SoundManager from already-loaded game assets.
     /// Returns None if dsounds or Audio.snd are missing.
@@ -31,7 +76,7 @@ impl SoundManager {
         let snd_archive = game_assets.get_snd("audio")?.clone();
 
         Some(Self {
-            dsounds,
+            dsounds: playback_sounds(dsounds),
             snd_archive,
             cache: HashMap::new(),
             track_cache: HashMap::new(),
@@ -165,7 +210,7 @@ fn init_sound_manager(mut commands: Commands, game_assets: Res<GameAssets>) {
         snd_archive.list_files().len()
     );
     commands.insert_resource(SoundManager {
-        dsounds,
+        dsounds: playback_sounds(dsounds),
         snd_archive,
         cache: HashMap::new(),
         track_cache: HashMap::new(),
