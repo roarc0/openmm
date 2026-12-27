@@ -437,10 +437,16 @@ fn decode_sprite_frames(
             }
         }
     } else {
+        let directions_only = !assets.lod_contains("sprites", &format!("{root_lower}a0"))
+            && assets.lod_contains("sprites", &format!("{root_lower}0"));
         for frame_char in b'a'..=b'f' {
             let frame_letter = frame_char as char;
-            let test0 = format!("{}{}0", root, frame_letter);
-            let test_nodir = format!("{}{}", root, frame_letter);
+            let test_nodir = if directions_only {
+                root.to_string()
+            } else {
+                format!("{root}{frame_letter}")
+            };
+            let test0 = format!("{test_nodir}0");
 
             let has_frame = assets.lod_contains("sprites", &test0) || assets.lod_contains("sprites", &test_nodir);
             if !has_frame {
@@ -449,7 +455,7 @@ fn decode_sprite_frames(
 
             let mut dir_imgs: Vec<Option<DynamicImage>> = Vec::with_capacity(5);
             for dir in 0..5u8 {
-                let name = format!("{}{}{}", root, frame_letter, dir);
+                let name = format!("{test_nodir}{dir}");
                 let img = if variant > 1 && palette_id > 0 {
                     // Use DSFT palette directly (sprite header palettes differ in numbering)
                     let sprite_name = if assets.lod_contains("sprites", &name.to_lowercase()) {
@@ -474,6 +480,9 @@ fn decode_sprite_frames(
                 dir_imgs.push(img);
             }
             raw_sprites.push(dir_imgs);
+            if directions_only {
+                break;
+            }
         }
     } // end else (multi-frame sprites)
 
@@ -787,6 +796,51 @@ pub fn load_decoration_directions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "installed MM6 monster sprites and palettes"]
+    fn native_pack_sprites_have_five_directions_and_distinct_tiers() {
+        let assets = DataAssets::new(openmm_data::get_data_path()).unwrap();
+        let mut images = Assets::default();
+        let mut materials = Assets::default();
+        let mut cache = SpriteCache::default();
+        for first in [30, 51, 75] {
+            let mut colors = std::collections::HashSet::new();
+            for index in first..first + 3 {
+                let m = openmm_data::provider::monster::resolve_entry(index, assets.data(), &assets).unwrap();
+                let (frames, _, w, h) = load_sprite_frames(
+                    &m.standing_sprite,
+                    &assets,
+                    &mut images,
+                    &mut materials,
+                    &mut Some(&mut cache),
+                    m.variant,
+                    0,
+                    0,
+                    m.palette_id,
+                    false,
+                );
+                assert!(!frames.is_empty(), "{}", m.internal_name);
+                for (dir, handle) in frames[0].iter().enumerate() {
+                    let texture = materials.get(handle).unwrap().base.base_color_texture.as_ref().unwrap();
+                    let pixels = images.get(texture).unwrap().data.as_ref().unwrap();
+                    let expected = assets
+                        .lod()
+                        .sprite_with_palette(
+                            &format!("{}{}{}", m.standing_sprite, if first == 51 { "" } else { "a" }, dir),
+                            m.palette_id,
+                        )
+                        .unwrap()
+                        .into_rgba8();
+                    let expected = pad_sprite_image(expected, w as u32, h as u32);
+                    assert!(pixels == expected.as_raw(), "{} direction {}", m.internal_name, dir);
+                    if dir == 0 {
+                        assert!(colors.insert(pixels.clone()));
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     #[ignore = "uses the installed MM6 DSFT, sprites and Hive monster descriptors"]

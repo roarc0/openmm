@@ -1,6 +1,7 @@
 (
     id: "ingame_menu_rest",
     kind: Modal,
+    feedback_sounds: { RestAmbush: "encounter" },
     elements: [
         Image((
             id: "icons/restmain",

@@ -19,7 +19,7 @@
 //!   replays a saved map stream to keep actor slots stable across reloads.
 //!
 //! - **Variant per monster**: each member independently rolls `Rand() % 100` against a
-//!   difficulty-based table (A=90%/B=8%/C=2% at diff 1, … A=10%/B=50%/C=40% at diff 5).
+//!   difficulty-based table (90/8/2 at diff 1, capped at 30/40/30 at diff 4 for seeded maps).
 //!   All members roll independently — there is no "champion gets the strongest variant" rule.
 //!
 //! - **EncounterChance%** and **Mon1-3Enc%** are used exclusively for camping interrupts

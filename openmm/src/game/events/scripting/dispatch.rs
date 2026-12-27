@@ -225,6 +225,7 @@ pub(crate) fn process_events(
     let qb = game_assets.quests();
     party.active_target = target;
     let mut reward_sound = false;
+    let mut pending_actors = 0;
     let mut pc = sequence.entry;
     let mut iterations = 0u32;
     const MAX_ITERATIONS: u32 = 500;
@@ -765,6 +766,12 @@ pub(crate) fn process_events(
                 z,
             } => {
                 let key = world_state.map.name.to_string();
+                // Multiple summons can run before the queued actors materialize.
+                let occupied = entities.actors.iter().len() + pending_actors;
+                if !openmm_data::provider::monster::pack_fits(occupied, usize::from(*count)) {
+                    continue;
+                }
+                pending_actors += usize::from(*count);
                 world_state.game_vars.summons.entry(key).or_default().push(
                     openmm_data::assets::provider::monster::Summon {
                         pool: *pool,

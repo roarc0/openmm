@@ -127,6 +127,10 @@ impl MonsterList {
     /// Find a monster by internal name prefix + difficulty (1=A, 2=B, 3=C).
     /// Tries the requested variant first, then falls back to A, B, C.
     pub fn find_by_name(&self, name: &str, difficulty: u8) -> Option<&MonsterDesc> {
+        self.indexed_by_name(name, difficulty).map(|(_, desc)| desc)
+    }
+
+    pub(crate) fn indexed_by_name(&self, name: &str, difficulty: u8) -> Option<(u8, &MonsterDesc)> {
         let preferred = match difficulty {
             1 => "A",
             2 => "B",
@@ -135,12 +139,13 @@ impl MonsterList {
         // Try preferred variant first, then all variants
         for suffix in &[preferred, "A", "B", "C"] {
             let target = format!("{}{}", name, suffix);
-            if let Some(m) = self
+            if let Some((index, m)) = self
                 .monsters
                 .iter()
-                .find(|m| m.internal_name.eq_ignore_ascii_case(&target))
+                .enumerate()
+                .find(|(_, m)| m.internal_name.eq_ignore_ascii_case(&target))
             {
-                return Some(m);
+                return Some((u8::try_from(index).ok()?, m));
             }
         }
         None

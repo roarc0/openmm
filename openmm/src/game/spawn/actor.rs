@@ -136,7 +136,7 @@ pub fn spawn_actor(
     }
     let mut mode = MonsterAiMode::Wander;
     if let Some(snapshot) = saved {
-        snapshot.restore(&mut actor, &mut pos, &mut mode);
+        snapshot.restore(&mut actor, &mut pos, &mut mode, profile.map_or(0, |p| p.monster_id));
     }
     let dead = actor.hp <= 0;
     let credited = actor.credited;

@@ -205,6 +205,7 @@ pub enum FeedbackSound {
     HouseEntered,
     HouseExited,
     TempleHealed,
+    RestAmbush,
     ShopRejected,
     SpellFailed,
 }
