@@ -16,6 +16,7 @@ pub mod ai;
 pub mod combat;
 pub(crate) mod damage;
 mod defeat;
+pub(crate) use defeat::Phase as DefeatPhase;
 #[cfg(test)]
 mod encounter_tests;
 pub(crate) mod loot;

@@ -641,3 +641,22 @@ Open the book after the HUD has rendered. The map image must retain CPU pixels f
 Run the original with `scripts/run_og.sh --isolated -nomovie`. Walk from Quick Start past the gate toward the fountain, turn to Traveler’s Supply and save outside. Load the isolated slot in Classic. In the English installation, house 42 has Buy and Sell (Global.txt 33 and 200). The original shows the proprietor and profession in blue and uses Arrus in the HUD hint strip. The dedicated equipment shops retain their separate services.
 
 At 640×480 the right panel (481,0,152,353) differed by 18.42% before and 11.26% after the service and caption changes at tolerance 8. This sample predates the final eight-pixel action adjustment. Focus and hover differed. The exterior field of view, NPC placement and timing still need matching. Live comparison covered the town and shop. The dungeon route above used installed geometry and scripts.
+
+## Chest HUD and defeat recovery
+
+The chest draw call at MM6.exe 0x41000A enters 0x41EA30. It loads
+`chest%02d` and draws to framebuffer offset 0x2810 at 0x41EB13,
+which is (8, 8) at 640 pixels per row and two bytes per pixel.
+The HUD draws the compass at 0x417E16 and the map separately at 0x43524C.
+OpenMM keeps these bindings in the persistent HUD when opening a chest.
+
+After defeat, 0x453EA6–0x453ED5 sets the return position and heading.
+The comparison with `oute3.odm` at 0x453EF3 jumps past loading to
+0x454095 when already there. Otherwise 0x453FA4 passes 1 to 0x438C30,
+selecting `loading.pcx`. Ordinary travel passes 2 at 0x43DE83.
+
+Run `chest_keeps_the_hud_map_without_world_controls` and
+`map_loading_captures_only_the_visible_panel_when_leaving_game`.
+With installed data, include ignored tests for
+`defeated_party_waits_for_the_movie_and_returns_exactly_once` and
+`map_arrows_follow_player_on_hud_and_in_book`.

@@ -11,6 +11,68 @@
     },
     elements: [
         Image((
+            id: "icons/COMPASS",
+            position: (538.0, 10.0),
+            size: (325.0, 9.0),
+            z: 2,
+            states: {
+                "default": (
+                    texture: "icons/COMPASS",
+                ),
+            },
+            on_click: [],
+            on_hover: [
+                "evt:Hint(\"$currentTime\")",
+            ],
+            bindings: {
+                "source": "compass",
+            },
+            crop_w: 38.0,
+            crop_h: 9.0,
+        )),
+        Image((
+            id: "minimap_back",
+            position: (482.0, 25.0),
+            size: (151.0, 116.0),
+            z: 0,
+            states: {"default": (texture: "icons/MAPBACK")},
+        )),
+        Image((
+            id: "minimap",
+            position: (468.0, 0.0),
+            size: (512.0, 512.0),
+            z: 1,
+            states: {
+                "default": (
+                    texture: "",
+                ),
+            },
+            on_click: [],
+            on_hover: [],
+            bindings: {
+                "source": "minimap",
+            },
+            crop_w: 172.0,
+            crop_h: 142.0,
+        )),
+        Image((
+            id: "icons/MAPDIR2",
+            position: (553.0, 79.0),
+            size: (7.0, 7.0),
+            z: 9,
+            states: {
+                "default": (
+                    texture: "icons/MAPDIR2",
+                ),
+            },
+            on_click: [],
+            on_hover: [],
+            bindings: {
+                "source": "arrow",
+            },
+            transparent_color: "black",
+        )),
+        Image((
             id: "BORDER4",
             position: (-0.0, 8.0),
             size: (8.0, 344.0),
@@ -443,6 +505,9 @@
     ],
     editor: (
         locked: [
+            "minimap",
+            "icons/MAPDIR2",
+            "icons/COMPASS",
             "FOOTER",
             "icons/Border2.pcx",
             "BORDER3",
