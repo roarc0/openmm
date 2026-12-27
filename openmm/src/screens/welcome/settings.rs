@@ -1,0 +1,250 @@
+//! Typed access to the persisted options. Startup arguments stay out of the draft editor.
+
+use super::{GameConfig, Profile};
+use crate::system::config::Weather;
+
+pub(super) enum Kind {
+    Toggle,
+    Select(&'static [&'static str]),
+    Number(f64, f64, f64),
+    Text,
+}
+use Kind::*;
+
+pub(super) struct Field {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub kind: Kind,
+    pub get: fn(&GameConfig) -> String,
+    set: fn(&mut GameConfig, &str) -> Option<()>,
+}
+macro_rules! field {
+    ($name:ident, $label:literal, $kind:expr) => {
+        Field {
+            key: stringify!($name),
+            label: $label,
+            kind: $kind,
+            get: |c| c.$name.to_string(),
+            set: |c, s| {
+                c.$name = s.parse().ok()?;
+                Some(())
+            },
+        }
+    };
+}
+const FILTER: Kind = Select(&["nearest", "linear"]);
+const UNIT: Kind = Number(0., 1., 0.05);
+pub(super) const SECTIONS: &[(&str, &[Field])] = &[
+    (
+        "Display",
+        &[
+            field!(
+                window_mode,
+                "Window mode",
+                Select(&["windowed", "borderless", "fullscreen"])
+            ),
+            field!(width, "Width", Number(640., 16384., 80.)),
+            field!(height, "Height", Number(480., 16384., 45.)),
+            field!(aspect_ratio, "Aspect ratio", Text),
+            field!(vsync, "VSync", Select(&["auto", "fast", "off"])),
+            field!(fps_cap, "FPS limit (0 = off)", Number(0., 1000., 10.)),
+            field!(render_scale, "Render scale", Number(0.1, 1., 0.1)),
+            field!(
+                antialiasing,
+                "Anti-aliasing",
+                Select(&["off", "msaa2", "msaa4", "msaa8", "fxaa", "smaa", "taa"])
+            ),
+            field!(hud_filtering, "HUD filtering", FILTER),
+            field!(terrain_filtering, "Terrain filtering", FILTER),
+            field!(models_filtering, "Model filtering", FILTER),
+        ],
+    ),
+    (
+        "Controls",
+        &[
+            field!(mouse_look, "Mouse look", Toggle),
+            field!(mouse_sensitivity_x, "Sensitivity X", Number(-20., 20., 0.1)),
+            field!(mouse_sensitivity_y, "Sensitivity Y", Number(-20., 20., 0.1)),
+            field!(turn_speed, "Turn speed", Number(1., 2000., 5.)),
+            field!(crosshair, "Crosshair", Toggle),
+            field!(always_run, "Always run", Toggle),
+            field!(always_strafe, "Always strafe", Toggle),
+            field!(capslock_toggle_mouse_look, "F3 toggles mouse look", Toggle),
+            field!(mouse_look_fly, "Look to fly (inactive)", Toggle),
+            field!(mouse_wheel_fly, "Wheel flight (inactive)", Toggle),
+        ],
+    ),
+    (
+        "World",
+        &[
+            field!(open_world, "Open world", Toggle),
+            Field {
+                key: "weather",
+                label: "Weather",
+                kind: Select(&["clear", "overcast", "fog", "auto"]),
+                get: |c| format!("{:?}", c.weather).to_lowercase(),
+                set: |c, s| {
+                    c.weather = <Weather as clap::ValueEnum>::from_str(s, true).ok()?;
+                    Some(())
+                },
+            },
+            field!(reflective_water, "Reflective water", Toggle),
+            field!(draw_distance, "Draw distance", Number(1., 200000., 1000.)),
+            field!(fog_start, "Fog start", Number(0., 200000., 500.)),
+            field!(fog_end, "Fog end", Number(1., 200000., 500.)),
+            field!(close_actor_range, "Near actors", Number(0., 200000., 250.)),
+            field!(medium_actor_range, "Medium actors", Number(0., 200000., 250.)),
+            field!(game_tick_rate, "Ticks per second", Number(1., 240., 1.)),
+        ],
+    ),
+    (
+        "Lighting",
+        &[
+            field!(lighting, "Lighting", Select(&["classic", "enhanced"])),
+            field!(visible_sun, "Visible sun", Toggle),
+            field!(fixed_sun, "Fixed sun", Toggle),
+            field!(flicker, "Torch flicker", Toggle),
+            field!(shadows, "Sun shadows", Toggle),
+            field!(actor_shadows, "Actor shadows", Toggle),
+            field!(billboard_shadows, "Sprite shadows", Toggle),
+            field!(exposure, "Exposure", Number(-20., 20., 0.1)),
+            field!(
+                tonemapping,
+                "Tone mapping",
+                Select(&["none", "reinhard", "aces", "blender_filmic", "agx"])
+            ),
+        ],
+    ),
+    (
+        "Effects",
+        &[
+            field!(bloom, "Bloom", Toggle),
+            field!(bloom_intensity, "Bloom intensity", UNIT),
+            field!(ssao, "Ambient occlusion", Toggle),
+            field!(ssao_radius, "Occlusion radius", Number(0.1, 1024., 2.)),
+            field!(depth_of_field, "Depth of field", Toggle),
+            field!(depth_of_field_distance, "Focus distance", Number(1., 200000., 100.)),
+            field!(depth_of_field_aperture, "Aperture", Number(0.1, 128., 0.1)),
+            field!(motion_blur, "Motion blur", Toggle),
+        ],
+    ),
+    (
+        "Audio & startup",
+        &[
+            field!(music_volume, "Music volume", UNIT),
+            field!(sfx_volume, "Effects volume", UNIT),
+            field!(skip_logo, "Skip logos", Toggle),
+            field!(skip_intro, "Skip intro", Toggle),
+            field!(path_mm6, "MM6 folder", Text),
+            Field {
+                key: "map",
+                label: "Start map",
+                kind: Text,
+                get: |c| c.map.clone().unwrap_or_default(),
+                set: |c, s| {
+                    c.map = (!s.is_empty()).then(|| s.to_owned());
+                    Some(())
+                },
+            },
+        ],
+    ),
+    (
+        "Developer",
+        &[
+            field!(console, "Console", Toggle),
+            field!(debug, "Debug HUD", Toggle),
+            field!(debug_play_area, "Map boundaries", Toggle),
+            field!(wireframe, "Wireframe", Toggle),
+            field!(
+                log_level,
+                "Log level",
+                Select(&["error", "warn", "info", "debug", "trace"])
+            ),
+            field!(world_inspector, "World inspector", Toggle),
+        ],
+    ),
+];
+
+impl Field {
+    pub fn locked(&self, cfg: &GameConfig) -> Option<&'static str> {
+        match self.key {
+            "open_world" if cfg.profile != Profile::Modern => Some("Modern only"),
+            "reflective_water" if cfg.profile == Profile::Classic => Some("Requires Modern or Custom"),
+            _ => None,
+        }
+    }
+
+    pub fn edit(&self, cfg: &mut GameConfig, typed: Option<&str>, step: i32) -> Option<()> {
+        if self.locked(cfg).is_some() {
+            return None;
+        }
+        let old = (self.get)(cfg);
+        let value = match self.kind {
+            Toggle => (old != "true").to_string(),
+            Select(options) => {
+                let current = options.iter().position(|v| *v == old).unwrap_or_default() as i32;
+                options[(current + step).rem_euclid(options.len() as i32) as usize].to_string()
+            }
+            Number(min, max, delta) => {
+                let n = if let Some(s) = typed {
+                    s.parse::<f64>().ok()?
+                } else {
+                    ((old.parse::<f64>().ok()? + delta * f64::from(step)) * 10000.).round() / 10000.
+                };
+                if !n.is_finite() || !(min..=max).contains(&n) {
+                    return None;
+                }
+                n.to_string()
+            }
+            // Keep partial edits until Save validates the completed paths and ratio.
+            Text => typed?.to_string(),
+        };
+        (self.set)(cfg, &value)?;
+        if old != value && GameConfig::controlled_by_profile(self.key) {
+            cfg.profile = Profile::Custom;
+        }
+        Some(())
+    }
+}
+
+#[test]
+fn catalog_matches_serialized_settings() {
+    let cfg = GameConfig::default();
+    let mut keys = toml::Table::try_from(&cfg).unwrap();
+    keys.insert("map".into(), "".into());
+    keys.remove("profile");
+    for (_, fields) in SECTIONS {
+        for f in *fields {
+            assert!(keys.remove(f.key).is_some(), "{}", f.key);
+            let mut draft = cfg.clone();
+            draft.profile = Profile::Modern;
+            let current = (f.get)(&cfg);
+            assert!(f.edit(&mut draft, Some(&current), 1).is_some(), "{}", f.key);
+        }
+    }
+    assert!(keys.is_empty(), "{keys:?}");
+}
+
+#[test]
+fn typed_options_reject_bad_input_and_can_remove_start_map() {
+    let mut draft = GameConfig::default();
+    let find = |key: &str| {
+        SECTIONS
+            .iter()
+            .flat_map(|(_, fields)| *fields)
+            .find(|f| f.key == key)
+            .unwrap()
+    };
+    for (key, value) in [
+        ("width", "0"),
+        ("width", "2.5"),
+        ("sfx_volume", "NaN"),
+        ("game_tick_rate", "0"),
+    ] {
+        assert!(find(key).edit(&mut draft, Some(value), 0).is_none());
+    }
+    find("map").edit(&mut draft, Some("d01"), 0).unwrap();
+    assert_eq!(draft.map.as_deref(), Some("d01"));
+    find("map").edit(&mut draft, Some(""), 0).unwrap();
+    assert_eq!(draft.map, None);
+}

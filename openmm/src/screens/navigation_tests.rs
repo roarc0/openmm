@@ -1009,3 +1009,18 @@ fn turn_indicators_use_passive_timed_sprites_at_the_native_bounds() {
         }
     }
 }
+
+#[test]
+fn advanced_is_a_small_lower_left_menu_control() {
+    let all = screens();
+    let button = all["menu"]
+        .elements
+        .iter()
+        .find(|e| e.id() == "advanced")
+        .unwrap()
+        .as_image()
+        .unwrap();
+    assert!(button.position.0 <= 24. && button.position.1 >= 432.);
+    assert!(button.size.0 <= 90. && button.size.1 <= 24.);
+    assert_eq!(button.on_click, ["Advanced()"]);
+}

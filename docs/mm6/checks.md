@@ -544,7 +544,7 @@ Check a disabled speaker at a shop and tavern (0x49A856, 0x49EDE2), then switch 
 
 ## Advanced preferences
 
-Advanced is an OpenMM addition. The layout test uses the installed calendar art and fonts. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover save and cancel, independent map boundaries and preservation of unrelated settings.
+Advanced is an OpenMM addition. The menu uses the installed calendar art and Book font in an egui overlay. `advanced_keeps_the_existing_menu_camera` checks the open action, `catalog_matches_serialized_settings` compares the catalog with persisted configuration keys and `welcome_saves_only_chosen_preferences_in_both_formats` checks partial TOML and YAML writes. For a live check, open Advanced at 1280×720, search for a key, change a value, then test Cancel and Save separately. Verify the title and window stay in place. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover save and cancel, independent map boundaries and preservation of unrelated settings.
 
 For a live comparison, select Classic, walk with the cursor free, hover a door and click it away from center. Check that the pointer stays visible after leaving. Repeat indoors and outdoors with F3, then compare the attack and inspection targets. Check the boundary lines separately with the debug HUD on.
 

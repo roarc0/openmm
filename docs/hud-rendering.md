@@ -11,13 +11,30 @@ At reduced render scales, the camera reuses its GPU image across frames. A repla
 
 ## Advanced preferences
 
-The menu button and both keyboard shortcuts in `menu.ron` dispatch `Advanced()`. Returning from this page resumes the menu without replaying the opening movies. First launch uses the same page before the normal startup sequence.
+The small lower-left button and the A and S shortcuts in `menu.ron` open
+Advanced on the title camera. The existing background, music and window
+geometry stay in place. The normal screen handlers pause while the draft is
+open. First launch uses the same panel before starting the normal sequence.
 
-The game embeds `openmm/assets/advanced.ron` at build time for startup before the screen stack is available. The file defines labels, hotkeys, actions and hit areas for World, Controls and Developer. Tab or D-pad left and right switches pages. Up and down select a row. Space or controller A activates it. Save writes only changed preferences to the current TOML or YAML file. Escape or controller B discards the whole draft.
+The egui panel uses the installed calendar texture and Book font. The normal
+game registers the primary egui context explicitly on the welcome and menu
+cameras. The separate world inspector and editor paths keep their own setup.
+The `bevy_ui` feature draws egui above the title artwork.
+
+Search by label or configuration key. Turn pages with the category buttons or
+controller bumpers. Scroll with the wheel or move through rows with the D-pad.
+Left and right adjust values. A toggles or steps a value, X cycles profiles,
+Start saves and B discards. Click a number to type or drag to adjust it.
+Keyboard entry is needed for paths and other text.
+
+`welcome/settings.rs` lists the editable fields. The three profile buttons
+share one draft with the list. Editing a preset-controlled visual option
+switches to Custom. Save writes the differences to the current TOML or YAML
+file. Clearing the start map removes its key. Window and startup settings may
+need a restart. The two flight preferences are stored but currently unused by
+movement. The legacy `capslock_toggle_mouse_look` key controls F3.
 
 `debug_play_area` controls the outdoor boundary gizmos independently of `debug` and `console`. The in-game Settings panel and the left bracket shortcut update the same configuration field.
-
-The page fits the full 640×480 `MM6TITLE.PCX` artwork inside the window at 4∶3. The controls use a 340×300 section of `TIME_BG` with the Book, Arrus, Create and Smallnum fonts. Pointer targets and controller focus use the same row bounds as the labels.
 
 ## HUD Elements
 
