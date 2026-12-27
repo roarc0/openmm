@@ -629,7 +629,17 @@ MM6 initializes the class and face roster at 0x485fd7–0x4861ac and starts with
 
 ## Council through Hive regression
 
-`just gameplay campaign` runs `quick_start_to_victory` from a fresh Quick Start party. Sulman’s letter, the six Council awards, stable visits, enemy drops and temple keys are earned through events. The same party gathers the evidence, installs the four crystals, opens the Pyramid chests, exchanges the Third Eye, obtains the ritual and reaches victory after the Reactor and Queen events. There were 71 checkpoint reloads on the installed data. The test checks ending screen requests, four names and populated story, elapsed time and score fields. It scripts map visits, interactions, deaths and movie completion. Walking, aiming, combat, playback and comparison of the actual score with MM6 remain open.
+Run `just gameplay campaign` with installed data. In `quick_start_to_victory` the Quick Start party completes the C15 walking route and hands its saved archive to the Council scenario. Award 54 must survive through victory. The party delivers Sulman’s letter, earns the six Council awards, gathers evidence, installs the four crystals, opens the Pyramid chests and exchanges the Third Eye.
+
+After G77, ORACLE 3 opens house 170. The house checks quest bit 169 when listing and selecting the exit. 2DEvents points to map 50. The destination Party Start marker gives (-9280, 4160, 196) in game coordinates. SCI-FI 61 teaches Blaster. Event 31 opens chest 2. The fourth member equips item 64 via the inventory handler and keeps it through reload.
+
+After the ritual, the party attacks the Reactor and Queen. The simulation stages a close position and selects each target. Weapon rolls, recovery, projectile collision, death, XP and quest triggers run through the game systems. A physical-only party originally left the immune Reactor at 1300 HP. The test checks victory, the four names and populated story, elapsed time and score after 74 reloads in the Council and Hive portion. Later travel, quest carrier deaths and movie completion still use scripted steps. The Hive test does not run hostile counterattacks, simulate reinforcements or verify score parity.
+
+## Weapon and cover checks
+
+- The projectile table at file offset 0xbdbd4 maps slot 102 to object 590. Items 64 and 65 take priority over a bow when intact. Blaster shots roll to hit and use energy outside the six resistance columns. Check the installed weapon and projectile tests, including broken weapon fallback. Exact energy damage against a live original target remains unverified.
+- MM6.exe 0x47e50b and 0x47e62f roll Master dagger criticals separately. The hand checks at 0x47e4b0 and 0x47e5ce and bow check at 0x47eb40 apply matching slaying effects. An arrow retains the rolled weapon bonuses until it hits a particular monster.
+- `just gameplay combat` checks full-height pursuit clearance under rising doors. On outdoor maps, visibility, Reanimate, missile hits and blast cover share a terrain sweep with samples at most 64 units apart. The Moon Ray regression includes an enemy behind a ridge. These checks cover gameplay consistency. Visual comparisons of spell effects remain open.
 
 ## Classic party panels and map
 
