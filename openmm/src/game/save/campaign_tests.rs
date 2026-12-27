@@ -318,10 +318,10 @@ fn scripted_conditions_reapply_and_clear_on_the_target_only() {
     let party = app.world().resource::<Party>();
     assert_eq!(party.members.each_ref().map(|m| m.conditions), [0, 0, 9, 0]);
     assert_eq!(party.members[2].get_var(V::COND_MAIN), 3);
-    let now = app.world().resource::<GameTime>().total_minutes();
+    let now = app.world().resource::<GameTime>().ticks();
     let mut saved = app.world().resource::<ActiveSave>().party.characters[2].clone();
     let mut mask = saved.condition_mask();
-    saved.cure(&mut mask, 8, now, 1);
+    saved.cure_at_tick(&mut mask, 8, now, 1);
     assert_eq!(mask, 1);
     fire(
         &mut app,

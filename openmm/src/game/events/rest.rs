@@ -27,9 +27,8 @@ use openmm_data::{
     save::{party::defeat::ASLEEP, rest},
 };
 
-#[test]
-#[ignore = "uses installed rest screen and party template"]
-fn short_wait_is_free_sleep_charges_once_and_long_waits_cause_weakness() {
+#[cfg(test)]
+fn rest_app() -> App {
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let save = ActiveSave::from_file(crate::game::save::slots::new_game_template()).unwrap();
     let mut party = Party::default();
@@ -61,6 +60,39 @@ fn short_wait_is_free_sleep_charges_once_and_long_waits_cause_weakness() {
             ..default()
         },
     ));
+    app
+}
+
+#[test]
+#[ignore = "uses installed rest screen and party template"]
+fn waiting_with_food_does_not_progress_illness_or_drain_vitals() {
+    let mut app = rest_app();
+    app.world_mut().resource_mut::<WorldState>().game_vars.food = 2;
+    let illnesses = [1 << 6, 1 << 7, 1 << 10, 1 << 11];
+    let mut party = app.world_mut().resource_mut::<Party>();
+    for (m, mask) in party.members.iter_mut().zip(illnesses) {
+        m.conditions = mask;
+        m.hp = 18;
+        m.sp = 9;
+    }
+    for day in 1..=2 {
+        app.world_mut().write_message(Command::Dawn);
+        app.update();
+        app.world_mut().write_message(Command::Exit);
+        app.update();
+        let save = &app.world().resource::<ActiveSave>().party;
+        assert_eq!(save.days_awake(), day);
+        for (m, mask) in app.world().resource::<Party>().members.iter().zip(illnesses) {
+            let weak = if day == 2 { 2 } else { 0 };
+            assert_eq!((m.conditions, m.hp, m.sp), (mask | weak, 18, 9));
+        }
+    }
+}
+
+#[test]
+#[ignore = "uses installed rest screen and party template"]
+fn short_wait_is_free_sleep_charges_once_and_long_waits_cause_weakness() {
+    let mut app = rest_app();
     let before = app.world().resource::<GameTime>().total_minutes();
     app.world_mut().resource_mut::<WorldState>().game_vars.food = 1;
     app.world_mut().write_message(Command::Five);

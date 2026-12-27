@@ -409,6 +409,12 @@ Run `installed_classic_sky_colors` with ignored tests enabled, `classic_uses_who
 
 ## Rest and illness
 
+In the installed MM6.exe, monster attacks set independent onset times for poison (slots 6, 8, 10) and disease (7, 9, 11) at 0x481269–0x481481 and 0x4814CD–0x481571. Another hit of the same severity preserves its timestamp. Bottle poisoning at 0x4590D2 does the same. A stronger attack can add another severity. I found no clock-driven promotion or ongoing illness damage in the periodic equipment pass (0x487B49–0x488040) or daily update (0x4881C4–0x4883C5). The one-HP drain at 0x487FBA depends on equipped item 415 (0x487BC4), and missed meals can separately cost HP.
+
+Cure Poison (0x42800D) and Cure Disease (0x428288) each use 180, 10800 or 259200 seconds per Body Magic point for Normal, Expert or Master. The conversion at 0x42807F and 0x4282FA multiplies by 128 and then by 1/30, giving 256 ticks per game minute. Each tier must have begun strictly after the cutoff (0x484840). At Expert level four the spell reaches back 12 hours. An older mild case can remain after a newer severe case clears.
+
+Run `illness_cures_scale_per_skill_and_check_each_severity_separately`, `illness_from_a_bottle_keeps_the_first_tick_until_cured` and `waiting_with_food_does_not_progress_illness_or_drain_vitals` with installed data and ignored tests enabled. They cover the exact cutoff after a reload, repeated exposure and waiting through two mornings with food.
+
 Use `severe_disease_changes_vital_limits_before_and_after_a_checkpoint` to check a condition applied by EVT, a refill to the reduced limit, reload, cure without free healing and another reload. Equipment, broken armor, training, timed effects and scripted changes use the same live calculation as restoring a save. Current HP and SP are preserved on a limit change.
 
 At 0x484D83 a completed rest clears the secondary modifier fields, including temporary attack, damage and HP/SP bonuses at character +0x1570 through +0x157B. At 0x484DC4 sleep, weakness, fear, drunkenness and unconsciousness clear before choosing the primary condition. Endurance is scaled at 0x484F16 and the spell point limit computed at 0x484FFB. Poison or disease then divides the resulting vitals by two, three or four. Check the same limits on reload and after temple treatment.
