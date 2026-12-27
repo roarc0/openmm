@@ -22,6 +22,11 @@ impl Plugin for PhysicsPlugin {
     }
 }
 
+// MM6 party.bin starts with current/default height and current/default
+// eye level (192, 192, 160, 160). The camera only needs the space above
+// the eyes. Reserving a second eye height pushes feet below low passages.
+const HEADROOM: f32 = 192.0 - 160.0;
+
 /// Maximum terrain slope angle (radians) the player can stand on.
 /// ~35 degrees — anything steeper slides the player downhill.
 const MAX_SLOPE_ANGLE: f32 = 0.6;
@@ -80,6 +85,7 @@ pub(super) fn gravity_system(
                 )
             })
             .unwrap_or(f32::MAX);
+        let max_eye_y = (ceiling_y - HEADROOM).max(ground_y);
 
         if world_state.player.fly_mode {
             physics.vertical_velocity = 0.0;
@@ -88,8 +94,8 @@ pub(super) fn gravity_system(
                 transform.translation.y = ground_y;
                 physics.on_ground = true;
             }
-            if transform.translation.y > ceiling_y - settings.eye_height {
-                transform.translation.y = ceiling_y - settings.eye_height;
+            if transform.translation.y > max_eye_y {
+                transform.translation.y = max_eye_y;
             }
         } else {
             physics.vertical_velocity -= settings.gravity * dt;
@@ -107,8 +113,8 @@ pub(super) fn gravity_system(
             }
 
             // Ceiling clamp
-            if transform.translation.y > ceiling_y - settings.eye_height {
-                transform.translation.y = ceiling_y - settings.eye_height;
+            if transform.translation.y > max_eye_y {
+                transform.translation.y = max_eye_y;
                 physics.vertical_velocity = 0.0;
             }
 
@@ -143,6 +149,40 @@ pub(super) fn gravity_system(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn goblinwatch_corridor_preserves_standing_height_and_limits_ascent() {
+        use crate::game::map::collision::{CollisionTriangle, build_indoor_colliders};
+        let surface = |y| {
+            CollisionTriangle::new(
+                Vec3::new(-100., y, -100.),
+                Vec3::new(100., y, -100.),
+                Vec3::new(0., y, 100.),
+            )
+        };
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<crate::game::state::WorldState>()
+            .init_resource::<PlayerSettings>()
+            .insert_resource(build_indoor_colliders(vec![], vec![surface(0.)], vec![surface(256.)]))
+            .add_systems(Update, gravity_system);
+        let eye = app.world().resource::<PlayerSettings>().eye_height;
+        let id = app
+            .world_mut()
+            .spawn((Player, PlayerPhysics::default(), Transform::from_xyz(0., eye, 0.)))
+            .id();
+        for fly in [false, true] {
+            app.world_mut()
+                .resource_mut::<crate::game::state::WorldState>()
+                .player
+                .fly_mode = fly;
+            for (height, expected) in [(eye, eye), (250., 224.)] {
+                app.world_mut().get_mut::<Transform>(id).unwrap().translation.y = height;
+                app.update();
+                assert_eq!(app.world().get::<Transform>(id).unwrap().translation.y, expected);
+            }
+        }
+    }
 
     #[test]
     fn gravity_leaves_grounded_transforms_clean() {
