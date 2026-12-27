@@ -56,7 +56,7 @@ The binaries do not include MM6 game data. End users must supply their own copy.
 2. **`mm6/` folder next to the binary** — place your MM6 installation as `mm6/` in the same directory as the executable, with the original `mm6/data/`, `mm6/Sounds/` and `mm6/Anims/` directories intact. This is the recommended layout for release builds.
 3. **`data/mm6/` folder** — fallback path used primarily for development in the source repository (`data/mm6/data/`).
 
-See the [README](README.md#use-an-existing-installation) for a full example.
+See the [player guide](docs/playing.md#use-an-existing-installation) for a full example.
 
 ## Versioning
 

@@ -67,6 +67,12 @@ After staging, `just repo-check` scans the Git index, including forced additions
 
 Run `just dev-check` after adding, removing or renaming a page. Link each other Markdown page under `docs/` once below.
 
+### Playing and building
+
+- [Installation, VI controls and VII and VIII previews](playing.md)
+- [VI developer console commands](console.md)
+- [Building, profiling and running the original games](building.md)
+
 ### Development and delivery
 
 - [Current scope, verification levels and next comparisons](status.md)

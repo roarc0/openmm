@@ -45,9 +45,9 @@ Default values from `PlayerSettings`:
 - `MouseLookEnabled` starts from `mouse_look` when entering the game. F3 toggles it when `capslock_toggle_mouse_look` is enabled. Both run and look toggles persist through map transitions.
 - With mouse look off, the pointer stays visible after closing overlays. Left and right turn unless Ctrl is held to sidestep. Turn-based combat allows turning only. Hover, click and inspection use the camera ray at the pointer. Keyboard and controller interactions aim forward.
 - `mouse_sensitivity_x` and `mouse_sensitivity_y` scale camera motion. Negative Y inverts the vertical axis. Advanced keeps custom axis values until you cycle sensitivity.
-- Gamepad: left stick moves, right stick looks. See [controller bindings](../README.md#controller) for combat and flight controls. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback
+- Gamepad: left stick moves, right stick looks. See [controller bindings](playing.md#controller) for combat and flight controls. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback
 - Page Down and Delete change pitch by 25/2048 of a turn per keydown, including keyboard repeats. End levels the view.
-- See [controls](../README.md#controls) for combat, search, portraits and screen shortcuts.
+- See [controls](playing.md#controls) for combat, search, portraits and screen shortcuts.
 
 ## Gravity and Vertical Movement
 

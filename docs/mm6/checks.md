@@ -607,7 +607,7 @@ Only available, supported imported deltas are patched. New campaigns and legacy 
 
 ## Keyboard shortcuts
 
-See [controls](../../README.md#controls) for the playable bindings. These checks cover static dispatch in the installed MM6.exe and automated OpenMM behavior. An interactive comparison of both games is still pending.
+See [controls](../playing.md#controls) for the playable bindings. These checks cover static dispatch in the installed MM6.exe and automated OpenMM behavior. An interactive comparison of both games is still pending.
 
 - WM_CHAR at `0x454553` calls `0x417F90` to find a button by its shortcut on the active screen. `installed_mm6_keyboard_bindings` checks the immediate key arguments at button construction sites in the installed binary. Run `cargo test -p openmm --lib installed_mm6_keyboard_bindings -- --ignored` with the original installation available.
 - HUD `0x418743–0x418D2A` includes Tab, portraits 1–4, followers 5–6, Q/N/M/T, zoom, C/R and Z for quick reference. `0x4200E0` opens the active portrait. Ctrl in real time reaches `0x420178` and `0x48A470` to swap whole character records. Zoom doubles or halves at `0x42F39C/0x42F457` within 512–2048 outdoors and 256–4096 indoors.
