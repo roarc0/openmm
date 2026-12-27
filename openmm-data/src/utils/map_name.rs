@@ -33,10 +33,10 @@ impl fmt::Display for MapName {
     }
 }
 
-impl TryFrom<&str> for MapName {
-    type Error = String;
+impl std::str::FromStr for MapName {
+    type Err = String;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let lower = value.to_lowercase();
         // Strip known extensions (case-insensitive)
         let name = lower
@@ -46,10 +46,18 @@ impl TryFrom<&str> for MapName {
 
         // If starts with "out" and length is 5 (e.g. "oute3"), parse as outdoor
         if name.len() == 5 && name.starts_with("out") {
-            let odm = OdmName::try_from(name)?;
+            let odm = name.parse()?;
             Ok(MapName::Outdoor(odm))
         } else {
             Ok(MapName::Indoor(name.to_string()))
         }
+    }
+}
+
+impl TryFrom<&str> for MapName {
+    type Error = String;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        value.parse()
     }
 }

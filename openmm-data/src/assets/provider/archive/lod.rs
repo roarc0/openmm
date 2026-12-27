@@ -33,16 +33,24 @@ impl Version {
     }
 }
 
-impl TryFrom<&str> for Version {
-    type Error = &'static str;
+impl std::str::FromStr for Version {
+    type Err = &'static str;
 
-    fn try_from(data: &str) -> Result<Self, Self::Error> {
+    fn from_str(data: &str) -> Result<Self, Self::Err> {
         match data {
             "GameMMVI" | "MMVI" => Ok(Version::MM6),
             "GameMMVII" | "MMVII" => Ok(Version::MM7),
             "GameMMVIII" | "MMVIII" => Ok(Version::MM8),
             _ => Err("Invalid game version"),
         }
+    }
+}
+
+impl TryFrom<&str> for Version {
+    type Error = &'static str;
+
+    fn try_from(data: &str) -> Result<Self, Self::Error> {
+        data.parse()
     }
 }
 

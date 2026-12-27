@@ -46,7 +46,8 @@ pub enum Sound {
     #[default]
     None,
     Id(String),
-    Sound {
+    #[serde(rename = "Sound")]
+    Playback {
         id: String,
         start_sec: f32,
         looping: bool,
@@ -62,7 +63,7 @@ impl Sound {
         match self {
             Self::None => "",
             Self::Id(id) => id,
-            Self::Sound { id, .. } => id,
+            Self::Playback { id, .. } => id,
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -70,13 +71,13 @@ impl Sound {
     }
     pub fn start_sec(&self) -> f32 {
         match self {
-            Self::Sound { start_sec, .. } => *start_sec,
+            Self::Playback { start_sec, .. } => *start_sec,
             _ => 0.0,
         }
     }
     pub fn looping(&self) -> bool {
         match self {
-            Self::Sound { looping, .. } => *looping,
+            Self::Playback { looping, .. } => *looping,
             _ => true,
         }
     }
@@ -143,7 +144,7 @@ impl<'de> serde::Deserialize<'de> for Sound {
                 let (variant, access): (String, _) = data.variant()?;
                 if variant == "Sound" {
                     let fields = access.struct_variant(&["id", "start_sec", "looping"], SoundFieldsVisitor)?;
-                    Ok(Sound::Sound {
+                    Ok(Sound::Playback {
                         id: fields.id,
                         start_sec: fields.start_sec,
                         looping: fields.looping,
@@ -158,7 +159,7 @@ impl<'de> serde::Deserialize<'de> for Sound {
                 M: serde::de::MapAccess<'de>,
             {
                 let fields = SoundFields::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
-                Ok(Sound::Sound {
+                Ok(Sound::Playback {
                     id: fields.id,
                     start_sec: fields.start_sec,
                     looping: fields.looping,
@@ -170,7 +171,7 @@ impl<'de> serde::Deserialize<'de> for Sound {
                 S: serde::de::SeqAccess<'de>,
             {
                 let fields = SoundFields::deserialize(serde::de::value::SeqAccessDeserializer::new(seq))?;
-                Ok(Sound::Sound {
+                Ok(Sound::Playback {
                     id: fields.id,
                     start_sec: fields.start_sec,
                     looping: fields.looping,
@@ -715,6 +716,17 @@ impl ImageElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_preserves_sound_tag_and_playback_settings() {
+        let sound: Sound = ron::from_str(r#"Sound(id: "13", start_sec: 16.0, looping: false)"#).unwrap();
+        assert_eq!(sound.id(), "13");
+        assert_eq!(sound.start_sec(), 16.0);
+        assert!(!sound.looping());
+        let serialized = ron::to_string(&sound).unwrap();
+        assert!(serialized.starts_with("Sound("));
+        assert_eq!(ron::from_str::<Sound>(&serialized).unwrap(), sound);
+    }
 
     #[test]
     fn round_trip_image_element() {

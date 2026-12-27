@@ -145,7 +145,8 @@ impl LodSerialise for NpcBtbTable {
         }
         out.push_str("\r\n");
         // Flag rows
-        let flag_rows: [(&str, fn(&NpcBtbType) -> bool); 3] = [
+        type NpcFlag = fn(&NpcBtbType) -> bool;
+        let flag_rows: [(&str, NpcFlag); 3] = [
             ("Beg", |t| t.can_beg),
             ("Bribe", |t| t.can_bribe),
             ("Threat", |t| t.can_threat),
