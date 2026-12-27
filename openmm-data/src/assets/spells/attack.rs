@@ -107,7 +107,7 @@ impl Attack {
             _ => true,
         }
     }
-    pub fn moon_healing(self, mut roll: impl FnMut() -> u64) -> Option<i16> {
+    pub fn moon_ray_amount(self, mut roll: impl FnMut() -> u64) -> Option<i16> {
         (self.id == 96).then(|| self.roll(0, &mut roll))
     }
     pub(super) fn roll(self, hp: i16, random: &mut impl FnMut() -> u64) -> i16 {

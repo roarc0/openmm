@@ -134,6 +134,9 @@ impl Impact<'_, '_> {
         let Victims { mut actors, mut walls } = self.targets.p1();
         let mut report = spell.name.clone();
         let radius = attack.radius().map(f32::from).unwrap_or_default();
+        // MM6 0x42988f rolls once. 0x429938 subtracts the same amount
+        // directly from each victim and 0x4299a8 passes it to party healing.
+        let moon_ray = attack.moon_ray_amount(|| rng.next_u64());
         for (entity, mut actor, tf, enemy) in &mut actors {
             if actor.hp <= 0 {
                 continue;
@@ -159,14 +162,16 @@ impl Impact<'_, '_> {
             } else if Some(entity) != target {
                 continue;
             }
-            let damage = attack.damage(
-                spell,
-                enemy.map_or_else(default, |e| e.0),
-                actor.hp,
-                bonus,
-                conditions,
-                || rng.next_u64(),
-            );
+            let damage = moon_ray.unwrap_or_else(|| {
+                attack.damage(
+                    spell,
+                    enemy.map_or_else(default, |e| e.0),
+                    actor.hp,
+                    bonus,
+                    conditions,
+                    || rng.next_u64(),
+                )
+            });
             let reacted = actor.take_party_hit(entity, damage, enemy, &mut self.commands);
             if actor.hp == 0 {
                 self.kills.write(KillActorEvent(entity));
@@ -187,6 +192,11 @@ impl Impact<'_, '_> {
                     .replacen("%s", &spell.name, 1)
                     .replacen("%s", &actor.name, 1)
                     .replacen("%lu", &damage.to_string(), 1);
+            }
+        }
+        if let Some(amount) = moon_ray {
+            for (m, c) in party.members.iter_mut().zip(&mut save.party.characters) {
+                heal(m, c, amount);
             }
         }
         if !attack.centered_on_party() && projectile::blast_reaches_party(origin, center, radius, walls.as_deref_mut())
