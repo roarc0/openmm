@@ -282,13 +282,15 @@ impl Chest {
             }
         }
         for (dst, item) in row[4..GRID]
-            .chunks_exact_mut(ITEM_SIZE)
+            .as_chunks_mut::<ITEM_SIZE>()
+            .0
+            .iter_mut()
             .zip(self.entries.iter().map(|e| &e.record).chain(&self.pending))
         {
-            dst.copy_from_slice(item);
+            *dst = *item;
         }
-        for (dst, link) in row[GRID..].chunks_exact_mut(2).zip(grid) {
-            dst.copy_from_slice(&link.to_le_bytes());
+        for (dst, link) in row[GRID..].as_chunks_mut::<2>().0.iter_mut().zip(grid) {
+            *dst = link.to_le_bytes();
         }
         data[span].copy_from_slice(&row);
         Some(())
