@@ -325,6 +325,12 @@ MM6.exe 0x45CAA6–0x45CB67 replaces object 3090 with seven copies of 3092 at sp
 
 The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale by the active shrink power. Run `shrinking_keeps_feet_and_pick_bounds_aligned_then_restores_the_quad` to check vertex positions and mouse bounds at all three powers and expiry. Physical collision stays unchanged.
 
+## Spell power and timing
+
+- MM6 0x4227E1–0x422B4E and 0x47D5A0 apply one intact school enchantment, then one school-family artifact. Each adds half of current power rounded down. Morgan covers elemental spells, Igraine self magic and Guinevere Light and Dark. Apprentice, Mystic and Spell Master add 2, 3 and 4 once per profession at 0x422B54. Run `school_items_stack_in_order_once_and_ignore_broken_links` and `casting_bonuses_and_free_minutes_keep_mastery_and_base_costs`.
+- At 0x422BFE Light magic is free throughout 12:00 and Dark magic throughout 00:00. The quick key prechecks the base price at 0x42B1D1. Cast Create Food directly from the book with zero mana at 11:59 and 12:00. Only the latter should consume recovery. Run `noon_waiver_precedes_the_mana_check_and_keeps_recovery`.
+- 0x426903–0x42693B rolls Healing Touch with two three-sided dice. Healing Touch, Create Food and Dispel Magic subtract effective power from recovery (0x426943, 0x428641, 0x428801). Divine Intervention subtracts five times power (0x4290CC). 0x425CF3 floors recovery at zero. Run `healing_touch_rolls_two_dice_and_power_reduces_recovery`. Live timing comparisons remain open.
+
 ## Area spell targets
 
 0x430CD3 calls 0x409170 to exclude removed, dying, dead, petrified and paralyzed actors. 0x430D23 adds the actor radius, 0x430D53 rejects the exact boundary and 0x430DC2 checks sight from 50 units above the feet. Run `ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis` for player spells. NPCs behind a wall, outside the radius or paralyzed keep their health and disposition. Test terrain occlusion and other spell delivery paths separately.

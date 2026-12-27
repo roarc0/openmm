@@ -1,6 +1,6 @@
 //! Native MM6 SpellInfo and SpellSounds tables, indexed by one-based spell ID.
-use crate::save::buffs::PartyBuff;
 use crate::save::character::{PER_SCHOOL, SCHOOLS, SaveCharacter};
+use crate::save::{buffs::PartyBuff, npc::SavedNpc, party::SaveParty};
 
 #[test]
 #[ignore = "requires installed MM6"]
@@ -211,20 +211,50 @@ impl CastingTable {
         let row = self.0.get(id)?;
         Some(Cast {
             cost: 0,
-            recovery: row.recovery[2],
+            recovery: recovery(id, row.recovery[2], 5),
             sound: row.sound,
             effect: effect(id, 5, 2),
         })
     }
     pub fn prepare(&self, caster: &SaveCharacter, id: usize) -> Option<Cast> {
+        self.prepare_learned(caster, id, 0)
+    }
+
+    /// The spellbook and quick-key precheck read the table price (0x42b1d1).
+    /// Only actual casts waive Light at noon and Dark at midnight (0x422bfe).
+    pub fn prepare_party(
+        &self,
+        party: &SaveParty,
+        npcs: &[SavedNpc],
+        caster: usize,
+        id: usize,
+        now: u64,
+    ) -> Option<Cast> {
+        // 0x422b54 adds each profession once, after equipment, without granting mastery.
+        let bonus = [(17, 2), (18, 3), (19, 4)]
+            .into_iter()
+            .filter_map(|(job, points)| party.has_profession(npcs, job).then_some(points))
+            .sum();
+        let mut cast = self.prepare_learned(party.characters.get(caster)?, id, bonus)?;
+        if matches!(
+            ((id - 1) / PER_SCHOOL, now % crate::utils::time::MINS_PER_DAY),
+            (7, 720) | (8, 0)
+        ) {
+            cast.cost = 0;
+        }
+        Some(cast)
+    }
+
+    fn prepare_learned(&self, caster: &SaveCharacter, id: usize, bonus: i16) -> Option<Cast> {
         if !caster.knows_spell(id) {
             return None;
         }
         let skill = caster.school_skill((id - 1) / PER_SCHOOL);
-        let level = i16::from(skill & 63);
+        let level = caster.school_power((id - 1) / PER_SCHOOL);
         if level == 0 {
             return None;
         }
+        let level = level + bonus;
         let mastery = if skill & 128 != 0 {
             2
         } else if skill & 64 != 0 {
@@ -234,17 +264,93 @@ impl CastingTable {
         };
         let row = self.0.get(id)?;
         let cost = row.cost[mastery];
-        let recovery = row.recovery[mastery];
-        if cost < 0 || recovery <= 0 {
+        let base = row.recovery[mastery];
+        if cost < 0 || base <= 0 {
             return None;
         }
         Some(Cast {
             cost,
-            recovery,
+            recovery: recovery(id, base, level),
             sound: row.sound,
             effect: effect(id, level, mastery),
         })
     }
+}
+
+// Healing Touch (0x426943), Create Food (0x428641), Dispel Magic (0x428801)
+// and Divine Intervention (0x4290cc) reduce recovery before 0x425cf3 clamps it.
+fn recovery(id: usize, base: i16, power: i16) -> i16 {
+    let reduction = match id {
+        47 | 78 | 80 => power,
+        88 => 5 * power,
+        _ => 0,
+    };
+    (base - reduction).max(0)
+}
+
+/// 0x426903–0x42693b calls the two-die roller at 0x4454b0.
+/// The minimum already includes the two guaranteed points.
+pub fn healing_touch(minimum: i16, mut next: impl FnMut() -> u64) -> i16 {
+    minimum + (next() % 3) as i16 + (next() % 3) as i16
+}
+
+#[test]
+fn healing_touch_rolls_two_dice_and_power_reduces_recovery() {
+    let mut frequency = [0; 5];
+    for a in 0..3 {
+        for b in 0..3 {
+            let mut dice = [a, b].into_iter();
+            let hp = healing_touch(3, || dice.next().unwrap());
+            frequency[(hp - 3) as usize] += 1;
+        }
+    }
+    assert_eq!(frequency, [1, 2, 3, 2, 1]);
+    for id in [47, 78, 80] {
+        assert_eq!(recovery(id, 100, 12), 88);
+    }
+    assert_eq!(recovery(88, 300, 12), 240);
+    assert_eq!(recovery(88, 300, 63), 0);
+    assert_eq!(recovery(87, 150, 12), 150);
+}
+
+#[test]
+#[ignore = "uses the installed spell tables"]
+fn casting_bonuses_and_free_minutes_keep_mastery_and_base_costs() {
+    let assets = crate::assets::test_lod().unwrap();
+    let table = &assets.data().casting;
+    let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+    let c = &mut party.characters[0];
+    c.skills[12] = 3;
+    c.skills[19] = 3;
+    c.skills[20] = 3;
+    c.initialize_spells();
+    let mut npcs = crate::save::SaveFile::open("../data/mm6/data/new.lod")
+        .unwrap()
+        .npcs()
+        .unwrap();
+    for (npc, job) in npcs.iter_mut().zip([17, 18, 19, 17]) {
+        npc.profession = job;
+        npc.hired = true;
+    }
+    let cast = |id, now| table.prepare_party(&party, &npcs, 0, id, now).unwrap();
+    assert_eq!(
+        cast(1, 720).effect,
+        Some(Effect::Buff {
+            kind: PartyBuff::Torch,
+            minutes: 720,
+            mastery: 1
+        })
+    );
+    assert_eq!(cast(78, 720).cost, 0);
+    assert_eq!(cast(78, 720).recovery, 88);
+    assert_eq!(cast(78, 721).cost, 20);
+    assert_eq!(cast(78, 0).cost, 20);
+    assert_eq!(cast(89, 1440).cost, 0);
+    assert!(cast(89, 1441).cost > 0);
+    assert!(cast(89, 720).cost > 0);
+    assert_eq!(table.prepare_scroll(78).unwrap().recovery, 95);
+    assert_eq!(table.prepare(&party.characters[0], 78).unwrap().cost, 20);
+    assert!(table.prepare_party(&party, &npcs, 0, 12, 720).is_none());
 }
 
 // Spells.txt mastery descriptions. Unknown effects remain inspectable and cost nothing to attempt.
