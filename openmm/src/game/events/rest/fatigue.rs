@@ -51,8 +51,8 @@ pub(crate) fn update(
     }
 }
 
-/// A shortage imposes weakness even on the first missed rest. Subsequent
-/// shortages and ordinary dawns share the same exhaustion counter.
+/// Travel has already restored the party. A shortage imposes weakness
+/// immediately and counts once toward the next ordinary dawn.
 pub(crate) fn travel_shortage(
     party: &mut Party,
     save: &mut ActiveSave,
