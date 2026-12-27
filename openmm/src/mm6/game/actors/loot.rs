@@ -72,7 +72,7 @@ impl Corpses<'_, '_> {
         let mut remove = true;
         if let Some((id, remains)) = actor.pending_loot {
             let count = save.party.characters.len();
-            if (0..count).any(|i| save.party.characters[(party.active + i) % count].receive_item(assets.assets(), id)) {
+            if (0..count).any(|i| save.party.characters[(party.active + i) % count].receive_loot(assets.assets(), id)) {
                 world.game_vars.give_item(id.into(), 1);
                 world.game_vars.mark_quest_pickup(id);
                 actor.pending_loot = None;
@@ -81,7 +81,7 @@ impl Corpses<'_, '_> {
                     .items_table
                     .as_ref()
                     .and_then(|db| db.get(id))
-                    .map_or("", |i| i.name.as_str());
+                    .map_or("", |i| i.display_name(i.id_rep_st == 0));
                 lines.push(text(Label::FoundItem).replacen("%s", name, 1));
                 self.sounds.play(FeedbackSound::ItemPickedUp);
             } else {

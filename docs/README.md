@@ -121,7 +121,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 - [Quest state, campaign and endings](mm6/campaign.md)
 - [Combat, monster AI and spellcasting](mm6/combat.md)
-- [Items, containers, towns and NPCs](mm6/economy.md)
+- [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair)
 - [Event execution and compatibility defects](mm6/events.md)
 - [Party, character development and training](mm6/party.md)
 - [LODs, new game and save compatibility](mm6/persistence.md)

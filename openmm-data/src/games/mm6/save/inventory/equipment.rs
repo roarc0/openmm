@@ -202,6 +202,14 @@ impl InspectedItem {
 }
 
 impl ItemInfo {
+    pub fn display_name(&self, identified: bool) -> &str {
+        if identified || self.not_identified_name.is_empty() {
+            &self.name
+        } else {
+            &self.not_identified_name
+        }
+    }
+
     fn gear_skill(&self) -> Option<usize> {
         const SKILLS: [&str; 12] = [
             "Staff", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Blaster", "Shield", "Leather", "Chain", "Plate",

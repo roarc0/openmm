@@ -930,3 +930,56 @@ fn oracle_exit_requires_the_live_cube_quest_and_uses_the_control_center_spawn() 
         map_name, x: -9280, y: 4160, z: 196, direction: 0, house_id: 0, icon: 0, ..
     } if map_name == "sci-fi.blv"));
 }
+
+#[test]
+#[ignore = "installed MM6 weapon shop and item tables"]
+fn shop_repairs_then_identifies_loot_once_per_quote() {
+    use crate::mm6::game::ui::house::Quote;
+    use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
+    let mut app = service_app();
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    let assets = app.world().resource::<GameAssets>().assets();
+    assert!(c.receive_loot(assets, 2));
+    let item = c.pack_item(0).unwrap();
+    assert!(!item.identified());
+    // Use a covered cell below the anchor for both quotes and purchases.
+    let cell = SaveCharacter::COLUMNS;
+    assert_eq!(c.pack_item_at(cell), Some(item));
+    // A failed spell damages the actual loot record.
+    assert_eq!(c.cast_on_item(item, 79, 1, 1, assets, |_| 99), Some(0));
+    assert!(c.pack_item(0).unwrap().broken());
+    app.world_mut().resource_mut::<ActiveSave>().party.characters[0] = c;
+    let mut gold = 10000;
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = gold;
+    for row in [4, 3] {
+        enter(&mut app, 1, "weapon_shop");
+        click(&mut app, row);
+        let Page::Pack { items, .. } = &app.world().resource::<HouseProfile>().page else {
+            panic!()
+        };
+        let Quote::Price(price) = items[0].as_ref().unwrap().quote else {
+            panic!()
+        };
+        assert!(price > 0);
+        app.world_mut().write_message(HouseAction::InspectItem(cell));
+        app.update();
+        assert_eq!(app.world().resource::<WorldState>().game_vars.gold, gold);
+        gold -= price;
+        for _ in 0..2 {
+            app.world_mut().write_message(HouseAction::ServiceItem(cell));
+            app.update();
+            let saved = &app.world().resource::<ActiveSave>().party;
+            assert_eq!(saved.gold, gold);
+            let current = saved.characters[0].pack_item(0).unwrap();
+            assert_eq!(current.id, item.id);
+            assert!(!current.broken());
+            assert_eq!(current.identified(), row == 3);
+            let Page::Pack { items, .. } = &app.world().resource::<HouseProfile>().page else {
+                panic!()
+            };
+            let offer = items[0].as_ref().unwrap();
+            assert_eq!(offer.item, current);
+            assert_eq!(offer.quote, Quote::NoServiceNeeded);
+        }
+    }
+}

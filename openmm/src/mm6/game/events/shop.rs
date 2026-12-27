@@ -54,11 +54,7 @@ pub(super) fn pack_page(
             let info = assets.data().items_table.as_ref()?.get(item.id)?;
             let mut icon = crate::mm6::assets::dynamic_to_bevy_image(assets.lod().item_icon(&info.pic_file)?);
             icon.sampler = bevy::image::ImageSampler::nearest();
-            let name = if item.identified() || info.not_identified_name.is_empty() {
-                info.name.clone()
-            } else {
-                info.not_identified_name.clone()
-            };
+            let name = info.display_name(item.identified()).to_owned();
             // MM6 checks identified/broken flags before shop type (0x4a55bf, 0x4a576f).
             let quote = if !item.accepts(service) {
                 Quote::NoServiceNeeded
@@ -113,15 +109,17 @@ pub(super) fn transact(
     else {
         return None;
     };
-    let (index, commit) = match action {
+    let (cell, commit) = match action {
         HouseAction::ServiceItem(i) => (i, true),
         HouseAction::InspectItem(i) => (i, false),
         _ => return None,
     };
+    let current = save.party.characters.get(*recipient)?.pack_item_at(cell)?;
+    let index = current.cell;
     let slot = items.get_mut(index)?;
     let offer = slot.as_ref()?;
     let item = offer.item;
-    if save.party.characters.get(*recipient)?.pack_item(index) != Some(item) {
+    if current != item {
         return None;
     }
     let price = match offer.quote {

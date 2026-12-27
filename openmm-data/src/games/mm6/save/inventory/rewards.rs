@@ -25,6 +25,15 @@ fn reward_roundtrip_and_random_category() {
 }
 impl SaveCharacter {
     pub fn receive_item(&mut self, a: &Assets, id: u16) -> bool {
+        self.receive(a, id, true)
+    }
+
+    /// Random monster drops need appraisal unless their difficulty is zero.
+    pub fn receive_loot(&mut self, a: &Assets, id: u16) -> bool {
+        self.receive(a, id, false)
+    }
+
+    fn receive(&mut self, a: &Assets, id: u16, known: bool) -> bool {
         if id == 0 {
             return false;
         }
@@ -36,7 +45,7 @@ impl SaveCharacter {
         };
         let mut record = [0; ITEM_SIZE];
         record[..2].copy_from_slice(&id.to_le_bytes());
-        record[FLAGS] = 1;
+        record[FLAGS] = u8::from(known || info.id_rep_st == 0);
         self.insert_item(&record, Stock::footprint(icon.width(), icon.height()))
             .is_some()
     }

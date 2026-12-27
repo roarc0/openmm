@@ -14,6 +14,7 @@ mod indoor_map;
 pub(crate) mod inspection;
 mod interaction;
 mod inventory;
+mod item_tint;
 mod loader;
 pub(crate) mod map_book;
 pub(crate) mod modern_hud;
