@@ -7,7 +7,7 @@ use super::{
 use std::{collections::BTreeMap, fs, path::Path};
 
 fn screens() -> BTreeMap<String, Screen> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
     let mut screens = BTreeMap::new();
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();

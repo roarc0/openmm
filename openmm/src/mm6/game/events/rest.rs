@@ -35,7 +35,7 @@ fn rest_app() -> App {
     party.members[1].hp = 1;
     let mut app = App::new();
     let mut layers = ScreenLayers::default();
-    let screen = ron::from_str(include_str!("../../../../assets/screens/ingame_menu_rest.ron")).unwrap();
+    let screen = ron::from_str(include_str!("../../../../assets/mm6/screens/ingame_menu_rest.ron")).unwrap();
     layers.order.push(PANEL.into());
     layers.screens.insert(PANEL.into(), screen);
     app.insert_resource(layers)

@@ -203,7 +203,7 @@ fn modal_keyboard_resumes_exactly_once_and_cancellation_drops_the_script() {
     let mut app = App::new();
     let mut layers = ScreenLayers::default();
     let panel: crate::mm6::screens::Screen =
-        ron::from_str(include_str!("../../../../../assets/screens/event_prompt.ron")).unwrap();
+        ron::from_str(include_str!("../../../../../assets/mm6/screens/event_prompt.ron")).unwrap();
     layers.order.push(panel.id.clone());
     layers.screens.insert(panel.id.clone(), panel);
     app.insert_resource(layers)

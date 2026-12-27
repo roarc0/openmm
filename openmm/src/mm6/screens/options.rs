@@ -14,7 +14,7 @@ const PANEL: &str = "ingame_controls_menu";
 
 #[test]
 fn native_controls_have_ten_steps_per_channel_and_repeatable_toggles() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
     let screen = super::loader::load_screen_in(&dir, PANEL).unwrap();
     let mut cfg = GameConfig::default();
     let mut settings = ControlSettings::default();

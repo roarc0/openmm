@@ -56,6 +56,21 @@ impl TryFrom<&Assets> for Palettes {
 }
 
 impl Palettes {
+    /// Read numbered palettes without initializing a VI gameplay provider.
+    pub fn from_archive(archive: &crate::LodArchive) -> Self {
+        let palettes = archive
+            .members()
+            .filter_map(|(entry, bytes)| {
+                let name = entry.name.to_ascii_lowercase();
+                if name.len() != 6 || !name.starts_with("pal") {
+                    return None;
+                }
+                Some((name[3..].parse().ok()?, Palette::try_from(bytes).ok()?))
+            })
+            .collect();
+        Self { palettes }
+    }
+
     pub fn get(&self, id: u16) -> Option<&Palette> {
         self.palettes.get(&id)
     }

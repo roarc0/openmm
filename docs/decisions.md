@@ -58,6 +58,14 @@ Keep Bevy setup, texture filtering, sky geometry and preview controls in `shared
 
 `openmm/src/shared/world.rs` builds meshes and collects bitmap dimensions from decoded images. VI keeps its atlas, height-based diagonal choice, animated doors and per-face interaction IDs. VII and VIII use fixed diagonals and batch by texture for their previews. The shared renderer owns texture filtering and water mask preparation. Each game chooses its materials and supplies gameplay systems.
 
+## D11 · Keep screen assets with their game
+
+**Adopted.** Each edition has its own `openmm/assets/<game>/screens/menu.ron`.
+VI retains its full screen schema and shaders. VII and VIII share a smaller
+title layout reader and load their own button art from the selected installation.
+This keeps the preview independent of VI gameplay and the editor. Revisit
+the schema when more screens need shared controls. See the [menu checks](mm6/checks.md#openmm-outdoor-previews).
+
 ## New decision template
 
 Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

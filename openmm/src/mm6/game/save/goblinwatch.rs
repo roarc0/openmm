@@ -457,7 +457,7 @@ pub(super) fn take_from_chest(w: &mut World, event: u16, chest_id: u8, expected:
     let mut layers = w.resource_mut::<ScreenLayers>();
     layers.screens.insert(
         "chest".into(),
-        ron::from_str(include_str!("../../../../assets/screens/chest.ron")).unwrap(),
+        ron::from_str(include_str!("../../../../assets/mm6/screens/chest.ron")).unwrap(),
     );
     layers.order.retain(|name| name != "chest");
     layers.order.push("chest".into());

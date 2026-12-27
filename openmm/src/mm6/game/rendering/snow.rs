@@ -45,10 +45,10 @@ struct Flakes {
 }
 impl Material for Flakes {
     fn vertex_shader() -> ShaderRef {
-        "shaders/snow.wesl".into()
+        "mm6/shaders/snow.wesl".into()
     }
     fn fragment_shader() -> ShaderRef {
-        "shaders/snow.wesl".into()
+        "mm6/shaders/snow.wesl".into()
     }
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Blend

@@ -51,7 +51,7 @@ fn apply_startup_history(screen: &mut Screen, marker: &std::path::Path) {
 
 #[test]
 fn only_reaching_menu_unlocks_startup_skips() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
     let load = |id| super::loader::load_screen_in(&dir, id).unwrap();
     let path = std::env::temp_dir().join(format!(
         "openmm-{}-{}.ran-once",

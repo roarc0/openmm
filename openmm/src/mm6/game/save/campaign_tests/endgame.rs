@@ -405,7 +405,7 @@ pub(super) fn invest(app: &mut App) {
     layers.order.push(id.into());
     layers.screens.insert(
         id.into(),
-        ron::from_str(include_str!("../../../../../assets/screens/chdetails_skills.ron")).unwrap(),
+        ron::from_str(include_str!("../../../../../assets/mm6/screens/chdetails_skills.ron")).unwrap(),
     );
     app.add_message::<skills::Command>();
     let w = app.world_mut();

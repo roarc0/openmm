@@ -6,7 +6,7 @@
 // pbr_input_from_standard_material so the rest of the PBR pipeline (fog,
 // lighting, tonemapping) behaves exactly the same as every other BSP face.
 //
-// The scroll/wave constants match assets/shaders/water.wesl (terrain water)
+// The scroll/wave constants match assets/mm6/shaders/water.wesl (terrain water)
 // so fountains and the surrounding lakes ripple at the same tempo.
 
 import bevy_pbr::render::{

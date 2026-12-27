@@ -817,6 +817,14 @@ and all five VII archives use classic container layouts.
 
 ## OpenMM outdoor previews
 
+`menus_cover_all_actions_and_match_installed_art` checks each preview menu
+against the installed title artwork. `installed_title_and_decoration_frames`
+resolves outdoor decoration frames from the English GOG installations.
+It counts 4,586 placements in VII (141 on Emerald Island) and 7,160 in VIII
+(731 on Dagger Wound Island). These are scenery counts, excluding actors.
+Each installation is optional. For a visual check, open Load and Credits,
+return with Esc, choose New, press T for night and Esc to revisit the title.
+
 The VII and VIII map readers locate Party Start in the names following the
 32-byte decoration records. The installed map test checks Emerald Island
 at (12552, 800, 193) facing 512 and Dagger Wound Island at (3560, 7696, 544)

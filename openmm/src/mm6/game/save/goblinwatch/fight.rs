@@ -57,7 +57,7 @@ fn recovery(w: &World) -> [i16; 4] {
 fn combat_controls(w: &mut World) -> turns::Command {
     let hud: Screen = ron::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/assets/screens/playing.ron"
+        "/assets/mm6/screens/playing.ron"
     )))
     .unwrap();
     let Action::Party(attack @ turns::Command::Attack(None)) = parse_action(&hud.keys["A"][0]) else {

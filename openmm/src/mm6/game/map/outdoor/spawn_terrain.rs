@@ -32,7 +32,7 @@ pub struct WaterExtension {
 
 impl MaterialExtension for WaterExtension {
     fn fragment_shader() -> ShaderRef {
-        "shaders/water.wesl".into()
+        "mm6/shaders/water.wesl".into()
     }
 }
 

@@ -113,7 +113,7 @@ A screen may also use `Compose(base: "building", parts: ["shop_services", "armor
 
 Use `feedback_sounds: { GoldChanged: "gold01" }` to bind a gameplay outcome to a DSounds name. The HUD supplies defaults for `GoldChanged`, `ItemPickedUp`, `HouseEntered`, `HouseExited` and `TempleHealed`. Later parts override earlier bindings. At runtime the topmost mounted screen defining the cue wins. An empty name mutes it. Keep purchase feedback off the click handler so mouse and controller actions both wait for a successful trade.
 
-Scripted passages use [transition.ron](../openmm/assets/screens/transition.ron).
+Scripted passages use [transition.ron](../openmm/assets/mm6/screens/transition.ron).
 The modal shares house movie playback, panel art and wrapped notice text.
 It has no shop services or residents. `ConfirmTransition()` releases one
 pending destination to EVT dispatch. `CloseWindow()` discards it and restores
@@ -265,7 +265,7 @@ faces have no terrain bed or shoreline mask.
 
 Set `OPENMM_SCREEN_DIR` to a complete directory of screen RON files to use it
 for runtime loading, template lookup and editor reads, saves and deletes.
-An empty or unset variable uses `openmm/assets/screens`. There is no per-file fallback.
+An empty or unset variable uses `openmm/assets/mm6/screens`. There is no per-file fallback.
 
 Use `default`, `hover` and `clicked` for image states. The reader accepts
 `hover_texture` and `pressed` as aliases. Canonical entries win on conflict.

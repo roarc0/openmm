@@ -1,7 +1,12 @@
 //! Read-only outdoor inspection. No MM6 save, simulation, or screen systems run here.
+mod light;
+mod menu;
+mod scenery;
+use super::engine;
 use super::{engine::EngineConfigPlugin, textures::*, walking::Ground, world};
 use crate::system::config::GameConfig;
 use bevy::{input::mouse::AccumulatedMouseMotion, prelude::*};
+use openmm_data::games::presentation::Scenery;
 use openmm_data::{
     games::{Installation, outdoor::Outdoor},
     odm::ODM_SIZE,
@@ -13,23 +18,42 @@ use std::{
     path::PathBuf,
 };
 
+#[derive(States, Clone, Copy, Debug, Hash, Eq, PartialEq)]
+enum Page {
+    Title,
+    Outdoor,
+}
 #[derive(Resource)]
-struct PreviewRoot(PathBuf);
+struct PreviewRoot(PathBuf, bool);
 
 pub(crate) fn install(app: &mut App, cfg: GameConfig, path: String) {
     let root = std::env::var_os(cfg.game.env_var())
         .map(PathBuf::from)
         .unwrap_or_else(|| path.into());
+    let direct = cfg.map.is_some() || cfg.editor || cfg.save.is_some();
     app.insert_resource(cfg)
-        .insert_resource(PreviewRoot(root))
+        .insert_resource(PreviewRoot(root, direct))
         .add_plugins(EngineConfigPlugin)
-        .insert_resource(ClearColor(Color::srgb(0.58, 0.77, 0.94)))
-        .add_systems(Startup, setup)
-        .add_systems(Update, (navigate, follow_sky).chain());
+        .insert_state(if direct { Page::Outdoor } else { Page::Title })
+        .add_systems(OnEnter(Page::Outdoor), setup)
+        .add_systems(OnExit(Page::Outdoor), |mut commands: Commands| {
+            commands.remove_resource::<Ground>();
+            commands.remove_resource::<light::Clock>();
+        })
+        .add_systems(
+            Update,
+            (navigate, follow_sky, scenery::update, light::update)
+                .chain()
+                .run_if(in_state(Page::Outdoor)),
+        );
+    if !direct {
+        menu::register(app);
+    }
 }
 
 struct Scene {
     map: Outdoor,
+    scenery: Scenery,
     textures: HashMap<String, Image>,
 }
 impl Scene {
@@ -65,8 +89,13 @@ impl Scene {
                     openmm_data::games::outdoor::fill_water(&mut pixels, water);
                 }
                 let mut image = rgba8_to_bevy_image(pixels);
-                image.sampler = repeat_linear_sampler();
-                textures.insert(name.to_string(), filtered_image(image));
+                if cfg.lighting == "enhanced" {
+                    image.sampler = repeat_linear_sampler();
+                    image = filtered_image(image);
+                } else {
+                    image.sampler = repeat_nearest_sampler();
+                }
+                textures.insert(name.to_string(), image);
             } else {
                 missing.push(name);
             }
@@ -81,7 +110,8 @@ impl Scene {
         if !missing.is_empty() {
             warn!("Unavailable bitmaps: {missing:?}");
         }
-        Ok(Self { map, textures })
+        let scenery = source.scenery(&map.decorations, &bitmaps)?;
+        Ok(Self { map, textures, scenery })
     }
 }
 
@@ -122,7 +152,7 @@ struct Viewer {
 
 #[derive(Component)]
 struct Controls;
-const WALK: &str = "Walk   WASD move | Shift run | F fly | Home reset | Esc exit";
+const WALK: &str = "Walk   WASD move | Shift run | F fly | Home reset | Esc";
 const FLY: &str = "Fly   WASD move | Q/E height | Shift fast | F land | Home | Esc";
 const BLOCKED: &str = "Cannot land here. Fly over solid ground and press F.";
 
@@ -136,7 +166,11 @@ fn setup(
     mut windows: Query<&mut Window>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    let Scene { map, mut textures } = match Scene::load(&cfg, &root.0) {
+    let Scene {
+        map,
+        mut textures,
+        scenery,
+    } = match Scene::load(&cfg, &root.0) {
         Ok(scene) => scene,
         Err(e) => {
             error!("Cannot open {}: {e}", cfg.game.edition().title);
@@ -144,10 +178,21 @@ fn setup(
             return;
         }
     };
+    commands.insert_resource(ClearColor(Color::srgb(0.58, 0.77, 0.94)));
     let title = format!("{} / {}", cfg.game.edition().title, map.name);
     for mut window in &mut windows {
         window.title = format!("OpenMM • {title}");
     }
+    let mut clock = light::Clock::new(&cfg, &mut commands);
+    scenery::spawn(
+        &map.decorations,
+        scenery,
+        &mut commands,
+        &mut clock,
+        &mut meshes,
+        &mut images,
+        &mut materials,
+    );
     let sizes = world::texture_sizes(&textures);
     let mut batches = HashMap::<String, Batch>::new();
     terrain(&map, &mut batches);
@@ -164,26 +209,41 @@ fn setup(
         if batch.positions.is_empty() {
             continue;
         }
-        let colors = batch
-            .normals
-            .iter()
-            .map(|n| {
-                let i = 0.48 + 0.58 * Vec3::from_array(*n).dot(sun).max(0.);
-                [i, i, i, 1.0]
-            })
-            .collect::<Vec<_>>();
-        let mesh = world::build_textured_mesh(batch.positions, batch.normals, batch.uvs)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+        let mut mesh = world::build_textured_mesh(batch.positions, batch.normals, batch.uvs);
+        if !clock.enhanced {
+            let colors = mesh
+                .attribute(Mesh::ATTRIBUTE_NORMAL)
+                .unwrap()
+                .as_float3()
+                .unwrap()
+                .iter()
+                .map(|n| {
+                    let i = 0.48 + 0.58 * Vec3::from_array(*n).dot(sun).max(0.);
+                    [i, i, i, 1.]
+                })
+                .collect::<Vec<_>>();
+            mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+        }
         let Some(image) = textures.remove(&name) else {
             continue;
         };
         let material = StandardMaterial {
             base_color_texture: Some(images.add(image)),
-            unlit: true,
+            unlit: !clock.enhanced,
+            perceptual_roughness: 0.95,
+            reflectance: 0.1,
             cull_mode: None,
             ..default()
         };
-        commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(materials.add(material))));
+        let material = materials.add(material);
+        if !clock.enhanced {
+            clock.tint.push(material.clone());
+        }
+        commands.spawn((
+            DespawnOnExit(Page::Outdoor),
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(material),
+        ));
     }
     let mut areas = std::collections::BTreeMap::new();
     for model in &map.models {
@@ -201,18 +261,25 @@ fn setup(
         .unwrap_or_default();
     let overview = Transform::from_translation(target + Vec3::new(-2100., 2070., 4200.)).looking_at(target, Vec3::Y);
     if let Some(sky) = textures.remove("sky01") {
+        let material = materials.add(StandardMaterial {
+            base_color_texture: Some(images.add(sky)),
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        });
+        clock.tint.push(material.clone());
         commands.spawn((
             Mesh3d(meshes.add(super::sky::build_sky_plane(140000., 6.))),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color_texture: Some(images.add(sky)),
-                unlit: true,
-                cull_mode: None,
-                ..default()
-            })),
+            MeshMaterial3d(material),
+            bevy::light::NotShadowCaster,
+            bevy::light::NotShadowReceiver,
+            DespawnOnExit(Page::Outdoor),
             Sky,
         ));
     }
-    let label = format!("{title}   [{}]\nRight-drag or arrows to look", map.file);
+    commands.insert_resource(clock);
+    let toggle = if cfg.fixed_sun { "" } else { " | T day/night" };
+    let label = format!("{title}   [{}]\nRight-drag or arrows to look{toggle}", map.file);
     let marker = map.party_start;
     let ground = Ground::new(map);
     let start = marker.and_then(|m| ground.start(m));
@@ -220,8 +287,11 @@ fn setup(
     let flying = start.is_none();
     info!("Preview start at {:?}, flying={flying}", home.translation);
     commands.insert_resource(ground);
-    commands.spawn((
+    let mut camera = commands.spawn((
+        DespawnOnExit(Page::Outdoor),
         Camera3d::default(),
+        AmbientLight::default(),
+        engine::camera_msaa(&cfg),
         Projection::Perspective(PerspectiveProjection {
             near: 8.,
             far: 95000.,
@@ -244,8 +314,15 @@ fn setup(
             fall: 0.,
         },
     ));
+    if let Some(fxaa) = engine::camera_fxaa(&cfg) {
+        camera.insert(fxaa);
+    }
+    if let Some(smaa) = engine::camera_smaa(&cfg) {
+        camera.insert(smaa);
+    }
     commands
         .spawn((
+            DespawnOnExit(Page::Outdoor),
             Node {
                 position_type: PositionType::Absolute,
                 flex_direction: FlexDirection::Column,
@@ -294,10 +371,15 @@ fn navigate(
     keys: Res<ButtonInput<KeyCode>>,
     (mouse, motion): (Res<ButtonInput<MouseButton>>, Res<AccumulatedMouseMotion>),
     time: Res<Time>,
-    mut exit: MessageWriter<AppExit>,
+    (mut exit, mut next, root): (MessageWriter<AppExit>, ResMut<NextState<Page>>, Res<PreviewRoot>),
 ) {
     if keys.just_pressed(KeyCode::Escape) {
-        exit.write(AppExit::Success);
+        if root.1 {
+            exit.write(AppExit::Success);
+        } else {
+            next.set(Page::Title);
+        }
+        return;
     }
     let axis = |p, n| (keys.pressed(p) as i32 - keys.pressed(n) as i32) as f32;
     let Some(ground) = ground else {

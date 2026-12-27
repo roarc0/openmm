@@ -755,7 +755,7 @@ fn book_arrow_blinks_without_dimming_the_outline() {
 #[ignore = "requires installed MM6"]
 fn travel_progress_is_a_solid_red_strip() {
     use super::{elements::spawn_image_element, loader::load_screen_in, runtime::ScreenLayer};
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
     let screen = load_screen_in(&dir, "map_loading").unwrap();
     let img = screen.elements[1].as_image().unwrap();
     assert_eq!(img.position, (174., 164.));
@@ -791,7 +791,7 @@ fn map_arrows_follow_player_on_hud_and_in_book() {
     let cfg = GameConfig::default();
     let mut app = App::new();
     let player = app.world_mut().spawn((Player, Transform::default())).id();
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
     for (id, source) in [("ingame", "arrow"), ("ingame_menu_map", "map.player")] {
         let screen = load_screen_in(&dir, id).unwrap();
         let img = screen

@@ -14,11 +14,6 @@ use crate::system::config::GameConfig;
 pub const REF_W: f32 = 640.0;
 pub const REF_H: f32 = 480.0;
 
-#[cfg(not(test))]
-const SCREENS_DIR: &str = "openmm/assets/screens";
-#[cfg(test)]
-const SCREENS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/screens");
-
 /// Color key transparency options.
 #[cfg(feature = "editor")]
 pub const TRANSPARENCY_OPTIONS: &[&str] = &["", "black", "cyan", "lime", "red", "magenta", "blue"];
@@ -27,7 +22,12 @@ fn screens_dir() -> PathBuf {
     std::env::var_os("OPENMM_SCREEN_DIR")
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| SCREENS_DIR.into())
+        .unwrap_or_else(|| {
+            #[cfg(test)]
+            return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
+            #[cfg(not(test))]
+            crate::system::screens_dir(openmm_data::games::Game::Mm6)
+        })
 }
 
 #[cfg(feature = "editor")]

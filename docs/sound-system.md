@@ -14,7 +14,7 @@
 
 ## Building visits
 
-The shared HUD in `openmm/assets/screens/ingame.ron` maps `GoldChanged` to `gold01` in DSounds. Each house action that changes carried gold plays it once, including purchases, sales, transfers and paid services. Previewing a purchase or failing a transaction leaves the balance unchanged and skips the coin sound. Gold loot uses the same binding. Door, item pickup and temple healing sounds also use [screen bindings](hud-rendering.md#shared-building-screens).
+The shared HUD in `openmm/assets/mm6/screens/ingame.ron` maps `GoldChanged` to `gold01` in DSounds. Each house action that changes carried gold plays it once, including purchases, sales, transfers and paid services. Previewing a purchase or failing a transaction leaves the balance unchanged and skips the coin sound. Gold loot uses the same binding. Door, item pickup and temple healing sounds also use [screen bindings](hud-rendering.md#shared-building-screens).
 
 The house audio system runs after EVT dispatch and house actions, before party reactions. Entering a building plays sound 6 and the appropriate owner greeting. Closed doors never start a visit. A service page or a conversation with a resident stays within the visit. Returning to the world plays the applicable farewell and sound 7. A map change clears any pending reply.
 

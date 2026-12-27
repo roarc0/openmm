@@ -155,20 +155,28 @@ environment variable takes precedence.
 
 ```bash
 just run --game 6               # VI, the default game
-just run --game 7               # Emerald Island
-just run --game 8               # Dagger Wound Island
+just run --game 7               # VII title screen
+just run --game 8               # VIII title screen
 just run --game 7 --map out02   # Harmondale
 just run --game 8 --map out02   # Ravenshore
 ```
 
-**VII and VIII are outdoor previews.** Start on foot at the map's Party Start
-marker or in the air if no safe start is available. Walk with WASD, hold Shift
-to run, and right-drag or use the arrow keys to look around. Press F to fly,
-Q/E to descend or climb, and F again to land over solid ground. Home returns
-to the walking start or the aerial overview in flight. Esc exits.
+**VII and VIII are outdoor previews.** On the title screen, choose **New**
+to explore Emerald Island or Dagger Wound Island. **Load** opens a map picker.
+**Credits** displays the game's credits. Esc returns from a map to the title.
+Use `--map` to skip the title and exit directly with Esc.
 
-Buildings and terrain support collision on foot. Parties, actors, decorations,
-events, indoor maps and saves are still pending for VII and VIII.
+Choose **Classic** or **Modern** in the lower left for this session, or
+launch with `--profile modern`. Modern adds filtered textures, directional
+lighting, configurable shadows and weather haze. Both profiles show animated
+scenery and a day/night cycle. Press T to switch between noon and midnight
+unless the sun is fixed.
+
+Start on foot at Party Start or in the air if no safe start is available.
+Walk with WASD, hold Shift to run, and right-drag or use the arrow keys to
+look around. Press F to fly, Q/E to descend or climb, and F again to land
+over solid ground. Home resets the view. Buildings and terrain support
+collision on foot. Parties, actors, events, indoor maps and saves are pending.
 
 For the [original Windows games](#launching-the-original-windows-games-on-linux),
 use `just run-og`. For [archive extraction](docs/openmm-data-crate.md#extract-and-inspect-an-installation),

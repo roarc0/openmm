@@ -33,7 +33,7 @@ fn spending_respects_visible_order_and_updates_both_records() {
     let mut app = App::new();
     let mut layers = ScreenLayers::default();
     let id = "chdetails_skills";
-    let screen: Screen = ron::from_str(include_str!("../../../../assets/screens/chdetails_skills.ron")).unwrap();
+    let screen: Screen = ron::from_str(include_str!("../../../../assets/mm6/screens/chdetails_skills.ron")).unwrap();
     layers.order.push(id.into());
     layers.screens.insert(id.into(), screen);
     app.insert_resource(layers)

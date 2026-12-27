@@ -1,0 +1,10 @@
+(
+    archive: "englishd",
+    background: "title.pcx",
+    buttons: [
+        (action: New, position: (515, 203), hover: "t_new_ht", pressed: Some("t_new_dn")),
+        (action: Load, position: (515, 241), hover: "t_load_ht", pressed: Some("t_load_dn")),
+        (action: Credits, position: (515, 279), hover: "t_cred_ht", pressed: Some("t_cred_dn")),
+        (action: Quit, position: (515, 317), hover: "t_quit_ht", pressed: Some("t_quit_dn")),
+    ],
+)

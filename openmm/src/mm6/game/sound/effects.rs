@@ -60,7 +60,7 @@ impl Feedback<'_> {
 #[cfg(test)]
 pub(crate) fn test_hud() -> ScreenLayers {
     let hud: crate::mm6::screens::Screen =
-        ron::from_str(include_str!("../../../../assets/screens/ingame.ron")).unwrap();
+        ron::from_str(include_str!("../../../../assets/mm6/screens/ingame.ron")).unwrap();
     let mut layers = ScreenLayers::default();
     layers.order.push(hud.id.clone());
     layers.screens.insert(hud.id.clone(), hud);

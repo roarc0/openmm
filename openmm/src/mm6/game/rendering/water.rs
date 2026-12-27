@@ -46,7 +46,7 @@ struct ReflectiveWater {
 
 impl Material for ReflectiveWater {
     fn fragment_shader() -> ShaderRef {
-        "shaders/reflective_water.wesl".into()
+        "mm6/shaders/reflective_water.wesl".into()
     }
 
     fn reads_view_transmission_texture(&self) -> bool {

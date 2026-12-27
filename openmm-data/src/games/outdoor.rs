@@ -16,7 +16,14 @@ pub struct PartyStart {
     pub direction: i32,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Decoration {
+    pub id: u16,
+    pub position: [i32; 3],
+}
+
 pub struct Outdoor {
+    pub decorations: Vec<Decoration>,
     pub party_start: Option<PartyStart>,
     pub deep_water: Vec<bool>,
     pub name: String,
@@ -51,6 +58,12 @@ impl MapCatalog {
                 .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("odm"))
         })
     }
+    pub fn display_name<'a>(&'a self, file: &'a str) -> &'a str {
+        self.tables
+            .names
+            .get(&file.to_ascii_lowercase())
+            .map_or(file, String::as_str)
+    }
     pub fn load(&self, map: &str) -> Result<Outdoor, Box<dyn Error>> {
         let file = if map.contains('.') {
             map.to_ascii_lowercase()
@@ -67,11 +80,11 @@ impl MapCatalog {
                     self.outdoor_files().collect::<Vec<_>>().join(", ")
                 )
             })?;
-        let name = self.tables.names.get(&file).cloned().unwrap_or_else(|| file.clone());
+        let name = self.display_name(&file).to_owned();
         let data = decode_member(raw)?;
         let mut cursor = Cursor::new(data.as_ref());
         let geometry = read_geometry(&mut cursor, self.game)?;
-        let party_start = read_party_start(&data[cursor.position() as usize..], self.game)?;
+        let (party_start, decorations) = read_decorations(&data[cursor.position() as usize..], self.game)?;
         let mut water = [false; 256];
         // Four banks of terrain textures follow the 90 fixed tiles.
         let mut textures = Vec::with_capacity(256);
@@ -95,6 +108,7 @@ impl MapCatalog {
         }
         Ok(Outdoor {
             party_start,
+            decorations,
             deep_water: geometry.tiles.iter().map(|&id| water[id as usize]).collect(),
             name,
             file,
@@ -108,7 +122,7 @@ impl MapCatalog {
 
 /// Decorations follow the models. VII/VIII extend each VI record by four
 /// bytes. Names are a separate parallel array, not inline with the records.
-fn read_party_start(bytes: &[u8], game: Game) -> Result<Option<PartyStart>, Box<dyn Error>> {
+fn read_decorations(bytes: &[u8], game: Game) -> Result<(Option<PartyStart>, Vec<Decoration>), Box<dyn Error>> {
     let stride = match game {
         Game::Mm6 => 28,
         Game::Mm7 | Game::Mm8 => 32,
@@ -119,20 +133,28 @@ fn read_party_start(bytes: &[u8], game: Game) -> Result<Option<PartyStart>, Box<
         return Err("truncated outdoor decorations".into());
     }
     let (records, names) = bytes.split_at(count * stride);
+    let mut start = None;
+    let mut decorations = Vec::new();
     for (record, name) in records.chunks_exact(stride).zip(names.as_chunks::<32>().0) {
+        let position = [4, 8, 12].map(|i| Le::read_i32(&record[i..]));
         if name
             .split(|&b| b == 0)
             .next()
             .unwrap_or_default()
             .eq_ignore_ascii_case(b"party start")
         {
-            return Ok(Some(PartyStart {
-                position: [4, 8, 12].map(|i| Le::read_i32(&record[i..])),
+            start.get_or_insert(PartyStart {
+                position,
                 direction: Le::read_i32(&record[16..]),
-            }));
+            });
+        } else if Le::read_u16(&record[2..]) & 0x20 == 0 {
+            decorations.push(Decoration {
+                id: Le::read_u16(record),
+                position,
+            });
         }
     }
-    Ok(None)
+    Ok((start, decorations))
 }
 
 /// The three grids borrow the original member. Leave the cursor immediately
@@ -199,9 +221,9 @@ mod tests {
 
     #[test]
     fn decoration_names_must_fit_the_member() {
-        assert!(read_party_start(&u32::MAX.to_le_bytes(), Game::Mm7).is_err());
-        assert_eq!(read_party_start(&[0; 4], Game::Mm8).unwrap(), None);
-        assert!(read_party_start(&[1, 0, 0, 0, 0], Game::Mm8).is_err());
+        assert!(read_decorations(&u32::MAX.to_le_bytes(), Game::Mm7).is_err());
+        assert_eq!(read_decorations(&[0; 4], Game::Mm8).unwrap(), (None, vec![]));
+        assert!(read_decorations(&[1, 0, 0, 0, 0], Game::Mm8).is_err());
     }
 
     #[test]

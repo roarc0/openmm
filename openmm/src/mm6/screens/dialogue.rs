@@ -297,7 +297,7 @@ fn npc_reply_reflows_the_shipped_screen_and_preserves_choice_targets() {
         block.lines.join(" "),
         message.split_whitespace().collect::<Vec<_>>().join(" ")
     );
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
     let mut app = App::new();
     let mut images = Assets::default();
     let mut ui = UiAssets::default();

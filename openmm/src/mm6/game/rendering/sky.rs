@@ -31,11 +31,11 @@ pub struct SkyMaterial {
 
 impl Material for SkyMaterial {
     fn vertex_shader() -> ShaderRef {
-        "shaders/sky.wesl".into()
+        "mm6/shaders/sky.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "shaders/sky.wesl".into()
+        "mm6/shaders/sky.wesl".into()
     }
 
     fn alpha_mode(&self) -> AlphaMode {

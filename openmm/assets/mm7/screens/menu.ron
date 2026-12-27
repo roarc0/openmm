@@ -1,0 +1,10 @@
+(
+    archive: "icons",
+    background: "title.pcx",
+    buttons: [
+        (action: New, position: (495, 172), hover: "title_new"),
+        (action: Load, position: (495, 227), hover: "title_load"),
+        (action: Credits, position: (495, 282), hover: "title_cred"),
+        (action: Quit, position: (495, 337), hover: "title_exit"),
+    ],
+)

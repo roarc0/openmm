@@ -221,7 +221,7 @@ fn failed_disarm_then_reopen_and_pick_up_once() {
     assert_eq!(world.resource::<Open>().id, 1);
     world.resource_mut::<UiState>().mode = UiMode::Chest;
     let screen: crate::mm6::screens::Screen =
-        ron::from_str(include_str!("../../../../assets/screens/chest.ron")).unwrap();
+        ron::from_str(include_str!("../../../../assets/mm6/screens/chest.ron")).unwrap();
     let mut layers = world.resource_mut::<ScreenLayers>();
     layers.screens.insert("chest".into(), screen);
     layers.order.push("chest".into());

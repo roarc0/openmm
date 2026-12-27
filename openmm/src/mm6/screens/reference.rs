@@ -12,7 +12,7 @@ use bevy::prelude::*;
 
 #[test]
 fn shipped_reference_has_all_four_columns_and_summary() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/mm6/screens");
     for id in ["quickref", "reputation"] {
         let screen = super::loader::load_screen_in(&dir, id).unwrap();
         let texts = screen.elements.iter().filter_map(|e| e.as_text()).collect::<Vec<_>>();

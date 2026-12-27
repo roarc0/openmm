@@ -123,7 +123,7 @@ impl AsBindGroup for SpriteExtension {
 
 impl MaterialExtension for SpriteExtension {
     fn fragment_shader() -> ShaderRef {
-        "shaders/sprite_tint.wesl".into()
+        "mm6/shaders/sprite_tint.wesl".into()
     }
 
     /// Add the `SPRITE_SELFLIT` shader def for materials whose `selflit`

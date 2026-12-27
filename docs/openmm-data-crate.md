@@ -10,8 +10,11 @@ The engine continues to open the installed archives directly.
 
 The MM6 startup loader and table schemas live in `games/mm6/tables/`.
 The original `assets` imports still work. Add new gameplay schemas under
-the game that owns them. VII and VIII currently read only the world tables
-needed for outdoor previews.
+the game that owns them. For VII and VIII, `games::presentation` joins
+decoration IDs to DDecList.bin, DSFT.bin and sprites.lod. Bitmap palettes
+supply the colors. The title menu reads artwork from icons.lod in VII and
+EnglishD.lod in VIII. The repository stores only layout and asset references
+for these screens under `openmm/assets/<game>/screens/menu.ron`.
 
 Each edition selects its table archive in `games/<game>/mod.rs`. VI uses
 `icons.lod`, VII uses `events.lod` and VIII uses `EnglishT.lod`.
