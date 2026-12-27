@@ -1,5 +1,9 @@
 //! Compose the original Stats tab only when opening it or switching characters.
-use super::{Layout, PartyTab, Result, inventory::Inventory, keyed};
+use super::{
+    Layout, PartyTab, Result,
+    inventory::{Bonus, Inventory},
+    keyed,
+};
 use image::{RgbaImage, imageops::overlay};
 use openmm_data::{
     Font, LodArchive,
@@ -96,8 +100,20 @@ impl Sheets {
         if let Some(id) = companion {
             overlay(&mut img, &self.portraits[id], 524, 52);
         }
-        if guest.is_none() {
-            gear.render(&mut img, layout, selected, tab == PartyTab::Inventory);
+        if guest.is_none() || tab == PartyTab::Inventory {
+            let owner = companion.map_or(selected, |id| layout.members.len() + id);
+            gear.render(&mut img, layout, owner, tab == PartyTab::Inventory);
+            if let Some(c) = guest {
+                for (y, label) in [
+                    (165, c.name.as_str()),
+                    (191, "Backpack"),
+                    (249, "Give to party"),
+                    (269, "via portrait"),
+                    (327, "< Prev    Next >"),
+                ] {
+                    write(&mut img, &self.font, 554, y, label, GOLD, true);
+                }
+            }
             if tab == PartyTab::Inventory {
                 return img;
             }
@@ -186,6 +202,11 @@ impl Sheets {
                 text(x, y, name, false, WHITE);
                 text(x + 175, y, rank, true, GOLD);
             }
+            if guest.is_none() {
+                for (i, name) in gear.learned(selected).enumerate() {
+                    text(20, 215 + i as i64 * 20, &format!("Learned  ·  {name}"), false, GOLD);
+                }
+            }
             return img;
         }
         let mut row = |x, y, label: &str, value: String| {
@@ -211,12 +232,24 @@ impl Sheets {
         .iter()
         .enumerate()
         {
-            row(18, 53 + i as i64 * 17, key, pair(attrs[i]));
+            let value = match gear.bonus(selected) {
+                Bonus::Endurance(n) if guest.is_none() && *key == "Endurance" => {
+                    format!("{} / {}", attrs[i] + n, attrs[i])
+                }
+                _ => pair(attrs[i]),
+            };
+            row(18, 53 + i as i64 * 17, key, value);
         }
         row(264, 68, "Level", pair(level));
         row(264, 85, if xp >= 10000 { "XP" } else { "Experience" }, xp.to_string());
         for (i, key) in ["Fire", "Air", "Water", "Earth", "Mind", "Body"].iter().enumerate() {
-            row(264, 208 + 17 * i as i64, key, pair(resist[i]));
+            let value = match gear.bonus(selected) {
+                Bonus::BodyResistance(n) if guest.is_none() && *key == "Body" => {
+                    format!("{} / {}", resist[i] + n, resist[i])
+                }
+                _ => pair(resist[i]),
+            };
+            row(264, 208 + 17 * i as i64, key, value);
         }
         if let Some(c) = guest {
             row(264, 51, "Roster", format!("#{}", c.id));
@@ -227,8 +260,9 @@ impl Sheets {
             text(270, 155, &format!("{} trained", c.skills.len()), false, WHITE);
         } else {
             row(264, 51, "Age", pair(hero.age));
-            row(18, 198, "Hit Points", pair(hero.hp));
-            row(18, 215, "Spell Points", pair(hero.sp));
+            let (hp, sp) = gear.vitals(selected);
+            row(18, 198, "Hit Points", format!("{hp} / {}", hero.hp));
+            row(18, 215, "Spell Points", format!("{sp} / {}", hero.sp));
             row(18, 232, "Armor Class", pair(hero.armor + gear.armor(selected)));
             let melee = gear.damage(selected, false);
             let ranged = gear.damage(selected, true);

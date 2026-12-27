@@ -857,8 +857,29 @@ Check the ring with the magnifier and remove the weapon to restore the
 unarmed sheet. `installed_starter_equipment_matches_original_sheets`
 checks item placement and stat changes when data is present.
 `moves_are_atomic_even_with_a_full_pack` checks failed drops.
-The preview fixes one sample of the variable starting items. Ring bonuses,
-item use, party transfers and save persistence are outside this check.
+The preview fixes one sample of the variable starting items. Disposable
+starter saves had standard bonus 16 at strength 1 on Zoltan's brass ring
+and 4 at strength 1 on the VIII knight's bronze ring. The standard item
+tables identify Body Resistance and Endurance respectively.
+
+**Item actions.** In VII give Zoltan's ring to Roderick. Equip it and
+check Body 6 / 5 alongside his own plain ring. Remove only the enchanted
+ring and check 5 / 5. `rings_fill_vacancies_without_shifting_other_fingers`
+checks all six slots. Use Fire Bolt on Alexis
+and check Skills. In VIII equip the bronze ring for Endurance 16 / 15.
+Give the sword to an empty shield and return it via Marinie's portrait.
+Companion storage is a preview convenience, separate from recruitment.
+
+Pick up Roderick's root or Marinie's berries and right-click the bottle.
+The sample packs produce Magic Potion in VII and Cure Wounds in VIII.
+The installed item descriptions specify 10 plus strength. Drink via
+right-click on a portrait. The preview starts full, so use
+`installed_item_actions_follow_the_item` and
+`restoration_clamps_and_leaves_other_pool_alone` to check depleted pools.
+`transfer_preserves_rolls_and_never_loses_items` exercises a full recipient.
+This covers the sampled gear, beginner books and single-reagent recipes.
+Advanced alchemy, spellcasting, general enchantment generation and save
+persistence remain open.
 
 **Terrain and water.** In VII and VIII, use `--map out01 --profile modern --reflective-water --antialiasing off`.
 Press B for a shoreline view, H to hide the HUD and T to check night.

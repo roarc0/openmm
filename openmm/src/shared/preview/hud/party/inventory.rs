@@ -1,5 +1,8 @@
 //! Map-local backpacks and paper dolls for the active preview party.
+mod actions;
 mod interaction;
+use actions::{Owner, Resource};
+pub(super) use pack::Bonus;
 mod pack;
 use super::{Area, Layer, Layout, Result, keyed};
 use image::{RgbaImage, imageops::overlay};
@@ -26,14 +29,19 @@ struct Config {
     counters: Option<(Cell, Cell)>,
     jewelry: Layer,
     magnifier: Layer,
-    ring: Cell,
+    rings: [Cell; pack::RINGS],
     characters: Vec<Character>,
+    bottle: u16,
+    base_restore: u16,
+    recipes: Vec<(u16, u16, Resource)>,
+    books: Vec<(u16, String)>,
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Character {
     name: String,
     melee_bonus: i32,
+    ring_bonus: Option<Bonus>,
     items: Vec<(u16, u32, u32)>,
     layers: Vec<Part>,
 }
@@ -51,6 +59,7 @@ pub(super) struct Inventory {
     config: Config,
     small: openmm_data::Font,
     packs: Vec<Pack>,
+    owners: Vec<Owner>,
     items: HashMap<u16, Item>,
     images: HashMap<String, RgbaImage>,
     pub(super) detail: bool,
@@ -96,6 +105,14 @@ impl Inventory {
                     return Err(format!("{}: item {id} does not fit", c.name).into());
                 }
             }
+            if let Some(bonus) = c.ring_bonus {
+                let ring = pack
+                    .0
+                    .iter_mut()
+                    .find(|e| e.slot == Some(Slot::Ring))
+                    .ok_or("missing starter ring")?;
+                ring.bonus = bonus;
+            }
             for layer in &c.layers {
                 match layer {
                     Part::Base(k, ..) | Part::Armor(k, ..) | Part::Free(k, ..) | Part::Armed(k, ..) => {
@@ -106,13 +123,20 @@ impl Inventory {
             }
             packs.push(pack);
         }
-        items.retain(|id, _| packs.iter().any(|p| p.0.iter().any(|e| e.id == *id)));
+        for &(_, result, _) in &config.recipes {
+            load(&items.get(&result).ok_or("missing potion")?.icon)?;
+        }
+        items.retain(|id, _| {
+            config.recipes.iter().any(|r| r.1 == *id) || packs.iter().any(|p| p.0.iter().any(|e| e.id == *id))
+        });
+        let owners = layout.members.iter().map(Owner::new).collect();
         Ok(Self {
             small: openmm_data::Font::parse(&openmm_data::games::decode_member(
                 icons.member("lucida.fnt").ok_or("missing HUD font")?,
             )?)?,
             config,
             packs,
+            owners,
             items,
             images,
             detail: false,
@@ -157,7 +181,7 @@ impl Inventory {
     }
 
     // Painting and hit-testing traverse exactly the same ordered layers.
-    fn layers(&self, i: usize, mut visit: impl FnMut(&RgbaImage, i64, i64, Option<Slot>)) {
+    fn layers(&self, i: usize, mut visit: impl FnMut(&RgbaImage, i64, i64, Option<usize>)) {
         let mut draw = |key: &str, x: u32, y: u32, slot| visit(&self.images[key], x.into(), y.into(), slot);
         let cfg = &self.config;
         let (key, x, y) = &cfg.background;
@@ -170,14 +194,14 @@ impl Inventory {
                 Part::Base(k, x, y) => draw(k, *x, *y, None),
                 Part::Free(k, x, y) if weapon.is_none() => draw(k, *x, *y, None),
                 Part::Armed(k, x, y) if weapon.is_some() => draw(k, *x, *y, None),
-                Part::Armor(k, x, y) if armor.is_some() => draw(k, *x, *y, Some(Slot::Armor)),
-                Part::Bow(x, y) if let Some(item) = bow => draw(&item.icon, *x, *y, Some(Slot::Bow)),
+                Part::Armor(k, x, y) if armor.is_some() => draw(k, *x, *y, self.packs[i].worn(Slot::Armor)),
+                Part::Bow(x, y) if let Some(item) = bow => draw(&item.icon, *x, *y, self.packs[i].worn(Slot::Bow)),
                 Part::Weapon(x, y) if let Some(item) = weapon => {
                     draw(
                         &item.icon,
                         x.saturating_sub(item.offset.0).max(0) as u32,
                         y.saturating_sub(item.offset.1).max(0) as u32,
-                        Some(Slot::Hand),
+                        self.packs[i].worn(Slot::Hand),
                     );
                 }
                 _ => {}
@@ -186,8 +210,11 @@ impl Inventory {
         if self.detail {
             let (key, x, y) = &cfg.jewelry;
             draw(key, *x, *y, None);
-            if let Some(item) = self.equipped(i, Slot::Ring) {
-                draw(&item.icon, cfg.ring.0, cfg.ring.1, Some(Slot::Ring));
+            for (j, entry) in self.packs[i].0.iter().enumerate() {
+                if let Location::Worn(Slot::Ring, n) = entry.location {
+                    let (x, y) = cfg.rings[n];
+                    draw(&self.items[&entry.id].icon, x, y, Some(j));
+                }
             }
         }
         for (key, x, y) in cfg.border.iter().chain(&cfg.close) {
@@ -198,7 +225,9 @@ impl Inventory {
     }
 
     pub(super) fn render(&self, canvas: &mut RgbaImage, layout: &Layout, i: usize, show_pack: bool) {
-        self.layers(i, |img, x, y, _| overlay(canvas, img, x, y));
+        if i < self.config.characters.len() {
+            self.layers(i, |img, x, y, _| overlay(canvas, img, x, y));
+        }
         if let Some((food, gold)) = self.config.counters {
             for ((x, y), value) in [(food, layout.start_food), (gold, layout.start_gold)] {
                 super::sheet::write(

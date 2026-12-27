@@ -189,10 +189,21 @@ the 35 named companions. Use Left and Right to browse and Esc to close.
 
 **Inventory** — Open a starting character's sheet and click **Inven** or
 press **I**. Drag items to free cells or onto the character. Right-click
-to equip or remove gear. Use the magnifier to see the ring. Check **Stats**
+to equip or remove gear. Use the magnifier to see all six ring slots. Check **Stats**
 for changes to armor and weapon damage. Each character has a separate pack.
 The preview resets these sample inventories when you leave the map.
-Recruitment, awards and saving a party are still pending.
+
+- **Give** an item by clicking it and then another portrait. In VIII,
+  browse with **R** and the arrow keys, then click Marinie's portrait.
+  Give an item to an empty shield to open the last viewed companion's pack.
+  Click the item and Marinie's portrait to return it. This previews transfers
+  without recruiting anyone.
+- **Brew** by picking up the root in VII or berries in VIII and right-clicking
+  the empty bottle. Pick up the potion and right-click a portrait to drink.
+  A full character still uses the potion.
+- **Learn** a starter spell in VII by placing the book on a character who
+  knows that school. The spell appears under **Skills**. Casting, recruitment,
+  awards and saving a party are still pending.
 
 Press P to cycle through fixed actors, I for ground items or M for encounter
 markers. Each jump enters flight. The viewer shows one representative monster

@@ -3,10 +3,14 @@
     border:Some(("ib-mb-a",467,0)), close:Some(("ib-m5-u",519,449)),
     counters:Some(((540,390),(591,390))),
     background:("backdoll",467,0), jewelry:("backhand",473,0),
-    magnifier:("magnif-b",602,298), ring:(490,202),
+    magnifier:("magnif-b",602,298), rings:((490,202),(539,202),(587,202),(490,251),(539,251),(587,251)),
     // IDs and grid cells from one original default-party start. Ring rolls vary.
+    bottle:220, base_restore:10,
+    recipes:[(200,222,Health),(205,223,Mana)],
+    books:[(401,"Fire Magic"),(412,"Air Magic"),(467,"Body Magic")],
+    // One observed starter roll, attached to the item rather than its owner.
     characters:[
-        (name:"Zoltan", melee_bonus:6, items:[(120,0,0),(1,0,1),(47,1,0),(66,3,0)],
+        (name:"Zoltan", ring_bonus:Some(BodyResistance(1)), melee_bonus:6, items:[(120,0,0),(1,0,1),(47,1,0),(66,3,0)],
          layers:[Bow(557,75), Base("pc18bod",481,0), Armor("item066v1",525,103),
                  Base("pc18lad",584,106), Armor("item066v1a1",581,103),
                  Base("pc18lh",609,205), Weapon(511,144), Base("pc18rh",511,144)]),

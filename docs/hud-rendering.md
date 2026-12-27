@@ -22,7 +22,15 @@ Weapon positions use signed offsets from the item table. The same layers
 drive hit testing so a click through a transparent pixel reaches the item
 behind it. Changing a character, tab, jewelry view or equipment invalidates
 the cached sheet. The backpack belongs to the active preview character.
-VIII's companion browser has no editable gear.
+In VIII each named companion has a separate preview backpack. The shield
+targets the most recently viewed companion, initially Devlin. Companion
+packs support storage and retrieval without changing the active lineup.
+
+`inventory/actions.rs` applies item use, learning and restoration. Each
+pack entry carries its own ring roll and brewed strength. Giving an item
+reserves space in the receiving pack before removing the source. Only
+equipped rings affect the wearer's current attribute or resistance.
+The edition's inventory RON supplies bottle recipes and spell requirements.
 
 ## VI HUD Camera
 

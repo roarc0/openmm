@@ -96,6 +96,8 @@ pub(super) struct Party<T> {
     gear: inventory::Inventory,
     companion: Option<usize>,
     cached: Option<TextureHandle>,
+    recipient: usize,
+    notice: Option<(f64, String)>,
 }
 
 impl Party<RgbaImage> {
@@ -141,8 +143,9 @@ impl Party<RgbaImage> {
             None
         };
         let ring = keyed(icon_image(icons, &layout.ring.0)?);
-        let gear = inventory::Inventory::read(src, icons, &layout)?;
+        let mut gear = inventory::Inventory::read(src, icons, &layout)?;
         let sheets = sheet::Sheets::read(src, icons, &layout, frame)?;
+        gear.add_roster(sheets.roster.len());
         Ok(Self {
             layout,
             faces,
@@ -156,6 +159,8 @@ impl Party<RgbaImage> {
             gear,
             companion: None,
             cached: None,
+            recipient: 0,
+            notice: None,
         })
     }
 
@@ -177,6 +182,8 @@ impl Party<RgbaImage> {
             gear: self.gear,
             companion: None,
             cached: None,
+            recipient: 0,
+            notice: None,
         }
     }
 }
@@ -196,6 +203,7 @@ impl Party<TextureHandle> {
         if self.selected == i || self.companion.is_some() {
             self.open = true;
         }
+        self.notice = None;
         self.gear.cancel();
         self.gear.detail = false;
         self.selected = i;
@@ -208,20 +216,20 @@ impl Party<TextureHandle> {
             return;
         }
         self.open = true;
+        self.notice = None;
         self.gear.cancel();
         self.gear.detail = false;
-        if self.tab == PartyTab::Inventory {
-            self.tab = PartyTab::Stats;
-        }
-        self.companion = Some(
-            self.companion
-                .map_or(0, |i| (i as isize + step).rem_euclid(count as isize) as usize),
-        );
+
+        self.recipient = self.companion.map_or(self.recipient, |i| {
+            (i as isize + step).rem_euclid(count as isize) as usize
+        });
+        self.companion = Some(self.recipient);
         self.cached = None;
     }
     pub(super) fn close(&mut self) {
         self.open = false;
         self.tab = PartyTab::Stats;
+        self.notice = None;
         self.gear.cancel();
         self.gear.detail = false;
         self.companion = None;
@@ -232,7 +240,7 @@ impl Party<TextureHandle> {
         if self.open && keys.just_pressed(Escape) && self.gear.cancel() {
             return true;
         }
-        if self.open && keys.just_pressed(KeyI) && self.companion.is_none() {
+        if self.open && keys.just_pressed(KeyI) {
             self.tab = PartyTab::Inventory;
             self.cached = None;
         }
@@ -275,7 +283,31 @@ impl Party<TextureHandle> {
             .layout
             .shields
             .is_some_and(|r| cursor.is_some_and(|p| rect(r).contains(p)));
-        if ctx.input(|i| i.pointer.primary_clicked()) && !ctx.is_pointer_over_egui() {
+        let owner = self.companion.map_or(self.selected, |id| self.faces.len() + id);
+        let recipient =
+            hovered.or_else(|| (shields && self.companion.is_none()).then_some(self.faces.len() + self.recipient));
+        let (released, right) = ctx.input(|i| (i.pointer.primary_released(), i.pointer.secondary_clicked()));
+        let mut handled = false;
+        if self.open
+            && self.gear.moving()
+            && (released || right)
+            && !ctx.is_pointer_over_egui()
+            && let Some(to) = recipient
+            && (!right || hovered.is_some())
+        {
+            let (changed, msg) = self.gear.handoff(owner, to, right);
+            if changed {
+                if !right && shields {
+                    self.browse(1);
+                } else if !right {
+                    self.select(to);
+                }
+                self.cached = None;
+            }
+            self.notice = Some((seconds + 2., msg));
+            handled = true;
+        }
+        if !handled && ctx.input(|i| i.pointer.primary_clicked()) && !ctx.is_pointer_over_egui() {
             if let Some(i) = hovered {
                 self.select(i);
             } else if shields {
@@ -288,10 +320,11 @@ impl Party<TextureHandle> {
                         (PartyTab::Inventory, self.gear.tab()),
                     ]
                     .into_iter()
-                    .find(|(t, r)| (*t != PartyTab::Inventory || self.companion.is_none()) && rect(*r).contains(p))
+                    .find(|(_, r)| rect(*r).contains(p))
                     .map(|(tab, _)| tab)
                 })
             {
+                self.notice = None;
                 self.gear.cancel();
                 self.tab = tab;
                 self.cached = None;
@@ -314,15 +347,28 @@ impl Party<TextureHandle> {
         }
         let unit = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
         let mut inventory_message = None;
-        if self.open && self.companion.is_none() {
+        if !handled && self.open && (self.companion.is_none() || self.tab == PartyTab::Inventory) {
+            let owner = self.companion.map_or(self.selected, |id| self.faces.len() + id);
             let (dirty, msg) = self
                 .gear
-                .interact(paint, frame, scale, self.selected, self.tab == PartyTab::Inventory);
+                .interact(paint, frame, scale, owner, self.tab == PartyTab::Inventory);
             if dirty {
                 self.cached = None;
             }
+            if (released || right) && !self.gear.moving() && !msg.is_empty() {
+                self.notice = Some((seconds + 1.8, msg.clone()));
+            }
             if !msg.is_empty() {
                 inventory_message = Some(msg);
+            } else if self.tab == PartyTab::Inventory {
+                inventory_message = Some(
+                    if self.companion.is_some() {
+                        "Left / Right to browse   ·   Give to party via portrait"
+                    } else {
+                        "Click to move or give   ·   Right-click to equip or use"
+                    }
+                    .into(),
+                );
             }
         }
         if self.open {
@@ -365,24 +411,45 @@ impl Party<TextureHandle> {
         if hovered.is_some() || shields {
             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         }
+        if self.gear.moving() {
+            if let Some(to) = recipient {
+                let name = if to < self.faces.len() {
+                    &self.layout.members[to].name
+                } else {
+                    &self.sheets.roster[self.recipient].name
+                };
+                return Some(if hovered == Some(owner) {
+                    "Right-click to drink a held potion".into()
+                } else {
+                    format!("Give to {name}")
+                });
+            }
+            return inventory_message;
+        }
+        if let Some((until, msg)) = &self.notice
+            && seconds < *until
+        {
+            return Some(msg.clone());
+        }
         if shields && !self.open {
             return Some("Inspect the roster   ·   R".into());
         }
         if self.companion.is_some() {
+            if self.tab == PartyTab::Inventory {
+                return inventory_message;
+            }
             return Some("Roster preview   ·   Left / Right to browse   ·   Esc to close".into());
         }
         if inventory_message.is_some() && hovered.is_none() {
             return inventory_message;
         }
         if hovered.is_some() || self.open {
-            let m = &self.layout.members[if self.open {
-                self.selected
-            } else {
-                hovered.unwrap_or(self.selected)
-            }];
+            let index = hovered.unwrap_or(self.selected);
+            let m = &self.layout.members[index];
+            let (hp, sp) = self.gear.vitals(index);
             return Some(format!(
                 "{}   ·   {} {}     HP {} / {}     SP {} / {}",
-                m.name, m.race, m.class, m.hp, m.hp, m.sp, m.sp
+                m.name, m.race, m.class, hp, m.hp, sp, m.sp
             ));
         }
         None

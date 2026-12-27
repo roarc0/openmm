@@ -19,16 +19,12 @@ impl Inventory {
         let (gx, gy) = self.config.grid;
         let grid = rect((gx, gy, WIDTH * STEP, HEIGHT * STEP));
         let (_, dx, dy) = self.config.background;
+        let active = i < self.config.characters.len();
         let doll = rect((dx, dy, 640 - dx, 366 - dy));
         let (_, mx, my) = self.config.magnifier;
-        let help = if bag {
-            "Click an item to move it   ·   Right-click to equip or remove"
-        } else {
-            ""
-        };
         let Some(p) = ctx.pointer_hover_pos() else {
             self.drag = None;
-            return (false, help.into());
+            return (false, String::new());
         };
         if !bag && !doll.contains(p) {
             return (false, String::new());
@@ -41,14 +37,14 @@ impl Inventory {
             )
         });
         let mut target = cell.and_then(|c| self.packs[i].hit(c));
-        if doll.contains(p) {
+        if active && doll.contains(p) {
             self.layers(i, |image, x, y, slot| {
                 if let Some(slot) = slot
-                    && (!self.detail || slot == Slot::Ring)
+                    && (!self.detail || self.packs[i].0[slot].slot == Some(Slot::Ring))
                     && let (Ok(x), Ok(y)) = ((pos.x as i64 - x).try_into(), (pos.y as i64 - y).try_into())
                     && image.get_pixel_checked(x, y).is_some_and(|p| p.0[3] != 0)
                 {
-                    target = self.packs[i].worn(slot);
+                    target = Some(slot);
                 }
             });
         }
@@ -61,9 +57,9 @@ impl Inventory {
         });
         if ctx.is_pointer_over_egui() {
             self.drag = None;
-            return (false, help.into());
+            return (false, String::new());
         }
-        if rect((mx, my, 35, 53)).contains(p) {
+        if active && rect((mx, my, 35, 53)).contains(p) {
             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
             if up {
                 self.detail = !self.detail;
@@ -75,7 +71,14 @@ impl Inventory {
             self.drag = target;
         }
         if right {
+            let held = self.held;
             self.cancel();
+            if active
+                && let (Some(a), Some(b)) = (held, target)
+                && a != b
+            {
+                return self.mix(i, a, b);
+            }
             if let Some(index) = target {
                 return self.toggle(i, index);
             }
@@ -84,7 +87,7 @@ impl Inventory {
             let drag = self.drag.take();
             if let Some(index) = self.held.or(drag) {
                 if target == Some(index)
-                    && (self.held.is_some() || matches!(self.packs[i].0[index].location, Location::Worn(_)))
+                    && (self.held.is_some() || matches!(self.packs[i].0[index].location, Location::Worn(..)))
                 {
                     self.cancel();
                     return self.toggle(i, index);
@@ -98,7 +101,7 @@ impl Inventory {
                     }
                     return (false, "That space is occupied or too small".into());
                 }
-                if doll.contains(p) && matches!(self.packs[i].0[index].location, Location::Grid(_)) {
+                if active && doll.contains(p) && matches!(self.packs[i].0[index].location, Location::Grid(_)) {
                     self.cancel();
                     return self.toggle(i, index);
                 }
@@ -144,24 +147,43 @@ impl Inventory {
                     }
                 }
             }
+            let label = self.label(i, index);
             if moving {
-                return (false, format!("{}   ·   Click to place   ·   Esc cancels", item.name));
+                let hint = if !active {
+                    "Give to party portrait"
+                } else if entry.id == self.config.bottle || self.config.recipes.iter().any(|r| r.0 == entry.id) {
+                    "Right-click to mix"
+                } else if self.config.recipes.iter().any(|r| r.1 == entry.id) {
+                    "Right-click portrait to drink"
+                } else if self.owners.len() > self.config.characters.len() && active {
+                    "Give to shield or equip"
+                } else {
+                    "Give to portrait or place"
+                };
+                return (false, format!("{label}  ·  {hint}"));
             }
             return (
                 false,
-                format!("{}   ·   {}   ·   {} gold", item.name, item.skill, item.value),
+                format!("{}   ·   {}   ·   {} gold", label, item.skill, item.value),
             );
         }
-        (false, help.into())
+        (false, String::new())
     }
 
     fn toggle(&mut self, i: usize, index: usize) -> (bool, String) {
         let entry = &self.packs[i].0[index];
-        let name = &self.items[&entry.id].name;
+        if i >= self.config.characters.len() {
+            return (false, "Give items back via the party portrait".into());
+        }
+        let item = &self.items[&entry.id];
+        let name = self.label(i, index);
         let Some(slot) = entry.slot else {
-            return (false, format!("{name} cannot be equipped"));
+            return self.use_item(i, index);
         };
         let equip = matches!(entry.location, Location::Grid(_));
+        if equip && slot != Slot::Ring && !self.owners[i].skills.contains(&item.skill) {
+            return (false, format!("Requires {}", item.skill));
+        }
         if !self.packs[i].toggle(index) {
             return (false, "No room in the backpack or slot".into());
         }
