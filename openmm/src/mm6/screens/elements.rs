@@ -437,7 +437,12 @@ pub(super) fn spawn_image_element(
             entity.insert(TapBinding);
         }
     } else {
-        let img_node = screen_image(default_handle.clone());
+        let img_node = if binding == Some("loading.fraction") {
+            // 0x4390de uses the framebuffer red mask for the travel panel.
+            ImageNode::solid_color(Color::srgb(1., 0., 0.))
+        } else {
+            screen_image(default_handle.clone())
+        };
         let mut entity = commands.spawn((
             img_node,
             node,

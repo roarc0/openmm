@@ -606,7 +606,9 @@ for leaving the current map (0x43A45A, 0x43A469).
 
 The loading branch at 0x438C46 distinguishes loading.pcx from bardata.
 The small frame starts at (80, 122) and its progress area at (174, 164)
-per 0x439004 and 0x4390F9. OpenMM uses DIVBAR for the fill and retains
+per 0x439004 and 0x4390F9. MM6 fills 16 rows up to 113 pixels wide with
+the framebuffer red mask at 0x9B1120. Check the solid fill with
+`travel_progress_is_a_solid_red_strip`. OpenMM retains
 UI images during travel. It does not capture the outgoing 3D framebuffer.
 
 Run the installed-data campaign tests filtered by `dungeon_transition`
@@ -661,6 +663,8 @@ MM6.exe loads the two DSFT groups at 0x42a610. The draw path at 0x435f33 tests f
 Compared Wine and Classic Quick Start frames at 640×480 with `just visual`, region 8,8,460,344 and tolerance 8. Changed pixels fell from 31.37% to 13.01% on Stats and from 19.93% to 6.63% on Skills. These are individual captures including equipment and focus differences. Active portrait selection opens Stats. I still opens Inventory. Check that the selected tab stays lit after a second click and that both Awards arrows scroll.
 
 The calendar uses the 28-day phase table at 0x4bc1dc read by 0x40eda8 and time labels from 0x40c540 and 0x40f04c. The outdoor book uses the six controls at 0x40d7f4–0x40da82, 512-unit pan and zoom limits from 0x438890–0x438a22. Discovery uses the two radii from 0x46e500 and a checkerboard fringe per 0x438775. The engine reads native outdoor discovery and persists it in checkpoints. Indoor exploration remains open.
+
+At 0x438448 the map book selects a five-bit red mask of 15 or 31 using the UI clock at 0x4D51CC. The palette operation at 0x40A760 preserves the outline. The two New Sorpigal screenshots and live Classic captures have ten foreground pixels at red 123 or 255 and nine outline pixels at red 115. Press M and click both eye buttons to check zoom. The white HUD arrow should stay unchanged.
 
 Open the book after the HUD has rendered. The map image must retain CPU pixels for masking after GPU upload. On the New Sorpigal Quick Start frame the 265×264 map area at (97,49) differed by 3.08% at tolerance 8. This region includes black, undiscovered terrain. The fringe pattern and terrain sampling still differ.
 

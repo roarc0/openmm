@@ -90,7 +90,22 @@ pub struct TapBinding;
 
 /// Cached arrow texture handles (mapdir1-8 with black transparency).
 #[derive(Resource)]
-struct ArrowHandles(Vec<Handle<Image>>);
+struct ArrowHandles {
+    hud: Vec<Handle<Image>>,
+    book: [Vec<Handle<Image>>; 2],
+}
+
+// 0x438448 selects red masks 15 and 31 on alternate halves of the
+// 256-tick UI clock. 0x40a760 ANDs the palette, preserving the dark outline.
+fn book_arrow(img: &mut image::DynamicImage, mask: u8) {
+    let mut rgba = img.to_rgba8();
+    for p in rgba.pixels_mut() {
+        let red = u16::from((p[0] >> 3) & mask);
+        let alpha = if p[0] < 8 { 0 } else { p[3] };
+        p.0 = [((red * 255 + 15) / 31) as u8, 0, 0, alpha];
+    }
+    *img = rgba.into();
+}
 
 /// Cached tap frame handles (tap1-4 with green/red transparency).
 #[derive(Resource)]
@@ -518,12 +533,13 @@ impl HudTextures<'_> {
         &mut self,
         prefix: &str,
         count: usize,
+        variant: &str,
         transform: fn(&mut image::DynamicImage),
     ) -> Option<Vec<Handle<Image>>> {
         (1..=count)
             .map(|i| {
                 let name = format!("{prefix}{i}");
-                let key = format!("{name}_transparent");
+                let key = format!("{name}_{variant}");
                 self.ui_assets.get_or_load_transformed(
                     &name,
                     &key,
@@ -543,6 +559,7 @@ fn arrow_update(
     player_q: Query<&Transform, With<Player>>,
     mut query: Query<(&mut ImageNode, Has<OverviewMarker>), With<ArrowBinding>>,
     arrow_handles: Option<Res<ArrowHandles>>,
+    time: Res<Time<Real>>,
     mut textures: HudTextures,
     mut commands: Commands,
     mut initialized: Local<bool>,
@@ -550,16 +567,18 @@ fn arrow_update(
     // Load arrow textures once (mapdir1-8 with black transparency).
     if !*initialized {
         *initialized = true;
-        if let Some(handles) = textures.frames("mapdir", 8, super::ui_assets::make_black_transparent) {
-            commands.insert_resource(ArrowHandles(handles));
+        if let Some(hud) = textures.frames("mapdir", 8, "transparent", super::ui_assets::make_black_transparent)
+            && let Some(dim) = textures.frames("mapdir", 8, "dim", |img| book_arrow(img, 15))
+            && let Some(bright) = textures.frames("mapdir", 8, "bright", |img| book_arrow(img, 31))
+        {
+            commands.insert_resource(ArrowHandles {
+                hud,
+                book: [dim, bright],
+            });
         }
         return;
     }
-
     let Some(arrows) = arrow_handles else { return };
-    if arrows.0.len() != 8 {
-        return;
-    }
     let Ok(player_tf) = player_q.single() else { return };
 
     let (yaw, _, _) = player_tf.rotation.to_euler(EulerRot::YXZ);
@@ -569,11 +588,13 @@ fn arrow_update(
     let sector = ((cw_angle / (std::f32::consts::TAU / 8.0) + 0.5) as usize) % 8;
     let idx = (9 - sector) % 8;
 
-    let target = &arrows.0[idx];
+    let phase = (time.elapsed().as_secs() % 2) as usize;
     for (mut img, book) in &mut query {
-        if book && img.color != Color::srgb(1., 0., 0.) {
-            img.color = Color::srgb(1., 0., 0.);
-        }
+        let target = if book {
+            &arrows.book[phase][idx]
+        } else {
+            &arrows.hud[idx]
+        };
         if img.image != *target {
             img.image = target.clone();
         }
@@ -594,7 +615,7 @@ fn tap_update(
 ) {
     if !*initialized {
         *initialized = true;
-        if let Some(handles) = textures.frames("tap", 4, super::ui_assets::make_tap_key_transparent) {
+        if let Some(handles) = textures.frames("tap", 4, "transparent", super::ui_assets::make_tap_key_transparent) {
             commands.insert_resource(TapHandles(handles));
         }
         return;
@@ -646,7 +667,7 @@ fn loading_anim_update(
         };
         if img.bindings.get("source").is_some_and(|s| s == "loading.fraction") {
             let fraction = progress.as_ref().map_or(1., |p| p.fraction());
-            node.width = Val::Percent(img.size.0 * fraction * 100. / REF_W);
+            node.width = Val::Percent((img.size.0 * fraction.clamp(0., 1.)).trunc() * 100. / REF_W);
             continue;
         }
         let (Some(track), Some(timeline)) = (img.progress, timeline.as_ref()) else {
@@ -713,6 +734,48 @@ fn map_marker(location: Vec2, size: Vec2, arrow: Vec2) -> Vec2 {
 pub(super) struct OverviewMarker(pub Vec2);
 
 #[test]
+fn book_arrow_blinks_without_dimming_the_outline() {
+    for (mask, red) in [(15, 123), (31, 255)] {
+        let mut icon = image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(3, 1, |x, _| {
+            image::Rgb([[0, 252, 113][x as usize]; 3])
+        }));
+        book_arrow(&mut icon, mask);
+        assert_eq!(
+            icon.into_rgba8().into_raw(),
+            [0, 0, 0, 0, red, 0, 0, 255, 115, 0, 0, 255]
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires installed MM6"]
+fn travel_progress_is_a_solid_red_strip() {
+    use super::{elements::spawn_image_element, loader::load_screen_in, runtime::ScreenLayer};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/screens");
+    let screen = load_screen_in(&dir, "map_loading").unwrap();
+    let img = screen.elements[1].as_image().unwrap();
+    assert_eq!(img.position, (174., 164.));
+    assert_eq!(img.size, (113., 16.));
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut world = World::new();
+    spawn_image_element(
+        &mut world.commands(),
+        &mut UiAssets::default(),
+        &assets,
+        &mut Assets::default(),
+        &GameConfig::default(),
+        img,
+        1,
+        "map_loading",
+        &ScreenLayer("map_loading".into()),
+    );
+    world.flush();
+    let strip = world.query::<&ImageNode>().single(&world).unwrap();
+    assert_eq!(strip.color, Color::srgb(1., 0., 0.));
+    assert_eq!(strip.image, Handle::default());
+}
+
+#[test]
 #[ignore = "requires installed MM6 MAPDIR icons"]
 fn map_arrows_follow_player_on_hud_and_in_book() {
     use super::{elements::spawn_image_element, loader::load_screen_in, runtime::ScreenLayer};
@@ -749,18 +812,27 @@ fn map_arrows_follow_player_on_hud_and_in_book() {
         .insert_resource(ui)
         .insert_resource(images)
         .insert_resource(cfg)
+        .init_resource::<Time<Real>>()
         .add_systems(Update, arrow_update);
     app.update();
     for (sector, icon) in [8, 1, 2, 3, 4, 5, 6, 7].into_iter().enumerate() {
+        app.world_mut()
+            .resource_mut::<Time<Real>>()
+            .advance_to(std::time::Duration::from_secs(sector as u64));
         let yaw = mm6_to_bevy_yaw(sector as i32 * 256);
         app.world_mut().get_mut::<Transform>(player).unwrap().rotation = Quat::from_rotation_y(yaw);
         app.update();
         let world = app.world_mut();
         let mut arrows = world.query::<(&ScreenLayer, &ImageNode)>();
-        let expected = &world.resource::<ArrowHandles>().0[icon - 1];
+        let handles = world.resource::<ArrowHandles>();
         assert_eq!(arrows.iter(world).count(), 2);
         for (layer, image) in arrows.iter(world) {
-            assert_eq!(image.image, *expected, "{} should show MAPDIR{icon}", layer.0);
+            let expected = if layer.0 == "ingame" {
+                &handles.hud
+            } else {
+                &handles.book[sector % 2]
+            };
+            assert_eq!(image.image, expected[icon - 1], "{} should show MAPDIR{icon}", layer.0);
         }
     }
 }
