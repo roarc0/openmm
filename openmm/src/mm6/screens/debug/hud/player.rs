@@ -66,7 +66,7 @@ pub fn update_position_text(
             String::new()
         };
         format!(
-            "X {:.0}   Y {:.0}   Z {:.0}   YAW {:.0}°{}",
+            "X {:.0}   Y {:.0}   Z {:.0}   YAW {:.0} deg{}",
             transform.translation.x,
             transform.translation.y,
             transform.translation.z,

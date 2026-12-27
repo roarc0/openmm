@@ -135,6 +135,8 @@ fn spawn_hud(commands: &mut Commands, left: f32, top: f32, display: Display) {
             },
             BackgroundColor(Color::srgba(0.035, 0.065, 0.10, 0.84)),
             BorderColor::all(hairline),
+            // Keep the entire panel above the classic frame and crosshair, below the console.
+            GlobalZIndex(90),
             InGame,
             DebugHud,
         ))
@@ -231,4 +233,16 @@ fn hidden_hud_skips_layout_and_diagnostics_updates() {
     assert_eq!(hud_display(false, false), Display::None);
     assert_eq!(hud_display(true, true), Display::None);
     assert_eq!(hud_display(true, false), Display::Flex);
+}
+
+#[test]
+fn debug_panel_stacks_above_game_ui_and_below_console() {
+    let mut world = World::new();
+    spawn_hud(&mut world.commands(), 12.0, 12.0, Display::Flex);
+    world.flush();
+    let layer = world
+        .query_filtered::<&GlobalZIndex, With<DebugHud>>()
+        .single(&world)
+        .unwrap();
+    assert!(layer.0 > 50 && layer.0 < 99);
 }
