@@ -343,3 +343,9 @@ Static audit of the original 54 screens and seven fragments. The event prompt wa
 ### Portrait and voice IDs
 
 A reaction chooses an animation group and an optional voice. DPFT resolves the group into a sequence of bitmap suffixes. A PortraitFrame identifies one such bitmap (1–53), while a VoiceLine identifies one sound family (1–44). Frame 1 is the neutral fallback. Voice 42 is the character creation selection cue. Numeric IDs remain valid even without a verified descriptive name. The runtime checks each range before use. Character creation and the reaction fallback share one DSOUNDS variant lookup.
+
+### Comparing route captures
+
+`scripts/route_pixels.py` compares cropped client frames using the same nearest-neighbor sampling and RGB tolerance as `just visual`. Supply gameplay images without letterboxing or title bars. The scene covers 460×344 pixels starting at (8, 8) on the classic 640×480 layout. The HUD covers every other pixel. Each percentage uses its own region size. Bounds are in full-frame coordinates with the right and bottom edges excluded.
+
+Uniform captures are invalid. The heatmap marks changed pixels in red and adds green proportional to the largest channel difference. Lighting, movement and animation can change the scene while the HUD stays aligned. Compare frames at the same camera pose and game time before attributing changes to rendering.
