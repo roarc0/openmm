@@ -77,6 +77,7 @@ pub(super) fn enter(w: &mut World) {
     }
     assert_eq!(pose(w, 1), DoorState::Closed);
     assert!(!w.resource_mut::<indoor::OccluderFaces>().blocked(landing, corridor));
+    assert_eq!(pick(w, landing, Vec3::Z), None, "retracted door still catches clicks");
     let through = walker.towards(w, corridor.xz());
     assert!(through.distance(corridor) < 16.);
     let back = walker.towards(w, start.xz());

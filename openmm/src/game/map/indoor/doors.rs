@@ -7,6 +7,7 @@ use openmm_data::blv::DoorState;
 
 use super::types::{BlvDoors, DoorColliders, DoorFace, DoorRuntime};
 use super::{OccluderFaceInfo, OccluderFaces};
+use crate::{game::interaction::clickable::Faces, prepare::loading::PreparedIndoorWorld};
 
 /// Trigger a door state change. Called from event_dispatch when ChangeDoorState fires.
 ///
@@ -120,6 +121,23 @@ fn door_slide_distance(door: &DoorRuntime) -> f32 {
     }
 }
 
+/// A retracted panel must not intercept clicks through its old doorway.
+/// Keep the original polygon order for winding tests, including any fixed trim.
+pub(super) fn move_click_targets(doors: &BlvDoors, prepared: &PreparedIndoorWorld, targets: &mut Faces) {
+    for (base, live) in prepared.clickable_faces.iter().zip(&mut targets.faces) {
+        let Some((index, moving)) = &base.door_motion else {
+            continue;
+        };
+        let Some(door) = doors.doors.get(*index) else { continue };
+        let [x, y, z] = door.direction;
+        let offset = Vec3::new(x, z, -y) * door_slide_distance(door);
+        for ((vertex, &origin), &moves) in live.vertices.iter_mut().zip(&base.vertices).zip(moving) {
+            *vertex = if moves { origin + offset } else { origin };
+        }
+        live.plane_dist = live.normal.dot(live.vertices[0]);
+    }
+}
+
 /// Advance door animations, update mesh vertex positions, and rebuild door collision.
 pub(crate) fn door_animation_system(
     time: Res<Time>,
@@ -128,6 +146,7 @@ pub(crate) fn door_animation_system(
     mut meshes: ResMut<Assets<Mesh>>,
     mut door_colliders: Option<ResMut<DoorColliders>>,
     mut occlusion: Option<ResMut<OccluderFaces>>,
+    (prepared, targets): (Option<Res<PreparedIndoorWorld>>, Option<ResMut<Faces>>),
 ) {
     let Some(ref mut doors) = blv_doors else { return };
     // A freshly restored map needs its initial pose applied even if all doors
@@ -220,6 +239,9 @@ pub(crate) fn door_animation_system(
         }
     }
 
+    if let (Some(prepared), Some(mut targets)) = (prepared, targets) {
+        move_click_targets(doors, &prepared, &mut targets);
+    }
     if let Some(colliders) = door_colliders.as_deref_mut() {
         rebuild_geometry(doors, colliders, occlusion.as_deref_mut());
     }

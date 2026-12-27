@@ -113,17 +113,17 @@ pub(super) fn step_build_models_indoor(
     // invisible/empty-texture ones). These blocking surfaces are excluded from
     // door_face_meshes but still need dynamic collision (e.g. face[1944] in d01
     // is an invisible VerticalWall with empty texture that is the actual blocker).
-    let door_collision_geometry: Vec<PreparedDoorCollision> = {
-        // Build reverse map: face_index -> door_index
-        let mut face_to_door: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
-        for (di, door) in dlv_doors.iter().enumerate() {
-            for &fid in &door.face_ids {
-                let fi = fid as usize;
-                if door_faces.contains(&fi) {
-                    face_to_door.insert(fi, di);
-                }
+    // Build reverse map: face_index -> door_index
+    let mut face_to_door: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    for (di, door) in dlv_doors.iter().enumerate() {
+        for &fid in &door.face_ids {
+            let fi = fid as usize;
+            if door_faces.contains(&fi) {
+                face_to_door.insert(fi, di);
             }
         }
+    }
+    let door_collision_geometry: Vec<PreparedDoorCollision> = {
         face_to_door
             .iter()
             .filter_map(|(&face_idx, &door_index)| {
@@ -168,15 +168,21 @@ pub(super) fn step_build_models_indoor(
     let clickable_faces: Vec<ClickableFaceData> = blv
         .faces
         .iter()
-        .filter(|f| f.is_clickable() && f.event_id != 0 && f.num_vertices >= 3)
-        .filter_map(|face| {
+        .enumerate()
+        .filter(|(_, f)| f.is_clickable() && f.event_id != 0 && f.num_vertices >= 3)
+        .filter_map(|(index, face)| {
             let verts = blv_face_verts(face, blv);
             if verts.len() < 3 {
                 return None;
             }
             let normal = blv_face_normal(face);
             let plane_dist = normal.dot(verts[0]);
+            let door_motion = face_to_door.get(&index).map(|&door| {
+                let moving = &dlv_doors[door].vertex_ids;
+                (door, face.vertex_ids.iter().map(|id| moving.contains(id)).collect())
+            });
             Some(ClickableFaceData {
+                door_motion,
                 event_id: face.event_id,
                 normal,
                 plane_dist,
