@@ -199,7 +199,7 @@ fn perf_report(
     };
 
     let visible_sprites = sprites.iter().filter(|v| **v != Visibility::Hidden).count();
-    let occ = occluder_faces.as_ref().map(|o| o.faces.len()).unwrap_or(0);
+    let occ = occluder_faces.as_deref().map_or(0, OccluderFaces::face_count);
     let click = clickable_faces.as_ref().map(|c| c.faces.len()).unwrap_or(0);
 
     // Capture baseline after lazy spawn finishes.
