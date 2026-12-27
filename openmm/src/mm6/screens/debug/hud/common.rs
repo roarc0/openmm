@@ -14,11 +14,11 @@ impl Default for HudThrottle {
 /// Color for an FPS value: green > 55, yellow > 30, red below.
 pub fn fps_color(fps: f64) -> Color {
     if fps >= 55.0 {
-        Color::srgb(0.2, 1.0, 0.2)
+        Color::srgb(0.4, 0.92, 0.76)
     } else if fps >= 30.0 {
-        Color::srgb(1.0, 0.9, 0.1)
+        Color::srgb(1.0, 0.81, 0.4)
     } else {
-        Color::srgb(1.0, 0.2, 0.2)
+        Color::srgb(1.0, 0.48, 0.44)
     }
 }
 

@@ -96,138 +96,122 @@ fn debug_setup(
             (l, t)
         })
         .unwrap_or((0.0, 0.0));
-    let dbg_left = vp_left + 20.0;
-    let dbg_top = vp_top + 32.0;
+    spawn_hud(
+        &mut commands,
+        vp_left + 12.0,
+        vp_top + 12.0,
+        hud_display(cfg.debug, false),
+    );
+}
 
-    let display = hud_display(cfg.debug, false);
+fn label(value: &str, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(value),
+        TextFont {
+            font_size: FontSize::Px(size),
+            ..default()
+        },
+        TextColor(color),
+    )
+}
 
+fn spawn_hud(commands: &mut Commands, left: f32, top: f32, display: Display) {
+    let muted = Color::srgb(0.71, 0.78, 0.84);
+    let hairline = Color::srgba(0.8, 0.9, 1.0, 0.18);
     commands
         .spawn((
             Node {
                 display,
                 position_type: PositionType::Absolute,
-                left: Val::Px(dbg_left + 80.0),
-                top: Val::Px(dbg_top),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            InGame,
-            DebugHud,
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                Text::new("FPS: --"),
-                TextFont {
-                    font_size: FontSize::Px(18.0),
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-                FpsText,
-            ));
-            parent.spawn((
-                Text::new(" CPU: --%"),
-                TextFont {
-                    font_size: FontSize::Px(18.0),
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-                CpuText,
-            ));
-            parent.spawn((
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(18.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(0.3, 0.6, 1.0)),
-                MapNameSpan,
-            ));
-            parent.spawn((
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(18.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(1.0, 0.7, 0.2)),
-                ModeSpan,
-            ));
-            parent.spawn((
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(18.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(0.85, 0.85, 0.85)),
-                PosSpan,
-            ));
-            parent.spawn((
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(18.0),
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-                TileSpan,
-            ));
-        });
-
-    commands
-        .spawn((
-            Node {
-                display,
-                position_type: PositionType::Absolute,
-                left: Val::Px(dbg_left + 80.0),
-                top: Val::Px(dbg_top + 25.0),
+                left: px(left),
+                top: px(top),
+                width: px(352),
                 flex_direction: FlexDirection::Column,
+                padding: UiRect::axes(px(10), px(7)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(8)),
+                row_gap: px(3),
                 ..default()
             },
+            BackgroundColor(Color::srgba(0.035, 0.065, 0.10, 0.84)),
+            BorderColor::all(hairline),
             InGame,
             DebugHud,
         ))
-        .with_children(|parent| {
-            parent.spawn((
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(12.0),
+        .with_children(|panel| {
+            panel
+                .spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(6),
                     ..default()
-                },
-                TextColor(Color::srgba(1.0, 1.0, 1.0, 0.6)),
-                ChartMaxLabel,
-            ));
-            parent
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        align_items: AlignItems::FlexEnd,
-                        height: Val::Px(FPS_CHART_HEIGHT),
-                        column_gap: Val::Px(1.0),
+                })
+                .with_children(|row| {
+                    row.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        flex_grow: 1.0,
                         ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.3)),
-                ))
-                .with_children(|bars| {
-                    for i in 0..FPS_CHART_WIDTH {
-                        bars.spawn((
-                            Node {
-                                width: Val::Px(FPS_CHART_BAR_W),
-                                height: Val::Px(0.0),
+                    })
+                    .with_children(|stats| {
+                        stats.spawn((label("-- FPS", 16.0, Color::WHITE), FpsText)).with_child((
+                            TextSpan::new(""),
+                            TextFont {
+                                font_size: FontSize::Px(12.0),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgb(0.2, 1.0, 0.2)),
-                            FpsChartBar(i),
+                            TextColor(muted),
+                            LowFpsText,
                         ));
-                    }
+                        stats.spawn((label("CPU --%   SYS --%", 12.0, muted), CpuText));
+                    });
+                    row.spawn(Node {
+                        align_items: AlignItems::FlexEnd,
+                        height: px(FPS_CHART_HEIGHT),
+                        column_gap: px(1),
+                        ..default()
+                    })
+                    .with_children(|bars| {
+                        for i in 0..FPS_CHART_WIDTH {
+                            bars.spawn((
+                                Node {
+                                    width: px(FPS_CHART_BAR_W),
+                                    height: px(0),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::NONE),
+                                FpsChartBar(i),
+                            ));
+                        }
+                    });
+                    row.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::FlexEnd,
+                        width: px(26),
+                        justify_content: JustifyContent::SpaceBetween,
+                        height: px(FPS_CHART_HEIGHT),
+                        ..default()
+                    })
+                    .with_children(|scale| {
+                        scale.spawn((label("", 11.0, muted), ChartMaxLabel));
+                        scale.spawn((label("", 11.0, muted), ChartMinLabel));
+                    });
                 });
-            parent.spawn((
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(12.0),
-                    ..default()
-                },
-                TextColor(Color::srgba(1.0, 1.0, 1.0, 0.6)),
-                ChartMinLabel,
-            ));
+            panel
+                .spawn((
+                    Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(10),
+                        padding: UiRect::top(px(4)),
+                        border: UiRect::top(px(1)),
+                        ..default()
+                    },
+                    BorderColor::all(hairline),
+                ))
+                .with_children(|row| {
+                    row.spawn((label("", 13.0, Color::WHITE), MapNameSpan));
+                    row.spawn((label("", 12.0, Color::srgb(1.0, 0.81, 0.5)), ModeSpan));
+                    row.spawn((label("", 12.0, muted), TileSpan));
+                });
+            panel.spawn((label("", 12.0, muted), PosSpan));
         });
 }
 
