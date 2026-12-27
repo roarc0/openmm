@@ -79,7 +79,7 @@ impl Plugin for ScreenRuntimePlugin {
             )
             .add_systems(
                 Update,
-                super::portrait_status::update
+                (super::portrait_status::update, super::portrait_status::turn_indicator)
                     .after(crate::game::player::party::turns::update)
                     .run_if(in_state(GameState::Game)),
             )

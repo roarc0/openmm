@@ -247,6 +247,8 @@ fn turn_encounter_stops_for_input_and_resumes_after_pass() {
             .each_ref()
             .map(|c| c.recovery_delay)
     };
+    let ready = |w: &World| w.resource::<Round>().awaiting_input(w.resource(), w.resource());
+    assert!(!ready(&w));
     let opening = delays(&w);
     assert_eq!(*opening.iter().min().unwrap(), 2);
     for _ in 0..16 {
@@ -259,6 +261,7 @@ fn turn_encounter_stops_for_input_and_resumes_after_pass() {
     let first = w.resource::<Party>().active;
     let ready = delays(&w);
     assert_eq!(ready[first], 0);
+    assert!(w.resource::<Round>().awaiting_input(w.resource(), w.resource()));
     for _ in 0..12 {
         w.run_schedule(FixedUpdate);
     }

@@ -39,19 +39,7 @@ impl Marker {
                 |key| super::load_texture_with_transparency(img.texture_for_state(key)?, "", ui, assets, images, cfg);
             Art::Ready([load("default")?, load("yellow")?, load("red")?])
         } else {
-            let mut cycle = Vec::new();
-            for frame in assets.data().dsft.group(img.bindings.get("group")?) {
-                let pic = assets
-                    .lod()
-                    .sprite_with_palette(&frame.sprite_name()?, frame.palette_id as u16)?;
-                let mut image = crate::assets::dynamic_to_bevy_image(pic);
-                image.sampler = super::ui_assets::hud_sampler(cfg);
-                let handle = images.add(image);
-                cycle.extend(std::iter::repeat_n(handle, frame.time.max(1) as usize));
-            }
-            if cycle.is_empty() {
-                return None;
-            }
+            let cycle = sprite_cycle(img, assets, images, cfg)?;
             Art::Rim(cycle)
         };
         Some(Self { member, art })
@@ -110,6 +98,81 @@ pub(super) fn update(
             && image.image != *h
         {
             image.image = h.clone()
+        }
+    }
+}
+
+// The portrait rim and turn indicators share the DSFT timer (0x444130).
+// Repeating handles keeps the original per-frame durations without
+// uploading duplicate textures.
+fn sprite_cycle(
+    img: &ImageElement,
+    assets: &GameAssets,
+    images: &mut Assets<Image>,
+    cfg: &GameConfig,
+) -> Option<Vec<Handle<Image>>> {
+    let mut cycle = Vec::new();
+    for frame in assets.data().dsft.group(img.bindings.get("group")?) {
+        let pic = assets
+            .lod()
+            .sprite_with_palette(&frame.sprite_name()?, frame.palette_id as u16)?;
+        let mut image = crate::assets::dynamic_to_bevy_image(pic);
+        image.sampler = super::ui_assets::hud_sampler(cfg);
+        let handle = images.add(image);
+        cycle.extend(std::iter::repeat_n(handle, frame.time.max(1) as usize));
+    }
+    if cycle.is_empty() {
+        return None;
+    }
+
+    Some(cycle)
+}
+
+#[derive(Component)]
+pub(super) struct TurnIndicator {
+    ready: bool,
+    frames: Vec<Handle<Image>>,
+}
+
+impl TurnIndicator {
+    pub fn load(
+        ready: bool,
+        img: &ImageElement,
+        assets: &GameAssets,
+        images: &mut Assets<Image>,
+        cfg: &GameConfig,
+    ) -> Option<Self> {
+        Some(Self {
+            ready,
+            frames: sprite_cycle(img, assets, images, cfg)?,
+        })
+    }
+}
+
+pub(super) fn turn_indicator(
+    party: Res<Party>,
+    save: Res<ActiveSave>,
+    round: Res<crate::game::player::party::turns::Round>,
+    flights: Query<&crate::game::actors::projectile::Flight>,
+    time: Res<Time>,
+    mut indicators: Query<(&TurnIndicator, &mut ImageNode, &mut Visibility)>,
+) {
+    if indicators.is_empty() {
+        return;
+    }
+    let ready = round.awaiting_input(&party, &save) && !flights.iter().any(|f| f.combat());
+    for (indicator, mut image, mut visibility) in &mut indicators {
+        let visible = indicator.ready == ready;
+        visibility.set_if_neq(if visible {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if visible {
+            let frame = &indicator.frames[active_frame(time.elapsed_secs_f64(), indicator.frames.len())];
+            if image.image != *frame {
+                image.image = frame.clone();
+            }
         }
     }
 }

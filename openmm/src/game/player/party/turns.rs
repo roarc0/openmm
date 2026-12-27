@@ -87,6 +87,13 @@ pub(crate) enum Step {
 }
 
 impl Round {
+    pub(crate) fn awaiting_input(&self, party: &Party, save: &ActiveSave) -> bool {
+        self.in_battle
+            && self.movement == 0
+            && party.capable(party.active)
+            && save.party.characters[party.active].recovery_delay <= 0
+    }
+
     fn begin(&mut self) {
         self.in_battle = true;
         self.movement = MOVE_TICKS;

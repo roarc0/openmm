@@ -520,6 +520,13 @@ pub(super) fn spawn_image_element(
             Some("character.paper") => {
                 entity.insert(super::inventory::Canvas);
             }
+            Some(kind @ ("turn.ready" | "turn.waiting")) => {
+                if let Some(icon) =
+                    super::portrait_status::TurnIndicator::load(kind == "turn.ready", img, game_assets, images, cfg)
+                {
+                    entity.insert(icon);
+                }
+            }
             Some(kind @ ("party.active" | "party.ready")) => {
                 if let Some(marker) =
                     super::portrait_status::Marker::load(kind, img, ui_assets, game_assets, images, cfg)

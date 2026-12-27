@@ -35,23 +35,18 @@
     elements: [
         Image((
             id: "turn_hand",
-            position: (439.0, 304.0),
+            position: (433.0, 305.0),
             size: (24.0, 43.0),
             z: 5,
-            states: {
-                "default": (
-                    texture: "icons/newhand1",
-                ),
-            },
+            bindings: {"source": "turn.ready", "group": "newhand1"},
             on_click: ["PassTurn()"],
-            on_hover: [],
-            bindings: {},
-            transparent_color: "cyan",
-            animation: Some((
-                pattern: "icons/newhand%01d",
-                frames: 8,
-                fps: 8.0,
-            )),
+        )),
+        Image((
+            id: "turn_hourglass",
+            position: (434.0, 306.0),
+            size: (22.0, 41.0),
+            z: 5,
+            bindings: {"source": "turn.waiting", "group": "newglas1"},
         )),
     ],
 )
