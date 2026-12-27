@@ -31,6 +31,8 @@ pub(super) struct Waves {
     #[texture(102)]
     #[sampler(103)]
     mask: Option<Handle<Image>>,
+    #[uniform(105)]
+    lava: u32,
     #[uniform(104)]
     rate: f32,
 }
@@ -51,6 +53,7 @@ pub(super) fn register(app: &mut App) {
 pub(super) struct Layout {
     pub surface: String,
     shoreline: Option<(String, String)>,
+    pub edge_prefix: Option<String>,
     frames: Vec<String>,
     frames_per_second: f32,
 }
@@ -58,6 +61,16 @@ pub(super) struct Layout {
 impl Layout {
     pub fn read(game: Game) -> Result<Self, Box<dyn std::error::Error>> {
         let path = crate::system::edition_assets(game).join("shaders/water.ron");
+        Self::from_path(path)
+    }
+    pub fn lava(game: Game) -> Result<Option<Self>, Box<dyn std::error::Error>> {
+        let path = crate::system::edition_assets(game).join("shaders/lava.ron");
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        Self::from_path(path).map(Some)
+    }
+    fn from_path(path: std::path::PathBuf) -> Result<Self, Box<dyn std::error::Error>> {
         let layout: Self = ron::from_str(&std::fs::read_to_string(path)?)?;
         if !(2..=64).contains(&layout.frames.len()) || !(0.1..=60.).contains(&layout.frames_per_second) {
             return Err("invalid water animation length or rate".into());
@@ -140,11 +153,12 @@ impl Water {
     }
 }
 impl Animation {
-    pub fn waves(&self, mask: Option<Handle<Image>>) -> Waves {
+    pub fn waves(&self, mask: Option<Handle<Image>>, lava: bool) -> Waves {
         Waves {
             mask,
             frames: self.frames.clone(),
             rate: self.rate,
+            lava: u32::from(lava),
         }
     }
 }

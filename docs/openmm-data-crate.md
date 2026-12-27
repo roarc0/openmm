@@ -30,6 +30,15 @@ and spawns. The catalog reads the following decoration count, then pairs
 It exposes the Party Start position and direction, plus deep water cells
 from the resolved tile flags. Terrain vertices use the same centered grid in all three modes.
 
+For VII and VIII, `games/population.rs` reads the corresponding DDM after
+the exploration grids and per-face and per-decoration state. The edition
+selects 836-byte or 972-byte actor records and the offsets for monster ID,
+position and heading. The following 112-byte object records reference
+DObjList. Null descriptors are skipped. The ODM object index and cell
+offsets precede 24-byte spawn records. The preview resolves monster picture
+names from MapStats through DMonList and DSFT. Directional views use the
+frame palette to preserve variant colors. No preview record is written back.
+
 ## Reading and writing archives
 
 Use `LodArchive::open(path)` or `LodArchive::from_bytes(vec)` for a single archive.

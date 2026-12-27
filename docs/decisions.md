@@ -75,6 +75,14 @@ of the baked blue coast. VIII has keyed shore textures under the standard names.
 Terrain tiles and masks clamp at their edges. Models and repeating waves wrap.
 VI retains its padded terrain atlas. See the [shoreline checks](mm6/checks.md#openmm-outdoor-previews).
 
+## D13 · Distinguish fixed outdoor placements from preview encounters
+
+**Adopted.** VII and VIII keep actor record layouts with the edition and
+share sprite decoding and viewing angles. The DDM supplies fixed actors and
+ground objects. The viewer marks representatives generated from ODM encounter
+points separately. Future simulation must resolve those points using the
+edition’s own encounter rules. See the [placement checks](mm6/checks.md#openmm-outdoor-previews).
+
 ## New decision template
 
 Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

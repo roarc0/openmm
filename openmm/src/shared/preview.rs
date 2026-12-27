@@ -62,6 +62,8 @@ pub(crate) fn install(app: &mut App, cfg: GameConfig, path: String) {
 #[derive(Component)]
 struct Viewer {
     shore: Option<Transform>,
+    tour: scenery::Tour,
+    lava: Option<Transform>,
     overview: Transform,
     start: Option<Transform>,
     flying: bool,
@@ -115,6 +117,7 @@ fn setup(
         scenery,
         sky,
         mut water,
+        mut lava,
     } = match Scene::load(&cfg, &root.0, &mut images) {
         Ok(scene) => scene,
         Err(e) => {
@@ -129,15 +132,6 @@ fn setup(
         window.title = format!("OpenMM • {title}");
     }
     let mut clock = light::Clock::new(&cfg, &mut commands);
-    scenery::spawn(
-        &map.decorations,
-        scenery,
-        &mut commands,
-        &mut clock,
-        &mut meshes,
-        &mut images,
-        &mut materials,
-    );
     let sizes = world::texture_sizes(&textures);
     let mut batches = HashMap::<String, Batch>::new();
     terrain(&map, &mut batches);
@@ -181,12 +175,17 @@ fn setup(
             ..default()
         };
         let mesh = meshes.add(mesh);
-        if let Some(mask) = water.mask(&name, &mut images) {
-            match &water.mode {
+        let molten = lava
+            .as_mut()
+            .and_then(|pool| pool.mask(&name, &mut images).map(|mask| (&pool.mode, mask, true)));
+        if let Some((mode, mask, is_lava)) =
+            molten.or_else(|| water.mask(&name, &mut images).map(|mask| (&water.mode, mask, false)))
+        {
+            match mode {
                 Some(water::Mode::Animated(anim)) => {
                     let handle = surfaces.add(water::Surface {
                         base: material,
-                        extension: anim.waves(mask),
+                        extension: anim.waves(mask, is_lava),
                     });
                     if !clock.enhanced {
                         clock.water.push(handle.clone());
@@ -259,7 +258,7 @@ fn setup(
             entity.insert(MeshMaterial3d(material));
         }
     }
-    commands.insert_resource(clock);
+
     let shore = water::shoreline(
         &map,
         &water.surface,
@@ -270,10 +269,14 @@ fn setup(
             })
             .unwrap_or(target),
     );
+    let lava = lava
+        .as_ref()
+        .and_then(|pool| water::shoreline(&map, &pool.surface, target));
+    let heat = if lava.is_some() { " | L lava" } else { "" };
     let beach = if shore.is_some() { " | B shore" } else { "" };
     let toggle = if cfg.fixed_sun { "" } else { " | T day/night" };
-    let label = format!(
-        "{title}   [{}]\nRight-drag or arrows to look{toggle}{beach} | H hide",
+    let mut label = format!(
+        "{title}   [{}]\nRight-drag or arrows to look{toggle}{beach}{heat} | H hide",
         map.file
     );
     let marker = map.party_start;
@@ -282,6 +285,17 @@ fn setup(
     let home = start.unwrap_or(overview);
     let flying = start.is_none();
     info!("Preview start at {:?}, flying={flying}", home.translation);
+    let tour = scenery::spawn(
+        &ground,
+        scenery,
+        &mut commands,
+        &mut clock,
+        &mut meshes,
+        &mut images,
+        &mut materials,
+    );
+    label.push_str(&tour.hints());
+    commands.insert_resource(clock);
     commands.insert_resource(ground);
     let mut camera = commands.spawn((
         DespawnOnExit(Page::Outdoor),
@@ -305,6 +319,8 @@ fn setup(
         home,
         Viewer {
             shore,
+            tour,
+            lava,
             overview,
             start,
             flying,
@@ -393,9 +409,14 @@ fn navigate(
         return;
     };
     for (mut camera, mut viewer) in &mut cameras {
-        if keys.just_pressed(KeyCode::KeyB)
-            && let Some(view) = viewer.shore
-        {
+        let jump = if keys.just_pressed(KeyCode::KeyB) {
+            viewer.shore
+        } else if keys.just_pressed(KeyCode::KeyL) {
+            viewer.lava
+        } else {
+            viewer.tour.jump(&keys)
+        };
+        if let Some(view) = jump {
             *camera = view;
             viewer.flying = true;
             viewer.fall = 0.;

@@ -12,6 +12,8 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var shore_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var<uniform> rate: f32;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(105) var<uniform> lava: u32;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     var p = pbr_input_from_standard_material(in, front);
@@ -30,6 +32,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
         water = mix(water, next, fract(t*rate));
     }
     if textureSample(shore, shore_sampler, in.uv).r > 0.5 {
+        if lava != 0u {
+            // Keep the glowing surface independent of the sun and night tint.
+            return main_pass_post_lighting_processing(p, vec4<f32>(water, 1.0));
+        }
         p.material.base_color = vec4<f32>(water * material.base_color.rgb, 1.0);
         p.material.perceptual_roughness = 0.36;
         p.material.reflectance = vec3<f32>(0.38);

@@ -839,6 +839,26 @@ against the installed title artwork. `installed_title_and_decoration_frames`
 resolves outdoor decoration frames from the English GOG installations.
 It counts 4,586 placements in VII (141 on Emerald Island) and 7,160 in VIII
 (731 on Dagger Wound Island). These are scenery counts, excluding actors.
+The same test resolves DDM placements and ODM encounter previews across
+all 27 outdoor maps. With the English installations, the expected counts are
+
+Game | Fixed actors | Ground objects | Encounter markers
+--- | ---: | ---: | ---:
+VII | 414 | 484 | 621
+VIII | 358 | 441 | 932
+
+VII has seven additional null object records. These counts exclude random
+treasure. Each encounter marker displays one example. Pack size, tier rolls,
+AI and interaction remain unverified. Scripted checks visited actors, ground
+items and encounter markers on both starting islands in Classic and Modern.
+The first VII actor is ID 151 at (15696, 7864, 96). The first VIII actor
+is ID 3 at (3440, 7960, 544). Both resolve five standing views.
+
+`installed_lava_stays_separate_from_reflective_water` checks that VIII’s
+Plane Between Planes uses animated lava edges while reflective water is on.
+Use L on that map to see the animated surface. VII’s out03 header selects
+sky13. Maps without an explicit sky still use the sky01 fallback.
+
 Each installation is optional. For a visual check, open Load and Credits,
 return with Esc, choose New, press T for night and Esc to revisit the title.
 

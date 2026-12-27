@@ -175,12 +175,17 @@ reflections and a visible bed in shallow water.
 
 Press T to switch between noon and midnight unless the sun is fixed. B flies
 to a nearby shoreline on maps with open water. H hides or restores the controls.
+Press P to cycle through fixed actors, I for ground items or M for encounter
+markers. Each jump enters flight. The viewer shows one representative monster
+per encounter marker. It does not roll a full pack or random treasure.
+On VIII’s Plane Between Planes (`--game 8 --map pbp`), press L to inspect lava.
 
 Start on foot at Party Start or in the air if no safe start is available.
 Walk with WASD, hold Shift to run, and right-drag or use the arrow keys to
 look around. Press F to fly, Q/E to descend or climb, and F again to land
 over solid ground. Home resets the view. Buildings and terrain support
-collision on foot. Parties, actors, events, indoor maps and saves are pending.
+collision on foot. Party simulation, actor AI, dialogue, item pickup, events,
+indoor maps and saves are pending.
 
 For the [original Windows games](#launching-the-original-windows-games-on-linux),
 use `just run-og`. For [archive extraction](docs/openmm-data-crate.md#extract-and-inspect-an-installation),

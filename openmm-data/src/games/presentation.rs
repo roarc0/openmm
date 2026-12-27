@@ -1,5 +1,9 @@
-//! VII and VIII title art and outdoor decoration records.
-use super::{Game, Installation, decode_member, outdoor::Decoration};
+//! VII and VIII title art, outdoor sprite groups and placed objects.
+use super::{
+    Game, Installation, decode_member,
+    outdoor::Outdoor,
+    population::{self, Placement, Visual},
+};
 use crate::{Image, LodArchive, Palettes};
 use byteorder::{ByteOrder, LittleEndian as Le};
 use image::RgbaImage;
@@ -31,7 +35,7 @@ impl Installation {
 }
 
 pub struct Frame {
-    pub pixels: RgbaImage,
+    pub views: Vec<RgbaImage>,
     pub scale: f32,
     pub seconds: f32,
     pub centered: bool,
@@ -49,7 +53,8 @@ pub struct LightSource {
 #[derive(Default)]
 pub struct Scenery {
     pub lights: HashMap<u16, LightSource>,
-    pub groups: HashMap<u16, Vec<Frame>>,
+    pub placements: Vec<Placement>,
+    pub groups: HashMap<Visual, Vec<Frame>>,
     pub missing: Vec<String>,
 }
 
@@ -61,75 +66,147 @@ fn table(bytes: &[u8], header: usize, stride: usize) -> Result<&[u8], Box<dyn Er
         .ok_or_else(|| "truncated table".into())
 }
 
-impl Installation {
-    /// Resolve only the decorations referenced by this map. The numeric
-    /// decoration ID points directly at an 84-byte description, whose SFT
-    /// index points at the first 60-byte frame of a contiguous animation.
-    pub fn scenery(&self, items: &[Decoration], bitmaps: &LodArchive) -> Result<Scenery, Box<dyn Error>> {
-        if self.game == Game::Mm6 {
-            return Err("VI uses its own decoration tables".into());
+fn name(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes.split(|b| *b == 0).next().unwrap_or_default())
+        .trim()
+        .to_ascii_lowercase()
+}
+
+struct Sprites<'a> {
+    archive: LodArchive,
+    palettes: Palettes,
+    frames: &'a [[u8; 60]],
+}
+impl Sprites<'_> {
+    fn pixels(&self, key: &str, palette: Option<u16>) -> Option<RgbaImage> {
+        let raw = self.archive.member(key)?;
+        let img = match palette {
+            Some(id) if id != 0 => Image::try_from_with_palette(raw, &self.palettes, id),
+            _ => Image::try_from((raw, &self.palettes)),
         }
+        .ok()?;
+        img.to_image_buffer().ok().map(|pixels| pixels.into_rgba8())
+    }
+
+    fn animation(&self, index: usize, actor: bool, missing: &mut Vec<String>) -> Vec<Frame> {
+        let mut group = Vec::new();
+        for row in self.frames.iter().skip(index) {
+            let base = name(&row[12..24]);
+            let flags = Le::read_u32(&row[44..]);
+            let mut views = Vec::new();
+            if actor && flags & 16 == 0 {
+                let palette = Some(Le::read_u16(&row[50..]));
+                for direction in 0..5 {
+                    let key = format!("{base}{direction}");
+                    if let Some(image) = self.pixels(&key, palette) {
+                        views.push(image);
+                    } else {
+                        missing.push(key);
+                        break;
+                    }
+                }
+            } else if let Some(image) = self
+                .pixels(&base, None)
+                .or_else(|| self.pixels(&format!("{base}0"), None))
+            {
+                views.push(image);
+            } else {
+                missing.push(base);
+            }
+            if !views.is_empty() {
+                group.push(Frame {
+                    views,
+                    scale: Le::read_i32(&row[40..]) as f32 / 65536.,
+                    seconds: Le::read_u16(&row[54..]).max(1) as f32 / 32.,
+                    centered: flags & 32 != 0,
+                    luminous: flags & 2 != 0,
+                });
+            }
+            if flags & 1 == 0 {
+                break;
+            }
+        }
+        group
+    }
+}
+
+impl Installation {
+    /// Resolve each visual once, even when dozens of placements use it.
+    pub fn scenery(&self, map: &Outdoor, bitmaps: &LodArchive) -> Result<Scenery, Box<dyn Error>> {
+        let layout = population::layout(self.game).ok_or("VI uses its own decoration tables")?;
         let tables = self.open(self.game.edition().tables)?;
-        let desc = decode_member(tables.member("ddeclist.bin").ok_or("missing ddeclist.bin")?)?;
-        let frames = decode_member(tables.member("dsft.bin").ok_or("missing dsft.bin")?)?;
+        let read = |key: &str| decode_member(tables.member(key).ok_or_else(|| format!("missing {key}"))?);
+        let desc = read("ddeclist.bin")?;
+        let frames = read("dsft.bin")?;
+        let monsters = read("dmonlist.bin")?;
+        let objects = read("dobjlist.bin")?;
         let desc = table(&desc, 4, 84)?.as_chunks::<84>().0;
-        let frames = table(&frames, 8, 60)?.as_chunks::<60>().0;
-        let palettes = Palettes::from_archive(bitmaps);
-        let sprites = self.open("sprites")?;
+        let objects = table(&objects, 4, 56)?.as_chunks::<56>().0;
+        let monsters: Vec<_> = table(&monsters, 4, layout.monster_size)?
+            .chunks_exact(layout.monster_size)
+            .collect();
+        let art = Sprites {
+            archive: self.open("sprites")?,
+            palettes: Palettes::from_archive(bitmaps),
+            frames: table(&frames, 8, 60)?.as_chunks::<60>().0,
+        };
         let mut scene = Scenery::default();
-        for id in items.iter().map(|d| d.id).collect::<HashSet<_>>() {
-            let Some(row) = desc.get(id as usize) else {
-                scene.missing.push(format!("decoration {id}"));
+        scene.placements.extend(map.decorations.iter().map(|d| Placement {
+            visual: Visual::Decoration(d.id),
+            position: d.position,
+            heading: 0,
+            encounter: false,
+        }));
+        scene.placements.extend_from_slice(&map.placements);
+        population::preview_encounters(map, &monsters, layout, &mut scene.placements, &mut scene.missing);
+        let indices: HashMap<_, _> = art
+            .frames
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r[0] != 0)
+            .map(|(i, r)| (name(&r[..12]), i))
+            .collect();
+        for visual in scene.placements.iter().map(|p| p.visual).collect::<HashSet<_>>() {
+            let index = match visual {
+                Visual::Decoration(id) => desc.get(id as usize).map(|row| {
+                    if Le::read_u16(&row[74..]) & 0x22 != 0 {
+                        0
+                    } else {
+                        Le::read_u16(&row[72..]) as usize
+                    }
+                }),
+                Visual::Object(id) => objects.get(id as usize).map(|row| Le::read_u16(&row[40..]) as usize),
+                Visual::Actor(id) => monsters.get((id as usize).wrapping_sub(1)).and_then(|row| {
+                    let offset = layout.monster_size - 100;
+                    indices.get(&name(&row[offset..offset + 10])).copied()
+                }),
+            };
+            if index == Some(0) {
+                continue;
+            }
+            let Some(index) = index.filter(|i| *i < art.frames.len()) else {
+                scene.missing.push(format!("{visual:?}"));
                 continue;
             };
-            let index = Le::read_u16(&row[72..]) as usize;
-            if index == 0 || Le::read_u16(&row[74..]) & 0x22 != 0 {
-                continue;
-            }
-            let Some(first) = frames.get(index) else {
-                scene.missing.push(format!("frame {index}"));
-                continue;
-            };
-            // Both the description and the sprite can supply a light.
-            let radius = Le::read_u16(&row[70..]).max(Le::read_u16(&first[48..]));
-            if radius > 0 {
-                scene.lights.insert(
-                    id,
-                    LightSource {
-                        radius,
-                        height: Le::read_u16(&row[66..]),
-                        rgb: [row[80], row[81], row[82]],
-                        animated: first[44] & 1 != 0,
-                    },
-                );
-            }
-            let mut group = Vec::new();
-            for frame in frames.iter().skip(index) {
-                let name = String::from_utf8_lossy(frame[12..24].split(|b| *b == 0).next().unwrap_or_default())
-                    .to_ascii_lowercase();
-                let flags = Le::read_u32(&frame[44..]);
-                let scale = Le::read_i32(&frame[40..]) as f32 / 65536.;
-                let sprite = sprites.member(&name).or_else(|| sprites.member(&format!("{name}0")));
-                let pixels = sprite
-                    .and_then(|data| Image::try_from((data, &palettes)).ok())
-                    .and_then(|image| image.to_image_buffer().ok());
-                if let Some(image) = pixels {
-                    group.push(Frame {
-                        pixels: image.into_rgba8(),
-                        scale,
-                        seconds: Le::read_u16(&frame[54..]).max(1) as f32 / 32.,
-                        centered: flags & 32 != 0,
-                        luminous: flags & 2 != 0,
-                    });
-                } else {
-                    scene.missing.push(name);
-                }
-                if flags & 1 == 0 {
-                    break;
+            if let Visual::Decoration(id) = visual {
+                let row = desc[id as usize];
+                let first = &art.frames[index];
+                let radius = Le::read_u16(&row[70..]).max(Le::read_u16(&first[48..]));
+                if radius > 0 {
+                    scene.lights.insert(
+                        id,
+                        LightSource {
+                            radius,
+                            height: Le::read_u16(&row[66..]),
+                            rgb: [row[80], row[81], row[82]],
+                            animated: first[44] & 1 != 0,
+                        },
+                    );
                 }
             }
-            if !group.is_empty() {
-                scene.groups.insert(id, group);
+            let frames = art.animation(index, matches!(visual, Visual::Actor(_)), &mut scene.missing);
+            if !frames.is_empty() {
+                scene.groups.insert(visual, frames);
             }
         }
         Ok(scene)
@@ -148,22 +225,59 @@ fn installed_title_and_decoration_frames() {
         let maps = src.maps().unwrap();
         let bitmaps = src.open("bitmaps").unwrap();
         let mut total = 0;
+        let mut totals = [0; 3];
         for file in maps.outdoor_files() {
             let map = maps.load(file).unwrap();
-            let scenery = src.scenery(&map.decorations, &bitmaps).unwrap();
+            let scenery = src.scenery(&map, &bitmaps).unwrap();
             assert!(scenery.missing.is_empty(), "{game:?} {file} {:?}", scenery.missing);
+            let mut counts = [0; 3];
+            for item in &scenery.placements {
+                let category = match item.visual {
+                    Visual::Decoration(_) => continue,
+                    Visual::Object(_) => 1,
+                    Visual::Actor(_) if item.encounter => 2,
+                    Visual::Actor(_) => 0,
+                };
+                assert!(
+                    scenery.groups.contains_key(&item.visual),
+                    "{game:?} {file} {:?}",
+                    item.visual
+                );
+                counts[category] += 1;
+                totals[category] += 1;
+            }
+            if game == Game::Mm7 && file == "out03.odm" {
+                assert_eq!(map.sky.as_deref(), Some("sky13"));
+            }
             let count = map
                 .decorations
                 .iter()
-                .filter(|d| scenery.groups.contains_key(&d.id))
+                .filter(|d| scenery.groups.contains_key(&Visual::Decoration(d.id)))
                 .count();
             if file.split('.').next() == Some(game.edition().first_map) {
+                let (expected, first, pos) = if game == Game::Mm7 {
+                    ([32, 9, 11], 151, [15696, 7864, 96])
+                } else {
+                    ([62, 35, 46], 3, [3440, 7960, 544])
+                };
+                assert_eq!(counts, expected);
+                assert_eq!(map.placements[0].position, pos);
+                assert_eq!(map.placements[0].visual, Visual::Actor(first));
+                assert_eq!(scenery.groups[&Visual::Actor(first)][0].views.len(), 5);
                 assert_eq!(count, if game == Game::Mm7 { 141 } else { 731 });
                 assert!(scenery.lights.values().any(|s| s.animated && s.radius > 0));
                 assert!(scenery.groups.values().any(|frames| frames.len() > 1));
             }
             total += count;
         }
+        assert_eq!(
+            totals,
+            if game == Game::Mm7 {
+                [414, 484, 621]
+            } else {
+                [358, 441, 932]
+            }
+        );
         assert_eq!(total, if game == Game::Mm7 { 4586 } else { 7160 });
     }
 }

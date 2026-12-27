@@ -19,6 +19,7 @@ pub(super) struct Scene {
     pub textures: HashMap<String, Image>,
     pub sky: Option<Handle<Image>>,
     pub water: water::Water,
+    pub lava: Option<water::Water>,
 }
 impl Scene {
     pub fn load(cfg: &GameConfig, root: &std::path::Path, images: &mut Assets<Image>) -> Result<Self, Box<dyn Error>> {
@@ -42,13 +43,27 @@ impl Scene {
                 .and_then(|img| img.to_image_buffer().ok())
                 .map(|img| img.into_rgba8())
         };
-        let sky = bitmap("sky01").map(|pixels| {
-            let mut image = rgba8_to_bevy_image(pixels);
-            image.sampler = repeat_linear_sampler();
-            images.add(image)
-        });
+        let sky = map
+            .sky
+            .as_deref()
+            .and_then(bitmap)
+            .or_else(|| bitmap("sky01"))
+            .map(|pixels| {
+                let mut image = rgba8_to_bevy_image(pixels);
+                image.sampler = repeat_linear_sampler();
+                images.add(image)
+            });
         let layout = water::Layout::read(game)?;
         let water = bitmap(&layout.surface);
+        let lava_layout = water::Layout::lava(game)?.filter(|l| {
+            terrain.contains(l.surface.as_str())
+                || models.contains(l.surface.as_str())
+                || l.edge_prefix
+                    .as_ref()
+                    .is_some_and(|p| terrain.iter().any(|name| name.starts_with(p)))
+        });
+        let lava_tile = lava_layout.as_ref().and_then(|l| bitmap(&l.surface));
+        let mut lava_masks = HashMap::new();
         let mut masks = HashMap::new();
         for &name in terrain.union(&models) {
             let pixels = layout
@@ -56,15 +71,24 @@ impl Scene {
                 .and_then(|alias| bitmap(&alias))
                 .or_else(|| bitmap(name));
             if let Some(mut pixels) = pixels {
+                let is_lava = lava_layout
+                    .as_ref()
+                    .and_then(|l| l.edge_prefix.as_ref())
+                    .is_some_and(|prefix| name.starts_with(prefix));
+                let (fill, edges) = if is_lava {
+                    (&lava_tile, &mut lava_masks)
+                } else {
+                    (&water, &mut masks)
+                };
                 if terrain.contains(name)
-                    && let Some(water) = &water
+                    && let Some(water) = fill
                     && let Some(mask) = openmm_data::games::outdoor::fill_water_mask(&mut pixels, water)
                 {
-                    masks.insert(name.to_owned(), mask);
+                    edges.insert(name.to_owned(), mask);
                 }
                 // Terrain UVs span exactly one tile. Model UVs can wrap, even
                 // for a bitmap that also appears on the ground.
-                let clamp = !models.contains(name) || masks.contains_key(name);
+                let clamp = !models.contains(name) || edges.contains_key(name);
                 let image = texture(pixels, clamp, cfg.lighting == "enhanced");
                 textures.insert(name.to_string(), image);
             } else {
@@ -81,7 +105,7 @@ impl Scene {
         if !missing.is_empty() {
             warn!("Unavailable bitmaps: {missing:?}");
         }
-        let scenery = source.scenery(&map.decorations, &bitmaps)?;
+        let scenery = source.scenery(&map, &bitmaps)?;
         let mode = if !textures.contains_key(&layout.surface) && masks.is_empty() {
             None
         } else if cfg.uses_reflective_water()
@@ -96,7 +120,14 @@ impl Scene {
             animation.map(water::Mode::Animated)
         };
         let water = water::Water::new(layout, masks, mode);
+        let lava = lava_layout.map(|layout| {
+            let mode = layout
+                .prepare(bitmap, cfg.lighting == "enhanced", images)
+                .map(water::Mode::Animated);
+            water::Water::new(layout, lava_masks, mode)
+        });
         Ok(Self {
+            lava,
             map,
             textures,
             scenery,
@@ -199,5 +230,25 @@ mod tests {
                 assert!(water::shoreline(&scene.map, &scene.water.surface, Vec3::ZERO).is_some());
             }
         }
+    }
+    #[test]
+    fn installed_lava_stays_separate_from_reflective_water() {
+        use openmm_data::games::Game;
+        let root = Game::Mm8.root();
+        if !root.is_dir() {
+            return;
+        }
+        let mut cfg = GameConfig::default();
+        cfg.game = Game::Mm8;
+        cfg.map = Some("pbp".into());
+        cfg.reflective_water = true;
+        cfg.apply_profile(crate::system::config::Profile::Modern);
+        let mut images = Assets::default();
+        let mut scene = Scene::load(&cfg, &root, &mut images).unwrap();
+        let mut lava = scene.lava.unwrap();
+        assert!(matches!(lava.mode, Some(water::Mode::Animated(_))));
+        assert!(matches!(scene.water.mode, Some(water::Mode::Reflective(_))));
+        assert!(scene.water.mask("lvdrn", &mut images).is_none());
+        assert!(matches!(lava.mask("lvdrn", &mut images), Some(Some(_))));
     }
 }

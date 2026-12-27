@@ -23,6 +23,10 @@ pub struct Decoration {
 }
 
 pub struct Outdoor {
+    pub sky: Option<String>,
+    pub placements: Vec<super::population::Placement>,
+    pub spawns: Vec<super::population::Spawn>,
+    pub encounters: Option<[String; 3]>,
     pub decorations: Vec<Decoration>,
     pub party_start: Option<PartyStart>,
     pub deep_water: Vec<bool>,
@@ -106,7 +110,29 @@ impl MapCatalog {
             *deep = tile.is_water() && !tile.is_water_transition();
             textures.push(tile.name().ok_or("invalid terrain texture name")?);
         }
+        let mut placements = Vec::new();
+        let mut spawns = Vec::new();
+        let mut sky = None;
+        if let Some(layout) = super::population::layout(self.game) {
+            let tail = &data[cursor.position() as usize..];
+            // Use the raw count, including invisible markers omitted above.
+            let count = Le::read_u32(tail) as usize;
+            spawns = super::population::spawns(&tail[4 + count * 64..])?;
+            if let Some(raw) = self.games.member(&file.replace(".odm", ".ddm")) {
+                let faces = geometry.models.iter().map(|m| m.faces.len()).sum();
+                placements = super::population::fixed(layout, &decode_member(raw)?, faces, count)?;
+            }
+            let name = String::from_utf8_lossy(data[96..128].split(|b| *b == 0).next().unwrap_or_default())
+                .to_ascii_lowercase();
+            if name.starts_with("sky") {
+                sky = Some(name);
+            }
+        }
         Ok(Outdoor {
+            placements,
+            spawns,
+            sky,
+            encounters: self.tables.encounters.get(&file).cloned(),
             party_start,
             decorations,
             deep_water: geometry.tiles.iter().map(|&id| water[id as usize]).collect(),

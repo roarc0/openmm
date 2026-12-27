@@ -1,0 +1,6 @@
+(
+    surface: "lavtyl",
+    edge_prefix: Some("lvdr"),
+    frames: ["hdlav000", "hdlav001", "hdlav002", "hdlav003", "hdlav004", "hdlav005", "hdlav006"],
+    frames_per_second: 8.0,
+)

@@ -41,6 +41,14 @@ impl Ground {
         (h(i) * (1. - u.max(v)) + corner * (u - v).abs() + h(i + ODM_SIZE + 1) * u.min(v)) * ODM_HEIGHT_SCALE
     }
 
+    /// Original placements can rest below the preview's terrain diagonal.
+    pub(super) fn placement(&self, mut pos: Vec3) -> Vec3 {
+        if (MIN..MAX).contains(&pos.x) && (MIN..MAX).contains(&pos.z) {
+            pos.y = pos.y.max(self.terrain(pos.x, pos.z));
+        }
+        pos
+    }
+
     fn support(&self, pos: Vec3, feet: f32) -> Option<f32> {
         let (x, z) = (pos.x, pos.z);
         if !(MIN..MAX).contains(&x) || !(MIN..MAX).contains(&z) {

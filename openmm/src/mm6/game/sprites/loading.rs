@@ -702,24 +702,7 @@ pub fn update_sprite_sheets(
     }
 }
 
-/// Pick the sprite direction index (0-4) and mirror flag from an entity's facing
-/// yaw and the camera angle. MM6 sprites have 5 pre-rendered views (0=front,
-/// 1-4=rotations). Octants 5-7 mirror views 3-1 via negative X scale.
-pub fn direction_for_angle(facing_yaw: f32, camera_angle: f32) -> (usize, bool) {
-    let relative = (facing_yaw - camera_angle).rem_euclid(std::f32::consts::TAU);
-    let octant = ((relative + std::f32::consts::FRAC_PI_8) / std::f32::consts::FRAC_PI_4) as usize % 8;
-    match octant {
-        0 => (0, false),
-        1 => (1, false),
-        2 => (2, false),
-        3 => (3, false),
-        4 => (4, false),
-        5 => (3, true),
-        6 => (2, true),
-        7 => (1, true),
-        _ => (0, false),
-    }
-}
+pub use crate::shared::coords::direction_for_angle;
 
 /// Load decoration directional sprites (e.g. "shp0"-"shp4").
 /// Unlike NPC sprites, decoration directions use `{root}{direction}` naming
