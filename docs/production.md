@@ -6,16 +6,16 @@ This is a proposed review for a VI release candidate. Keep a preview release cle
 
 ## What the repository currently enforces
 
-Audit at `1e684b5`. Recheck the workflow files before acting.
+Recheck the workflow files before acting.
 
 | Inspect | Finding | Failure that can escape |
 | --- | --- | --- |
 | [Development checks](../.github/workflows/development.yml) | Pull requests run the Git index guard, Python tests and VI ledger checks on Linux. | A clean index cannot certify the release archive or identify every copied asset. Inspect the final package separately. |
 | [CI](../.github/workflows/ci.yml) | Manual dispatch and version tags trigger builds. Lint and test jobs have `if: false`. | A change can compile and still regress loading, rules or scripts. A green build does not establish a test run. |
 | [Coverage](../.github/workflows/coverage.yml) | A separate workflow invokes workspace coverage. | A data-dependent test can return early. A coverage upload cannot identify which player actions ran. |
-| [Publication](../.github/workflows/release.yml) | Each target builds and uploads from its own matrix job. The build omits `--locked`. There is no shared final verification step. | A partial set of platforms can become visible. An archive can lack a required runtime asset or differ from the tested build. |
+| [Publication](../.github/workflows/release.yml) | A single publish job depends on all four locked builds. | An archive can lack a required runtime asset or differ from the tested build. |
 | [Features](../openmm/Cargo.toml) and [recipes](../justfile) | The dev feature enables Bevy dynamic linking. Native optimization targets the build CPU. Regular release builds use neither shortcut. | Testing only a developer executable can miss a dependency on the build tree. |
-| [Release helper](../scripts/release.sh) | Updates the workspace version, commits, tags and pushes. | Running the helper during a rehearsal can actually publish. Use local build and archive inspection for rehearsals. |
+| [Release helper](../scripts/release.sh) | Tags HEAD and pushes only the tag. | Any clean branch can be published. Rehearse with `just release-check v0.1.0` and inspect the commit. |
 
 ## Proposed checks in order
 

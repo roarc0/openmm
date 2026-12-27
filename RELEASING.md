@@ -1,41 +1,32 @@
 # Release Process
 
-Start with the [production readiness review](docs/production.md). The tag workflow can publish independently of CI tests. Rehearse locally before an authorized release. The release helper commits, tags and pushes.
+Run the [candidate checks](docs/production.md) first. The Release workflow runs
+independently of CI and does not wait for the test suite.
 
-## Initial Setup
+## Creating a release
 
-### Update Repository References
+Check out the exact commit to ship, preferably the reviewed tip of main. You need
+a clean checkout, a Git identity and permission to push tags to GitHub via origin.
 
-Repository references have been updated to use `roarc0` as the GitHub username.
+```bash
+just release-check v0.1.0  # Show the commit and tag without writing anything
+just release v0.1.0        # Create and push an annotated tag on HEAD
+```
 
-### Setup Codecov (Optional)
+`just release "0.1"` also means `v0.1.0`. Use a version newer than the existing
+stable tags on origin. With no arguments, `just release` only builds locally.
 
-For code coverage reporting:
-1. Go to [codecov.io](https://codecov.io/) and sign in with GitHub
-2. Add your repository
-3. Copy the upload token
-4. Add it as a secret named `CODECOV_TOKEN` in your GitHub repository settings
+The command pushes only the tag. It can publish a commit from **any branch**,
+including a commit that has never been pushed. It leaves branches and version
+files untouched. Actions sets the Cargo workspace and lockfile versions in the
+build checkout from the tag. Source archives retain the committed development version.
 
-## Creating a Release
-
-Releases are automatically built and published via GitHub Actions when you push a version tag.
-
-### Steps
-
-1. Update `[workspace.package]` in the root `Cargo.toml`, refresh `Cargo.lock` with `cargo check --workspace` and review the diff.
-2. Commit the reviewed version files. Verify a clean working tree, run the candidate checks and confirm the intended revision and version before publishing.
-3. **Create and push a version tag**:
-   ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-
-4. **Wait for GitHub Actions** to build binaries for:
-   - Linux (x86_64)
-   - Windows (x86_64)
-   - macOS (x86_64 and ARM64)
-
-5. The release will appear at: `https://github.com/roarc0/openmm/releases`
+Follow the [Release workflow](https://github.com/roarc0/openmm/actions/workflows/release.yml).
+All four builds must succeed before the publish job uploads the archives to
+[GitHub Releases](https://github.com/roarc0/openmm/releases). If a build fails,
+inspect the log and retry the failed job for transient errors. Use a new version
+for a corrected commit. If the tag push fails, verify the local tag and remote
+state before retrying the push shown by the helper.
 
 ## Release Artifacts
 
@@ -46,7 +37,7 @@ Each release includes:
 - `openmm-macos-aarch64.tar.gz` - macOS Apple Silicon binary
 
 > [!NOTE]
-> Each archive also includes the `assets/` directory copied from `openmm/assets/`, which contains required engine metadata and configuration.
+> Each archive also includes `LICENSE`, `NOTICE` and the `assets/` directory copied from `openmm/assets/`, which contains required engine metadata and configuration.
 
 ### Game Data (end-user setup)
 

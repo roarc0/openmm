@@ -1,68 +1,40 @@
 #!/usr/bin/env bash
-# release.sh — bump version, tag, and push to trigger the release CI.
-#
-# Usage:
-#   ./scripts/release.sh 0.2.0  (or v0.2.0)
-#
-# What it does:
-#   1. Validates the version argument (semver x.y.z)
-#   2. Updates [workspace.package] version in Cargo.toml
-#   3. Runs `cargo check` to refresh Cargo.lock
-#   4. Commits the version bump on main
-#   5. Creates and pushes an annotated tag v<VERSION>
-#
-# The GitHub Actions release.yml workflow triggers on the tag and does
-# the actual cross-platform build + GitHub Release creation.
-
+# Publish only the annotated tag. GitHub Actions builds the tagged commit.
 set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-VERSION="${1:-}"
-VERSION="${VERSION#v}"  # strip optional leading 'v'
+fail() { echo "Release: $*" >&2; exit 1; }
 
-if [[ -z "$VERSION" ]]; then
-    echo "Usage: $0 <version>  (e.g. $0 0.2.0 or v0.2.0)" >&2
-    exit 1
+dry_run=false
+if [[ ${1:-} == --dry-run ]]; then
+    dry_run=true
+    shift
+fi
+number='(0|[1-9][0-9]*)'
+[[ $# == 1 && $1 =~ ^v?$number\.$number(\.$number)?$ ]] ||
+    fail "expected MAJOR.MINOR or MAJOR.MINOR.PATCH (optional v prefix)"
+version=${1#v}
+[[ $version == *.*.* ]] || version+=.0
+tag=v$version
+
+status=$(git status --porcelain)
+[[ -z $status ]] || fail "commit or stash local changes first"
+base=$(git rev-parse HEAD)
+refs=$(git ls-remote --refs origin 'refs/tags/v*')
+latest=$(awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {sub(/^refs\/tags\/v/, "", $2); print $2}' <<< "$refs" | sort -V | tail -1)
+if [[ -n $latest ]]; then
+    [[ $version != "$latest" && $(printf '%s\n' "$version" "$latest" | sort -V | tail -1) == "$version" ]] ||
+        fail "$version must be newer than $latest"
+fi
+if git show-ref --verify --quiet "refs/tags/$tag"; then
+    fail "local tag $tag already exists"
 fi
 
-if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "Error: version must be semver (x.y.z), got: $VERSION" >&2
-    exit 1
+if $dry_run; then
+    echo "Would tag $base as $tag and push only that tag to origin."
+    exit 0
 fi
-
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$REPO_ROOT"
-
-# Ensure working tree is clean
-if ! git diff --quiet || ! git diff --cached --quiet; then
-    echo "Error: working tree has uncommitted changes. Commit or stash first." >&2
-    exit 1
-fi
-
-# Verify new version is strictly greater than the current one,
-# unless there are no tags yet (first release).
-CURRENT="$(grep '^version = ' Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')"
-LATEST_TAG="$(git tag --list 'v*' --sort=-version:refname | head -1)"
-version_gt() {
-    # Returns 0 (true) if $1 > $2 using sort -V
-    [[ "$(printf '%s\n%s' "$1" "$2" | sort -V | tail -1)" == "$1" && "$1" != "$2" ]]
-}
-if [[ -n "$LATEST_TAG" ]] && ! version_gt "$VERSION" "$CURRENT"; then
-    echo "Error: new version ($VERSION) must be greater than current ($CURRENT)" >&2
-    exit 1
-fi
-
-# Update version in workspace Cargo.toml
-sed -i "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
-
-# Refresh Cargo.lock
-cargo check --workspace -q
-
-git add Cargo.toml Cargo.lock
-git commit -m "release v${VERSION}"
-
-git tag -a "v${VERSION}" -m "Release v${VERSION}"
-
-git push
-git push origin "v${VERSION}"
-
-echo "Released v${VERSION} — GitHub Actions will build and publish the release."
+git tag -a "$tag" "$base" -m "Release $tag"
+git push --no-follow-tags origin "refs/tags/$tag" ||
+    fail "local tag retained. Check origin before retrying git push --no-follow-tags origin refs/tags/$tag"
+echo "Pushed $tag at $base. Follow the Release workflow on GitHub."

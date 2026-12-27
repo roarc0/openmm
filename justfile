@@ -12,8 +12,13 @@ launch := '''
 build:
     cargo build -p openmm --features openmm/dev
 
-release:
-    cargo build --release -p openmm
+# Build locally without arguments, or push a release tag (e.g. just release v0.1.0)
+release version="":
+    if [ -n "$1" ]; then ./scripts/release.sh "$1"; else cargo build --release -p openmm; fi
+
+# Check the version and show the commit without tagging or pushing
+release-check version:
+    ./scripts/release.sh --dry-run "$1"
 
 # Optimize for this CPU only
 release-native:

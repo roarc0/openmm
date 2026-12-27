@@ -5,6 +5,9 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -51,15 +54,23 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set the workspace version from the tag
+        shell: bash
+        run: python scripts/release_version.py "$GITHUB_REF_NAME"
+
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --locked --release -p openmm --bin openmm --target ${{ matrix.target }}
 
       - name: Create archive (Linux/macOS)
         if: matrix.os != 'windows-latest'
         run: |
           mkdir -p bundle
           cp target/${{ matrix.target }}/release/${{ matrix.artifact }} bundle/
-          cp -r openmm/assets bundle/
+          cp -r openmm/assets LICENSE NOTICE bundle/
           tar czf ${{ matrix.asset }} -C bundle .
 
       - name: Create archive (Windows)
@@ -69,12 +80,34 @@ jobs:
           New-Item -ItemType Directory -Force -Path bundle
           Copy-Item target/${{ matrix.target }}/release/${{ matrix.artifact }} bundle/
           Copy-Item -Recurse openmm/assets bundle/
+          Copy-Item LICENSE, NOTICE bundle/
           Compress-Archive -Path bundle/* -DestinationPath ${{ matrix.asset }}
 
-      - name: Upload to GitHub Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    needs: build-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+      - name: Publish all platforms together
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.asset }}
+          fail_on_unmatched_files: true
+          files: |
+            openmm-linux-x86_64.tar.gz
+            openmm-windows-x86_64.zip
+            openmm-macos-x86_64.tar.gz
+            openmm-macos-aarch64.tar.gz
           body: |
             ## Installation
 
@@ -83,4 +116,4 @@ jobs:
             3. Copy your Might and Magic VI game data files to the `mm6/` directory next to the executable (so they are at `mm6/data/*.lod`)
             4. Run the executable
 
-            See the [README](https://github.com/${{ github.repository }}/blob/main/README.md) for detailed instructions.
+            See the [README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md) for detailed instructions.
