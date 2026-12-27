@@ -1025,3 +1025,45 @@ Inspect `diff/report.json` at the spider-proof checkpoint under `encounter.comba
 - At 0x404343 MM6 includes the animation in real-time spell recovery. An Apprentice Mage in state 13 had elapsed 75 of 96 ticks with 234 remaining, matching 213 + 96 − 75. Test `mage_cast_includes_action_length_in_realtime_recovery`. At 0x421D66–0x421D84 the armor check matches the current melee roll.
 - The ordinary melee pursuit branch at 0x402619 takes the short direct path below 1024 and otherwise passes zero to 0x402B30. The action caps are 32 and 128 ticks. At 0x402CDF–0x402D0E the long path turns by ±256 of 2048 yaw units. Test `far_heading_lasts_one_second_then_closes_directly`. The outdoor collision branch at 0x46217A can invoke 0x402DD0 even at full health. OpenMM approximates this with a timed turn away from an overlapping pack member ahead of a real-time outdoor pursuer. Test `pursuing_pack_separates_only_on_the_same_floor_and_in_front`.
 - At tick 230476, 320 ticks after loading the same checkpoint, MM6 lost 7 party HP. OpenMM lost 27 before contact steering and 5 and 9 in two runs after it. All three samples matched the exact tick and covered the same twelve nearby enemies. Member targeting, positions and attack phases still differed. The engines draw independently, so these samples cannot establish a damage distribution or prove that steering alone explains the change.
+
+## Queued melee and saved actions
+
+Use an isolated copy of the New Sorpigal route save. In OUTE3.DDM retain
+only goblin slot 69, moving it to slot zero and preserving the object and
+map tail. Update both the compressed size and the archive directory length.
+Omit the OpenMM session chunk to force a native import. Start with party HP
+[31, 31, 24, 24]. Put the goblin due north at the same elevation, level 220
+to reduce misses, state 2, animation 3, elapsed 92 of 96 ticks, recovery
+1000. Give it physical melee 1d1+4 and 2d1+15, no spell, and force secondary
+chance to 0 or 100. Re-save in MM6 before the next recovery and compare
+the total HP loss with the OpenMM combat trace. The engines draw targets
+independently.
+
+Distance | Secondary chance | MM6 loss | Classic loss
+---|---|---|---
+205 | 0% | 5 | 5
+650 | 0% | 5 | 5
+205 | 100% | 6 | 6
+650 | 100% | 6 | 6
+
+- At 0x401F93 (real time) and 0x406CBF (turns), a queued swing draws again
+  through 0x421C50. At 0x446C6B the secondary dice change. At 0x446CA5 the
+  flat bonus always comes from the primary attack. Forcing Flame Arrow on
+  a queued swing in MM6 gave 5 and 6, consistent with 1d2+4.
+- The release at 0x402008 / 0x406D2C queues radius 5120. The party check
+  at 0x430BBE–0x430C02 adds 32 and checks sight. At 1400 units the queued
+  MM6 goblin hit for 6 while a standing control with the same recovery
+  dealt zero. OpenMM still approximates vertical distance. The four live
+  comparisons above cover real time on level ground.
+- At 0x430C4B one melee victim is selected. With preference count 4,
+  MM6 still hit one member in each of four trials. Masks 6 and 48 hit
+  the Paladin and Cleric respectively, consistent with 0x4219B0.
+- Native save tests resume a Medusa cast with 21 ticks left and 234 ticks
+  of recovery, verify a single release and check that saving again clears
+  the completed action. The live goblin cases also exercise native timers
+  and per-instance attack records.
+- FIGHT-03 stays open as a difference. With 207 matched slots and 320
+  elapsed ticks, MM6 lost 7 HP on member one. Classic lost 14 across two
+  members at the exact tick in one run and 14 on member two at −2 ticks
+  in another. Positions and attack phases still differ. These samples
+  cannot establish a systematic damage multiplier.

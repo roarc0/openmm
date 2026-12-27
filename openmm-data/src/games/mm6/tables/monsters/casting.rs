@@ -8,6 +8,23 @@ pub struct MonsterSpell {
     pub level: i16,
 }
 impl MonsterSpell {
+    pub(super) fn from_saved(props: &crate::assets::ddm::CommonMonsterProps) -> Option<Self> {
+        if props.spell_chance == 0
+            || !matches!(
+                props.spell,
+                2 | 4 | 6 | 9 | 11 | 18 | 24 | 26 | 28 | 37 | 58 | 65 | 70 | 76 | 80 | 86 | 90 | 91 | 95
+            )
+        {
+            return None;
+        }
+        Some(Self {
+            chance: props.spell_chance,
+            id: props.spell.into(),
+            rank: usize::from((props.spell_skill >> 6).min(2)),
+            level: (props.spell_skill & 63).into(),
+        })
+    }
+
     pub(super) fn parse(text: &str, chance: u8) -> Option<Self> {
         let mut fields = text.split(',');
         let id = match fields.next()?.split_whitespace().next()?.to_ascii_lowercase().as_str() {

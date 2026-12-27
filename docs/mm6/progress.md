@@ -26,6 +26,8 @@ SAVE-03 | Open | Independently compare equipment enchantments, charges and pack 
 SAVE-04 | Tested | Preserve Q130, the heart, awards and payouts through MM6 re-saves of the temple route | [Readback](checks.md#temple-readback) | goblinwatch_through_abandoned_temple
 SAVE-05 | Tested | Ignore a stale session when MM6 advances all three native clocks | [Reimport](checks.md#native-encounter-reimport) | native_resave_replaces_stale_openmm_encounters
 SAVE-06 | Tested | Export fresh encounter slots to native map deltas for the paired route | [Readback](checks.md#matched-encounter-exports) | route_population_replaces_stale_roll_and_retains_map_tail
+SAVE-07 | Tested | Resume a native cast for the remaining ticks and release once | [Queued melee](checks.md#queued-melee-and-saved-actions) | native_spell_resumes_remaining_windup_and_releases_once
+SAVE-08 | Tested | Write the remaining native action and clear it after release | [Queued melee](checks.md#queued-melee-and-saved-actions) | native_cast_round_trip_counts_down_and_clears_after_release
 TIME-01 | Tested | Preserve fractional time across calendar jumps | [Clock](checks.md#real-time-clock) | native_real_time_preserves_half_minutes_and_calendar_jumps
 QUEST-01 | Tested | Withhold the letter and block both rewards | [C07](checks.md#c07) | missing_letter_blocks_both_rewards
 QUEST-02 | Tested | Retain letter quest state through two reloads | [C07](checks.md#c07) | letter_quest_survives_two_checkpoint_loads
@@ -54,6 +56,9 @@ FIGHT-06 | Tested | Include the casting animation in real-time monster recovery 
 FIGHT-07 | Tested | Separate overlapping outdoor pursuers on the same floor | [Contact](checks.md#temple-exit-combat) | pursuing_pack_separates_only_on_the_same_floor_and_in_front
 FIGHT-08 | Open | Distinguish center-ray selection of civilians from explicit clicks and projectile interception | [Reproduction](../todo.md#combat-comparisons) | -
 FIGHT-09 | Open | Compare arrow damage when Weakness is cured in flight | [Reproduction](../todo.md#combat-comparisons) | -
+FIGHT-10 | Tested | Draw again on queued melee impact without launching a projectile | [Queued melee](checks.md#queued-melee-and-saved-actions) | queued_melee_draws_again_without_launching_a_projectile
+FIGHT-11 | Tested | Use saved attack dice with the primary flat bonus at impact | [Queued melee](checks.md#queued-melee-and-saved-actions) | saved_goblin_reselects_its_own_attack_at_impact
+FIGHT-12 | Tested | Separate the queued melee impact radius from swing initiation | [Queued melee](checks.md#queued-melee-and-saved-actions) | queued_melee_range_is_independent_of_swing_initiation
 MAGIC-01 | Tested | Learn 99 books and check mastery costs, recovery and sound data | [Spells](spells.md#player-casting) | all_spellbooks_match_native_mastery_costs_recovery_and_sounds
 MAGIC-02 | Tested | Split Ice Blast on contact and apply damage only from shards | [Ice Blast](checks.md#ice-blast) | ice_blast_splits_on_contact_and_only_shards_deal_damage
 MAGIC-03 | Open | Compare Static Charge Expert SP before and after casting against the installed executable | [Spell 13](spells.md#air) | -

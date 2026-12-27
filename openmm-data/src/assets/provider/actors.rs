@@ -296,8 +296,11 @@ impl Actors {
 
     pub(crate) fn load_actions(&mut self, rows: &[crate::assets::ddm::DdmActor]) {
         for actor in &mut self.actors {
-            if actor.hp > 0 {
-                actor.saved_action = rows.get(actor.source_index).and_then(SavedAction::read);
+            if actor.hp > 0
+                && let Some(row) = rows.get(actor.source_index)
+            {
+                actor.combat.restore_attacks(&row.common_props);
+                actor.saved_action = SavedAction::read(row);
             }
         }
     }

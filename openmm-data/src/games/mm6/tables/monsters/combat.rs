@@ -1,5 +1,6 @@
 //! Monster attacks and kill experience from MONSTERS.TXT.
 use super::MonsterStats;
+mod native;
 
 #[test]
 #[ignore = "uses the installed monster, speech and armor tables"]
@@ -311,41 +312,38 @@ impl Attack {
     /// 0x431D8F and 0x43201F select the primary or secondary damage kind
     /// independently of the object used for delivery (0x404F60).
     fn new(stats: &MonsterStats, kind: &str, name: &str, dice: Option<Dice>) -> Option<Self> {
-        let hit = Hit {
-            level: stats.level,
-            dice: dice?,
-            resistance: match kind.to_ascii_lowercase().as_str() {
-                "phys" | "ener" => None,
-                "fire" => Some(0),
-                "elec" => Some(1),
-                "cold" => Some(2),
-                "pois" => Some(3),
-                "magic" => Some(4),
-                _ => return None,
-            },
-        };
-        // 0x447f6b–0x447f89 maps unknown secondary missile tokens (Dagger) to zero.
-        if name == "0" || name.eq_ignore_ascii_case("dagger") {
-            return Some(Self::Melee(hit));
-        }
-        let id = match name.to_ascii_lowercase().as_str() {
-            "arrow" => 500,
-            "firear" => 510,
-            "fire" => 520,
-            "elec" => 530,
-            "cold" => 540,
-            "pois" => 550,
-            "ener" if (148..=150).contains(&stats.id) => 590,
-            "ener" => 560,
-            "magic" => 570,
-            "rock" => 580,
+        let kind = match kind.to_ascii_lowercase().as_str() {
+            "phys" => 0,
+            "magic" => 1,
+            "fire" => 2,
+            "elec" => 3,
+            "cold" => 4,
+            "pois" => 5,
+            "ener" => 6,
             _ => return None,
         };
-        Some(Self::Projectile(Missile {
-            id,
-            hit,
-            preference: super::behavior::Preference::parse(&stats.preferred_target),
-        }))
+        // 0x447f6b–0x447f89 maps unknown secondary missile tokens (Dagger) to zero.
+        let missile = match name.to_ascii_lowercase().as_str() {
+            "0" | "dagger" => 0,
+            "arrow" => 1,
+            "firear" => 2,
+            "fire" => 3,
+            "elec" => 4,
+            "cold" => 5,
+            "pois" => 6,
+            "ener" => 7,
+            "magic" => 8,
+            "rock" => 9,
+            _ => return None,
+        };
+        Self::from_codes(
+            stats.level,
+            stats.id,
+            super::behavior::Preference::parse(&stats.preferred_target),
+            kind,
+            missile,
+            dice?,
+        )
     }
 
     /// Melee and the two physical-check projectile objects pass through
@@ -560,9 +558,7 @@ fn installed_enemy_choices_cover_all_profiles() {
 #[test]
 #[ignore = "uses the installed MM6 monster table"]
 fn secondary_missile_uses_primary_flat_bonus() {
-    let Some(assets) = crate::assets::test_lod() else {
-        return;
-    };
+    let assets = crate::assets::test_lod().expect("installed MM6 monster table");
     let archer = assets.data().monsters.get("Archer", 2).unwrap().combat();
     let Attack::Projectile(shot) = archer.weapon(Choice::Secondary).unwrap() else {
         panic!("expected fire arrow")
@@ -573,9 +569,7 @@ fn secondary_missile_uses_primary_flat_bonus() {
 #[test]
 #[ignore = "uses the installed MM6 monster table"]
 fn queued_melee_draws_again_without_launching_a_projectile() {
-    let Some(assets) = crate::assets::test_lod() else {
-        return;
-    };
+    let assets = crate::assets::test_lod().expect("installed MM6 monster table");
     let db = &assets.data().monsters;
     let cobra = db.get("Cobra", 1).unwrap().combat();
     assert_eq!(cobra.choose(true, || 99), Choice::Primary);
