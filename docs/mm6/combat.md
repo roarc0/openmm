@@ -31,6 +31,8 @@ The player hit routine switches from melee attack to ranged attack for a nonzero
 
 MM6 damage kinds are physical 0, magic 1, fire 2, electricity 3, cold 4, poison 5 and energy 6 per ConstAndBits. The monster resistance columns are in another order. The player save uses yet another order. Map through typed identities, including energy and immunity. Do not copy the numeric index between formats.
 
+For incoming objects 500 and 590, MM6.exe 0x431EEE–0x431FE2 halves damage once for each active source. These are the Shield spell, an intact special enchantment 36, intact armor 408 and intact item 423 in either hand. Two matching enchantments or two qualifying hand slots count once each. The gear scan at 0x47D5A0 skips broken items. Shrinking Ray divides the result at 0x431FE4. See `missile_protections_stack_once_per_source_and_ignore_broken_gear`.
+
 ### Attacks, speed and time modes
 
 OpenMM cycles monster movement and combat, pauses for a ready player and waits for combat missiles. The [dispatcher and opening initiative checks](checks.md#monster-decisions-and-initiative) establish two handled phases. A separate party movement phase is unconfirmed in MM6. Real-time attacks recheck reach at release. Turn attacks currently resolve on the action tick before the animation finishes.

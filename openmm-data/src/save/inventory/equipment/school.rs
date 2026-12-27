@@ -11,11 +11,7 @@ impl SaveCharacter {
             return 0;
         }
         let equipped = |slot| self.inspect_item(Location::Worn(slot)).filter(|item| !item.broken());
-        if Slot::ALL
-            .into_iter()
-            .filter_map(equipped)
-            .any(|item| u32::from_le_bytes(item.bytes[12..16].try_into().unwrap()) == ENCHANTMENTS[page])
-        {
+        if self.has_worn_special(ENCHANTMENTS[page]) {
             power += power / 2;
         }
         // 0x42280f tests Morgan in the amulet slot. 0x422911 and 0x422a79 scan the

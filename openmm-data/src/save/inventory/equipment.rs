@@ -261,6 +261,15 @@ impl SaveCharacter {
         }
         items.get(self.equipped(slot)?)
     }
+    /// MM6.exe 0x47d5a0 scans the 16 equipped links and stops at the
+    /// first unbroken item with the requested special enchantment.
+    fn has_worn_special(&self, special: u32) -> bool {
+        Slot::ALL.into_iter().any(|slot| {
+            self.inspect_item(Location::Worn(slot))
+                .is_some_and(|item| !item.broken() && item.bytes[12..16] == special.to_le_bytes())
+        })
+    }
+
     pub fn equipped(&self, slot: Slot) -> Option<u16> {
         number(&self.raw[ITEMS + self.link(slot)? * ITEM_SIZE..])
     }

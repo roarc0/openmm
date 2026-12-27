@@ -58,6 +58,22 @@ impl SaveCharacter {
         }
         ac.clamp(0, u16::MAX.into()) as u16
     }
+    /// 0x431f3e–0x431fe2: Shield, the enchantment, armor and a hand
+    /// artifact each halve damage independently, before Shrinking Ray.
+    pub(crate) fn reduce_missile_damage(&self, amount: i16, now: u64) -> i16 {
+        let worn = |slot, id| {
+            self.inspect_item(Location::Worn(slot))
+                .is_some_and(|item| !item.broken() && item.id == id)
+        };
+        let layers = [
+            self.personal(crate::save::buffs::Personal::Shield, now).is_some(),
+            self.has_worn_special(36),
+            worn(Slot::Armor, 408),
+            worn(Slot::MainHand, 423) || worn(Slot::OffHand, 423),
+        ];
+        amount >> layers.into_iter().filter(|&active| active).count()
+    }
+
     pub fn wound(&mut self, damage: i16, conditions: &mut u32, now_minutes: u64) {
         if damage <= 0 {
             return;

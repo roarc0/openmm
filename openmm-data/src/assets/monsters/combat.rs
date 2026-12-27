@@ -339,12 +339,9 @@ impl Attack {
         mut next: impl FnMut() -> u64,
     ) -> Option<i16> {
         let mut amount = self.roll(armor, &mut next)?;
-        // 0x431EEE..0x431F54: only arrows and robot bolts check Shield.
-        if matches!(self, Self::Projectile(_))
-            && self.checks_armor()
-            && c.personal(crate::save::buffs::Personal::Shield, now).is_some()
-        {
-            amount /= 2;
+        // 0x431eee only checks missile protections for arrows and robot bolts.
+        if matches!(self, Self::Projectile(_)) && self.checks_armor() {
+            amount = c.reduce_missile_damage(amount, now);
         }
         // Shrinking Ray divides the attack before resistance (0x431D81).
         amount /= shrink.max(1);

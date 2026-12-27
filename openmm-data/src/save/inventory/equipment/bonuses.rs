@@ -17,6 +17,30 @@ mod tests {
     }
 
     #[test]
+    fn missile_protections_stack_once_per_source_and_ignore_broken_gear() {
+        use crate::save::buffs::Personal;
+        let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+        wear(&mut c, Slot::Ring1, 120, 0, 0, 36);
+        wear(&mut c, Slot::Ring2, 120, 0, 0, 36);
+        assert_eq!(c.reduce_missile_damage(63, 1), 31);
+        wear(&mut c, Slot::Armor, 408, 0, 0, 0);
+        wear(&mut c, Slot::OffHand, 423, 0, 0, 0);
+        wear(&mut c, Slot::MainHand, 423, 0, 0, 0);
+        c.grant_personal(Personal::Shield, 1, 1, 100);
+        assert_eq!(c.reduce_missile_damage(63, 1), 3);
+        assert_eq!(c.reduce_missile_damage(63, 101), 7);
+        for slot in [Slot::Ring1, Slot::Armor, Slot::MainHand] {
+            c.raw[ITEMS + slot as usize * ITEM_SIZE + FLAGS] |= 2;
+        }
+        let mut c = SaveCharacter::parse(&c.to_bytes());
+        assert_eq!(c.reduce_missile_damage(63, 101), 15);
+        for slot in [Slot::OffHand, Slot::Ring2] {
+            c.raw[ITEMS + slot as usize * ITEM_SIZE + FLAGS] |= 2;
+        }
+        assert_eq!(c.reduce_missile_damage(63, 101), 63);
+    }
+
+    #[test]
     fn worn_bonuses_stack_without_becoming_permanent() {
         let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
         wear(&mut c, Slot::Ring1, 120, 5, 6, 0);
