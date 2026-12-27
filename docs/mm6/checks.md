@@ -86,6 +86,12 @@ Record how XP is distributed and whether an incapacitated character receives the
 
 **Stable deadline.** MM6.exe at 0x44108E and 0x441EC0 stores the clock in party.bin at 0x5BEC through 0x5C1B. Subtract clears it at 0x4429C9. Compare at 0x44036C uses the difference between calendar days. Run `six_quest_clocks_count_midnights_and_survive_party_bin` and `stable_reward_changes_on_the_31st_midnight`. The latter runs G79, reloads, verifies G80 rejects an incomplete quest, supplies Q117 to isolate the deadline and runs G80 across both sides of midnight. The reward drops from 25,000 to 5,000 gold. Visiting the nine stables remains a separate check.
 
+## Starter equipment and inventory size
+
+At 0x4165C0 MM6 clamps each icon dimension to at least 14, subtracts 14, shifts right five and adds one. Placement and insertion at 0x486D28 and 0x486E6C use this rule. The same 13 pixels of overhang apply in chests. The boundaries 45/46 and 77/78 are covered by `native_item_footprint_changes_at_fourteen_pixels_of_overhang`.
+
+At 0x4857D3 and 0x4528C2 both starters pass level 2 and kind 40 to 0x448790. A typed draw selects the first cumulative weight at least equal to the random remainder at 0x448A58. The generated ring occupies one cell and can have bonuses. Run `native_starters` and `reward_roundtrip_and_random_category`. A new Quick Start export matched the four backpack anchor and footprint sets in the historical original capture. The first member has a ring at 0, book at 1 spanning 1/2/15/16, and letter at 3 spanning 3/4. Individual rolls differ. This checks placement and bonus generation, not RNG sequence parity.
+
 ## Delivery ledger audit
 
 At `87f204e`, ran the workspace library tests with installed data and an isolated copy of the 583,514-byte backup MM6 template. All 869 workspace library tests reported success, including 24 distinct named regressions in the [initial ledger](progress.md). Some tests can return early without fixtures. Keep the fixture identity with the result.

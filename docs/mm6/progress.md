@@ -14,6 +14,7 @@ START-01 | Verified | Reset starting resources and clock | [C01](checks.md#c01) 
 START-02 | Verified | Set both initial quest flags | [C02](checks.md#c02) | reset_campaign_discards_developer_progress
 START-03 | Verified | Place Quick Start party at the original position and yaw | [C03](checks.md#c03) | quick_start_is_not_the_previous_campaign
 START-04 | Open | Separate random starter rolls from XP and inventory mismatches on independent starts | [Route](checks.md#paired-route-comparison) | -
+START-05 | Tested | Generate a level-two starter ring and place initial items in native cells | [Starting items](checks.md#starter-equipment-and-inventory-size) | native_starters
 SKILL-01 | Verified | Pay rank plus one, retain mastery and stop at 60 | [C04](checks.md#c04) | spending_skill_points_preserves_mastery_and_stops_at_sixty
 DATA-01 | Tested | Read and reconstruct the native save template without altering the input | [Archive checks](checks.md#lod-and-save-round-trips) | native_snapshot_roundtrip
 EVT-01 | Tested | Reproduce 14,477 records across 68 selected scripts, including duplicate labels | [C05](checks.md#c05) | original_scripts_keep_every_record_in_source_order

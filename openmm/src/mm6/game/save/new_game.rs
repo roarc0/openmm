@@ -61,7 +61,7 @@ impl ActiveSave {
     pub(crate) fn finish_creation(&mut self, assets: &GameAssets, quick: bool) -> Result<(), String> {
         let mut rng = SplitMix64::seeded();
         self.party
-            .give_starting_equipment(assets.data(), &assets.lod(), quick, |n| rng.index(n))
+            .give_starting_equipment(assets.assets(), quick, |n| rng.index(n))
     }
 
     pub(crate) fn use_saved_actors(&self) -> bool {

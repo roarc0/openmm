@@ -1,9 +1,6 @@
 //! MM6 quick party (485540) and character creation (4528D3).
 use super::*;
-use crate::{
-    GameData,
-    assets::{LodDecoder, global_text::Label},
-};
+use crate::{Assets, assets::global_text::Label};
 
 #[cfg(test)]
 mod tests {
@@ -19,9 +16,7 @@ mod tests {
         for quick in [true, false] {
             let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
             party.characters[0].skills[12] = 1;
-            party
-                .give_starting_equipment(assets.data(), &assets.lod(), quick, |_| 0)
-                .unwrap();
+            party.give_starting_equipment(&assets, quick, |_| 0).unwrap();
             let party = SaveParty::parse(&party.to_bytes());
             let first = &party.characters[0];
             assert_eq!(first.equipped(Slot::MainHand), Some(if quick { 1 } else { 58 }));
@@ -30,7 +25,12 @@ mod tests {
             assert!(first.item_ids().any(|id| id == 505));
             assert!(!party.characters[1].item_ids().any(|id| id == 505));
             assert_eq!(first.birth_year, 1144);
+            assert_ne!(first.raw[ITEMS + 4], 0, "lowest bonus roll enchants the ring");
             if quick {
+                assert_eq!(first.pack_item(1).unwrap().id, 345);
+                assert_eq!(first.pack_item_at(16).unwrap().cell, 1);
+                assert_eq!(first.pack_item(3).unwrap().id, 505);
+                assert!(first.pack_item_at(5).is_none());
                 assert_eq!(first.equipped(Slot::Armor), Some(71));
                 assert_eq!(party.characters[1].equipped(Slot::Bow), Some(47));
                 assert!(party.characters[3].knows_spell(1));
@@ -88,29 +88,13 @@ impl SaveParty {
     /// value in 0..bound. Missing assets must never leave a partial party.
     pub fn give_starting_equipment(
         &mut self,
-        data: &GameData,
-        lod: &LodDecoder<'_>,
+        assets: &Assets,
         quick: bool,
         mut roll: impl FnMut(usize) -> usize,
     ) -> Result<(), String> {
+        let data = assets.data();
+        let lod = assets.lod();
         let db = data.items_table.as_ref().ok_or("Missing ITEMS.TXT")?;
-        let mut total = 0;
-        let rings: Vec<_> = lod
-            .item_weights(2)
-            .ok_or("Missing RNDITEMS.TXT")?
-            .into_iter()
-            .filter(|&(id, _)| {
-                db.get(id)
-                    .is_some_and(|info| info.equip_stat.eq_ignore_ascii_case("ring"))
-            })
-            .map(|(id, weight)| {
-                total += usize::from(weight);
-                (id, total)
-            })
-            .collect();
-        if rings.is_empty() {
-            return Err("Missing level 2 rings in RNDITEMS.TXT".into());
-        }
         let mut characters = self.characters.clone();
         for (index, c) in characters.iter_mut().enumerate() {
             if quick {
@@ -136,6 +120,21 @@ impl SaveParty {
                 c.resistances[4] = 10;
             }
             c.initialize_spells();
+            // Quick Start 0x4857D3 and custom creation 0x4528C2 both call
+            // 0x448790 with level 2, category 40, then link the first grid cell.
+            let ring = super::rewards::treasure(assets, 2, 40, &mut roll).ok_or("Missing level 2 ring")?;
+            let mut record = [0; ITEM_SIZE];
+            record[..2].copy_from_slice(&ring.to_le_bytes());
+            record[FLAGS] = 1;
+            super::magic::roll_treasure_bonus(
+                &mut record,
+                assets,
+                db.get(ring).ok_or("Missing ring data")?,
+                2,
+                &mut roll,
+            )
+            .ok_or("Missing starter ring bonus data")?;
+            c.insert_item(&record, (1, 1)).ok_or("No room for starter ring")?;
             let skills = c.skills;
             let mut give = |id: u16, wear: bool| -> Result<(), String> {
                 let info = db.get(id).ok_or_else(|| format!("Missing starter item {id}"))?;
@@ -157,10 +156,6 @@ impl SaveParty {
                 }
                 Ok(())
             };
-            // RNDITEMS.TXT level 2 rings, cumulative inclusive comparison (448A58).
-            let ring = roll(total);
-            let variant = rings.partition_point(|&(_, limit)| limit < ring);
-            give(rings[variant].0, false)?;
             if !quick {
                 give(58, true)?;
             }

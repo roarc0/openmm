@@ -38,6 +38,13 @@ mod tests {
         assert!(reloaded.shop_item(1, Stock::Standard, SLOTS).is_none());
     }
     #[test]
+    fn native_item_footprint_changes_at_fourteen_pixels_of_overhang() {
+        assert_eq!(Stock::footprint(1, 45), (1, 1));
+        assert_eq!(Stock::footprint(46, 77), (2, 2));
+        assert_eq!(Stock::footprint(78, 109), (3, 3));
+    }
+
+    #[test]
     fn starting_stock() {
         let Some(save) = crate::save::test_save() else { return };
         if crate::save::is_newsorpi(&save) {
@@ -74,8 +81,11 @@ pub enum Stock {
 
 impl Stock {
     pub const SLOTS: usize = SLOTS;
+    /// 0x486D28 and 0x486E6C use 0x4165C0 for both backpack axes.
+    /// The chest layout at 0x41E2AD allows the same 13 pixels of overhang.
     pub fn footprint(w: u32, h: u32) -> (usize, usize) {
-        (w.div_ceil(CELL_PIXELS) as usize, h.div_ceil(CELL_PIXELS) as usize)
+        let cells = |pixels: u32| 1 + (pixels.saturating_sub(14) / CELL_PIXELS) as usize;
+        (cells(w), cells(h))
     }
     fn offset(self, house: u32, slot: usize) -> Option<usize> {
         if slot >= SLOTS {

@@ -146,7 +146,7 @@ fn bonus_column(info: &crate::assets::items::ItemInfo) -> Option<usize> {
     })
 }
 
-pub(super) fn roll_shop_bonus(
+pub(super) fn roll_treasure_bonus(
     record: &mut [u8],
     a: &Assets,
     info: &crate::assets::items::ItemInfo,

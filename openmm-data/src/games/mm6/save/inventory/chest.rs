@@ -135,8 +135,7 @@ fn dimensions(a: &Assets, id: u16) -> Option<(u32, u32)> {
 /// MM6 0x41e2ad allows up to thirteen pixels of icon overhang.
 fn size(a: &Assets, id: u16) -> Option<(usize, usize)> {
     let (w, h) = dimensions(a, id)?;
-    let cells = |n: u32| 1 + (n.saturating_sub(14) / 32) as usize;
-    Some((cells(w), cells(h)))
+    Some(Stock::footprint(w, h))
 }
 
 impl Chest {

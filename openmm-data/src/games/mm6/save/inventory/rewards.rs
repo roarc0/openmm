@@ -13,6 +13,10 @@ fn reward_roundtrip_and_random_category() {
     assert!(saved.surrender(475));
     assert!(!saved.surrender(475));
     assert_eq!(saved.item_ids().count(), 0);
+    let weights = a.lod().item_weights(2).unwrap();
+    let first = weights.iter().find(|(id, _)| *id == 120).unwrap().1 as usize;
+    assert_eq!(treasure(&a, 2, 40, |_| first), Some(120));
+    assert_eq!(treasure(&a, 2, 40, |_| first + 1), Some(121));
     let id = treasure(&a, 5, 23, |_| 0).unwrap();
     assert_eq!(
         a.data().items_table.as_ref().unwrap().get(id).unwrap().skill_group,
@@ -76,9 +80,11 @@ pub fn treasure(a: &Assets, level: u8, kind: u8, mut roll: impl FnMut(usize) -> 
     if total == 0 {
         return None;
     }
+    // Category selection at 0x448A58 accepts the first cumulative weight
+    // greater than or equal to rand() % total (including the zero draw).
     let mut selected = roll(total);
     for (id, w) in candidates {
-        if selected < usize::from(w) {
+        if selected < usize::from(w) || (kind != 0 && selected == usize::from(w)) {
             return Some(id);
         }
         selected -= usize::from(w);

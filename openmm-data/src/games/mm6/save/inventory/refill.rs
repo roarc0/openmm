@@ -147,7 +147,7 @@ fn generate(a: &Assets, rule: &Generator, roll: &mut impl FnMut(usize) -> usize)
         let charges = info.mod2.checked_add(roll(6) as i32)?;
         record[16..20].copy_from_slice(&charges.to_le_bytes());
     } else if level > 1 && id <= 134 {
-        super::magic::roll_shop_bonus(&mut record, a, info, level, roll)?;
+        super::magic::roll_treasure_bonus(&mut record, a, info, level, roll)?;
     }
     Some(record)
 }
