@@ -117,13 +117,44 @@ pub(super) fn enter(w: &mut World) {
     retract(w, approach, Vec3::X, Vec3::new(1300., eye, -4864.), 17);
     let keypad = walker.towards(w, KEYPAD);
     button(w, keypad, 20);
-    walker.towards(w, JUNCTION);
-    let back = walker.towards(w, start.xz());
-    assert!(back.distance(start) < 24., "did not climb entrance stairs: {back:?}");
-    assert_eq!(pick(w, back, Vec3::NEG_Z), Some(51));
     walker.finish(w);
-    let feet = Transform::from_translation(back - Vec3::Y * eye).looking_to(Vec3::NEG_Z, Vec3::Y);
-    w.resource_mut::<ActiveSave>().update_from_transform(&feet);
+    // Save when the key was actually pressed, while door 55 is moving.
+    record(w, keypad, Vec3::X);
+}
+
+fn record(w: &mut World, position: Vec3, facing: Vec3) {
+    let feet = position - Vec3::Y * w.resource::<PlayerSettings>().eye_height;
+    let transform = Transform::from_translation(feet).looking_to(facing, Vec3::Y);
+    w.resource_mut::<ActiveSave>().update_from_transform(&transform);
+}
+
+/// Reload the exact checkpoint position. The first restart resumes at the
+/// puzzle, the second at the top of the stairs with the code in our pack.
+pub(super) fn exit(w: &mut World, from_panel: bool) {
+    prepare(w);
+    let eye = w.resource::<PlayerSettings>().eye_height;
+    let mut position = w.resource::<ActiveSave>().spawn_position + Vec3::Y * eye;
+    if from_panel {
+        assert!(position.xz().distance(KEYPAD) < 14., "panel checkpoint at {position:?}");
+        let mut walker = Walker::new(w, position);
+        walker.towards(w, JUNCTION);
+        walker.towards(w, Vec2::new(601., -6871.));
+        position = walker.finish(w);
+    }
+    let entrance = Vec3::new(601., 177. + eye, -6871.);
+    assert!(
+        position.distance(entrance) < 24.,
+        "did not climb entrance stairs: {position:?}"
+    );
+    let hit = pick(w, position, Vec3::NEG_Z);
+    assert_eq!(hit, Some(51));
+    local(w, hit.unwrap());
+    w.remove_resource::<PreparedIndoorWorld>();
+    w.remove_resource::<crate::game::map::collision::BuildingColliders>();
+    w.remove_resource::<indoor::DoorColliders>();
+    w.remove_resource::<indoor::OccluderFaces>();
+    w.remove_resource::<indoor::TouchTriggerFaces>();
+    w.remove_resource::<Faces>();
 }
 
 /// Walk back to the keypad after reloading the campaign. Both passages
@@ -173,6 +204,5 @@ pub(super) fn loot_and_return(w: &mut World, keypad: Vec3) {
     }
     let back = walker.finish(w);
     assert_eq!(pick(w, back, Vec3::NEG_Z), Some(51));
-    let feet = Transform::from_translation(back - Vec3::Y * eye).looking_to(Vec3::NEG_Z, Vec3::Y);
-    w.resource_mut::<ActiveSave>().update_from_transform(&feet);
+    record(w, back, Vec3::NEG_Z);
 }
