@@ -180,8 +180,14 @@ view and **F1** for controls while the HUD is visible.
 **Map and compass** follow your position and heading. Click the minimap or
 press **Tab** to see the whole region. Esc closes the map first. Use the
 **+** and **−** buttons or keys to zoom the minimap. The HUD uses the
-installed artwork. Portraits are static previews and the other original
-action buttons are decorative.
+installed artwork.
+
+**Party** — Press **C** or click the selected portrait for **Stats** and
+**Skills**. In VII, select a character with **1–4** or click a portrait.
+VIII starts with Marinie. Click an empty shield or press **R** to inspect
+the 35 named companions. Use Left and Right to browse and Esc to close.
+These screens show starting values. Recruitment, inventory and awards
+are still pending in the previews.
 
 Press P to cycle through fixed actors, I for ground items or M for encounter
 markers. Each jump enters flight. The viewer shows one representative monster

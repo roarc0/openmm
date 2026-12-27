@@ -826,8 +826,28 @@ Check that Esc returns to the title when launched through New.
 The installed art includes 26 matching map images for 27 outdoor maps.
 VIII's `out15` uses an elevation and water overview. The
 `installed_huds_cover_outdoor_maps` test reads both layouts and checks the
-maps for each available installation. Party portraits and non-map action
-buttons are static. The preview does not track explored areas.
+maps for each available installation. The preview does not track explored areas.
+
+**Party.** The original English GOG games were launched on disposable
+copies. Accepting the defaults gave the following level-one characters.
+The preview uses those starting sheets as fixtures, including XP from
+the observed run. It does not derive combat results or read a saved party.
+
+Game | Character | Class | HP | SP
+--- | --- | --- | ---: | ---:
+VII | Zoltan | Knight | 45 | 0
+VII | Roderick | Thief | 39 | 0
+VII | Serena | Cleric | 35 | 22
+VII | Alexis | Sorcerer | 22 | 36
+VIII | Marinie | Knight | 45 | 0
+
+On `out01`, click the selected portrait, switch between Stats and Skills
+and press Esc. In VII, press 3 and check Serena's selection and values.
+In VIII, click an empty shield. Right advances from Devlin Arcanus to
+Fredrick Talimere without filling a party slot. Check the skills and
+return to the map. `default_party_sheets_and_selection` checks the layouts,
+portrait animation and selection. `installed_named_companions` checks the
+VIII table including the Accuracy and Speed column order.
 
 **Terrain and water.** In VII and VIII, use `--map out01 --profile modern --reflective-water --antialiasing off`.
 Press B for a shoreline view, H to hide the HUD and T to check night.

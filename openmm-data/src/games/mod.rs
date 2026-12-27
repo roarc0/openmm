@@ -9,7 +9,7 @@ use std::{
 
 pub mod mm6;
 mod mm7;
-mod mm8;
+pub mod mm8;
 pub mod outdoor;
 pub mod population;
 mod tables;

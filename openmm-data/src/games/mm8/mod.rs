@@ -1,3 +1,4 @@
+pub mod roster;
 use super::Edition;
 pub(super) const EDITION: Edition = Edition {
     folder: "mm8",

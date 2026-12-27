@@ -1,0 +1,18 @@
+(
+    // Default Create Character Knight. Roster slot zero is a placeholder.
+    members: [
+        (name:"Marinie", class:"Knight", race:"Human", face:"pc02-", age:20,
+         attributes:(18,9,9,15,15,15,11), resistances:(0,0,0,0,0,0),
+         hp:45, sp:0, armor:1, attack:1, damage:"3 - 5", experience:0,
+         skills:["Sword","Leather","Bow","Repair Item"]),
+    ],
+    stride:97, portrait:(20,390), ring:("selring",19,389), ready:("statg",11,457),
+    health:("manag",85,430), magic:("manab",90,430), gauge:Some(("manafrm",84,429)),
+    start_food:7, start_gold:200,
+    food:(138,13), gold:(246,13),
+    stats_tab:(11,340,75,26), skills_tab:(101,340,75,26),
+    skills_frame:"fr_skill",
+    sheet:("fr_stats",0,23), exit:(371,340,75,26),
+    buttons:[("but20u",11,340),("but21u",101,340),("but22u",191,340),("but23u",281,340),("but24u",371,340)],
+    shields:Some((107,386,386,94)),
+)

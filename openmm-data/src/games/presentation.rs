@@ -35,6 +35,27 @@ fn interface_image(archive: &LodArchive, key: &str, offset: usize) -> Result<Rgb
 }
 
 impl Installation {
+    /// One portrait image number per tick in VII/VIII's side-to-side glance.
+    pub fn portrait_glance(&self) -> Result<Vec<u16>, Box<dyn Error>> {
+        let archive = self.open(self.game.edition().tables)?;
+        let bytes = decode_member(archive.member("dpft.bin").ok_or("missing dpft.bin")?)?;
+        let mut ticks = Vec::new();
+        // Continuation records carry a zero group number.
+        for row in table(&bytes, 4, 10)?.as_chunks::<10>().0 {
+            let group = Le::read_u16(row);
+            if group == 25 || (group == 0 && !ticks.is_empty()) {
+                let duration = Le::read_u16(&row[4..]);
+                if duration == 0 || duration > 32 {
+                    return Err("invalid glance duration".into());
+                }
+                ticks.extend(std::iter::repeat_n(Le::read_u16(&row[2..]), usize::from(duration)));
+            } else if !ticks.is_empty() {
+                break;
+            }
+        }
+        Ok(ticks)
+    }
+
     pub fn credits(&self) -> Result<String, Box<dyn Error>> {
         let tables = self.open(self.game.edition().tables)?;
         let text = decode_member(tables.member("credits.txt").ok_or("missing credits.txt")?)?;

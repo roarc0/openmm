@@ -1,0 +1,391 @@
+//! A read-only party for the outdoor viewer. Selection and stats stay local to the map.
+mod sheet;
+use super::{Area, Layer, area};
+use bevy::prelude::*;
+use bevy_egui::egui::{self, Color32, Rect, TextureHandle, pos2};
+use image::RgbaImage;
+use openmm_data::{
+    LodArchive,
+    games::{Installation, presentation::icon_image},
+};
+use std::{collections::HashMap, error::Error};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Member {
+    name: String,
+    class: String,
+    race: String,
+    face: String,
+    age: u16,
+    attributes: [u16; 7],
+    resistances: [u16; 6],
+    hp: u16,
+    sp: u16,
+    armor: u16,
+    attack: i16,
+    damage: String,
+    experience: u32,
+    skills: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Layout {
+    members: Vec<Member>,
+    stride: u32,
+    portrait: (u32, u32),
+    ring: Layer,
+    ready: Layer,
+    health: Layer,
+    magic: Layer,
+    gauge: Option<Layer>,
+    start_food: u16,
+    start_gold: u16,
+    food: (u32, u32),
+    gold: (u32, u32),
+    sheet: Layer,
+    skills_frame: String,
+    stats_tab: Area,
+    skills_tab: Area,
+    exit: Area,
+    #[serde(default)]
+    buttons: Vec<Layer>,
+    shields: Option<Area>,
+}
+
+impl Layout {
+    fn read(game: openmm_data::games::Game) -> Result<Self> {
+        let path = crate::system::screens_dir(game).join("party.ron");
+        let layout: Self = ron::from_str(&std::fs::read_to_string(path)?)?;
+        if !(1..=5).contains(&layout.members.len()) {
+            return Err("invalid party size".into());
+        }
+        Ok(layout)
+    }
+}
+
+fn keyed(mut image: RgbaImage) -> RgbaImage {
+    for pixel in image.pixels_mut() {
+        if matches!(pixel.0, [0, 252, 252, _] | [0, 255, 255, _]) {
+            pixel.0[3] = 0;
+        }
+    }
+    image
+}
+
+pub(super) struct Party<T> {
+    layout: Layout,
+    faces: Vec<HashMap<u16, T>>,
+    ring: T,
+    badge: Option<T>,
+    ticks: Vec<u16>,
+    sheets: sheet::Sheets,
+    selected: usize,
+    pub(super) open: bool,
+    skills: bool,
+    companion: Option<usize>,
+    cached: Option<TextureHandle>,
+}
+
+impl Party<RgbaImage> {
+    pub(super) fn read(src: &Installation, icons: &LodArchive, frame: &mut RgbaImage) -> Result<Self> {
+        let layout = Layout::read(src.game)?;
+        let ticks = src.portrait_glance().unwrap_or_default();
+        let mut faces = Vec::new();
+        for (i, member) in layout.members.iter().enumerate() {
+            let mut frames = HashMap::new();
+            for id in std::iter::once(1).chain(ticks.iter().copied()) {
+                if let std::collections::hash_map::Entry::Vacant(slot) = frames.entry(id) {
+                    let key = format!("{}{:02}", member.face, id);
+                    slot.insert(keyed(icon_image(icons, &key)?));
+                }
+            }
+            faces.push(frames);
+            let mut paint = |(key, x, y): &Layer| -> Result<()> {
+                let image = keyed(icon_image(icons, key)?);
+                image::imageops::overlay(
+                    frame,
+                    &image,
+                    i64::from(*x) + i as i64 * i64::from(layout.stride),
+                    i64::from(*y),
+                );
+                Ok(())
+            };
+            if layout.shields.is_none() {
+                paint(&layout.ready)?;
+            }
+            if let Some(gauge) = &layout.gauge {
+                paint(gauge)?;
+            }
+            if member.hp > 0 {
+                paint(&layout.health)?;
+            }
+            if member.sp > 0 {
+                paint(&layout.magic)?;
+            }
+        }
+        let badge = if layout.shields.is_some() {
+            Some(keyed(icon_image(icons, &layout.ready.0)?))
+        } else {
+            None
+        };
+        let ring = keyed(icon_image(icons, &layout.ring.0)?);
+        let sheets = sheet::Sheets::read(src, icons, &layout, frame)?;
+        Ok(Self {
+            layout,
+            faces,
+            ring,
+            badge,
+            ticks,
+            sheets,
+            selected: 0,
+            open: false,
+            skills: false,
+            companion: None,
+            cached: None,
+        })
+    }
+
+    pub(super) fn upload(self, upload: impl Fn(RgbaImage) -> TextureHandle) -> Party<TextureHandle> {
+        Party {
+            layout: self.layout,
+            faces: self
+                .faces
+                .into_iter()
+                .map(|frames| frames.into_iter().map(|(key, img)| (key, upload(img))).collect())
+                .collect(),
+            badge: self.badge.map(&upload),
+            ring: upload(self.ring),
+            ticks: self.ticks,
+            sheets: self.sheets,
+            selected: 0,
+            open: false,
+            skills: false,
+            companion: None,
+            cached: None,
+        }
+    }
+}
+
+impl Party<TextureHandle> {
+    pub(super) fn help(&self) -> &'static str {
+        if self.sheets.roster.is_empty() {
+            "1–4 select  |  C stats  |  Esc close"
+        } else {
+            "C stats  |  R roster  |  Left / Right cycle  |  Esc close"
+        }
+    }
+    fn select(&mut self, i: usize) {
+        if i >= self.faces.len() {
+            return;
+        }
+        if self.selected == i || self.companion.is_some() {
+            self.open = true;
+        }
+        self.selected = i;
+        self.companion = None;
+        self.cached = None;
+    }
+    fn browse(&mut self, step: isize) {
+        let count = self.sheets.roster.len();
+        if count == 0 {
+            return;
+        }
+        self.open = true;
+        self.companion = Some(
+            self.companion
+                .map_or(0, |i| (i as isize + step).rem_euclid(count as isize) as usize),
+        );
+        self.cached = None;
+    }
+    pub(super) fn close(&mut self) {
+        self.open = false;
+        self.skills = false;
+        self.companion = None;
+        self.cached = None;
+    }
+    pub(super) fn input(&mut self, keys: &ButtonInput<KeyCode>) -> bool {
+        use KeyCode::*;
+        if self.open && (keys.just_pressed(Escape) || keys.just_pressed(KeyC)) {
+            self.close();
+            return true;
+        }
+        if keys.just_pressed(KeyC) {
+            self.open = true;
+        }
+        if let Some(i) = [Digit1, Digit2, Digit3, Digit4, Digit5]
+            .iter()
+            .position(|k| keys.just_pressed(*k))
+        {
+            self.select(i);
+        }
+        if keys.just_pressed(KeyR) {
+            self.browse(1);
+        }
+        if self.companion.is_some() {
+            if keys.just_pressed(ArrowLeft) {
+                self.browse(-1);
+            }
+            if keys.just_pressed(ArrowRight) {
+                self.browse(1);
+            }
+        }
+        self.open
+    }
+
+    pub(super) fn draw(&mut self, paint: &egui::Painter, frame: Rect, scale: f32, seconds: f64) -> Option<String> {
+        let ctx = paint.ctx();
+        let rect = |r| area(frame.min, scale, r);
+        let (x, y) = self.layout.portrait;
+        let stride = self.layout.stride;
+        let face = |i: usize| rect((x + i as u32 * stride, y, 59, 79));
+        let cursor = ctx.pointer_hover_pos();
+        let hovered = (0..self.faces.len()).find(|&i| cursor.is_some_and(|p| face(i).contains(p)));
+        let shields = self
+            .layout
+            .shields
+            .is_some_and(|r| cursor.is_some_and(|p| rect(r).contains(p)));
+        if ctx.input(|i| i.pointer.primary_clicked()) && !ctx.is_pointer_over_egui() {
+            if let Some(i) = hovered {
+                self.select(i);
+            } else if shields {
+                self.browse(1);
+            } else if self.open
+                && cursor.is_some_and(|p| {
+                    rect(self.layout.skills_tab).contains(p) || rect(self.layout.stats_tab).contains(p)
+                })
+            {
+                self.skills = cursor.is_some_and(|p| rect(self.layout.skills_tab).contains(p));
+                self.cached = None;
+            } else if self.open && cursor.is_some_and(|p| rect(self.layout.exit).contains(p)) {
+                self.close();
+            } else if self.companion.is_some()
+                && let Some(p) = cursor
+            {
+                if rect((474, 302, 72, 48)).contains(p) {
+                    self.browse(-1);
+                }
+                if rect((558, 302, 72, 48)).contains(p) {
+                    self.browse(1);
+                }
+            }
+        }
+        let unit = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
+        if self.open {
+            let sheet = self.cached.get_or_insert_with(|| {
+                let pixels = self
+                    .sheets
+                    .render(&self.layout, self.selected, self.companion, self.skills);
+                ctx.load_texture(
+                    "party sheet",
+                    egui::ColorImage::from_rgba_unmultiplied([640, 366], &pixels),
+                    egui::TextureOptions::NEAREST,
+                )
+            });
+            paint.image(sheet.id(), rect((0, 0, 640, 366)), unit, Color32::WHITE);
+        }
+        for (i, frames) in self.faces.iter().enumerate() {
+            let tick = ((seconds + i as f64 * 1.73) % 7. * 16.) as usize;
+            let id = self.ticks.get(tick).unwrap_or(&1);
+            paint.image(frames[id].id(), face(i), unit, Color32::WHITE);
+        }
+        let (_, rx, ry) = self.layout.ring;
+        paint.image(
+            self.ring.id(),
+            Rect::from_min_size(
+                rect((rx + stride * self.selected as u32, ry, 0, 0)).min,
+                self.ring.size_vec2() * scale,
+            ),
+            unit,
+            Color32::WHITE,
+        );
+        if let Some(badge) = &self.badge {
+            let (_, x, y) = self.layout.ready;
+            paint.image(
+                badge.id(),
+                Rect::from_min_size(rect((x, y, 0, 0)).min, badge.size_vec2() * scale),
+                unit,
+                Color32::WHITE,
+            );
+        }
+        if hovered.is_some() || shields {
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if shields && !self.open {
+            return Some("Inspect the roster   ·   R".into());
+        }
+        if self.companion.is_some() {
+            return Some("Roster preview   ·   Left / Right to browse   ·   Esc to close".into());
+        }
+        if hovered.is_some() || self.open {
+            let m = &self.layout.members[if self.open {
+                self.selected
+            } else {
+                hovered.unwrap_or(self.selected)
+            }];
+            return Some(format!(
+                "{} the {}     HP {} / {}     SP {} / {}",
+                m.name, m.class, m.hp, m.hp, m.sp, m.sp
+            ));
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openmm_data::games::Game;
+
+    #[test]
+    fn default_party_sheets_and_selection() {
+        for (game, names) in [
+            (Game::Mm7, &["Zoltan", "Roderick", "Serena", "Alexis"][..]),
+            (Game::Mm8, &["Marinie"][..]),
+        ] {
+            let layout = Layout::read(game).unwrap();
+            assert_eq!(
+                layout.members.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
+                names
+            );
+            let root = game.root();
+            if !root.is_dir() {
+                continue;
+            }
+            let src = Installation::locate(game, &root).unwrap();
+            let art = Party::read(&src, &src.open("icons").unwrap(), &mut RgbaImage::new(640, 480)).unwrap();
+            assert_eq!(art.ticks.len(), 18);
+            let ctx = egui::Context::default();
+            let mut party = art.upload(|_| {
+                ctx.load_texture(
+                    "test",
+                    egui::ColorImage::filled([1, 1], Color32::WHITE),
+                    egui::TextureOptions::NEAREST,
+                )
+            });
+            party.select(0);
+            assert!(party.open);
+            party.select(names.len() - 1);
+            assert_eq!(party.selected, names.len() - 1);
+            party.select(4);
+            assert_eq!(party.selected, names.len() - 1);
+            party.browse(1);
+            if game == Game::Mm8 {
+                assert_eq!(party.companion, Some(0));
+                party.browse(-1);
+                assert_eq!(party.companion, Some(34));
+                party.browse(1);
+                assert_eq!(party.companion, Some(0));
+            } else {
+                assert_eq!(party.companion, None);
+            }
+            let mut keys = ButtonInput::default();
+            keys.press(KeyCode::Escape);
+            assert!(party.input(&keys));
+            assert!(!party.open);
+            assert_eq!(party.companion, None);
+        }
+    }
+}

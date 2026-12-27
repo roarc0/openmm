@@ -11,8 +11,13 @@ window when H hides the HUD. The frame keeps its aspect ratio on wide screens.
 `shared/preview/hud/minimap.rs` projects world X and Z onto a north-up map.
 The eight arrow images start at northeast and advance counterclockwise.
 The compass artwork repeats every 240 pixels. Tab expands the map and Esc
-closes it before leaving the preview. Portraits and non-map buttons show
-the layout while party simulation is pending.
+closes it before leaving the preview. Each edition's `screens/party.ron` defines
+the preview party, portrait prefixes, gauges and tab positions. The
+portrait animation follows group 25 in the selected game's `dpft.bin`.
+The seven-second interval between glances is a preview choice. The
+Stats and Skills screens use original bitmap fonts and backgrounds.
+Changing the selected character or tab invalidates the cached sheet.
+The side panel shows starting skills in place of an equipped paper doll.
 
 ## VI HUD Camera
 

@@ -1,0 +1,28 @@
+(
+    // Original default Create Party lineup. Attributes follow the Stats tab.
+    members: [
+        (name:"Zoltan", class:"Knight", race:"Goblin", face:"pc18", age:25,
+         attributes:(30,5,5,13,13,14,7), resistances:(5,5,0,0,0,0),
+         hp:45, sp:0, armor:0, attack:0, damage:"7 - 9", experience:277,
+         skills:["Sword","Leather","Bow","Armsmaster"]),
+        (name:"Roderick", class:"Thief", race:"Human", face:"pc04", age:22,
+         attributes:(13,9,9,13,13,13,13), resistances:(0,0,0,0,0,5),
+         hp:39, sp:0, armor:0, attack:0, damage:"1 - 3", experience:327,
+         skills:["Dagger","Stealing","Leather","Disarm Trap"]),
+        (name:"Serena", class:"Cleric", race:"Dwarf", face:"pc15", age:22,
+         attributes:(12,9,20,22,7,13,7), resistances:(0,0,5,5,0,0),
+         hp:35, sp:22, armor:0, attack:-3, damage:"1 - 2", experience:348,
+         skills:["Mace","Body Magic","Leather","Alchemy"]),
+        (name:"Alexis", class:"Sorcerer", race:"Elf", face:"pc11-", age:23,
+         attributes:(5,30,9,13,13,13,7), resistances:(0,0,0,0,10,0),
+         hp:22, sp:36, armor:0, attack:0, damage:"1", experience:314,
+         skills:["Staff","Fire Magic","Leather","Air Magic"]),
+    ],
+    stride:115, portrait:(34,389), ring:("ib-selec-a",24,381), ready:("ib-initg-a",25,385),
+    health:("ib-statg",22,402), magic:("ib-statb",102,402),
+    start_food:7, start_gold:200,
+    food:(540,330), gold:(591,330),
+    stats_tab:(20,315,78,33), skills_tab:(110,315,78,33),
+    skills_frame:"fr_skill",
+    sheet:("fr_stats",8,8), exit:(379,315,78,33),
+)

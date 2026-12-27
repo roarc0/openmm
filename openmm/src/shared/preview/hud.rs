@@ -1,5 +1,6 @@
 //! Native 640×480 artwork over a viewport that keeps the horizon centered in the opening.
 mod minimap;
+mod party;
 use super::{Page, Viewer};
 use bevy::{camera::Viewport, prelude::*};
 use bevy_egui::{
@@ -34,6 +35,7 @@ pub(super) struct Art<T> {
     map: T,
     compass: T,
     arrows: Vec<T>,
+    party: Option<party::Party<T>>,
 }
 
 pub(super) type Pixels = Art<image::RgbaImage>;
@@ -52,7 +54,8 @@ impl Pixels {
     fn read(game: Game, root: &Path, map: &Outdoor) -> Result<Self, Box<dyn Error>> {
         let path = crate::system::screens_dir(game).join("hud.ron");
         let layout: Layout = ron::from_str(&std::fs::read_to_string(path)?)?;
-        let archive = Installation::locate(game, root)?.open("icons")?;
+        let src = Installation::locate(game, root)?;
+        let archive = src.open("icons")?;
         let icon = |key: &str| icon_image(&archive, key);
         let mut frame = image::RgbaImage::new(640, 480);
         let paint = |frame: &mut image::RgbaImage, (key, x, y): &Layer| -> Result<(), Box<dyn Error>> {
@@ -105,7 +108,11 @@ impl Pixels {
                 })
             })
         };
+        let party = party::Party::read(&src, &archive, &mut frame)
+            .map_err(|e| warn!("Party HUD unavailable: {e}"))
+            .ok();
         Ok(Self {
+            party,
             layout,
             name: map.name.clone(),
             frame,
@@ -124,6 +131,7 @@ impl Pixels {
             )
         };
         Art {
+            party: self.party.map(|party| party.upload(upload)),
             layout: self.layout,
             name: self.name,
             frame: upload(self.frame),
@@ -185,9 +193,18 @@ impl Hud {
         if keys.just_pressed(KeyH) {
             self.hidden = !self.hidden;
             self.minimap.full = false;
+            if let Some(party) = self.art.as_mut().and_then(|a| a.party.as_mut()) {
+                party.close();
+            }
         }
         if self.hidden || (self.pending.is_none() && self.art.is_none()) {
             return false;
+        }
+        if !self.minimap.full
+            && let Some(party) = self.art.as_mut().and_then(|a| a.party.as_mut())
+            && party.input(keys)
+        {
+            return true;
         }
         if keys.just_pressed(Tab) || self.minimap.full && keys.just_pressed(Escape) {
             self.minimap.full = !self.minimap.full;
@@ -246,7 +263,12 @@ pub(super) fn viewport(hud: Option<Res<Hud>>, windows: Query<&Window>, mut camer
     }
 }
 
-fn draw(mut contexts: EguiContexts, hud: Option<ResMut<Hud>>, camera: Query<&Transform, With<Viewer>>) {
+fn draw(
+    time: Res<Time>,
+    mut contexts: EguiContexts,
+    hud: Option<ResMut<Hud>>,
+    camera: Query<&Transform, With<Viewer>>,
+) {
     let (Ok(ctx), Some(mut hud), Ok(view)) = (contexts.ctx_mut(), hud, camera.single()) else {
         return;
     };
@@ -283,6 +305,10 @@ fn draw(mut contexts: EguiContexts, hud: Option<ResMut<Hud>>, camera: Query<&Tra
         if minimap.full {
             return;
         }
+        let message = art
+            .party
+            .as_mut()
+            .and_then(|p| p.draw(&paint, frame, scale, time.elapsed_secs_f64()));
         let text = |pos, msg: &str, color| {
             paint.text(
                 pos,
@@ -292,10 +318,15 @@ fn draw(mut contexts: EguiContexts, hud: Option<ResMut<Hud>>, camera: Query<&Tra
                 color,
             );
         };
-        let status = if *controls == super::BLOCKED {
+        let status = if let Some(msg) = message {
+            msg
+        } else if *controls == super::BLOCKED {
             controls.to_string()
         } else {
-            format!("{}     ·     Tab  Map     ·     F1  Help     ·     H  HUD", art.name)
+            format!(
+                "{}     ·     C  Stats   ·   Tab  Map   ·   F1  Help   ·   H  HUD",
+                art.name
+            )
         };
         let caption = |p, msg: &str| {
             text(p + vec2(1., 1.) * scale, msg, Color32::BLACK);
@@ -311,6 +342,9 @@ fn draw(mut contexts: EguiContexts, hud: Option<ResMut<Hud>>, camera: Query<&Tra
             .show(ctx, |ui| {
                 ui.label(label.as_str());
                 ui.label(*controls);
+                if let Some(party) = art.as_ref().and_then(|a| a.party.as_ref()) {
+                    ui.label(party.help());
+                }
             });
     }
 }
@@ -345,6 +379,7 @@ mod tests {
                     },
                     "{file}"
                 );
+                assert!(art.party.is_some());
                 assert_eq!(art.compass.dimensions(), (325, 9));
                 assert!(art.arrows.iter().all(|a| a.dimensions() == (7, 7)));
                 for (x, y, w, h) in [layout.map, layout.view] {

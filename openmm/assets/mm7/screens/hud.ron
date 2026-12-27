@@ -3,10 +3,6 @@
     layers: [
         ("ib-t-a", 0, 0), ("ib-l-a", 0, 8),
         ("ib-b-a.pcx", 0, 352), ("ib-r-a.pcx", 468, 0),
-        // Static preview portraits replace empty sockets until party creation.
-        ("pc01-01", 34, 389), ("pc05-01", 149, 389),
-        ("pc09-01", 264, 389), ("pc17-01", 379, 389),
-        ("ib-selec-a", 24, 381),
     ],
     mask: ("ib-autmask-a", 468, 0),
     map: (488, 19, 135, 111),

@@ -20,6 +20,12 @@ preview also has a separate `hud.ron` alongside the menu. Both HUDs use
 the map named after the ODM stem. Only VIII's EnglishD menu bitmaps
 require the longer embedded name field.
 
+`Installation::mm8_companions` joins the named rows in VIII's
+`roster.txt` to `class.txt`. Slot zero belongs to the player. Rows 36–50
+are generic templates. The reader converts picture numbers to one-based
+portrait IDs and keeps skill mastery and rank together. The original
+class and skill tables do not describe an active saved party.
+
 Each edition selects its table archive in `games/<game>/mod.rs`. VI uses
 `icons.lod`, VII uses `events.lod` and VIII uses `EnglishT.lod`.
 `games/tables.rs` indexes the map names and file names from `mapstats.txt`

@@ -33,7 +33,10 @@ impl Minimap {
         let ctx = paint.ctx();
         let map = rect(layout.map);
         let click = ctx.input(|i| i.pointer.primary_clicked().then(|| i.pointer.interact_pos()).flatten());
-        if let Some(p) = click {
+        if let Some(p) = click
+            && !art.party.as_ref().is_some_and(|party| party.open)
+            && !ctx.is_pointer_over_egui()
+        {
             if self.full || map.contains(p) {
                 self.full = !self.full;
             } else if rect(layout.plus).contains(p) {
