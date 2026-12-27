@@ -10,6 +10,8 @@ VI is playable and in development. You can create a party, explore, fight, talk 
 
 [Download OpenMM](https://github.com/roarc0/openmm/releases) · [Watch the demo](https://www.youtube.com/watch?v=xBLvt3cBPcw) · [Check what works](docs/status.md) · [Build from source](#build-from-source)
 
+[VI investigations](docs/mm6/investigations.md) · [Playability gaps](docs/mm6/playability.md) · [TODOs](docs/todo.md) · [Agent workflow](AGENTS.md)
+
 ## Start playing
 
 You need your own installed copy of **Might and Magic VI**. The download includes the engine and its interface assets. You only need Rust if you build from source.
@@ -476,7 +478,7 @@ Type `help` in-game for the current full list.
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for detailed development documentation, architecture, and conventions.
+Start with the [development guide](docs/README.md), [engine reference](docs/engine.md) or [MM6.exe comparison procedure](docs/mm6/validation.md).
 
 ### Contributing
 

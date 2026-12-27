@@ -43,8 +43,95 @@ Keep the game clock and authoritative rules in simulation. Send compact inputs s
 
 ## One change from discovery to merge
 
-1. Pick one [status](status.md) row. Write the smallest observable pass condition and one failure case. Check the revision and other worktrees before relying on an implementation.
-2. Identify the edition, original source, fixture and expected outcome independently of the Rust implementation. Record uncertainty. Keep proprietary assets and personal saves out of Git.
-3. Reproduce a bug with a failing test. Put native archive layouts in `openmm-archive` and game-specific records and tables in `openmm-data`. Keep rules callable by input, AI and events through the same simulation path. UI presents results.
-4. Run the focused regression, then `just test` and `just lint`. Run the relevant installed-data tests explicitly. Compare against the original where the claim requires it. Record skips and mismatches.
-5. Update the mechanics page, check record and affected status row in the same change. Add a decision only for a durable choice. After integration, rerun affected checks against the merged revision. Reopen a row when contrary evidence appears.
+1. **Scope.** Run `just mm6-progress --gaps` before proposing VI work. Choose a [case ID](mm6/progress.md) or [maintenance task](todo.md). State the player action, expected change and a negative control. Record the revision and check other worktrees for overlap.
+2. **Investigate.** Follow the [comparison procedure](mm6/validation.md). Identify the installation, build, patches and starting state in the [evidence guide](mm6/evidence.md). If the tooltip, table and executable disagree, record each prediction alongside OpenMM’s result. Try an input where the predictions diverge. Leave unresolved behavior open with a specific next probe.
+3. **Implement.** Reproduce the first divergent input, tick or saved field in a failing regression. Use the [engine boundaries](engine.md#architecture) and route input, AI and events through the same simulation rule. Isolate unrelated refactors. Record durable choices and intentional deviations in [decisions](decisions.md).
+4. **Verify.** Run the regression, then the checks in [AGENTS.md](../AGENTS.md#before-a-pr). For installed runs use `just mm6-preflight --campaign` when movies matter. Use `just mm6-save-diff ORIGINAL OPENMM` for selected save fields and `just mm6-review ROOT --out NEW_DIRECTORY` for paired captures. Record Classic and Modern separately.
+5. **Close or hand off.** Update the feature page, [status](status.md) and [verification record](mm6/checks.md) together when changing a compatibility claim. Link the regression or observation in the ledger. Validate a complete Cargo log with `just mm6-progress --log PATH`. Keep the [scorecard](mm6/acceptance.md) scope fixed per version. Exercise changed tools directly. A focused result cannot close an integrated route. Report the case ID, revision, commands, injected setup, first mismatch and remaining uncertainty. Recheck after integration and reopen on contradictory evidence.
+
+## Keep private content local
+
+Use environment variables and relative paths. For new distributed assets record origin and redistribution permission. Keep extracts, disc images, executable listings, original media and personal saves outside tracked files, including snapshots and encoded test data. Report mechanics in your own words with the smallest numerical examples needed to reproduce a result.
+
+After staging, `just repo-check` scans the Git index, including forced additions. It checks private directories, file extensions, LOD and Smacker headers and personal home paths. An unstaged correction cannot fix a staged file. Review unexpected entries with `git diff --cached --stat`, unstage private additions with `git restore --staged -- PATH` and rerun the check. It cannot recognize every copied image or text, inspect history or certify a [release package](production.md).
+
+## Test the behavior
+
+- Keep default regressions runnable without an installation. Mark new Rust tests requiring private data with `#[ignore = "requires installed game data"]`. When explicitly selected, fail with the missing prerequisite instead of returning early.
+- Document layouts beside the tests. Assert independently verified outcomes instead of printing values. Test binary readers with short records, invalid counts and out-of-range references. Check bounds before allocating or indexing. Report the member and offset. Preserve unknown bytes through a save edit and verify untouched fields after reopening.
+- Control time and random draws at the rule boundary. Exercise both sides of thresholds. For persistent effects, repeat after save and reload.
+- A player workflow test should use the command the UI sends and assert a downstream consequence. For a spell, check the target effect as well as the cost. Include a rejected cast and verify what stayed unchanged. Label injected party state, teleports and direct handler calls in the evidence.
+
+
+## Documentation Index
+
+Run `just dev-check` after adding, removing or renaming a page. Link each other Markdown page under `docs/` once below.
+
+### Development and delivery
+
+- [Current scope, verification levels and next comparisons](status.md)
+- [Engineering backlog](todo.md)
+- [Release workflow audit, candidate checks and archive trials](production.md)
+- [Design choices, rationale and conditions for revisiting them](decisions.md)
+
+### VI workflow and evidence
+
+- [Implementing Might and Magic VI in OpenMM](mm6/README.md)
+- [Strengths, gaps and route priorities](mm6/playability.md)
+- [Playability case index and controls](mm6/investigations.md)
+- [Stable delivery case IDs](mm6/progress.md)
+- [Versioned playability scorecard](mm6/acceptance.md)
+- [Classic comparison priorities](mm6/coverage.md)
+- [Evidence, edition and repeatable checks](mm6/evidence.md)
+- [Fixture checks, independent play and save readback](mm6/validation.md)
+- [Executable observations, data comparisons and regression results](mm6/checks.md)
+- [Player-facing features and release verification](mm6/release.md)
+
+### VI investigation procedures
+
+- [Custom party through Hive, alternate quests and promotion evidence](mm6/campaign-runs.md)
+- [Fight timelines and spell validation](mm6/combat-runs.md)
+- [Classic frames, controls, audio and performance](mm6/presentation-runs.md)
+- [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)
+- [Services, travel, timers and optional content](mm6/world-runs.md)
+
+### VI content inventories
+
+- [Map exercises and staged visits](mm6/map-coverage.md)
+- [Journal objective regressions](mm6/quest-coverage.md)
+- [Spell effect assertions](mm6/spell-coverage.md)
+- [All 67 maps and their script workloads](mm6/maps.md)
+- [Quest log and bit cross-reference](mm6/quest-index.md)
+- [Creation, class growth and training data](mm6/progression-tables.md)
+- [Monster behavior test matrix](mm6/bestiary.md)
+- [MM6 event instruction inventory](mm6/opcodes.md)
+- [Dungeons and temples](mm6/dungeon-events.md)
+- [Outdoor events](mm6/outdoor-events.md)
+- [Castles, endgame and special maps](mm6/special-events.md)
+- [Global dialogue and event index](mm6/global-events.md)
+
+### VI mechanics
+
+- [Quest state, campaign and endings](mm6/campaign.md)
+- [Combat, monster AI and spellcasting](mm6/combat.md)
+- [Items, containers, towns and NPCs](mm6/economy.md)
+- [Event execution and compatibility defects](mm6/events.md)
+- [Party, character development and training](mm6/party.md)
+- [LODs, new game and save compatibility](mm6/persistence.md)
+- [House and profession coverage](mm6/services.md)
+- [All 99 spell implementation targets](mm6/spells.md)
+- [Scheduled transport and portals](mm6/travel.md)
+- [World simulation, travel and map lifecycle](mm6/world.md)
+
+### Engine reference
+
+- [Crate boundaries, runtime conventions and data debugging](engine.md)
+- [Actor/NPC/monster sprite system, DSFT resolution, variants, caching, wander AI, interaction](actors-and-sprites.md)
+- [WorldState, GameVariables, Party, MapEvents, save system](game-state.md)
+- [HUD camera, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
+- [LoadRequest, pipeline steps, PreparedWorld, spawn priorities](loading-pipeline.md)
+- [Full openmm-data crate module listing](openmm-data-crate.md)
+- [PlayerSettings, camera, input, gravity, collision, slopes, doors](player-physics.md)
+- [Engine quirks and workarounds](quirks.md)
+- [SoundManager, events, music, footsteps, spatial audio](sound-system.md)
+- [Tile table format, tileset enums, atlas generation](terrain-tileset.md)
