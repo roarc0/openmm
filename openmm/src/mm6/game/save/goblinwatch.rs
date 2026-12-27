@@ -294,17 +294,25 @@ fn goblinwatch_round_trip() {
         let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
         let save = ActiveSave::from_file(path.clone()).unwrap();
         let mut world = start(save, assets);
-        match stage.as_str() {
+        let mut copies = Copies::default();
+        let output = match stage.as_str() {
             "puzzle" => {
-                let mut copies = Copies::default();
                 world = solve(world, &mut copies);
-                let next = checkpoint(&mut world, path.parent().unwrap());
-                fs::hard_link(&next, path.with_file_name("looted.mm6")).unwrap();
-                copies.0.push(next);
+                "looted.mm6"
             }
-            "return" => turn_in(world, &path.with_file_name("rewarded.mm6")),
+            "return" => {
+                world = turn_in(world, &mut copies);
+                "janice.mm6"
+            }
+            "chime" => {
+                world = chime(world, &mut copies);
+                "rewarded.mm6"
+            }
             _ => panic!("unknown Goblinwatch stage {stage}"),
-        }
+        };
+        let next = checkpoint(&mut world, path.parent().unwrap());
+        fs::hard_link(&next, path.with_file_name(output)).unwrap();
+        copies.0.push(next);
         return;
     }
     with_returned_party(|_| {});
@@ -359,13 +367,16 @@ pub(super) fn with_returned_party(continue_with: impl FnOnce(ActiveSave)) {
     drop(restored);
     drop(w);
     let looted = dir.join("looted.mm6");
+    let janice = dir.join("janice.mm6");
     let rewarded = dir.join("rewarded.mm6");
-    copies.0.extend([first.clone(), looted.clone(), rewarded.clone()]);
+    copies
+        .0
+        .extend([first.clone(), looted.clone(), janice.clone(), rewarded.clone()]);
     let test = concat!(module_path!(), "::goblinwatch_round_trip")
         .split_once("::")
         .unwrap()
         .1;
-    for (stage, path) in [("puzzle", first), ("return", looted)] {
+    for (stage, path) in [("puzzle", first), ("return", looted), ("chime", janice)] {
         assert!(path.is_file(), "missing checkpoint before {stage}");
         let result = Command::new(env::current_exe().unwrap())
             .args(["--exact", test, "--ignored", "--nocapture"])
@@ -525,8 +536,7 @@ fn coach(w: &mut World, event: u16, destination: &str) -> i32 {
     price
 }
 
-fn turn_in(mut w: World, rewarded: &std::path::Path) {
-    let mut copies = Copies::default();
+fn turn_in(mut w: World, copies: &mut Copies) -> World {
     assert!(owns(&w, 543));
     assert_eq!(w.resource::<Party>().active, 1);
     assert!(
@@ -544,7 +554,7 @@ fn turn_in(mut w: World, rewarded: &std::path::Path) {
     let before = w.resource::<WorldState>().game_vars.clone();
     let xp = w.resource::<Party>().members.each_ref().map(|m| m.experience);
     topic(&mut w, 4, 6);
-    w = reload(w, &mut copies);
+    w = reload(w, copies);
     let vars = &w.resource::<WorldState>().game_vars;
     assert_eq!(vars.gold, before.gold + 2000);
     assert_eq!(vars.reputation, before.reputation + 50);
@@ -565,16 +575,22 @@ fn turn_in(mut w: World, rewarded: &std::path::Path) {
         assert!(c.has_award(53));
         assert_eq!(c.experience, xp[i] + 2000);
     }
+    w
+}
+
+fn chime(mut w: World, copies: &mut Copies) -> World {
+    let before = w.resource::<WorldState>().game_vars.clone();
+    let xp = w.resource::<Party>().members.each_ref().map(|m| m.experience);
     assert_eq!(speak(&mut w), 5);
     topic(&mut w, 5, 7);
     let vars = &w.resource::<WorldState>().game_vars;
     assert!(vars.has_qbit(84));
-    assert_eq!(vars.gold, before.gold + 2000);
+    assert_eq!(vars.gold, before.gold);
     assert_eq!(w.resource::<NpcProfile>().topics[0].0, 6);
 
     // Refuse the premature hand-in, then follow the coach links and the
     // Temple of Baa chest script. The last member carries the Chime home.
-    w = reload(w, &mut copies);
+    w = reload(w, copies);
     assert_eq!(speak(&mut w), 6);
     topic(&mut w, 6, 8);
     assert!(w.resource::<WorldState>().game_vars.has_qbit(84));
@@ -586,7 +602,7 @@ fn turn_in(mut w: World, rewarded: &std::path::Path) {
     cross(&mut w, "t1.blv");
     w.resource_mut::<Party>().active = 3;
     baa::retrieve_chime(&mut w);
-    w = reload(w, &mut copies);
+    w = reload(w, copies);
     assert!(
         w.resource::<ActiveSave>().party.characters[3]
             .item_ids()
@@ -604,26 +620,24 @@ fn turn_in(mut w: World, rewarded: &std::path::Path) {
     w.resource_mut::<Party>().active = 0;
     let stable = ironfist::to_coach(&mut w);
     let home = coach(&mut w, stable, "oute3.odm");
-    w = reload(w, &mut copies);
+    w = reload(w, copies);
     assert!(owns(&w, 475));
     let hall = ironfist::home(&mut w);
     assert_eq!(speak_at(&mut w, hall), 6);
     topic(&mut w, 6, 9);
-    w = reload(w, &mut copies);
+    w = reload(w, copies);
     assert_eq!(speak(&mut w), 7);
     topic(&mut w, 7, 10);
     assert!(!owns(&w, 475));
     let vars = &w.resource::<WorldState>().game_vars;
     assert!(!vars.has_qbit(84));
-    assert_eq!(vars.gold, before.gold + 7000 - outward - home);
-    assert_eq!(vars.reputation, before.reputation + 100);
+    assert_eq!(vars.gold, before.gold + 5000 - outward - home);
+    assert_eq!(vars.reputation, before.reputation + 50);
     for (i, c) in w.resource::<ActiveSave>().party.characters.iter().enumerate() {
         assert!(c.has_award(54));
-        assert_eq!(c.experience, xp[i] + 12000);
+        assert_eq!(c.experience, xp[i] + 10000);
     }
-    let file = checkpoint(&mut w, rewarded.parent().unwrap());
-    std::fs::hard_link(&file, rewarded).unwrap();
-    copies.0.push(file);
+    w
 }
 
 #[test]
