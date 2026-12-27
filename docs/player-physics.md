@@ -47,6 +47,7 @@ Default values from `PlayerSettings`:
 - `mouse_sensitivity_x` and `mouse_sensitivity_y` scale camera motion. Negative Y inverts the vertical axis. Advanced keeps custom axis values until you cycle sensitivity.
 - Gamepad: left stick moves, right stick looks. See [controller bindings](playing.md#controller) for combat and flight controls. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback
 - Page Down and Delete change pitch by 25/2048 of a turn per keydown, including keyboard repeats. End levels the view.
+- macOS builds add alternates for keys that compact Mac keyboards lack or hide behind Fn: `'` climbs, `/` descends, `;` lands, `.` and `,` pitch up and down and `` ` `` levels the view. The original keys still work. See `PlayerKeyBindings::for_platform`.
 - See [controls](playing.md#controls) for combat, search, portraits and screen shortcuts.
 
 ## Gravity and Vertical Movement

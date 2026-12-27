@@ -83,7 +83,7 @@ pub(super) fn toggle_fly_mode(
     mut world_state: ResMut<crate::mm6::game::state::WorldState>,
 ) {
     let gamepad_toggle = gamepads.iter().any(|gp| gp.just_pressed(GamepadButton::Select));
-    let home = keys.just_pressed(key_bindings.land);
+    let home = keys.any_just_pressed(key_bindings.land.iter().copied());
     if home && !keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
         world_state.player.fly_mode = false;
         world_state.game_vars.flying = false;
@@ -440,10 +440,10 @@ pub(super) fn player_movement(
         // Fly vertical with BSP collision
         if world_state.player.fly_mode {
             let mut dy = 0.0_f32;
-            if keys.pressed(key_bindings.fly_up) || gp_fly_up {
+            if keys.any_pressed(key_bindings.fly_up.iter().copied()) || gp_fly_up {
                 dy += base_speed * time.delta_secs();
             }
-            if keys.pressed(key_bindings.fly_down) || gp_fly_down {
+            if keys.any_pressed(key_bindings.fly_down.iter().copied()) || gp_fly_down {
                 dy -= base_speed * time.delta_secs();
             }
             if dy.abs() > 0.0 {
@@ -470,6 +470,7 @@ pub(super) fn player_movement(
 pub(super) fn player_look(
     mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
     keys: Res<ButtonInput<KeyCode>>,
+    key_bindings: Res<PlayerKeyBindings>,
     settings: Res<PlayerSettings>,
     cfg: Res<GameConfig>,
     mouse_look: Res<MouseLookEnabled>,
@@ -523,17 +524,20 @@ pub(super) fn player_look(
     const PITCH_STEP: f32 = 25. * std::f32::consts::TAU / 2048.;
 
     // MM6 queues pitch actions on WM_KEYDOWN, including OS repeats.
-    let mut steps = i32::from(keys.just_pressed(KeyCode::PageDown)) - i32::from(keys.just_pressed(KeyCode::Delete));
-    let mut reset = keys.just_pressed(KeyCode::End);
+    let just = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
+    let mut steps = i32::from(just(&key_bindings.look_up)) - i32::from(just(&key_bindings.look_down));
+    let mut reset = just(&key_bindings.center_view);
     for event in keyboard
         .read()
         .filter(|e| e.repeat && e.state.is_pressed() && keys.pressed(e.key_code))
     {
-        match event.key_code {
-            KeyCode::PageDown => steps += 1,
-            KeyCode::Delete => steps -= 1,
-            KeyCode::End => reset = true,
-            _ => {}
+        let code = &event.key_code;
+        if key_bindings.look_up.contains(code) {
+            steps += 1;
+        } else if key_bindings.look_down.contains(code) {
+            steps -= 1;
+        } else if key_bindings.center_view.contains(code) {
+            reset = true;
         }
     }
     if (!mouse_active || delta.y == 0.0) && gp_look.y == 0.0 && steps == 0 && !reset {
@@ -718,6 +722,7 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<PlayerSettings>()
             .init_resource::<GameConfig>()
+            .insert_resource(PlayerKeyBindings::for_platform(true))
             .insert_resource(MouseLookEnabled(false))
             .init_resource::<AccumulatedMouseMotion>()
             .add_message::<bevy::input::keyboard::KeyboardInput>()
@@ -748,6 +753,47 @@ mod tests {
         }
         assert!((press(KeyCode::Delete) + FRAC_PI_8).abs() < 1e-5);
         assert!(press(KeyCode::End).abs() < 1e-5);
+        assert!((press(KeyCode::Period) - TAU * 25. / 2048.).abs() < 1e-5);
+        assert!(press(KeyCode::Backquote).abs() < 1e-5);
+        assert!((press(KeyCode::Comma) + TAU * 25. / 2048.).abs() < 1e-5);
+    }
+
+    #[test]
+    fn mac_alternates_extend_original_fly_and_pitch_keys_without_collisions() {
+        let pc = PlayerKeyBindings::for_platform(false);
+        let mac = PlayerKeyBindings::for_platform(true);
+        let actions = |b: &PlayerKeyBindings| {
+            [
+                &b.fly_up,
+                &b.fly_down,
+                &b.land,
+                &b.look_up,
+                &b.look_down,
+                &b.center_view,
+            ]
+            .map(|keys| keys.clone())
+        };
+        let mut seen = Vec::new();
+        for (pc_keys, mac_keys) in actions(&pc).into_iter().zip(actions(&mac)) {
+            assert_eq!(pc_keys.len(), 1);
+            assert_eq!(mac_keys[0], pc_keys[0], "original key must keep working on macOS");
+            seen.extend(mac_keys);
+        }
+        let others = [
+            mac.move_forward,
+            mac.move_backward,
+            mac.strafe_left,
+            mac.strafe_right,
+            mac.jump,
+        ];
+        let len = seen.len();
+        seen.sort_by_key(|k| format!("{k:?}"));
+        seen.dedup();
+        assert_eq!(seen.len(), len, "each key drives one action");
+        assert!(
+            seen.iter()
+                .all(|k| !others.contains(k) && *k != mac.toggle_run && *k != mac.toggle_grab_cursor)
+        );
     }
 
     #[test]

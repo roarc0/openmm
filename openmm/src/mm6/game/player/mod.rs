@@ -117,15 +117,29 @@ pub struct PlayerKeyBindings {
     pub rotate_left: KeyCode,
     pub rotate_right: KeyCode,
     pub jump: KeyCode,
-    pub fly_up: KeyCode,
-    pub fly_down: KeyCode,
-    pub land: KeyCode,
+    /// Fly and pitch actions accept several keys. Compact Mac keyboards have
+    /// no Insert key and reach Page Up, Home, End and Delete only through Fn.
+    pub fly_up: Vec<KeyCode>,
+    pub fly_down: Vec<KeyCode>,
+    pub land: Vec<KeyCode>,
+    pub look_up: Vec<KeyCode>,
+    pub look_down: Vec<KeyCode>,
+    pub center_view: Vec<KeyCode>,
     pub toggle_run: KeyCode,
     pub toggle_grab_cursor: KeyCode,
 }
 
 impl Default for PlayerKeyBindings {
     fn default() -> Self {
+        Self::for_platform(cfg!(target_os = "macos"))
+    }
+}
+
+impl PlayerKeyBindings {
+    /// MM6 bindings. On macOS, punctuation keys next to Return are added as
+    /// alternates; the original keys keep working on full-size keyboards.
+    pub fn for_platform(mac: bool) -> Self {
+        let keys = |pc: KeyCode, alt: KeyCode| if mac { vec![pc, alt] } else { vec![pc] };
         Self {
             move_forward: KeyCode::ArrowUp,
             move_backward: KeyCode::ArrowDown,
@@ -134,9 +148,12 @@ impl Default for PlayerKeyBindings {
             rotate_left: KeyCode::ArrowLeft,
             rotate_right: KeyCode::ArrowRight,
             jump: KeyCode::KeyX,
-            fly_up: KeyCode::PageUp,
-            fly_down: KeyCode::Insert,
-            land: KeyCode::Home,
+            fly_up: keys(KeyCode::PageUp, KeyCode::Quote),
+            fly_down: keys(KeyCode::Insert, KeyCode::Slash),
+            land: keys(KeyCode::Home, KeyCode::Semicolon),
+            look_up: keys(KeyCode::PageDown, KeyCode::Period),
+            look_down: keys(KeyCode::Delete, KeyCode::Comma),
+            center_view: keys(KeyCode::End, KeyCode::Backquote),
             toggle_run: KeyCode::CapsLock,
             toggle_grab_cursor: KeyCode::Escape,
         }
