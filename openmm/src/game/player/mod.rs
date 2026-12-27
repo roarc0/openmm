@@ -405,6 +405,11 @@ fn spawn_player(
         InGame,
     ));
 
+    let pitch = if has_save_pos {
+        crate::game::map::coords::mm6_to_bevy_pitch(active_save.party.look_angle)
+    } else {
+        0.
+    };
     player_entity.with_children(|parent| {
         let mut cam = parent.spawn((
             Name::new("player_camera"),
@@ -413,7 +418,7 @@ fn spawn_player(
             Camera3d::default(),
             SpatialListener::new(4.0),
             crate::game::rendering::engine::camera_msaa(&cfg),
-            Transform::from_rotation(Quat::from_rotation_x(10.0_f32.to_radians())),
+            Transform::from_rotation(Quat::from_rotation_x(pitch)),
             Projection::Perspective(PerspectiveProjection {
                 // MM6 FOV: 75 degrees outdoor, 60 degrees indoor (from OpenEnroth)
                 fov: if is_indoor {

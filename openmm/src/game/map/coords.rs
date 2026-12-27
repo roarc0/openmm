@@ -55,3 +55,20 @@ fn heading_roundtrips_and_points_along_the_map_axes() {
         assert!((Quat::from_rotation_y(mm6_to_bevy_yaw(dir)) * Vec3::NEG_Z).distance(expected) < 1e-5);
     }
 }
+
+/// party.bin uses signed vertical angles, with zero looking straight ahead.
+pub(crate) fn mm6_to_bevy_pitch(angle: i32) -> f32 {
+    angle.clamp(-256, 256) as f32 * std::f32::consts::TAU / MM6_DIRECTION_RANGE
+}
+
+pub(crate) fn bevy_to_mm6_pitch(radians: f32) -> i32 {
+    ((radians * MM6_DIRECTION_RANGE / std::f32::consts::TAU).round() as i32).clamp(-256, 256)
+}
+
+#[test]
+fn saved_camera_pitch_is_signed_and_level_at_zero() {
+    assert_eq!(mm6_to_bevy_pitch(0), 0.);
+    for angle in [-256, -128, -25, 0, 20, 25, 128, 256] {
+        assert_eq!(bevy_to_mm6_pitch(mm6_to_bevy_pitch(angle)), angle);
+    }
+}

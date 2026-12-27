@@ -342,10 +342,15 @@ pub(crate) fn checkpoint(
     party: Res<Party>,
     clock: Res<GameTime>,
     player: Single<&Transform, With<Player>>,
+    camera: Query<&Transform, With<crate::game::player::PlayerCamera>>,
     settings: Res<PlayerSettings>,
     mut ui: ResMut<UiState>,
     time: Res<Time>,
 ) {
+    if let Ok(camera) = camera.single() {
+        let (_, pitch, _) = camera.rotation.to_euler(EulerRot::YXZ);
+        save.party.look_angle = crate::game::map::coords::bevy_to_mm6_pitch(pitch);
+    }
     save.session.actors.record(&current.0, &actors);
     if let Some(doors) = doors {
         save.record_doors(&current.0, &doors);
