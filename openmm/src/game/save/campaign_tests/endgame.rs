@@ -338,29 +338,35 @@ fn ancient_weapons(app: &mut App) {
         let packed = |c: &SaveCharacter, id| {
             (0..SaveCharacter::PACK_CELLS).find_map(|cell| c.pack_item(cell).filter(|item| item.id == id))
         };
-        let assets = w.resource::<GameAssets>();
-        // Simulate both pickup and replacement on a copy. Bulky starter weapons
-        // must fit back in the pack even when the new weapon fits.
-        let index = caches
-            .iter()
-            .position(|&(_, _, id)| {
-                let mut preview = character.clone();
-                if !preview.receive_item(assets.assets(), id) {
-                    return false;
-                }
-                preview
-                    .change_gear(
-                        packed(&preview, id).unwrap(),
-                        assets.data().items_table.as_ref().unwrap(),
-                        Some(Slot::MainHand),
-                        |old| {
-                            let pic = assets.lod().item_icon(&old.pic_file)?;
-                            Some(Stock::footprint(pic.width(), pic.height()))
-                        },
-                    )
-                    .is_ok()
+        // A randomized chest layout can leave a rifle in overflow. Check the
+        // visible cells and simulate the pickup and swap on copies only.
+        let index = w
+            .resource_scope(|w, mut save: Mut<ActiveSave>| {
+                let assets = w.resource::<GameAssets>();
+                let map = &w.resource::<WorldState>().map.name;
+                caches.iter().position(|&(_, chest_id, id)| {
+                    let (chest, party) = save.chest(assets.assets(), map, chest_id).unwrap();
+                    let Some((cell, _)) = chest.items().find(|&(_, item)| item == id) else {
+                        return false;
+                    };
+                    let mut preview = party.characters[member].clone();
+                    if chest.clone().take(assets.assets(), cell, &mut preview).is_none() {
+                        return false;
+                    }
+                    preview
+                        .change_gear(
+                            packed(&preview, id).unwrap(),
+                            assets.data().items_table.as_ref().unwrap(),
+                            Some(Slot::MainHand),
+                            |old| {
+                                let pic = assets.lod().item_icon(&old.pic_file)?;
+                                Some(Stock::footprint(pic.width(), pic.height()))
+                            },
+                        )
+                        .is_ok()
+                })
             })
-            .unwrap_or_else(|| panic!("no room for a blaster on member {member}"));
+            .unwrap_or_else(|| panic!("no available blaster fits member {member}"));
         let (event, chest_id, id) = caches.remove(index);
         w.resource_mut::<Messages<chest::Take>>().clear();
         take_from_chest(w, event, chest_id, id);
