@@ -121,15 +121,12 @@ pub(super) fn confirm(
     let supplied = world.game_vars.food >= cost;
     world.game_vars.food = (world.game_vars.food.saturating_sub(cost)).max(0);
     save.party.food = world.game_vars.food;
-    // Travel advances the calendar once. The original applies a single
-    // missed rest on a food shortage, not a second daily ration charge.
-    clock.advance_rested(u32::from(trip.days) * MINS_PER_DAY as u32);
-    let now = clock.total_minutes();
-    save.party.reset_hire_actions();
-    if supplied {
-        rest::restore(&mut party, &mut save, now, assets.data().growth.as_ref());
-    } else {
-        rest::fatigue::travel_shortage(&mut party, &mut save, &mut world, &assets, now);
+    // 0x42c15b always rests the party first. Even a second hungry trip
+    // starts from zero days awake before 0x42c1b5 or 0x42c1fe adds one.
+    let minutes = u32::from(trip.days) * MINS_PER_DAY as u32;
+    rest::advance_with_rest(&mut party, &mut save, &mut clock, &assets, minutes);
+    if !supplied {
+        rest::fatigue::travel_shortage(&mut party, &mut save, &mut world, &assets, clock.total_minutes());
     }
     trip.depart(&mut commands, &mut world, &mut save, &mut state);
 }
@@ -166,7 +163,7 @@ fn overland_cancel_confirm_and_shortage() {
         w.resource_mut::<WorldState>().map.name = source.clone();
         w.resource_mut::<WorldState>().game_vars.food = food;
         let before = w.resource::<GameTime>().total_minutes();
-        let fatigue = w.resource::<ActiveSave>().party.days_awake();
+        w.resource_mut::<Party>().members[0].hp = 1;
         for accept in [false, true] {
             w.get_mut::<Transform>(player).unwrap().translation.z = -edge - 1.;
             super::cross_for_test(&mut w);
@@ -182,6 +179,7 @@ fn overland_cancel_confirm_and_shortage() {
             w.resource_mut::<UiState>().mode = UiMode::World;
             if !accept {
                 assert_eq!(w.resource::<GameTime>().total_minutes(), before);
+                assert_eq!(w.resource::<Party>().members[0].hp, 1);
                 assert_eq!(w.resource::<WorldState>().game_vars.food, food);
                 assert_eq!(w.resource::<WorldState>().map.name, source);
                 super::cross_for_test(&mut w);
@@ -192,8 +190,10 @@ fn overland_cancel_confirm_and_shortage() {
         assert_eq!(w.resource::<WorldState>().game_vars.food, (food - 5).max(0));
         assert_eq!(w.resource::<GameTime>().total_minutes(), before + 5 * MINS_PER_DAY);
         assert!(!w.resource::<GameTime>().fatigue_due());
+        let leader = &w.resource::<Party>().members[0];
+        assert_eq!(leader.hp, leader.max_hp);
+        assert_eq!(w.resource::<ActiveSave>().party.days_awake(), u8::from(food < 5));
         if food < 5 {
-            assert_eq!(w.resource::<ActiveSave>().party.days_awake(), fatigue + 1);
             assert!(w.resource::<Party>().members.iter().all(|m| m.conditions & 2 != 0));
         }
     }
