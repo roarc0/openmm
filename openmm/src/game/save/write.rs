@@ -65,7 +65,7 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
     let other = write_checkpoint(&dir, &save, &world, &party, &time, &transform, 150.).unwrap();
     assert_ne!(other, file);
     let preview = image::RgbImage::from_pixel(150, 112, image::Rgb([251, 42, 99]));
-    embed_preview(&file, &preview).unwrap();
+    embed_preview(&file, revision(&file).unwrap(), &preview).unwrap();
     let restored = ActiveSave::from_file(file.clone()).unwrap();
     assert_eq!(restored.header.playing_time, time.ticks() as i64);
     assert_eq!(restored.session.variables.last_store_refill, 123456);
@@ -98,15 +98,21 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
         name: "Janice’s Key".into(),
         overwrite: false,
     };
-    let named = publish(&dir, &save, &world, &party, &time, &transform, 150., Some(&slot)).unwrap();
+    let feet = player_feet(transform, 150.);
+    let named = publish(&dir, &save, &world, &party, &time, feet, Some(&slot)).unwrap();
     assert_eq!(named, dir.join("openmm-slot-002.mm6"));
     assert_eq!(SaveFile::open(&named).unwrap().header().save_name, slot.name);
+    let earlier = revision(&named).unwrap();
     slot.name = "Goblinwatch".into();
-    assert!(publish(&dir, &save, &world, &party, &time, &transform, 150., Some(&slot)).is_err());
+    assert!(publish(&dir, &save, &world, &party, &time, feet, Some(&slot)).is_err());
     assert_eq!(SaveFile::open(&named).unwrap().header().save_name, "Janice’s Key");
     slot.overwrite = true;
-    publish(&dir, &save, &world, &party, &time, &transform, 150., Some(&slot)).unwrap();
+    publish(&dir, &save, &world, &party, &time, feet, Some(&slot)).unwrap();
     assert_eq!(SaveFile::open(&named).unwrap().header().save_name, slot.name);
+    let current = fs::read(&named).unwrap();
+    embed_preview(&named, earlier, &preview).unwrap();
+    assert_eq!(fs::read(&named).unwrap(), current);
+    assert!(check_directory(&dir.join("."), Some(&dir)).is_err());
     fs::remove_file(named).unwrap();
     assert_eq!(before, fs::read(source).unwrap());
     fs::remove_file(file).unwrap();
@@ -124,7 +130,29 @@ pub(super) fn write_checkpoint(
     transform: &Transform,
     eye_height: f32,
 ) -> SaveResult<PathBuf> {
-    publish(dir, active, world, party, time, transform, eye_height, None)
+    publish(
+        dir,
+        active,
+        world,
+        party,
+        time,
+        player_feet(*transform, eye_height),
+        None,
+    )
+}
+
+fn player_feet(mut camera: Transform, eye_height: f32) -> Transform {
+    camera.translation.y -= eye_height;
+    camera
+}
+
+fn check_directory(dir: &Path, installed: Option<&Path>) -> SaveResult<()> {
+    if let Some(installed) = installed
+        && dir.canonicalize()? == installed.canonicalize()?
+    {
+        return Err("local saves directory points to installed MM6 saves".into());
+    }
+    Ok(())
 }
 
 fn publish(
@@ -133,13 +161,10 @@ fn publish(
     world: &WorldState,
     party: &Party,
     time: &GameTime,
-    transform: &Transform,
-    eye_height: f32,
+    feet: Transform,
     destination: Option<&slots::Destination>,
 ) -> SaveResult<PathBuf> {
     let mut snapshot = active.clone();
-    let mut feet = *transform;
-    feet.translation.y -= eye_height;
     snapshot.update_from_transform(&feet);
     snapshot.update_map(&world.map.name);
     let stamp = chrono::Local::now();
@@ -202,6 +227,7 @@ fn publish(
         chunks.push(("npcdata.bin", bytes));
     }
     fs::create_dir_all(dir)?;
+    check_directory(dir, slots::original_saves_dir().as_deref())?;
     let name = destination
         .map(slots::Destination::stem)
         .unwrap_or_else(|| stamp.format("openmm-%Y%m%d-%H%M%S-%f").to_string());
@@ -246,30 +272,60 @@ fn publish(
     Ok(file)
 }
 
+// Readback can finish after a second save to the same slot. Atomic
+// replacement changes the inode even on filesystems with coarse timestamps.
+#[derive(PartialEq, Eq)]
+struct Revision {
+    modified: std::time::SystemTime,
+    length: u64,
+    #[cfg(unix)]
+    inode: u64,
+}
+
+fn revision(path: &Path) -> std::io::Result<Revision> {
+    let metadata = fs::symlink_metadata(path)?;
+    Ok(Revision {
+        modified: metadata.modified()?,
+        length: metadata.len(),
+        #[cfg(unix)]
+        inode: std::os::unix::fs::MetadataExt::ino(&metadata),
+    })
+}
+
 /// Only update the newly published local checkpoint. If capture or encoding
 /// fails, the durable gameplay snapshot remains available without the preview.
-fn embed_preview(path: &Path, preview: &image::RgbImage) -> SaveResult<()> {
+fn embed_preview(path: &Path, expected: Revision, preview: &image::RgbImage) -> SaveResult<()> {
+    if revision(path)? != expected {
+        return Ok(());
+    }
     let bytes = openmm_data::assets::pcx::encode_preview(preview).ok_or("invalid preview dimensions")?;
     let pending = path.with_extension("preview.tmp");
     SaveFile::write_patched(path, &pending, &[("image.pcx", bytes)])?;
-    if let Err(err) = fs::rename(&pending, path) {
-        let _ = fs::remove_file(pending);
-        return Err(err.into());
-    }
-    Ok(())
+    let result = revision(path).and_then(|current| {
+        if current == expected {
+            fs::rename(&pending, path)?;
+        }
+        Ok(())
+    });
+    let _ = fs::remove_file(pending);
+    Ok(result?)
 }
 
 /// Capture only the world rectangle, excluding the party HUD and controls.
 /// Publishing the archive independently keeps the save usable without GPU readback.
 fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::ScreenshotCaptured>) {
+    let mut expected = revision(&path).ok();
     move |captured| {
+        let Some(expected) = expected.take() else {
+            return;
+        };
         let Ok(frame) = captured.image.clone().try_into_dynamic() else {
             return;
         };
         let (w, h) = (frame.width(), frame.height());
         let view = frame.crop_imm(w * 8 / 640, h * 8 / 480, w * 460 / 640, h * 344 / 480);
         let preview = view.resize_exact(150, 112, image::imageops::FilterType::Triangle);
-        if let Err(err) = embed_preview(&path, &preview.to_rgb8()) {
+        if let Err(err) = embed_preview(&path, expected, &preview.to_rgb8()) {
             warn!("Could not encode save preview: {err}");
         }
     }
@@ -300,8 +356,7 @@ pub(crate) fn checkpoint(
         &world,
         &party,
         &clock,
-        &player,
-        settings.eye_height,
+        player_feet(**player, settings.eye_height),
         Some(&destination),
     ) {
         Ok(path) => {
