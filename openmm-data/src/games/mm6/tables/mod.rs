@@ -71,7 +71,7 @@ pub struct StaticGameData {
     pub news_table: Option<npcnews::NpcNewsTable>,
     /// Award/achievement definitions (icons/awards.txt).
     pub awards_table: Option<awards::AwardsTable>,
-    /// Auto-journal entry definitions (icons/autonotes.txt).
+    /// Auto-journal entry definitions (icons/autonote.txt).
     pub note_tabs: autonotes::NoteTabs,
     pub autonotes_table: Option<autonotes::AutonotesTable>,
     /// Item definitions (icons/items.txt).

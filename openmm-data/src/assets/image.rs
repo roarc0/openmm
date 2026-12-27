@@ -394,6 +394,21 @@ mod test {
     use image::GenericImageView;
 
     #[test]
+    #[ignore = "installed MM6 sprite and palette archives"]
+    fn literal_effect_frames() {
+        let assets = test_lod().unwrap();
+        for (name, count) in [("explo04f", 121), ("explo04g", 24), ("spark01a", 34), ("spark01f", 10)] {
+            let raw = assets.get_bytes(format!("sprites/{name}")).unwrap();
+            let palettes = assets.palettes().unwrap();
+            let frame = super::Image::try_from((raw.as_slice(), palettes)).unwrap();
+            assert_eq!(frame.data.iter().filter(|&&b| b != 0).count(), count, "{name}");
+            let swapped = super::Image::try_from_with_palette(&raw, palettes, 1).unwrap();
+            assert_eq!(frame.data, swapped.data);
+            assert!(super::Image::try_from((&raw[..raw.len() - 1], palettes)).is_err());
+        }
+    }
+
+    #[test]
     fn sprite_palette_id_short_data_returns_none() {
         assert!(sprite_palette_id(&[]).is_none());
         assert!(sprite_palette_id(&[0u8; 21]).is_none());
