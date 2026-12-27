@@ -207,6 +207,32 @@ pub(crate) fn handle(
                 let Some(held) = item else { continue };
                 if held.broken() {
                     Err(Failure::Broken)
+                } else if let Some(sound) = openmm_data::save::inventory::use_item::instrument_sound(id) {
+                    feedback.sounds.play_id(Some(sound));
+                    Ok(())
+                } else if id == 447 {
+                    let m = &mut party.members[to];
+                    if !save.party.draw_fate(
+                        member,
+                        held,
+                        to,
+                        clock.total_minutes(),
+                        clock.ticks(),
+                        &mut m.conditions,
+                    ) {
+                        continue;
+                    }
+                    let c = &save.party.characters[to];
+                    m.base_attrs = c.base_stats;
+                    m.resistances = c.resistances;
+                    m.refresh_maxima(data.growth.as_ref(), c, clock.total_minutes());
+                    world.game_vars.remove_item(id.into(), 1);
+                    feedback.sounds.play_id(Some(219));
+                    reactions.write(Reaction {
+                        member: to,
+                        kind: Kind::Animation(93),
+                    });
+                    Ok(())
                 } else if id == openmm_data::save::inventory::use_item::MAGIC_HORSESHOE {
                     use crate::mm6::game::optional::OptionalWrite;
                     let Some(points) = save
@@ -245,7 +271,14 @@ pub(crate) fn handle(
                     let c = &mut save.party.characters[to];
                     c.hp = m.hp.into();
                     c.sp = m.sp.into();
-                    if !c.drink_at_tick(id, &mut m.conditions, m.max_hp, m.max_sp, clock.ticks()) {
+                    if !c.drink(
+                        id,
+                        &mut m.conditions,
+                        m.max_hp,
+                        m.max_sp,
+                        clock.ticks(),
+                        ui.mode == crate::mm6::game::ui::UiMode::TurnBattle,
+                    ) {
                         ui.footer.set_status("No effect", 2., time.elapsed_secs_f64());
                         continue;
                     }
