@@ -307,26 +307,130 @@ fn ancient_weapons(app: &mut App) {
         .add_message::<casting::Command>()
         .add_message::<ScreenActions>();
     let w = app.world_mut();
-    let member = 3;
-    w.resource_mut::<Party>().active = member;
-    take_from_chest(w, 31, 2, 64);
-    let character = &w.resource::<ActiveSave>().party.characters[member];
-    assert!(character.skills[7] > 0);
-    let cell = (0..openmm_data::save::character::SaveCharacter::PACK_CELLS)
-        .find(|&cell| character.pack_item(cell).is_some_and(|item| item.id == 64))
-        .unwrap();
-    w.write_message(gear::Command {
-        member,
-        from: Location::Pack(cell),
-        id: 64,
-        destination: gear::Destination::Use(Some(Slot::MainHand)),
-    });
-    w.run_system_once(gear::handle).unwrap();
+    use openmm_data::save::{character::SaveCharacter, inventory::Stock};
+    // Fixed SCI-FI cache records (local event, chest, item). Try rifles first.
+    let mut caches = vec![
+        (31, 2, 65),
+        (37, 8, 65),
+        (65, 9, 65),
+        (68, 12, 65),
+        (30, 1, 64),
+        (33, 4, 64),
+        (36, 7, 64),
+        (69, 13, 64),
+    ];
+    let original = w.resource::<Party>().active;
+    let mut weapons = [0; 4];
+    for (member, weapon) in weapons.iter_mut().enumerate() {
+        w.resource_mut::<Party>().active = member;
+        if let Some(id) = w.resource::<ActiveSave>().party.characters[member].equipped(Slot::OffHand) {
+            w.write_message(gear::Command {
+                member,
+                from: Location::Worn(Slot::OffHand),
+                id,
+                destination: gear::Destination::Stow,
+            });
+            w.run_system_once(gear::handle).unwrap();
+            w.resource_mut::<Messages<gear::Command>>().clear();
+        }
+        let character = &w.resource::<ActiveSave>().party.characters[member];
+        assert!(character.skills[7] > 0);
+        let packed = |c: &SaveCharacter, id| {
+            (0..SaveCharacter::PACK_CELLS).find_map(|cell| c.pack_item(cell).filter(|item| item.id == id))
+        };
+        let assets = w.resource::<GameAssets>();
+        // Simulate both pickup and replacement on a copy. Bulky starter weapons
+        // must fit back in the pack even when the new weapon fits.
+        let index = caches
+            .iter()
+            .position(|&(_, _, id)| {
+                let mut preview = character.clone();
+                if !preview.receive_item(assets.assets(), id) {
+                    return false;
+                }
+                preview
+                    .change_gear(
+                        packed(&preview, id).unwrap(),
+                        assets.data().items_table.as_ref().unwrap(),
+                        Some(Slot::MainHand),
+                        |old| {
+                            let pic = assets.lod().item_icon(&old.pic_file)?;
+                            Some(Stock::footprint(pic.width(), pic.height()))
+                        },
+                    )
+                    .is_ok()
+            })
+            .unwrap_or_else(|| panic!("no room for a blaster on member {member}"));
+        let (event, chest_id, id) = caches.remove(index);
+        w.resource_mut::<Messages<chest::Take>>().clear();
+        take_from_chest(w, event, chest_id, id);
+        let item = packed(&w.resource::<ActiveSave>().party.characters[member], id)
+            .unwrap_or_else(|| panic!("member {member} failed to take {id} from chest {chest_id}"));
+        w.write_message(gear::Command {
+            member,
+            from: Location::Pack(item.cell),
+            id,
+            destination: gear::Destination::Use(Some(Slot::MainHand)),
+        });
+        w.run_system_once(gear::handle).unwrap();
+        w.resource_mut::<Messages<gear::Command>>().clear();
+        *weapon = id;
+    }
+    w.resource_mut::<Party>().active = original;
     reload(app);
-    assert_eq!(
-        app.world().resource::<ActiveSave>().party.characters[member].equipped(Slot::MainHand),
-        Some(64)
+    for (member, id) in weapons.into_iter().enumerate() {
+        assert_eq!(
+            app.world().resource::<ActiveSave>().party.characters[member].equipped(Slot::MainHand),
+            Some(id)
+        );
+    }
+    println!("Control Center weapons {weapons:?}");
+}
+
+/// Spend earned points through the same visible rows as the skill sheet.
+pub(super) fn invest(app: &mut App) {
+    use crate::game::events::skills;
+    use openmm_data::assets::progression::advance_skill;
+    let mut layers = ScreenLayers::default();
+    let id = "chdetails_skills";
+    layers.order.push(id.into());
+    layers.screens.insert(
+        id.into(),
+        ron::from_str(include_str!("../../../../assets/screens/chdetails_skills.ron")).unwrap(),
     );
+    app.add_message::<skills::Command>();
+    let w = app.world_mut();
+    let previous = w.remove_resource::<ScreenLayers>().unwrap();
+    w.insert_resource(layers);
+    let original = w.resource::<Party>().active;
+    let mut expected = Vec::new();
+    for i in 0..4 {
+        w.resource_mut::<Party>().active = i;
+        let member = &w.resource::<Party>().members[i];
+        let row = w
+            .resource::<GameAssets>()
+            .data()
+            .text
+            .learned_skills(&member.skills)
+            .position(|(slot, _, _)| slot == 7)
+            .expect("Blaster training");
+        let mut state = (member.skills[7], member.skill_points);
+        while let Ok(next) = advance_skill(state.0, state.1) {
+            w.write_message(skills::Command::Raise(row));
+            state = next;
+        }
+        w.run_system_once(skills::handle).unwrap();
+        w.resource_mut::<Messages<skills::Command>>().clear();
+        expected.push(state);
+    }
+    w.resource_mut::<Party>().active = original;
+    w.insert_resource(previous);
+    reload(app);
+    for (i, state) in expected.iter().enumerate() {
+        let c = &app.world().resource::<ActiveSave>().party.characters[i];
+        assert_eq!((c.skills[7], c.skill_points), *state);
+    }
+    println!("Blaster ranks and unspent points {expected:?}");
 }
 
 /// Complete each movie at the UI boundary and exercise the real result bindings.
