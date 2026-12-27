@@ -78,6 +78,11 @@ impl Dice {
             bonus: bonus.parse().ok()?,
         })
     }
+    pub(crate) fn bounds(self, extra: bool) -> (i32, i32) {
+        let n = i32::from(self.count.saturating_add(u8::from(extra)));
+        let bonus = i32::from(self.bonus);
+        (n + bonus, n * i32::from(self.sides.get()) + bonus)
+    }
     pub(crate) fn roll(self, extra: bool, next: &mut impl FnMut() -> u64) -> i32 {
         let n = self.count.saturating_add(u8::from(extra));
         i32::from(self.bonus)

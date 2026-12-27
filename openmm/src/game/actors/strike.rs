@@ -22,6 +22,7 @@ use openmm_data::assets::monsters::{
     combat::{attack_cue, attack_range},
     resist::Damage,
 };
+use openmm_data::save::inventory::equipment::WeaponDamage;
 
 #[test]
 fn attack_only_reaches_world_and_top_turn_layer() {
@@ -57,7 +58,7 @@ pub(super) struct Strikes<'w, 's> {
 #[derive(Clone, Copy)]
 pub(crate) struct Blow {
     member: usize,
-    damage: i16,
+    damage: WeaponDamage,
     bonus: i32,
     origin: Option<Vec3>,
 }
@@ -146,12 +147,12 @@ pub(super) fn attack(
     // functional bow, the same input swings into empty space.
     let mut roll = || rng.next_u64();
     let shot = if ranged {
-        attacker.strike(db, growth, true, &mut roll)
+        attacker.roll_attack(db, growth, true, &mut roll)
     } else {
         None
     };
     let fire = shot.is_some();
-    let Some((damage, delay)) = shot.or_else(|| attacker.strike(db, growth, false, roll)) else {
+    let Some((damage, delay)) = shot.or_else(|| attacker.roll_attack(db, growth, false, roll)) else {
         return;
     };
     let recovery = attacker.attack_recovery(delay, minutes);
@@ -237,6 +238,7 @@ impl Strikes<'_, '_> {
         let now = time.elapsed_secs_f64();
         let show_damage = controls.as_ref().is_none_or(|c| c.show_damage);
         let ranged = range != 0;
+        let damage = damage.against(enemy.map_or(0, |profile| profile.0.monster_id));
         let damage = openmm_data::save::rest::fatigue::outgoing_damage(party.members[i].conditions, damage);
         let damage = if let Some(enemy) = enemy {
             if enemy.0.hit(bonus, range, 0, rng.next_u64()) {
@@ -365,7 +367,7 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
     world.write_message(Arrival {
         payload: Payload::Arrow(Blow {
             member: 0,
-            damage: 9,
+            damage: 9.into(),
             bonus: 0,
             origin: Some(Vec3::ZERO),
         }),
