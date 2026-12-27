@@ -236,9 +236,13 @@ impl SaveCharacter {
     pub fn reset_daily_spells(&mut self) {
         self.raw[0x1618..0x161a].fill(0);
     }
-    /// MM6 42900b tests the per-caster counter, 4290ae caps unnatural age at 120.
+    /// MM6 0x42900b tests the per-caster counter before restoring the party.
+    pub fn can_intervene(&self, limit: u8) -> bool {
+        self.raw[0x1618] < limit
+    }
+    /// After restoration, 0x4290ae caps unnatural age at 120.
     pub fn use_intervention(&mut self, limit: u8) -> bool {
-        if self.raw[0x1618] >= limit {
+        if !self.can_intervene(limit) {
             return false;
         }
         self.raw[0x1618] += 1;

@@ -8,6 +8,7 @@
         HouseExited: "wooddrclose",
         TempleHealed: "heal",
         ShopRejected: "Error",
+        SpellFailed: "spellfail0201",
     },
     elements: [
         Image((

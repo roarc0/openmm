@@ -1,20 +1,27 @@
 //! Player spell requests are distinct from map EVT traps, which have no player caster.
+#[cfg(test)]
+mod checks;
 mod control;
 pub(crate) mod impact;
 pub(crate) mod reanimate;
 mod telekinesis;
 use super::reactions::{Kind, Reaction};
+#[cfg(test)]
+use crate::game::sound::effects::PlayUiSoundEvent;
 use crate::{
     assets::GameAssets,
     game::{
         actors::{Actor, KillActorEvent, target::CombatTargets},
         player::party::{Party, creation::SplitMix64, member::PartyMember},
         save::ActiveSave,
-        sound::effects::PlayUiSoundEvent,
+        sound::effects::Feedback,
         state::GameTime,
         ui::UiState,
     },
-    screens::runtime::{ScreenActions, ScreenLayers},
+    screens::{
+        FeedbackSound,
+        runtime::{ScreenActions, ScreenLayers},
+    },
 };
 use bevy::prelude::*;
 use openmm_data::{
@@ -78,7 +85,7 @@ pub(crate) fn handle(
     clock: Res<GameTime>,
     indoor: Option<Res<crate::prepare::loading::PreparedIndoorWorld>>,
     mut reactions: MessageWriter<Reaction>,
-    mut sounds: MessageWriter<PlayUiSoundEvent>,
+    mut sounds: Feedback,
     mut effects: ParamSet<(
         impact::Impact,
         reanimate::Reanimate,
@@ -90,10 +97,15 @@ pub(crate) fn handle(
 ) {
     let data = assets.data();
     let now = clock.total_minutes();
+    // Do not replay a previous session's dawn when loading a different campaign.
+    if save.is_added() || clock.is_added() {
+        *last_minute = None;
+    }
     if *last_minute != Some(now) {
         let previous = last_minute.replace(now).unwrap_or(now);
         for (i, saved) in save.party.characters.iter_mut().enumerate() {
-            if now / 1440 > previous / 1440 {
+            // The 03:00 update at 0x4881c4 clears both counters at 0x4883d8.
+            if openmm_data::save::rest::fatigue::next_check(previous) <= now {
                 saved.reset_daily_spells();
             }
             if openmm_data::save::buffs::Personal::STATS
@@ -128,11 +140,14 @@ pub(crate) fn handle(
             }
         }
     }
-    let mut status = |key| {
-        ui.footer
-            .set_status(data.text.get(key).unwrap_or_default(), 2., time.elapsed_secs_f64())
-    };
     for &command in commands.read() {
+        let mut status = |key| {
+            if matches!(key, Label::SpellFailed | Label::NotEnoughMana) {
+                sounds.play(FeedbackSound::SpellFailed);
+            }
+            ui.footer
+                .set_status(data.text.get(key).unwrap_or_default(), 2., time.elapsed_secs_f64())
+        };
         let mut scroll = None;
         let (caster, id, target) = match command {
             Command::Scroll { owner, item, target }
@@ -210,6 +225,7 @@ pub(crate) fn handle(
             continue;
         };
         let mut report = spell.name.clone();
+        let mut spent_without_effect = false;
         match effect {
             Effect::Telekinesis => {
                 if world
@@ -292,26 +308,35 @@ pub(crate) fn handle(
                 let Some(world) = world.as_mut() else {
                     continue;
                 };
+                // 0x428656 pays mana before the supply check. The failure
+                // path at 0x428682 still reaches the common recovery code.
                 if world.game_vars.food > days {
-                    status(Label::SpellFailed);
-                    continue;
+                    spent_without_effect = true;
+                } else {
+                    world.game_vars.food = days;
+                    save.party.food = days;
                 }
-                world.game_vars.food = days;
-                save.party.food = days;
             }
             Effect::Intervention { limit } => {
-                if !matches!(clock.hour(), 5 | 20) || !save.party.characters[caster].use_intervention(limit) {
+                if !matches!(clock.hour(), 5 | 20) || !save.party.characters[caster].can_intervene(limit) {
                     status(Label::SpellFailed);
                     continue;
                 }
                 for (m, c) in party.members.iter_mut().zip(&mut save.party.characters) {
                     m.conditions = 0;
                     c.clear_conditions();
+                    // 0x429069 and 0x429078 query the healthy character's maxima.
+                    if let Some((hp, sp)) = data.growth.as_ref().and_then(|g| g.live_maxima(c, 0, now)) {
+                        m.max_hp = hp;
+                        m.max_sp = sp;
+                    }
                     m.hp = m.max_hp;
                     m.sp = m.max_sp;
                     c.hp = i32::from(m.hp);
                     c.sp = i32::from(m.sp);
                 }
+                // Aging can change the caster's attributes, so apply it last.
+                save.party.characters[caster].use_intervention(limit);
             }
             Effect::ShareLife(bonus) => {
                 let result = shared_life(party.members.each_ref().map(|m| (m.hp, m.max_hp, m.conditions)), bonus);
@@ -398,9 +423,15 @@ pub(crate) fn handle(
         if !close.is_empty() {
             actions.write(ScreenActions { actions: close });
         }
-        if cast.sound != 0 {
-            sounds.write(PlayUiSoundEvent { sound_id: cast.sound });
+        if spent_without_effect {
+            reactions.write(Reaction {
+                member: caster,
+                kind: Kind::Animation(FAILURE_REACTION),
+            });
+            status(Label::SpellFailed);
+            break;
         }
+        sounds.play_id((cast.sound != 0).then_some(cast.sound));
         reactions.write(Reaction {
             member: caster,
             kind: Kind::Animation(CAST_REACTION),
