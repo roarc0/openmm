@@ -15,6 +15,7 @@ mod interaction;
 mod inventory;
 mod loader;
 pub(crate) mod map_book;
+pub(crate) mod modern_hud;
 mod options;
 mod portrait_meters;
 mod portrait_status;

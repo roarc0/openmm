@@ -1,8 +1,5 @@
 //! Keep Wizard Eye dots inside the minimap crop by parenting to its scrolling image.
-use super::{
-    bindings::MinimapBinding,
-    indoor_map::{MapCache, Projection},
-};
+use super::{bindings::MinimapBinding, indoor_map::MapCache};
 use crate::mm6::game::{
     actors::{Actor, combat::ActorDead},
     interaction::DecorationInfo,
@@ -17,13 +14,13 @@ pub(super) struct Dot;
 
 #[test]
 fn markers_follow_the_same_coordinates_as_the_map() {
-    let node = position(Projection::default(), Vec3::ZERO);
+    let node = position(super::indoor_map::Projection::default().locate(Vec3::ZERO));
     assert_eq!(node.left, Val::Percent(50.));
     assert_eq!(node.top, Val::Percent(50.));
 }
 
-fn position(view: Projection, point: Vec3) -> Node {
-    let point = view.locate(point) * 100.;
+fn position(point: Vec2) -> Node {
+    let point = point * 100.;
     Node {
         position_type: PositionType::Absolute,
         left: Val::Percent(point.x),
@@ -39,15 +36,21 @@ pub(super) fn update(
     save: Res<ActiveSave>,
     clock: Res<GameTime>,
     cache: Res<MapCache>,
-    map: Query<Entity, With<MinimapBinding>>,
+    map: Query<(Entity, Option<&super::modern_hud::map::RoundMap>), With<MinimapBinding>>,
     actors: Query<(&Actor, &Transform, Has<ActorDead>)>,
     decorations: Query<&DecorationInfo>,
     mut dots: Query<(&mut Node, &mut BackgroundColor, &mut Visibility), With<Dot>>,
 ) {
-    let Ok(parent) = map.single() else { return };
+    let Ok((parent, round)) = map.single() else { return };
     let mut existing = dots.iter_mut();
     let mut mark = |point, color| {
-        let node = position(cache.projection, point);
+        let location = cache.projection.locate(point);
+        let node = if let Some(map) = round {
+            let Some(local) = map.marker(location) else { return };
+            position(local)
+        } else {
+            position(location)
+        };
         if let Some((mut pos, mut tint, mut visibility)) = existing.next() {
             pos.set_if_neq(node);
             tint.set_if_neq(BackgroundColor(color));

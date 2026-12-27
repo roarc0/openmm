@@ -22,6 +22,9 @@ struct Cli {
     welcome: Option<bool>,
     #[arg(long, value_enum)]
     profile: Option<Profile>,
+    /// Enable the experimental compact MM6 HUD (Modern only, off by default).
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    modern_hud: Option<bool>,
     /// Seamless outdoor travel without journey costs (Modern only).
     #[arg(long, alias = "preload-outdoors", num_args = 0..=1, default_missing_value = "true")]
     open_world: Option<bool>,
@@ -260,6 +263,7 @@ struct ConfigFile {
     ssao_radius: Option<f32>,
     flicker: Option<bool>,
     profile: Option<Profile>,
+    modern_hud: Option<bool>,
     #[serde(alias = "preload_outdoors")]
     open_world: Option<bool>,
     weather: Option<Weather>,
@@ -330,6 +334,7 @@ pub struct GameConfig {
     pub welcome: Option<Profile>,
     pub profile: Profile,
     pub open_world: bool,
+    pub modern_hud: bool,
     pub weather: Weather,
     /// Path to the config file (not serialized).
     #[serde(skip)]
@@ -456,6 +461,7 @@ impl Default for GameConfig {
             welcome: None,
             profile: Profile::Custom,
             open_world: false,
+            modern_hud: false,
             weather: Weather::Clear,
             config_path: PathBuf::from(CONFIG_PATH),
             startup_marker: None,
@@ -532,6 +538,10 @@ macro_rules! resolve {
 }
 
 impl GameConfig {
+    pub(crate) fn use_modern_hud(&self) -> bool {
+        self.profile == Profile::Modern && self.modern_hud
+    }
+
     pub(crate) fn streaming(&self) -> bool {
         self.profile == Profile::Modern && self.open_world
     }
@@ -614,6 +624,7 @@ impl GameConfig {
         let mut resolved = GameConfig {
             welcome: None,
             profile,
+            modern_hud: cli.modern_hud.or(file_cfg.modern_hud).unwrap_or_default(),
             open_world: cli.open_world.or(file_cfg.open_world).unwrap_or_default(),
             weather: file_cfg.weather.unwrap_or_default(),
             config_path: config_path.clone(),
@@ -1049,6 +1060,22 @@ fn debug_map_bounds_are_independent_of_the_hud() {
     assert!(hud.debug && !hud.debug_play_area);
     let bounds = resolve(&["openmm", "--debug", "false", "--debug-play-area", "true"]);
     assert!(!bounds.debug && bounds.debug_play_area);
+}
+
+#[test]
+fn modern_hud_requires_opt_in_and_respects_cli_override() {
+    let resolve = |settings: &str, args: &[&str]| {
+        let path = PathBuf::from("settings.toml");
+        let file = GameConfig::decode(&path, settings).unwrap();
+        GameConfig::resolve(Cli::try_parse_from(args).unwrap(), file, path).use_modern_hud()
+    };
+    let modern = "profile = 'modern'";
+    let enabled = "profile = 'modern'\nmodern_hud = true";
+    assert!(!resolve(modern, &["openmm"]));
+    assert!(!resolve("", &["openmm", "--profile", "modern"]));
+    assert!(resolve(modern, &["openmm", "--modern-hud"]));
+    assert!(resolve(enabled, &["openmm"]));
+    assert!(!resolve(enabled, &["openmm", "--modern-hud", "false"]));
 }
 
 #[test]

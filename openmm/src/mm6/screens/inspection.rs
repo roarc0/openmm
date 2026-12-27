@@ -81,6 +81,7 @@ pub(super) struct Inspect(pub Subject, pub Vec2);
 
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct InspectionView<'w, 's> {
+    hud: super::modern_hud::HudPointer<'w, 's>,
     window: Query<'w, 's, (&'static Window, &'static CursorOptions), With<PrimaryWindow>>,
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<PlayerCamera>>,
     materials: Option<Res<'w, Assets<crate::mm6::game::sprites::material::SpriteMaterial>>>,
@@ -141,6 +142,9 @@ pub(super) fn inspect_actor(
     let (dir, point) = if stick || cursor.grab_mode != CursorGrabMode::None {
         (*tf.forward(), viewport.center())
     } else {
+        if view.ui_assets.modern_hud && view.hud.contains(window) {
+            return;
+        }
         let Some(p) = window.cursor_position().filter(|p| viewport.contains(*p)) else {
             return;
         };

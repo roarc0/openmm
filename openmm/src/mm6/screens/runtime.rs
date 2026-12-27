@@ -187,6 +187,13 @@ impl Plugin for ScreenRuntimePlugin {
             // Game state: load "ingame" screen as HUD overlay (no extra camera).
             .add_systems(OnEnter(GameState::Game), game_screen_setup)
             .add_systems(
+                PreUpdate,
+                super::modern_hud::refresh
+                    .before(bevy::ui::UiSystems::Focus)
+                    .run_if(in_state(GameState::Game))
+                    .run_if(resource_changed::<crate::system::config::GameConfig>),
+            )
+            .add_systems(
                 OnExit(GameState::Game),
                 (
                     super::setup::capture_map_overlay.run_if(in_state(GameState::Loading)),

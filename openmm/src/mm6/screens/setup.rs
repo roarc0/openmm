@@ -202,6 +202,7 @@ pub(super) fn game_screen_setup(
     mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>,
     mut actions: Option<MessageWriter<ScreenActions>>,
 ) {
+    ui_assets.modern_hud = cfg.use_modern_hud();
     // UI camera renders on top of the 3D scene (order=1, no clear).
     commands.spawn((
         Camera2d,
@@ -268,6 +269,9 @@ pub(super) fn show_screen(
         }
     };
 
+    if ui_assets.modern_hud {
+        super::modern_hud::arrange(&mut screen);
+    }
     if let Some(marker) = &cfg.startup_marker {
         apply_startup_history(&mut screen, marker);
     }
@@ -278,6 +282,40 @@ pub(super) fn show_screen(
         spawn_screen_music(commands, audio_sources, &screen.sound, screen_id, cfg, game_assets);
     }
 
+    spawn_layer(&screen, commands, ui_assets, game_assets, images, audio_sources, cfg);
+
+    // Queue on_load actions if present.
+    if !screen.on_load.is_empty() {
+        actions.try_write(ScreenActions {
+            actions: screen.on_load.clone(),
+        });
+    }
+
+    // Preload assets for screens reachable from this one.
+    preload_next_screens(&screen, game_assets);
+
+    let is_modal = screen.kind == ScreenKind::Modal;
+    layers.screens.insert(screen_id.to_string(), screen);
+    layers.order.push(screen_id.to_string());
+
+    // Any modal overlay should free the cursor while it is visible.
+    if is_modal {
+        ui::grab_cursor(cursor_query, false);
+    }
+}
+
+/// Spawn just the visual tree. Replacing a HUD layout must not replay
+/// activation actions, change cursor capture or move it above a modal.
+pub(super) fn spawn_layer(
+    screen: &Screen,
+    commands: &mut Commands,
+    ui_assets: &mut UiAssets,
+    game_assets: &GameAssets,
+    images: &mut Assets<Image>,
+    audio_sources: &mut Assets<AudioSource>,
+    cfg: &GameConfig,
+) {
+    let screen_id = screen.id.as_str();
     let layer_tag = ScreenLayer(screen_id.to_string());
     // A standalone cinematic covers the HUD, including its letterbox area.
     if screen.kind == ScreenKind::Modal
@@ -310,28 +348,9 @@ pub(super) fn show_screen(
         );
     }
 
-    // Queue on_load actions if present.
-    if !screen.on_load.is_empty() {
-        actions.try_write(ScreenActions {
-            actions: screen.on_load.clone(),
-        });
-    }
-
     // Spawn crosshair for the ingame screen.
     if screen_id == "ingame" {
         spawn_screen_crosshair(commands, &layer_tag);
-    }
-
-    // Preload assets for screens reachable from this one.
-    preload_next_screens(&screen, game_assets);
-
-    let is_modal = screen.kind == ScreenKind::Modal;
-    layers.screens.insert(screen_id.to_string(), screen);
-    layers.order.push(screen_id.to_string());
-
-    // Any modal overlay should free the cursor while it is visible.
-    if is_modal {
-        ui::grab_cursor(cursor_query, false);
     }
 }
 
