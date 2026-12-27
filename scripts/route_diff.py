@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 
 from gameplay import ROOT, test_binary
+from route_report import write_page
 from route_state import read_save, compare as state_diff
 
 ROUTE = {
@@ -28,6 +29,8 @@ def checkpoint(folder, stage):
 def export(folder):
     folder.mkdir(parents=True)
     env = os.environ.copy()
+    if "OPENMM_PATH_MM6" in env:
+        env["OPENMM_PATH_MM6"] = str(Path(env["OPENMM_PATH_MM6"]).resolve())
     for name in ("OPENMM_GOBLINWATCH_STAGE", "OPENMM_GOBLINWATCH_CHECKPOINT"):
         env.pop(name, None)
     env["OPENMM_ROUTE_EXPORT"] = str(folder.resolve())
@@ -65,6 +68,7 @@ def report(original, candidate, out, tolerance, *, frames=False, readback=False)
         rows.append(row)
     result = dict(tolerance=tolerance, checkpoints=rows)
     (out / "report.json").write_text(json.dumps(result, indent=2) + "\n")
+    write_page(out, original, candidate, rows, tolerance)
     return rows
 
 

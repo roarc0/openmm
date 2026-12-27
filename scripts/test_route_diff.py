@@ -30,6 +30,9 @@ class PairedRoute(unittest.TestCase):
         report(self.a, self.b, self.out, 0)
         rows = json.loads((self.out / "report.json").read_text())["checkpoints"]
         self.assertEqual([row["stage"] for row in rows], list(ROUTE))
+        page = (self.out / "index.html").read_text()
+        self.assertIn("<td>gold</td>", page)
+        self.assertEqual(page.count("<section id="), len(ROUTE))
         self.assertEqual([d for row in rows for d in row["differences"]],
                          [{"field": "gold", "original": 0, "openmm": 17}])
         with self.assertRaises(FileExistsError):
