@@ -1,5 +1,6 @@
 mod fight;
 mod inside;
+mod ironfist;
 mod walk;
 // Exercise the real event dispatcher, map archives, chest handler and checkpoint
 // codec without a window. All campaign-specific IDs are test expectations.
@@ -524,8 +525,10 @@ fn turn_in(mut w: World) {
     assert_eq!(speak(&mut w), 6);
     topic(&mut w, 6, 8);
     assert!(w.resource::<WorldState>().game_vars.has_qbit(84));
-    let outward = coach(&mut w, 15, "outd3.odm");
-    local(&mut w, 94);
+    let stable = ironfist::outbound(&mut w);
+    let outward = coach(&mut w, stable, "outd3.odm");
+    let temple = ironfist::to_temple(&mut w);
+    local(&mut w, temple);
     cross(&mut w, "t1.blv");
     w.resource_mut::<Party>().active = 3;
     take_from_chest(&mut w, 31, 5, 475);
@@ -545,10 +548,12 @@ fn turn_in(mut w: World) {
     local(&mut w, 50);
     cross(&mut w, "outd3.odm");
     w.resource_mut::<Party>().active = 0;
-    let home = coach(&mut w, 8, "oute3.odm");
+    let stable = ironfist::to_coach(&mut w);
+    let home = coach(&mut w, stable, "oute3.odm");
     w = reload(w, &mut copies);
     assert!(owns(&w, 475));
-    assert_eq!(speak(&mut w), 6);
+    let hall = ironfist::home(&mut w);
+    assert_eq!(speak_at(&mut w, hall), 6);
     topic(&mut w, 6, 9);
     w = reload(w, &mut copies);
     assert_eq!(speak(&mut w), 7);

@@ -90,7 +90,7 @@ impl Walker {
 
 // Walk through the south gate, around the corner and onto the Town Hall steps.
 // Reverse through the gate before climbing the gentler western ridge.
-const STREET: [Vec2; 3] = [
+pub(super) const STREET: [Vec2; 3] = [
     Vec2::new(-9728., 7600.),
     Vec2::new(-10400., 7500.),
     Vec2::new(-10500., 6536.),
@@ -100,7 +100,7 @@ const START: Vec2 = Vec2::new(-9728., 11319.);
 const EXIT: Vec2 = Vec2::new(-18400., 14982.);
 const RIDGE: Vec2 = Vec2::new(-16800., 13000.);
 const GATE: Vec2 = Vec2::new(-18432., 14900.);
-const HALL: Vec2 = Vec2::new(-11000., 6536.);
+pub(super) const HALL: Vec2 = Vec2::new(-11000., 6536.);
 
 pub(super) fn to_town(w: &mut World) -> u16 {
     walk(w, START, STREET.into_iter().chain([HALL]), Vec3::NEG_X, 28)
@@ -130,7 +130,7 @@ pub(super) fn return_to_hall(w: &mut World) -> u16 {
     )
 }
 
-fn walk(w: &mut World, origin: Vec2, route: impl Iterator<Item = Vec2>, ray: Vec3, expected: u16) -> u16 {
+pub(super) fn walk(w: &mut World, origin: Vec2, route: impl Iterator<Item = Vec2>, ray: Vec3, expected: u16) -> u16 {
     let assets = w.resource::<GameAssets>().assets();
     let map = Odm::load(assets, &w.resource::<CurrentMap>().0.filename()).unwrap();
     let tiles = Dtile::load(assets).unwrap();
