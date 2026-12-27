@@ -577,6 +577,36 @@ pub struct TerrainHeightMap {
     pub heights: Vec<u8>,
 }
 
+impl TerrainHeightMap {
+    /// Sweep along a unit direction, using the same sample spacing for an
+    /// entire sight line as for a single frame of projectile travel.
+    pub(crate) fn ray_hit(&self, start: Vec3, dir: Vec3, length: f32) -> Option<f32> {
+        let below = |distance: f32| {
+            let at = start + dir * distance;
+            at.y < sample_terrain_height(&self.heights, at.x, at.z)
+        };
+        let samples = (length / 64.).ceil() as usize;
+        for i in 1..=samples {
+            let mut hi = length * i as f32 / samples as f32;
+            if !below(hi) {
+                continue;
+            }
+            let mut lo = length * (i - 1) as f32 / samples as f32;
+            for _ in 0..10 {
+                let mid = (lo + hi) * 0.5;
+                if below(mid) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            // Keep the explosion on the exposed side of a steep slope.
+            return Some(lo);
+        }
+        None
+    }
+}
+
 /// Per-grid-cell water flag.
 #[derive(Resource)]
 pub struct WaterMap {

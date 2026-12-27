@@ -1,8 +1,8 @@
 //! Dark Magic raises one visible corpse without changing its allegiance.
 use super::*;
 use crate::game::{
+    actors::target::CombatCover,
     actors::{MonsterAiMode, combat::ActorDead, damage::CombatProfile},
-    map::indoor::OccluderFaces,
     player::PlayerCamera,
     sprites::AnimationState,
 };
@@ -13,7 +13,7 @@ use openmm_data::assets::spells::reanimate::{RANGE, eligible};
 pub(crate) struct Reanimate<'w, 's> {
     commands: Commands<'w, 's>,
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<PlayerCamera>>,
-    walls: Option<ResMut<'w, OccluderFaces>>,
+    cover: CombatCover<'w>,
     corpses: Query<
         'w,
         's,
@@ -51,9 +51,7 @@ impl Reanimate<'_, '_> {
             {
                 continue;
             }
-            if let Some(walls) = &mut self.walls
-                && walls.min_hit_t_max(origin, delta / dist, dist) < dist
-            {
+            if self.cover.blocked(origin, position.translation()) {
                 continue;
             }
             nearest = Some(entity);

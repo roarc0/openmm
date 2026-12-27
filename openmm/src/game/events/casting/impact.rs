@@ -21,7 +21,7 @@ type SpellActors<'w, 's> = Query<
 
 #[derive(SystemParam)]
 pub(super) struct Victims<'w, 's> {
-    walls: Option<ResMut<'w, crate::game::map::indoor::OccluderFaces>>,
+    cover: crate::game::actors::target::CombatCover<'w>,
     pub(super) actors: SpellActors<'w, 's>,
 }
 
@@ -131,7 +131,7 @@ impl Impact<'_, '_> {
             ..
         } = shot;
         let now = clock.total_minutes();
-        let Victims { mut actors, mut walls } = self.targets.p1();
+        let Victims { mut actors, mut cover } = self.targets.p1();
         let mut report = spell.name.clone();
         let radius = attack.radius().map(f32::from).unwrap_or_default();
         // MM6 0x42988f rolls once. 0x429938 subtracts the same amount
@@ -155,7 +155,7 @@ impl Impact<'_, '_> {
                 let sight = at.with_y(at.y - actor.sprite_half_height + 50.);
                 if actor.effects.incapacitated(clock.ticks())
                     || center.distance_squared(at) >= (radius + actor.collision_radius).powi(2)
-                    || walls.as_deref_mut().is_some_and(|w| w.blocked(sight, center))
+                    || cover.blocked(sight, center)
                 {
                     continue;
                 }
@@ -199,8 +199,7 @@ impl Impact<'_, '_> {
                 heal(m, c, amount);
             }
         }
-        if !attack.centered_on_party() && projectile::blast_reaches_party(origin, center, radius, walls.as_deref_mut())
-        {
+        if !attack.centered_on_party() && cover.blast_reaches_party(origin, center, radius) {
             for i in 0..party.members.len() {
                 if SaveCharacter::can_receive_healing(party.members[i].conditions) {
                     let amount = attack.splash(|| rng.next_u64());

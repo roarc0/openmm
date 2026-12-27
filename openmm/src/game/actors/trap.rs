@@ -102,7 +102,7 @@ pub(crate) fn fire(
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct TrapTargets<'w, 's> {
     player: Query<'w, 's, &'static Transform, With<Player>>,
-    walls: Option<ResMut<'w, crate::game::map::indoor::OccluderFaces>>,
+    cover: crate::game::actors::target::CombatCover<'w>,
     party: ResMut<'w, Party>,
     save: ResMut<'w, ActiveSave>,
 }
@@ -111,7 +111,7 @@ pub(super) fn landed(
     mut arrivals: MessageReader<Arrival>,
     TrapTargets {
         player,
-        mut walls,
+        mut cover,
         mut party,
         mut save,
     }: TrapTargets,
@@ -131,7 +131,7 @@ pub(super) fn landed(
         let rng = random.get_or_insert_with(SplitMix64::seeded);
         let mut affected = [false; 4];
         if let Some(radius) = bolt.radius() {
-            if !projectile::blast_reaches_party(player.translation, a.point, f32::from(radius), walls.as_deref_mut()) {
+            if !cover.blast_reaches_party(player.translation, a.point, f32::from(radius)) {
                 continue;
             }
             affected.fill(true);
