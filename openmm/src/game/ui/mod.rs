@@ -32,6 +32,18 @@ pub fn game_input_active(
         && !inspecting.is_some_and(|s| s.held)
 }
 
+pub(crate) fn battle_view(
+    ui: Res<crate::game::ui::UiState>,
+    layers: Res<crate::screens::runtime::ScreenLayers>,
+    inspecting: Option<Res<crate::screens::inspection::Inspecting>>,
+    console: Option<Res<crate::screens::debug::console::ConsoleState>>,
+) -> bool {
+    ui.mode == crate::game::ui::UiMode::TurnBattle
+        && layers.top_modal_id() == Some("turnbattle")
+        && !inspecting.is_some_and(|s| s.held)
+        && !console.is_some_and(|c| c.open)
+}
+
 /// Set cursor grab mode and visibility. grab=true = locked/hidden (gameplay), false = free (UI).
 pub fn grab_cursor(cursor_query: &mut Query<&mut CursorOptions, With<PrimaryWindow>>, grab: bool) {
     if let Ok(mut cursor) = cursor_query.single_mut() {

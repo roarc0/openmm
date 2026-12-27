@@ -114,7 +114,7 @@ pub struct PlayerKeyBindings {
     pub jump: KeyCode,
     pub fly_up: KeyCode,
     pub fly_down: KeyCode,
-    pub toggle_fly: KeyCode,
+    pub land: KeyCode,
     pub toggle_run: KeyCode,
     pub toggle_grab_cursor: KeyCode,
 }
@@ -129,9 +129,9 @@ impl Default for PlayerKeyBindings {
             rotate_left: KeyCode::ArrowLeft,
             rotate_right: KeyCode::ArrowRight,
             jump: KeyCode::KeyX,
-            fly_up: KeyCode::Insert,
-            fly_down: KeyCode::PageUp,
-            toggle_fly: KeyCode::Home,
+            fly_up: KeyCode::PageUp,
+            fly_down: KeyCode::Insert,
+            land: KeyCode::Home,
             toggle_run: KeyCode::CapsLock,
             toggle_grab_cursor: KeyCode::Escape,
         }
@@ -178,7 +178,14 @@ impl Plugin for PlayerPlugin {
             )
             .add_systems(
                 Update,
-                (player_movement, player_look, cursor_grab, log_gamepads)
+                (player_movement, player_look)
+                    .in_set(PlayerInputSet)
+                    .run_if(in_state(GameState::Game))
+                    .run_if(crate::game::ui::game_input_active.or_else(crate::game::ui::battle_view)),
+            )
+            .add_systems(
+                Update,
+                (cursor_grab, log_gamepads)
                     .in_set(PlayerInputSet)
                     .run_if(in_state(GameState::Game))
                     .run_if(crate::game::ui::game_input_active),

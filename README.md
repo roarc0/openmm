@@ -212,7 +212,7 @@ Use `--reflective-water false` to override the config for one run.
 | Input | Action |
 |-------|--------|
 | **Up / Down Arrow** | Move forward / backward |
-| **Left / Right Arrow** | Turn, or strafe when mouse look is active and the arrows are set to Strafe |
+| **Left / Right Arrow** | Turn. Hold Ctrl to sidestep in real time. Mouse look can default to strafing |
 | **A** | Attack or shoot. Hold to repeat in real time |
 | **S** | Cast the active member’s readied spell. Without a spell or enough SP, attack instead. Hold to repeat in real time |
 | **Enter** | Enter or leave turn-based combat |
@@ -223,15 +223,33 @@ Use `--reflective-water false` to override the config for one run.
 | **Hold right mouse button** | Pause combat and inspect enemies, portraits, equipment, inventory, shop offers, spells, stats and skills. Also shows character creation help |
 | **Left click, then right click** | Pick up an herb, potion or spell scroll. Right click a portrait to use it or another compatible ingredient to mix |
 | **X** | Jump in real time |
-| **Home** | Toggle fly mode |
-| **Insert / PageUp** | Fly up / fly down (in fly mode) |
+| **Home** | Land. Ctrl+Home toggles developer flight |
+| **Page Up / Insert** | Ascend / descend with Fly |
 | **PageDown / Delete** | Look up / look down |
 | **End** | Reset pitch to level |
-| **CapsLock** | Toggle run / walk (run is 50% faster) |
+| **Shift / Caps Lock** | Hold Shift to reverse the current walk/run setting. Caps Lock toggles it |
 | **F3** | Toggle mouse look |
 | **ESC** | Release mouse look capture, or open Options when the cursor is free |
 | **Tab** | Cycle through ready party members |
+| **1–4** | Select a member. Press again to open their sheet. Ctrl+number swaps with the active member in real time |
+| **5 / 6** | Talk to a hired follower |
+| **Y** | Yell to scatter nearby bystanders in real time |
+| **Q / N / M / T / Z** | Quests / autonotes / map / calendar / quick reference |
+| **+ or = / −** | Zoom the minimap in / out, including numpad plus and minus |
+| **C / R / I** | Spellbook / rest / inventory |
+| **F4** | Toggle fullscreen |
 | **F1** | Toggle developer console |
+
+Shortcuts change with the active screen.
+
+| Screen | Keys |
+|--------|------|
+| Character sheet | S stats, K skills, I inventory, A awards |
+| Spellbook | Tab cycles studied schools, Space readies the selected spell |
+| Rest | R rest and heal, D wait until dawn, H wait one hour, M wait five minutes, Esc exit |
+| Options | R resume, N new game, L load, S save, C controls, Q quit |
+
+See the [MM6 keyboard checks](docs/mm6/checks.md#keyboard-shortcuts) for executable references and OpenMM extensions.
 
 ### Controller
 

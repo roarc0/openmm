@@ -1094,12 +1094,13 @@ pub(super) fn process_pending_actions(
                                 crate::game::ui::set_ui_mode(&mut ui, &mut params.cursor_query, UiMode::Building);
                                 continue;
                             }
+                            let destination = if ui_mode == Some(UiMode::NpcDialogue) {
+                                params.npc.as_ref().map_or(UiMode::World, |npc| npc.return_mode)
+                            } else {
+                                UiMode::World
+                            };
                             if let Some(ref mut ui) = ui_action_set.p0() {
-                                crate::game::ui::set_ui_mode(
-                                    ui,
-                                    &mut params.cursor_query,
-                                    crate::game::ui::UiMode::World,
-                                );
+                                crate::game::ui::set_ui_mode(ui, &mut params.cursor_query, destination);
                             }
                             if let Some(ref modal_id) = top_modal_id {
                                 hide_screen(
@@ -1108,7 +1109,7 @@ pub(super) fn process_pending_actions(
                                     &mut params.layers,
                                     &params.layer_entities,
                                     &mut params.cursor_query,
-                                    Some(crate::game::ui::UiMode::World),
+                                    Some(destination),
                                     &mut actions,
                                 );
                             }

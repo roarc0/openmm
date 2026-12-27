@@ -2,6 +2,10 @@
     id: "makeme",
     on_load: ["BeginCreation()"],
     keys: {
+        "1": ["SelectMember(\"member0\")"],
+        "2": ["SelectMember(\"member1\")"],
+        "3": ["SelectMember(\"member2\")"],
+        "4": ["SelectMember(\"member3\")"],
         "Enter": ["ConfirmCreation()"],
         "Escape": [
             "LoadScreen(\"menu\")",

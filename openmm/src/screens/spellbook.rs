@@ -14,6 +14,7 @@ pub(crate) enum Command {
     Open,
 
     School(usize),
+    NextSchool,
     Select(usize),
     Inspect(usize),
     Ready,
@@ -68,6 +69,12 @@ fn book_rejects_slots_outside_the_open_school() {
         assert_eq!(spell_id(&c, slot), None);
     }
 }
+fn cycle_school(member: &mut SaveCharacter) -> bool {
+    use openmm_data::save::character::SCHOOLS;
+    let Some(page) = member.spell_page() else { return false };
+    (1..=SCHOOLS).any(|offset| member.select_school((page + offset) % SCHOOLS))
+}
+
 fn affordable_quick_spell(
     table: &openmm_data::assets::spells::casting::CastingTable,
     member: &SaveCharacter,
@@ -134,6 +141,12 @@ pub(super) fn update(
         let member = &save.party.characters[index];
         match command {
             Command::Open => {
+                book.selected = None;
+            }
+            Command::NextSchool => {
+                if !cycle_school(&mut save.party.characters[index]) {
+                    continue;
+                }
                 book.selected = None;
             }
             Command::School(i) => {
@@ -262,4 +275,17 @@ fn quick_spell_requires_a_readied_spell_and_enough_mana() {
     assert_eq!(affordable_quick_spell(table, member, cost - 1), None);
     let blank = SaveCharacter::parse(&[0; openmm_data::save::character::CHARACTER_SIZE]);
     assert_eq!(affordable_quick_spell(table, &blank, 100), None);
+}
+
+#[test]
+fn tab_visits_only_studied_schools_and_wraps() {
+    let mut member = SaveCharacter::parse(&[0; openmm_data::save::character::CHARACTER_SIZE]);
+    assert!(!cycle_school(&mut member));
+    member.skills[13] = 1;
+    member.skills[20] = 2;
+    assert!(member.select_school(1));
+    for page in [8, 1] {
+        assert!(cycle_school(&mut member));
+        assert_eq!(member.spell_page(), Some(page));
+    }
 }

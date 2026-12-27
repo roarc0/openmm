@@ -511,3 +511,14 @@ These routes drive headless systems, not screen coordinates. Goblinwatch opens c
 MM6.exe 0x46CDB9 and 0x48B3AB use 4204 bytes per chest. At 0x41E162 secondary cells store −1 minus the anchor index and 0x41E1C3 writes the one-based item slot. Run `native_chest_writes_only_selected_record_and_rejects_bad_links` and `imported_chest_and_actor_share_one_native_delta` with ignored tests enabled. The latter uses a copy of save000.mm6 and deterministic chest contents. It reads actor HP and remaining items directly from the rewritten OUTE3.DDM and checks the source file byte for byte.
 
 Only available, supported imported deltas are patched. New campaigns and legacy entries without footprint data keep OpenMM session state. Original-engine readback on copies is still open.
+
+## Keyboard shortcuts
+
+See [controls](../../README.md#controls) for the playable bindings. These checks cover static dispatch in the installed MM6.exe and automated OpenMM behavior. An interactive comparison of both games is still pending.
+
+- WM_CHAR at `0x454553` calls `0x417F90` to find a button by its shortcut on the active screen. `installed_mm6_keyboard_bindings` checks the immediate key arguments at button construction sites in the installed binary. Run `cargo test -p openmm --lib installed_mm6_keyboard_bindings -- --ignored` with the original installation available.
+- HUD `0x418743–0x418D2A` includes Tab, portraits 1–4, followers 5–6, Q/N/M/T, zoom, C/R and Z for quick reference. `0x4200E0` opens the active portrait. Ctrl in real time reaches `0x420178` and `0x48A470` to swap whole character records. Zoom doubles or halves at `0x42F39C/0x42F457` within 512–2048 outdoors and 256–4096 indoors.
+- Shift reverses running at `0x42ADD5`. Ctrl changes horizontal arrows to sidesteps at `0x42AF20`. Home, Page Up and Insert at `0x42AE02–0x42AE2C` queue land, rise and descend. WM_KEYDOWN at `0x454592` handles F4 and Page Down/Delete/End. Indoor and outdoor pitch handlers `0x464308/0x465A21` use steps of 25 and limits of ±128 in a 2048-unit turn.
+- Y at `0x42B00C` calls `0x4326A0` outside turn combat and requests reaction 65. OpenMM uses the 512-unit range for nearby non-hostile actors. Retreat paths and timing approximate `0x402FA2`.
+- Character tabs S/K/I/A at `0x41FB11–0x41FC28`, rest R/D/H/M at `0x41D82E–0x41D911` and options R/N/L/S/C/Q at `0x42BF45–0x42C018` are screen-local. Spellbook Tab at `0x40CEA7` reaches `0x42CB53` to cycle studied schools. Space to ready comes from the manual. Menu, creation and continue/quit buttons are at `0x4507BF`, `0x452296` and `0x452EE8`.
+- OpenMM retains F1 console, F3 mouse look, Ctrl+Home developer flight, Caps Lock pace toggle and direct E/I shortcuts. F3 no longer also saves. Dedicated confirmation screens at `0x419981–0x419B04` and `0x499957–0x499A22` still need matching popup behavior for Y/N/Space.

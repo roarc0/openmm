@@ -657,3 +657,37 @@ fn ring_of_fire_provokes_exposed_bystanders_but_respects_cover_and_paralysis() {
         assert!(!actor.hostile && actor.hp == 100, "{id:?}");
     }
 }
+
+#[test]
+#[ignore = "uses installed MM6 party and actor records"]
+fn ctrl_portrait_swaps_whole_records_and_yell_scatters_only_nearby_bystanders() {
+    let mut w = setup();
+    let mut keys = ButtonInput::default();
+    keys.press(KeyCode::ControlRight);
+    w.insert_resource(keys);
+    let party = w.resource::<Party>();
+    let original = party.members[0].name.clone();
+    let saved = w.resource::<ActiveSave>().party.characters[0].name.clone();
+    w.resource_mut::<ActiveSave>().party.characters[0].experience = 123456;
+    w.write_message(turns::Command::Portrait(2));
+    w.run_schedule(Update);
+    let party = w.resource::<Party>();
+    assert_eq!(party.active, 2);
+    assert_eq!(party.members[2].name, original);
+    let save = w.resource::<ActiveSave>();
+    assert_eq!(save.party.characters[2].name, saved);
+    assert_eq!(save.party.characters[2].experience, 123456);
+
+    let near = add(&mut w, "Goblin", 200.);
+    let far = add(&mut w, "Goblin", 512.);
+    let hostile = add(&mut w, "Goblin", 200.);
+    for id in [near, far] {
+        w.get_mut::<Actor>(id).unwrap().set_hostile(false);
+    }
+    w.write_message(turns::Command::Yell);
+    w.run_schedule(Update);
+    assert!(w.get::<Actor>(near).unwrap().wander_target.x > 200.);
+    for id in [far, hostile] {
+        assert_eq!(*w.get::<AnimationState>(id).unwrap(), AnimationState::Idle);
+    }
+}

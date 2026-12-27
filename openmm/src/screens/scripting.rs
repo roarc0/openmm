@@ -103,6 +103,9 @@ pub fn parse_action(input: &str) -> Action {
         }
     }
     use crate::game::player::party::turns::Command as Turn;
+    if s == "Yell()" {
+        return Action::Party(Turn::Yell);
+    }
     if s == "Attack()" {
         return Action::Party(Turn::Attack(None));
     }
@@ -126,6 +129,9 @@ pub fn parse_action(input: &str) -> Action {
     }
     if s == "CastReadySpell()" {
         return Action::Spell(Spell::Quick);
+    }
+    if s == "NextSchool()" {
+        return Action::Spell(Spell::NextSchool);
     }
     if s == "ReadySpell()" {
         return Action::Spell(Spell::Ready);

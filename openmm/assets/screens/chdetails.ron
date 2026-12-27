@@ -2,6 +2,10 @@
     id: "chdetails",
     kind: Modal,
     keys: {
+        "S": ["HideScreen(\"chdetails_stats\")", "HideScreen(\"chdetails_skills\")", "HideScreen(\"chdetails_inventory\")", "HideScreen(\"chdetails_awards\")", "ShowScreen(\"chdetails_stats\")"],
+        "K": ["HideScreen(\"chdetails_stats\")", "HideScreen(\"chdetails_skills\")", "HideScreen(\"chdetails_inventory\")", "HideScreen(\"chdetails_awards\")", "ShowScreen(\"chdetails_skills\")"],
+        "I": ["HideScreen(\"chdetails_stats\")", "HideScreen(\"chdetails_skills\")", "HideScreen(\"chdetails_inventory\")", "HideScreen(\"chdetails_awards\")", "ShowScreen(\"chdetails_inventory\")"],
+        "A": ["HideScreen(\"chdetails_stats\")", "HideScreen(\"chdetails_skills\")", "HideScreen(\"chdetails_inventory\")", "HideScreen(\"chdetails_awards\")", "ShowScreen(\"chdetails_awards\")"],
         "1": ["SelectMember(\"0\")"],
         "2": ["SelectMember(\"1\")"],
         "3": ["SelectMember(\"2\")"],

@@ -21,6 +21,7 @@ pub struct NpcProfile {
     pub(crate) more_label: Option<String>,
     pub(crate) recruiting: bool,
     pub(crate) follower: Option<usize>,
+    pub(crate) return_mode: crate::game::ui::UiMode,
     pub(crate) offer: Option<u16>,
     pub(crate) invitation: Option<String>,
     pub topics: Vec<(u16, String)>,

@@ -2,6 +2,7 @@
     id: "ingame_menu_options",
     kind: Modal,
     keys: {
+        "R": ["CloseWindow()"],
         "Escape": ["CloseWindow()"],
         "S": ["SaveGame()", "CloseWindow()"],
         "C": ["ShowScreen(\"ingame_controls_menu\")"],

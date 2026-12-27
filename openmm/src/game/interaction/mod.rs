@@ -110,7 +110,9 @@ impl Plugin for InteractionPlugin {
             Update,
             (
                 hover_hint_system.run_if(crate::game::ui::game_input_active),
-                world_interact_system.run_if(crate::game::ui::game_input_active.or_else(battle_search)),
+                world_interact_system.run_if(
+                    crate::game::ui::game_input_active.or_else(battle_search.and_then(crate::game::ui::battle_view)),
+                ),
             )
                 .chain()
                 .after(crate::game::map::spatial_index::SpatialIndexSet)
@@ -165,18 +167,8 @@ pub(crate) fn gamepad_interact(pad: &Gamepad) -> bool {
     pad.any_just_pressed([GamepadButton::West, GamepadButton::East])
 }
 
-fn battle_search(
-    keys: Res<ButtonInput<KeyCode>>,
-    ui: Res<UiState>,
-    layers: Res<crate::screens::runtime::ScreenLayers>,
-    inspecting: Option<Res<crate::screens::inspection::Inspecting>>,
-    console: Option<Res<crate::screens::debug::console::ConsoleState>>,
-) -> bool {
+fn battle_search(keys: Res<ButtonInput<KeyCode>>) -> bool {
     keys.just_pressed(KeyCode::Space)
-        && ui.mode == UiMode::TurnBattle
-        && layers.top_modal_id() == Some("turnbattle")
-        && !inspecting.is_some_and(|s| s.held)
-        && !console.is_some_and(|c| c.open)
 }
 
 pub(crate) fn check_interact_input(
