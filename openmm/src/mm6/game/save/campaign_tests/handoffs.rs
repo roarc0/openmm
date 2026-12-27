@@ -221,3 +221,28 @@ fn ankh_delivery_pays_once_whether_stone_or_fleise_receives_it() {
         );
     }
 }
+
+#[test]
+#[ignore = "uses the installed GLOBAL.EVT and native party archive"]
+fn buford_accepts_native_cursor_proof_once_across_reload() {
+    let mut app = campaign();
+    topic(&mut app, 207, 308, 321, 309);
+    // Model an imported MM6 archive with proof held outside the backpacks.
+    let mut bytes = app.world().resource::<ActiveSave>().party.to_bytes();
+    bytes[0x5bac..0x5bc8].fill(0x55);
+    bytes[0x5bac..0x5bb0].copy_from_slice(&481u32.to_le_bytes());
+    app.world_mut().resource_mut::<ActiveSave>().party = openmm_data::save::SaveParty::parse(&bytes);
+    reload(&mut app);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.item_count(481), 1);
+    let gold = app.world().resource::<WorldState>().game_vars.gold;
+    choose(&mut app, 207, 309, 323);
+    reload(&mut app);
+    let vars = &app.world().resource::<WorldState>().game_vars;
+    assert_eq!(vars.item_count(481), 0);
+    assert_eq!(vars.gold, gold + 1000);
+    assert!(!vars.has_qbit(130));
+    assert_eq!(visible(&app, 207), [381]);
+    let saved = app.world().resource::<ActiveSave>().party.to_bytes();
+    assert_eq!(&saved[0x5bac..0x5bc5], &[0; 25]);
+    assert_eq!(&saved[0x5bc5..0x5bc8], &[0x55; 3]);
+}

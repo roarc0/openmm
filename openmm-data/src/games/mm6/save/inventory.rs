@@ -107,7 +107,23 @@ fn number(bytes: &[u8]) -> Option<u16> {
         .filter(|id| *id != 0)
 }
 
+// Mouse.Item (0x90E81C) relative to party.bin (0x908C70).
+const CURSOR: usize = 0x5bac;
 impl SaveParty {
+    /// Native saves can carry one item outside all four characters' packs.
+    pub fn cursor_item(&self) -> Option<u16> {
+        number(&self.raw[CURSOR..])
+    }
+
+    pub fn surrender_cursor_item(&mut self, id: u16) -> bool {
+        if self.cursor_item() != Some(id) {
+            return false;
+        }
+        // 0x45A910 clears six dwords and the body slot, preserving padding.
+        self.raw[CURSOR..CURSOR + 25].fill(0);
+        true
+    }
+
     pub fn shop_item(&self, house: u32, stock: Stock, slot: usize) -> Option<u16> {
         let offset = stock.offset(house, slot)?;
         number(self.raw.get(offset..offset + ITEM_SIZE)?)

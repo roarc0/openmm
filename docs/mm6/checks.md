@@ -900,3 +900,9 @@ These checks supersede UI-02 and LOOT-02 in the historical delivery audit.
 ## Victory movie playback
 
 MM6.exe 0x4A6D54–0x4A6DB5 orders the ending. The one-shot path at 0x4A605E–0x4A6084 closes at count minus one, skipping the loop bridge. In `quick_start_to_victory`, accelerated headless playback now decodes Comped (176 frames), End_dome (109) and End_seq1 (866) before winbg.pcx. This checks 1151 frames and the screen transition. Live timing, audio and continuous travel remain open.
+
+## Native cursor proof
+
+MM6.exe 0x4401A9 scans 138 item records and 0x4401C4 checks Mouse.Item at 0x90E81C. The party record starts at 0x908C70, so this item is at 0x5BAC in party.bin. Subtraction checks the cursor at 0x4426BC. The 0x45A910 routine clears six dwords and the body slot byte. The remaining three bytes are padding.
+
+Run `buford_accepts_native_cursor_proof_once_across_reload`. This constructs an imported cursor record for item 481, accepts G308 and reloads. Before the fix G309 returned refusal 322. Check message 323, the 1000 gold increase, Q130 cleared, topic 309 gone and the cursor record cleared after another save. This covers native save import and script consumption. Interactive cursor rendering remains separate.

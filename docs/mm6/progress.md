@@ -27,6 +27,7 @@ TIME-01 | Tested | Preserve fractional time across calendar jumps | [Clock](chec
 QUEST-01 | Tested | Withhold the letter and block both rewards | [C07](checks.md#c07) | missing_letter_blocks_both_rewards
 QUEST-02 | Tested | Retain letter quest state through two reloads | [C07](checks.md#c07) | letter_quest_survives_two_checkpoint_loads
 QUEST-03 | Open | Independently earn the vault code in both games and compare first and repeated hand-in after reload | [Route](checks.md#paired-route-comparison) | -
+QUEST-04 | Tested | Accept Buford’s proof from a native cursor record and clear it on reload | [Cursor](checks.md#native-cursor-proof) | buford_accepts_native_cursor_proof_once_across_reload
 NPC-01 | Tested | Restore a recruited NPC after movement and reload | [NPCs](checks.md#npc-dialogue-layout) | recruited_npc_remembers_move_and_returns_after_reload
 ECON-01 | Tested | Preserve sold stock up to the refill boundary | [Services](checks.md#c20) | browsing_keeps_purchases_sold_until_the_first_minute_past_refill
 PARTY-01 | Tested | Rest removes temporary conditions and applies illness penalties | [Rest](checks.md#rest-and-illness) | rest_removes_only_temporary_conditions_and_penalizes_illness

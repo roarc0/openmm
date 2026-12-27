@@ -143,7 +143,10 @@ pub(super) fn compare(
             .any(|i| match var {
                 V::PLAYER_BITS => save.party.characters[i].has_player_bit(value),
                 V::AWARDS => u16::try_from(value).is_ok_and(|id| save.party.characters[i].has_award(id)),
-                V::INVENTORY => save.party.characters[i].item_ids().any(|id| i32::from(id) == value),
+                V::INVENTORY => save.party.characters[i]
+                    .item_ids()
+                    .chain(save.party.cursor_item())
+                    .any(|id| i32::from(id) == value),
                 V::EXPERIENCE => party.members[i].experience >= i64::from(value),
                 _ => party.members[i].get_var(var) == value,
             }),
@@ -171,7 +174,7 @@ pub(crate) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Part
 pub(super) fn take(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, id: i32) -> bool {
     let Ok(item) = u16::try_from(id) else { return false };
     for i in party.target_indices(party.active_target) {
-        if save.party.characters[i].surrender(item) {
+        if save.party.characters[i].surrender(item) || save.party.surrender_cursor_item(item) {
             vars.remove_item(id, 1);
             return true;
         }
