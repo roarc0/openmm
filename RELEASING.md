@@ -28,9 +28,25 @@ inspect the log and retry the failed job for transient errors. Use a new version
 for a corrected commit. If the tag push fails, verify the local tag and remote
 state before retrying the push shown by the helper.
 
+## Rehearsing the builds
+
+Run the Release workflow manually from GitHub Actions to build all four archives
+without publishing. Pull requests changing the workflow or release helpers also
+run this rehearsal. These downloads use a temporary version of `0.0.0`.
+
+Each job extracts its archive outside the checkout, checks every packaged file
+against its source and runs `openmm --help`. Linux also runs that command on a
+clean Ubuntu 24.04 image with runtime libraries. Windows uses a restricted PATH
+on the hosted runner. macOS verifies an ad-hoc signature on each architecture.
+These checks do not exercise graphics, audio or gameplay. The macOS downloads
+lack Developer ID signing and notarization. Windows builds are unsigned.
+
 ## Release Artifacts
 
-Each release includes:
+Each release includes `SHA256SUMS` and the following archives. Compare the
+download digest with its entry using `sha256sum FILE` on Linux,
+`shasum -a 256 FILE` on macOS or `Get-FileHash FILE` in PowerShell.
+
 - `openmm-linux-x86_64.tar.gz` - Linux binary
 - `openmm-windows-x86_64.zip` - Windows binary
 - `openmm-macos-x86_64.tar.gz` - macOS Intel binary

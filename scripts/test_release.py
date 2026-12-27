@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -63,7 +64,6 @@ class ReleaseTest(unittest.TestCase):
 
 class ReleaseVersionTest(unittest.TestCase):
     def test_stamp_real_workspace_copy(self):
-        import sys
         import tomllib
 
         root = Path(__file__).resolve().parents[1]
@@ -80,3 +80,31 @@ class ReleaseVersionTest(unittest.TestCase):
                 if "source" not in package:
                     package["version"] = "0.1.0"
             self.assertEqual(tomllib.loads((checkout / "Cargo.lock").read_text()), expected)
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux fixtures")
+class ArchiveTest(unittest.TestCase):
+    def test_extract_and_start_outside_checkout(self):
+        from release_archive import package
+
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "openmm"
+            binary.write_text("#!/bin/sh\nset -e\ntest -f assets/mm6/screens/menu.ron\n"
+                              "test -f LICENSE\ntest -f NOTICE\ntest \"$1\" = --help\necho --game\n")
+            binary.chmod(0o755)
+            archive = Path(temp) / "game.tar.gz"
+            package(binary, archive)
+            binary.write_text("#!/bin/sh\nexit 1\n")
+            with self.assertRaises(subprocess.CalledProcessError):
+                package(binary, archive)
+
+    def test_windows_zip_contents(self):
+        from unittest.mock import patch
+        from release_archive import package
+
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "openmm.exe"
+            binary.write_bytes(b"fixture")
+            with patch("release_archive.check_launch") as launch:
+                package(binary, Path(temp) / "game.zip")
+                self.assertEqual(launch.call_args.args[0].name, "openmm.exe")

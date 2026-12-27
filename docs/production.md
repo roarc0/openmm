@@ -13,7 +13,7 @@ Recheck the workflow files before acting.
 | [Development checks](../.github/workflows/development.yml) | Pull requests run the Git index guard, Python tests and VI ledger checks on Linux. | A clean index cannot certify the release archive or identify every copied asset. Inspect the final package separately. |
 | [CI](../.github/workflows/ci.yml) | Manual dispatch and version tags trigger builds. Lint and test jobs have `if: false`. | A change can compile and still regress loading, rules or scripts. A green build does not establish a test run. |
 | [Coverage](../.github/workflows/coverage.yml) | A separate workflow invokes workspace coverage. | A data-dependent test can return early. A coverage upload cannot identify which player actions ran. |
-| [Publication](../.github/workflows/release.yml) | A single publish job depends on all four locked builds. | An archive can lack a required runtime asset or differ from the tested build. |
+| [Publication](../.github/workflows/release.yml) | A single publish job waits for all four locked builds, extracted file comparisons and CLI launch checks. | A successful help command cannot verify graphics, audio or gameplay. |
 | [Features](../openmm/Cargo.toml) and [recipes](../justfile) | The dev feature enables Bevy dynamic linking. Native optimization targets the build CPU. Regular release builds use neither shortcut. | Testing only a developer executable can miss a dependency on the build tree. |
 | [Release helper](../scripts/release.sh) | Tags HEAD and pushes only the tag. | Any clean branch can be published. Rehearse with `just release-check v0.1.0` and inspect the commit. |
 
