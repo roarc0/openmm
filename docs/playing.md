@@ -214,10 +214,10 @@ These bindings apply to VI. See [VII and VIII](#select-a-game) for preview contr
 | **Hold right mouse button** | Pause combat and inspect enemies, portraits, equipment, inventory, shop offers, spells, stats and skills. Also shows character creation help |
 | **Left click, then right click** | Pick up an herb, potion or spell scroll. Right click a portrait to use it or another compatible ingredient to mix |
 | **X** | Jump in real time |
-| **Home** | Land. Ctrl+Home toggles developer flight |
-| **Page Up / Insert** | Ascend / descend with Fly |
-| **PageDown / Delete** | Look up / look down |
-| **End** | Reset pitch to level |
+| **Home** (macOS also **;**) | Land. Ctrl+Home toggles developer flight |
+| **Page Up / Insert** (macOS also **' / /**) | Ascend / descend with Fly |
+| **PageDown / Delete** (macOS also **. / ,**) | Look up / look down |
+| **End** (macOS also **`**) | Reset pitch to level |
 | **Shift / Caps Lock** | Hold Shift to reverse the current walk/run setting. Caps Lock toggles it |
 | **F3** | Toggle mouse look |
 | **ESC** | Release mouse look capture, or open Options when the cursor is free |
