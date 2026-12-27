@@ -146,10 +146,8 @@ fn monster_attack_system(
             && let Some(choice) = actor.winding
         {
             actor.winding = None;
-            let melee = actor.party_distance(transform.translation, player_pos, settings.eye_height)
-                < openmm_data::assets::monsters::behavior::MELEE;
             if *mode == MonsterAiMode::Aggro {
-                incoming.release(enemy, &actor, transform.translation, player_pos, melee, choice);
+                incoming.release(enemy, &actor, transform.translation, player_pos, choice);
             }
             continue;
         }
@@ -184,7 +182,7 @@ fn monster_attack_system(
         *anim_state = AnimationState::Attacking;
         let windup = enemy.0.windup(choice);
         if turn_based {
-            incoming.release(enemy, &actor, transform.translation, player_pos, melee, choice);
+            incoming.release(enemy, &actor, transform.translation, player_pos, choice);
             actor.attack_anim_remaining = windup.min(actor.attack_timer);
         } else {
             actor.winding = Some(choice);

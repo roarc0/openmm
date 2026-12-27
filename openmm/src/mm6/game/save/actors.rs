@@ -185,6 +185,7 @@ impl History {
                     position: feet.map(|v| v.round() as i16),
                     alerted: row.alerted,
                     removed: row.removed,
+                    action: row.action_update(),
                 })
             })
             .collect()
@@ -267,6 +268,16 @@ pub(crate) struct Snapshot {
 }
 
 impl Snapshot {
+    fn action_update(&self) -> openmm_data::save::actors::ActionUpdate {
+        let ticks = |seconds: f32| (seconds * openmm_data::save::character::RECOVERY_PER_SECOND).round();
+        openmm_data::save::actors::ActionUpdate {
+            recovery: ticks(self.attack) as u32,
+            winding: self.winding,
+            remaining: ticks(self.animation) as u16,
+            recoil: ticks(self.hit_remaining) as u16,
+        }
+    }
+
     fn capture(actor: &Actor, pos: Vec3, mode: MonsterAiMode) -> Self {
         Self {
             removed: false,

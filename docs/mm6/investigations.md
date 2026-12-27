@@ -2,7 +2,7 @@
 
 [Playability assessment](playability.md) · [Run instructions](validation.md) · [Scorecard](acceptance.md) · [Case ledger](progress.md)
 
-Use the existing v1 IDs to pick work. This is the investigation plan for the 34 unlinked checks at `fbff3c8`. Keep the instructions as rerun recipes after a check gains evidence. Always get current gaps from `just mm6-progress --gaps`. A focused result can help diagnose a continuous run. Close each only for its own acceptance scope.
+Use the existing v1 IDs to pick work. This is the investigation plan for the 34 unlinked checks at `1e684b5`. Keep the instructions as rerun recipes after a check gains evidence. Always get current gaps from `just mm6-progress --gaps`. A focused result can help diagnose a continuous run. Close each only for its own acceptance scope.
 
 ## First sessions
 

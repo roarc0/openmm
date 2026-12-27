@@ -15,11 +15,33 @@ pub struct MapStateSnapshot {
     pub dead_actor_ids: Vec<u16>,
 }
 
+/// Live counters in a native MM6 save. Installation deltas describe spawn
+/// defaults and must not be interpreted as suspended combat.
+#[derive(Clone, Copy, Debug)]
+pub struct SavedAction {
+    pub state: AIState,
+    pub remaining: u16,
+    pub recovery: u32,
+}
+
+impl SavedAction {
+    pub(crate) fn read(raw: &crate::assets::ddm::DdmActor) -> Option<Self> {
+        let state = AIState::from_u16(raw.ai_state)?;
+        let remaining = u32::from(raw.current_action_length).saturating_sub(raw.current_action_step);
+        Some(Self {
+            state,
+            remaining: remaining as u16,
+            recovery: raw.common_props.attack_recovery.max(0) as u32,
+        })
+    }
+}
+
 /// A fully resolved actor from the map's DDM file.
 pub struct Actor {
     pub combat: crate::assets::monsters::combat::Combat,
     /// Slot in the source map, unaffected by filtering dead or missing actors.
     pub source_index: usize,
+    pub saved_action: Option<SavedAction>,
     pub street_label: Option<String>,
     pub generated_npc: Option<super::npc::GeneratedNpc>,
     pub position: [i32; 3],
@@ -179,6 +201,7 @@ impl Actors {
             };
 
             actors.push(Actor {
+                saved_action: None,
                 combat,
                 source_index: idx,
                 street_label: generated_npc.as_ref().map(|_| raw.name.clone()),
@@ -227,6 +250,7 @@ impl Actors {
         let mut actors = Vec::with_capacity(monsters.len());
         for m in monsters.iter() {
             actors.push(Actor {
+                saved_action: None,
                 combat: m.combat,
                 source_index: actors.len(),
                 street_label: None,
@@ -268,6 +292,17 @@ impl Actors {
             });
         }
         Actors { actors }
+    }
+
+    pub(crate) fn load_actions(&mut self, rows: &[crate::assets::ddm::DdmActor]) {
+        for actor in &mut self.actors {
+            if actor.hp > 0
+                && let Some(row) = rows.get(actor.source_index)
+            {
+                actor.combat.restore_attacks(&row.common_props);
+                actor.saved_action = SavedAction::read(row);
+            }
+        }
     }
 
     pub fn get_actors(&self) -> &[Actor] {

@@ -6,7 +6,7 @@ This is a proposed review for a VI release candidate. Keep a preview release cle
 
 ## What the repository currently enforces
 
-Audit at `fbff3c8`. Recheck the workflow files before acting.
+Audit at `1e684b5`. Recheck the workflow files before acting.
 
 | Inspect | Finding | Failure that can escape |
 | --- | --- | --- |

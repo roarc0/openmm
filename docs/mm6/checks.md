@@ -1027,6 +1027,48 @@ Inspect `diff/report.json` at the spider-proof checkpoint under `encounter.comba
 - The ordinary melee pursuit branch at 0x402619 takes the short direct path below 1024 and otherwise passes zero to 0x402B30. The action caps are 32 and 128 ticks. At 0x402CDF–0x402D0E the long path turns by ±256 of 2048 yaw units. Test `far_heading_lasts_one_second_then_closes_directly`. The outdoor collision branch at 0x46217A can invoke 0x402DD0 even at full health. OpenMM approximates this with a timed turn away from an overlapping pack member ahead of a real-time outdoor pursuer. Test `pursuing_pack_separates_only_on_the_same_floor_and_in_front`.
 - At tick 230476, 320 ticks after loading the same checkpoint, MM6 lost 7 party HP. OpenMM lost 27 before contact steering and 5 and 9 in two runs after it. All three samples matched the exact tick and covered the same twelve nearby enemies. Member targeting, positions and attack phases still differed. The engines draw independently, so these samples cannot establish a damage distribution or prove that steering alone explains the change.
 
+## Queued melee and saved actions
+
+Use an isolated copy of the New Sorpigal route save. In OUTE3.DDM retain
+only goblin slot 69, moving it to slot zero and preserving the object and
+map tail. Update both the compressed size and the archive directory length.
+Omit the OpenMM session chunk to force a native import. Start with party HP
+[31, 31, 24, 24]. Put the goblin due north at the same elevation, level 220
+to reduce misses, state 2, animation 3, elapsed 92 of 96 ticks, recovery
+1000. Give it physical melee 1d1+4 and 2d1+15, no spell, and force secondary
+chance to 0 or 100. Re-save in MM6 before the next recovery and compare
+the total HP loss with the OpenMM combat trace. The engines draw targets
+independently.
+
+Distance | Secondary chance | MM6 loss | Classic loss
+---|---|---|---
+205 | 0% | 5 | 5
+650 | 0% | 5 | 5
+205 | 100% | 6 | 6
+650 | 100% | 6 | 6
+
+- At 0x401F93 (real time) and 0x406CBF (turns), a queued swing draws again
+  through 0x421C50. At 0x446C6B the secondary dice change. At 0x446CA5 the
+  flat bonus always comes from the primary attack. Forcing Flame Arrow on
+  a queued swing in MM6 gave 5 and 6, consistent with 1d2+4.
+- The release at 0x402008 / 0x406D2C queues radius 5120. The party check
+  at 0x430BBE–0x430C02 adds 32 and checks sight. At 1400 units the queued
+  MM6 goblin hit for 6 while a standing control with the same recovery
+  dealt zero. OpenMM still approximates vertical distance. The four live
+  comparisons above cover real time on level ground.
+- At 0x430C4B one melee victim is selected. With preference count 4,
+  MM6 still hit one member in each of four trials. Masks 6 and 48 hit
+  the Paladin and Cleric respectively, consistent with 0x4219B0.
+- Native save tests resume a Medusa cast with 21 ticks left and 234 ticks
+  of recovery, verify a single release and check that saving again clears
+  the completed action. The live goblin cases also exercise native timers
+  and per-instance attack records.
+- FIGHT-03 stays open as a difference. With 207 matched slots and 320
+  elapsed ticks, MM6 lost 7 HP on member one. Classic lost 14 across two
+  members at the exact tick in one run and 14 on member two at −2 ticks
+  in another. Positions and attack phases still differ. These samples
+  cannot establish a systematic damage multiplier.
+
 ## Beacon pitch
 
 **MAGIC-06 · Static comparison.** On the [baseline executable](evidence.md), setting Lloyd’s Beacon copies the word at 0x908CA8 into record offset +0x16 at 0x42E467–0x42E46D. The map-name comparison at 0x42E256 selects between two recall paths. Same-map recall sign-extends that word and writes the party pitch at 0x42E28F–0x42E296. Cross-map recall sign-extends it into the pending transfer at 0x42E342–0x42E346. These addresses are virtual addresses. Recheck with GNU objdump from the repository root.
@@ -1036,6 +1078,6 @@ objdump -d -Mintel --no-show-raw-insn --start-address=0x42e241 --stop-address=0x
 objdump -d -Mintel --no-show-raw-insn --start-address=0x42e42c --stop-address=0x42e471 "$OPENMM_PATH_MM6/MM6.exe"
 ```
 
-At `fbff3c8`, [place_beacon](../../openmm-data/src/games/mm6/save/travel.rs) clears the row and writes yaw at +0x14 but leaves pitch zero. The reader returns no pitch and [the transfer](../../openmm/src/mm6/game/events/travel.rs) requests zero. [MoveToMap dispatch](../../openmm/src/mm6/game/events/scripting/dispatch.rs) also drops pitch when constructing [the destination](../../openmm/src/mm6/game/events/event_handlers.rs). Supplying pitch to the command alone would leave the gap in place. Same-map EVT teleportation treats zero coordinates and heading as omitted. Test explicit zero values separately for beacons before sharing that rule. The final camera pose and expiry boundary still need [live checks](world-runs.md#travel).
+At `a09c173`, [place_beacon](../../openmm-data/src/games/mm6/save/travel.rs) clears the row and writes yaw at +0x14 but leaves pitch zero. The reader returns no pitch and [the transfer](../../openmm/src/mm6/game/events/travel.rs) requests zero. [MoveToMap dispatch](../../openmm/src/mm6/game/events/scripting/dispatch.rs) also drops pitch when constructing [the destination](../../openmm/src/mm6/game/events/event_handlers.rs). Supplying pitch to the command alone would leave the gap in place. Same-map EVT teleportation treats zero coordinates and heading as omitted. Test explicit zero values separately for beacons before sharing that rule. The final camera pose and expiry boundary still need [live checks](world-runs.md#travel).
 
 The synthetic Python test `test_beacons_keep_signed_pitch_and_exact_expiry_per_slot` checks the independent reader, including a negative pitch and a fractional-minute expiry. It does not exercise gameplay. Compare native saves before and after recall with `just mm6-save-diff ORIGINAL OPENMM` and inspect both the member’s beacon and the party pitch.

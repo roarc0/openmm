@@ -175,7 +175,6 @@ impl Incoming<'_, '_> {
         actor: &super::Actor,
         from: Vec3,
         to: Vec3,
-        melee: bool,
         choice: openmm_data::assets::monsters::combat::Choice,
     ) -> bool {
         if self.cover.blocked(from, to) {
@@ -241,9 +240,18 @@ impl Incoming<'_, '_> {
         let Some(attack) = enemy.0.weapon(choice) else {
             return false;
         };
-        if !melee && matches!(attack, Attack::Melee(_)) {
-            return false;
-        }
+        let attack = if matches!(attack, Attack::Melee(_)) {
+            if !queued_melee_reaches(from, to) {
+                return false;
+            }
+            let can_cast = !actor.effects.feebleminded(self.clock.ticks());
+            let Some(impact) = enemy.0.melee_impact(can_cast, || rng.next_u64()) else {
+                return false;
+            };
+            impact
+        } else {
+            attack
+        };
         if actor.effects.cursed(self.clock.ticks()) && attack.checks_armor() && rng.next_u64() % 100 < 50 {
             return true;
         }
@@ -330,4 +338,18 @@ impl Incoming<'_, '_> {
             self.party.members[i].refresh_maxima(Some(growth), &self.save.party.characters[i], now);
         }
     }
+}
+
+// The short melee reach applies at initiation. MM6 queues a 0x1400
+// radius at 0x402008 and adds 32 at 0x430BBE before checking cover.
+// Use the engine's actor and camera positions for the vertical component.
+fn queued_melee_reaches(from: Vec3, to: Vec3) -> bool {
+    from.distance_squared(to) < (5120_f32 + 32.).powi(2)
+}
+
+#[test]
+fn queued_melee_range_is_independent_of_swing_initiation() {
+    assert!(queued_melee_reaches(Vec3::ZERO, Vec3::X * 650.));
+    assert!(queued_melee_reaches(Vec3::ZERO, Vec3::X * 5151.));
+    assert!(!queued_melee_reaches(Vec3::ZERO, Vec3::X * 5152.));
 }

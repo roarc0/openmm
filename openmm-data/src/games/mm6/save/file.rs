@@ -165,7 +165,9 @@ impl SaveFile {
             crate::assets::ddm::Ddm::parse_from_data(&data)
         }
         .ok()?;
-        Actors::from_raw_actors(assets, stem, &raw_actors, state, game_data).ok()
+        let mut actors = Actors::from_raw_actors(assets, stem, &raw_actors, state, game_data).ok()?;
+        actors.load_actions(&raw_actors);
+        Some(actors)
     }
 
     /// Prefer the first header's map. Only infer from directory padding when

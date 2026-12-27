@@ -16,7 +16,7 @@
 
 ## Where the evidence is weakest
 
-Snapshot at `fbff3c8`. Refresh with `just mm6-progress --gaps`. These counts describe links in the repository. No new installed-data run is implied.
+Snapshot at `1e684b5`. Refresh with `just mm6-progress --gaps`. These counts describe links in the repository. No new installed-data run is implied.
 
 | Surface | Evidence at review | What remains uncertain |
 | --- | --- | --- |

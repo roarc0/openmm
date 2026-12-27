@@ -137,6 +137,8 @@ pub fn spawn_actor(
     let mut mode = MonsterAiMode::Wander;
     if let Some(snapshot) = saved {
         snapshot.restore(&mut actor, &mut pos, &mut mode, profile.map_or(0, |p| p.monster_id));
+    } else if let (Some(combat), Some(action)) = (profile, params.native.and_then(|a| a.saved_action)) {
+        actor.resume_native_action(action, combat, &mut mode);
     }
     let dead = actor.hp <= 0;
     let credited = actor.credited;
@@ -154,7 +156,7 @@ pub fn spawn_actor(
                 AnimationState::Dead
             } else if actor.hit_remaining > 0. {
                 AnimationState::Hit
-            } else if actor.attack_anim_remaining > 0. {
+            } else if actor.attack_anim_remaining > 0. || actor.winding.is_some() {
                 AnimationState::Attacking
             } else {
                 AnimationState::Idle
