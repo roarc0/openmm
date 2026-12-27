@@ -14,7 +14,7 @@ Record layout is size byte, little-endian u16 event ID, byte step, byte opcode, 
 
 **Labels repeat.** The scan found 2,133 distinct (file, event, step) keys with more than one record. CD1 event 1 step 0 carries Hint, MazeInfo and SetDoorState. A dictionary mapping step to just one action loses information. Separate passive metadata and registration from executable instructions. Retain source order and test branch entry into a repeated label.
 
-Current implementation lives in `openmm-data/src/assets/{evt/mod.rs,event_enums.rs}` and `openmm/src/game/{events/scripting,state/variables.rs}`. The dispatcher has a program counter and a 500-iteration safety bound. Check the [runtime audit](#runtime-audit) for remaining limitations. An enum variant by itself gives no evidence that the game effect runs.
+Current implementation lives in `openmm-data/src/assets/{evt/mod.rs,event_enums.rs}` and `openmm/src/mm6/game/{events/scripting,state/variables.rs}`. The dispatcher has a program counter and a 500-iteration safety bound. Check the [runtime audit](#runtime-audit) for remaining limitations. An enum variant by itself gives no evidence that the game effect runs.
 
 ## Decoder checks
 

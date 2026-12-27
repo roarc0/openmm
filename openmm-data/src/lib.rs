@@ -12,7 +12,7 @@ pub use assets::*;
 
 pub mod games;
 pub mod generator;
-pub mod save;
+pub use games::mm6::save;
 pub mod utils;
 pub use utils::find_path_case_insensitive;
 

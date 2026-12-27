@@ -1,0 +1,333 @@
+//! Runtime consequences of monster attacks and lethal player damage.
+use super::projectile::{self, Arrival, Payload};
+use crate::mm6::{
+    assets::GameAssets,
+    game::{
+        events::reactions::{Kind, Reaction},
+        player::party::{Party, creation::SplitMix64, member::Skill},
+        save::ActiveSave,
+        state::GameTime,
+    },
+};
+use bevy::{ecs::system::SystemParam, prelude::*};
+use openmm_data::assets::monsters::combat::{Attack, Combat, DAMAGED, kill_shares, rewarded_experience};
+
+#[derive(Component)]
+pub(crate) struct CombatProfile(pub Combat);
+
+/// The same first hostile hit can come from melee, an arrow or a spell.
+#[derive(Event)]
+pub(super) struct Provoked;
+
+pub(super) fn penalize_aggression(_: On<Provoked>, world: Option<ResMut<crate::mm6::game::state::WorldState>>) {
+    if let Some(mut world) = world {
+        world.game_vars.reputation = world.game_vars.reputation.saturating_sub(50);
+    }
+}
+
+impl super::Actor {
+    pub(crate) fn take_party_hit(
+        &mut self,
+        victim: Entity,
+        damage: i16,
+        profile: Option<&CombatProfile>,
+        commands: &mut Commands,
+    ) -> bool {
+        if self.hp <= 0 {
+            return false;
+        }
+        // 0x430EB2 and 0x4314EC check state 7 before the damage roll.
+        // Merely dropping below the morale threshold on this hit is insufficient.
+        if self.fleeing {
+            self.attributes |= openmm_data::assets::monsters::behavior::STAND_GROUND;
+            self.fleeing = false;
+        }
+        if damage <= 0 {
+            return false;
+        }
+        self.effects.break_charm();
+        // 0x403761 sets hostility 4 and subtracts reputation on the transition.
+        if !self.hostile {
+            commands.trigger(Provoked);
+        }
+        self.alert();
+        self.hp = self.hp.saturating_sub(damage).max(0);
+        // 0x4037BD protects attack actions and the current recoil. Death
+        // notifications come from the common kill handler.
+        if self.hp == 0 || self.winding.is_some() || self.attack_anim_remaining > 0. || self.hit_remaining > 0. {
+            return false;
+        }
+        commands.trigger(super::aggression::Alert(victim));
+        if let Some(profile) = profile {
+            self.hit_remaining =
+                f32::from(profile.0.animation_ticks[3]) / openmm_data::save::character::RECOVERY_PER_SECOND;
+            if self.hit_remaining > 0. {
+                commands
+                    .entity(victim)
+                    .insert(crate::mm6::game::sprites::AnimationState::Hit);
+            }
+        }
+        true
+    }
+}
+
+#[test]
+#[ignore = "uses the installed MM6 monster and equipment tables"]
+fn damage_reaches_the_intended_face_and_xp_is_shared() {
+    use crate::mm6::game::save::slots::new_game_template;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::from_file(new_game_template()).unwrap();
+    let mut party = Party::default();
+    for m in &mut party.members {
+        m.hp = 50;
+        m.skills.fill(0);
+        m.conditions = 0;
+        m.experience = 0;
+    }
+    let goblin = CombatProfile(assets.data().monsters.get("Goblin", 1).unwrap().combat());
+    let result = wound(&mut party, &mut save, 2, 7, 10);
+    assert_eq!(result.member, 2);
+    assert!(matches!(result.kind, Kind::Animation(24)));
+    assert_eq!(party.members[2].hp, 43);
+    assert_eq!(save.party.characters[2].hp, 43);
+    assert_eq!(party.members[1].hp, 50);
+    reward(&goblin, &mut party, &mut save);
+    assert_eq!(party.members[2].experience, 14);
+    assert_eq!(save.party.characters[2].experience, 14);
+}
+
+pub(super) fn reward(enemy: &CombatProfile, party: &mut Party, save: &mut ActiveSave) {
+    let shares = kill_shares(
+        enemy.0.experience,
+        party.members.each_ref().map(|m| m.conditions),
+        party.members.each_ref().map(|m| m.skills[Skill::Learning as usize]),
+        save.party.experience_bonus(&save.npcs),
+    );
+    for (i, gain) in shares.into_iter().enumerate() {
+        if gain > 0 {
+            let member = &mut party.members[i];
+            member.experience = rewarded_experience(member.experience, gain);
+            save.party.characters[i].experience = member.experience;
+        }
+    }
+}
+
+pub(crate) fn wound(party: &mut Party, save: &mut ActiveSave, i: usize, amount: i16, minutes: u64) -> Reaction {
+    let member = &mut party.members[i];
+    let c = &mut save.party.characters[i];
+    c.hp = i32::from(member.hp);
+    c.wound(amount, &mut member.conditions, minutes);
+    member.hp = c.hp.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+    Reaction {
+        member: i,
+        kind: Kind::Animation(DAMAGED),
+    }
+}
+
+#[derive(SystemParam)]
+pub(super) struct Incoming<'w, 's> {
+    commands: Commands<'w, 's>,
+    party: ResMut<'w, Party>,
+    save: ResMut<'w, ActiveSave>,
+    assets: Res<'w, GameAssets>,
+    clock: Res<'w, GameTime>,
+    reactions: MessageWriter<'w, Reaction>,
+    sounds: MessageWriter<'w, crate::mm6::game::sound::effects::PlayUiSoundEvent>,
+    map: Option<Res<'w, crate::mm6::game::map::CurrentMap>>,
+    world: Option<ResMut<'w, crate::mm6::game::state::WorldState>>,
+    cover: super::target::CombatCover<'w>,
+    random: Local<'s, Option<SplitMix64>>,
+}
+
+pub(super) fn landed(mut arrivals: MessageReader<Arrival>, mut incoming: Incoming) {
+    for shot in arrivals.read() {
+        if let Payload::Monster(m, divisor) = shot.payload {
+            incoming.hit(Attack::Projectile(m), divisor, None);
+        }
+    }
+}
+impl Incoming<'_, '_> {
+    pub fn begin(
+        &mut self,
+        enemy: &CombatProfile,
+        actor: &mut super::Actor,
+        from: Vec3,
+        to: Vec3,
+        melee: bool,
+    ) -> Option<openmm_data::assets::monsters::combat::Choice> {
+        let rng = self.random.get_or_insert_with(SplitMix64::seeded);
+        let choice = enemy
+            .0
+            .choose(!actor.effects.feebleminded(self.clock.ticks()), || rng.next_u64());
+        if !melee && matches!(enemy.0.weapon(choice), Some(Attack::Melee(_))) {
+            return None;
+        }
+        if self.cover.blocked(from, to) {
+            actor.sight_blocked = true;
+            return None;
+        }
+        actor.sight_blocked = false;
+        Some(choice)
+    }
+    pub fn release(
+        &mut self,
+        enemy: &CombatProfile,
+        actor: &super::Actor,
+        from: Vec3,
+        to: Vec3,
+        melee: bool,
+        choice: openmm_data::assets::monsters::combat::Choice,
+    ) -> bool {
+        if self.cover.blocked(from, to) {
+            return false;
+        }
+        let rng = self.random.get_or_insert_with(SplitMix64::seeded);
+        if choice == openmm_data::assets::monsters::combat::Choice::Spell {
+            let Some(spell) = enemy.0.spell else {
+                return false;
+            };
+            if actor.effects.feebleminded(self.clock.ticks()) {
+                return false;
+            }
+            use openmm_data::assets::{monsters::casting::Delivery, spells::trap::Bolt};
+            let data = self.assets.data();
+            let now = self.clock.total_minutes();
+            match spell.delivery() {
+                Delivery::Dispel => self
+                    .save
+                    .party
+                    .monster_dispel(now, data.growth.as_ref(), || rng.next_u64()),
+                Delivery::Curse => {
+                    for (i, m) in self.party.members.iter_mut().enumerate() {
+                        if openmm_data::save::character::can_act(m.conditions) {
+                            m.conditions |= 1;
+                            self.save.party.characters[i].sync_conditions(m.conditions, now);
+                        }
+                    }
+                }
+                delivery => {
+                    let Some(object) = data.projectiles.spell(spell.id) else {
+                        return false;
+                    };
+                    let bolt = Bolt::from_monster(spell, enemy.0.preference);
+                    if matches!(delivery, Delivery::Meteor) {
+                        if self.map.as_ref().is_some_and(|m| m.0.is_indoor()) {
+                            return false;
+                        }
+                        for i in 0..bolt.shots() {
+                            let offset = if i == 0 {
+                                Vec3::ZERO
+                            } else {
+                                Vec3::new(rng.index(1000) as f32 - 500., 0., rng.index(1000) as f32 - 500.)
+                            };
+                            let start = to + offset + Vec3::Y * 2500.;
+                            projectile::launch(
+                                &mut self.commands,
+                                data,
+                                object,
+                                start,
+                                to + offset,
+                                Payload::Trap(bolt),
+                            );
+                        }
+                    } else {
+                        projectile::launch(&mut self.commands, data, object, from, to, Payload::Trap(bolt));
+                    }
+                }
+            }
+            return true;
+        }
+        let divisor = actor.effects.shrink(self.clock.ticks());
+        let Some(attack) = enemy.0.weapon(choice) else {
+            return false;
+        };
+        if !melee && matches!(attack, Attack::Melee(_)) {
+            return false;
+        }
+        if actor.effects.cursed(self.clock.ticks()) && attack.checks_armor() && rng.next_u64() % 100 < 50 {
+            return true;
+        }
+        if let Attack::Projectile(missile) = attack {
+            projectile::launch(
+                &mut self.commands,
+                self.assets.data(),
+                missile.id,
+                from,
+                to,
+                Payload::Monster(missile, divisor),
+            );
+        } else {
+            self.hit(attack, divisor, Some(enemy.0));
+        }
+        true
+    }
+    fn hit(&mut self, source: Attack, divisor: i16, melee: Option<Combat>) {
+        let data = self.assets.data();
+        let (Some(db), Some(growth)) = (&data.items_table, &data.growth) else {
+            return;
+        };
+        let rng = self.random.get_or_insert_with(SplitMix64::seeded);
+        let preference = match source {
+            Attack::Projectile(m) => m.preference,
+            Attack::Melee(_) => melee.map(|m| m.preference).unwrap_or_default(),
+        };
+        let members = std::array::from_fn(|i| {
+            let c = &self.save.party.characters[i];
+            (c.class, c.sex, self.party.members[i].conditions)
+        });
+        let Some(i) = preference.target(members, rng.next_u64()) else {
+            return;
+        };
+        let now = self.clock.total_minutes();
+        let c = self.save.party.protected(i, now);
+        let armor = c.armor_class(db, growth);
+        if let Some(amount) = source.damage(&c, armor, growth, now, divisor, || rng.next_u64()) {
+            let reaction = wound(&mut self.party, &mut self.save, i, amount, self.clock.total_minutes());
+            self.reactions.write(reaction);
+            if let Some(attack) = melee.and_then(|m| m.gear_attack)
+                && let Some(result) =
+                    attack.apply(&mut self.save.party.characters[i], &c, db, growth, || rng.next_u64())
+            {
+                if let openmm_data::save::inventory::equipment::gear_attack::GearResult::Stolen(id) = result
+                    && let Some(world) = self.world.as_mut()
+                {
+                    world.game_vars.remove_item(id.into(), 1);
+                }
+                let (animation, sound_id) = result.feedback();
+                self.reactions.write(Reaction {
+                    member: i,
+                    kind: Kind::Animation(animation),
+                });
+                self.sounds
+                    .write(crate::mm6::game::sound::effects::PlayUiSoundEvent { sound_id });
+            }
+            if let Some(effect) = melee.and_then(|m| {
+                m.melee_bonus(
+                    &c,
+                    growth,
+                    |id| self.save.party.has_profession(&self.save.npcs, id),
+                    || rng.next_u64(),
+                )
+            }) {
+                let member = &mut self.party.members[i];
+                let saved = &mut self.save.party.characters[i];
+                saved.sp = i32::from(member.sp);
+                if saved.apply_monster_bonus_at_tick(effect, &mut member.conditions, self.clock.ticks()) {
+                    member.hp = saved.hp.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+                    member.sp = saved.sp as i16;
+                    let (animation, sound_id) = effect.feedback();
+                    if let Some(id) = animation {
+                        self.reactions.write(Reaction {
+                            member: i,
+                            kind: Kind::Animation(id),
+                        });
+                    }
+                    self.sounds
+                        .write(crate::mm6::game::sound::effects::PlayUiSoundEvent { sound_id });
+                }
+            }
+            // Account for both broken enchantments and a new condition.
+            self.party.members[i].refresh_maxima(Some(growth), &self.save.party.characters[i], now);
+        }
+    }
+}

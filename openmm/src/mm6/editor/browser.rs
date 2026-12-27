@@ -1,0 +1,351 @@
+//! egui bitmap browser panel: LOD folder navigation with search and click-to-place.
+
+use bevy::prelude::*;
+use bevy_inspector_egui::bevy_egui::{EguiContexts, egui};
+
+use super::canvas::EditorScreen;
+
+use crate::mm6::assets::GameAssets;
+use crate::mm6::screens::ui_assets::UiAssets;
+use crate::mm6::screens::{ImageElement, REF_H, REF_W, ScreenElement, VideoElement};
+use crate::system::config::GameConfig;
+
+/// One archive and its file list.
+struct LodFolder {
+    name: String,
+    files: Vec<String>,
+    is_video: bool,
+}
+
+/// Browser panel state.
+#[derive(Resource, Default)]
+pub struct BrowserState {
+    pub open: bool,
+    pub search: String,
+    folders: Vec<LodFolder>,
+    current_folder: Option<usize>,
+    filtered: Vec<String>,
+    default_pos: Option<[f32; 2]>,
+    /// Currently hovered file for preview.
+    pub hovered_file: Option<String>,
+    /// Cached preview egui texture id.
+    preview_tex: Option<(String, egui::TextureId, (u32, u32))>,
+    /// Last search needle used to compute `filtered` — avoids recomputing every frame.
+    last_search: String,
+    initialized: bool,
+}
+
+/// Load LOD archive structure once and restore browser state from config.
+pub fn init_browser(
+    game_assets: Res<GameAssets>,
+    mut browser: ResMut<BrowserState>,
+    cfg: Res<super::io::EditorConfig>,
+) {
+    if browser.initialized {
+        return;
+    }
+    browser.initialized = true;
+
+    let assets = game_assets.assets();
+    let mut archive_names = assets.archives();
+    archive_names.sort();
+
+    // LOD archives (image/bitmap data).
+    for archive in &archive_names {
+        if assets.get_lod(archive).is_none() {
+            continue;
+        }
+        let mut files = assets.files_in(archive).unwrap_or_default();
+        if files.is_empty() {
+            continue;
+        }
+        files.sort();
+        let prefixed: Vec<String> = files.into_iter().map(|f| format!("{}/{}", archive, f)).collect();
+        browser.folders.push(LodFolder {
+            name: archive.clone(),
+            files: prefixed,
+            is_video: false,
+        });
+    }
+
+    // VID archives (Smacker video) — identified by elimination: not LOD, not SND.
+    // If a new archive type is added to Assets, update this filter.
+    for archive in &archive_names {
+        if assets.get_lod(archive).is_some() || assets.get_snd(archive).is_some() {
+            continue;
+        }
+        let mut files = assets.files_in(archive).unwrap_or_default();
+        if files.is_empty() {
+            continue;
+        }
+        files.sort();
+        let prefixed: Vec<String> = files.into_iter().map(|f| format!("{}/{}", archive, f)).collect();
+        browser.folders.push(LodFolder {
+            name: archive.clone(),
+            files: prefixed,
+            is_video: true,
+        });
+    }
+
+    browser.filtered.clear();
+
+    browser.open = cfg.browser_open;
+    browser.default_pos = cfg.browser_pos;
+}
+
+/// F2 toggles the browser open/closed.
+pub fn toggle_browser(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut browser: ResMut<BrowserState>,
+    mut cfg: ResMut<super::io::EditorConfig>,
+) {
+    if keys.just_pressed(KeyCode::F2) {
+        browser.open = !browser.open;
+        cfg.browser_open = browser.open;
+        cfg.mark_dirty();
+    }
+}
+
+/// Draw the browser egui window.
+pub fn browser_ui(
+    mut contexts: EguiContexts,
+    mut browser: ResMut<BrowserState>,
+    mut editor: ResMut<EditorScreen>,
+    mut ui_assets: ResMut<UiAssets>,
+    game_assets: Res<GameAssets>,
+    mut images: ResMut<Assets<Image>>,
+    cfg: Res<GameConfig>,
+    mut editor_cfg: ResMut<super::io::EditorConfig>,
+) {
+    if !browser.open {
+        return;
+    }
+
+    // Pre-load preview for the last hovered file (before borrowing ctx).
+    if let Some(ref hovered) = browser.hovered_file {
+        let need_load = browser
+            .preview_tex
+            .as_ref()
+            .map_or(true, |(name, _, _)| name != hovered);
+        if need_load {
+            let bare = hovered.split('/').last().unwrap_or(hovered);
+            let handle = ui_assets
+                .get_or_load(hovered, &game_assets, &mut images, &cfg)
+                .or_else(|| ui_assets.get_or_load(bare, &game_assets, &mut images, &cfg));
+            if let Some(h) = handle {
+                let dims = ui_assets
+                    .dimensions(hovered)
+                    .or_else(|| ui_assets.dimensions(bare))
+                    .unwrap_or((0, 0));
+                let tex_id = contexts.image_id(&h).unwrap_or_else(|| {
+                    contexts.add_image(bevy_inspector_egui::bevy_egui::EguiTextureHandle::Weak(h.id()))
+                });
+                browser.preview_tex = Some((hovered.clone(), tex_id, dims));
+            } else {
+                browser.preview_tex = None;
+            }
+        }
+    } else {
+        browser.preview_tex = None;
+    }
+
+    let Ok(ctx) = contexts.ctx_mut() else { return };
+    let mut win = egui::Window::new("LOD Browser")
+        .id(egui::Id::new("lod_browser"))
+        .resizable(true)
+        .default_width(480.0);
+    if let Some([x, y]) = browser.default_pos.take() {
+        win = win.default_pos(egui::pos2(x, y));
+    }
+    let response = win.show(ctx, |ui| {
+        match browser.current_folder {
+            None => {
+                ui.heading("LOD Archives");
+                ui.separator();
+                let folder_count = browser.folders.len();
+                for i in 0..folder_count {
+                    let tag = if browser.folders[i].is_video { " [VID]" } else { "" };
+                    let label = format!(
+                        "{}/  ({} files){}",
+                        browser.folders[i].name,
+                        browser.folders[i].files.len(),
+                        tag,
+                    );
+                    if ui.button(&label).clicked() {
+                        browser.current_folder = Some(i);
+                        browser.search.clear();
+                        browser.last_search.clear();
+                        browser.filtered = browser.folders[i].files.clone();
+                    }
+                }
+            }
+            Some(folder_idx) => {
+                let folder_name = browser.folders[folder_idx].name.clone();
+                let folder_is_video = browser.folders[folder_idx].is_video;
+
+                ui.horizontal(|ui| {
+                    if ui.button("<- Back").clicked() {
+                        browser.current_folder = None;
+                        browser.search.clear();
+                        browser.last_search.clear();
+                        browser.filtered.clear();
+                    }
+                    ui.strong(&folder_name);
+                });
+
+                ui.horizontal(|ui| {
+                    ui.label("Search:");
+                    ui.text_edit_singleline(&mut browser.search);
+                });
+
+                // Only recompute filtered list when search text changes.
+                if browser.search != browser.last_search || browser.filtered.is_empty() {
+                    let needle = browser.search.to_lowercase();
+                    browser.filtered = if needle.is_empty() {
+                        browser.folders[folder_idx].files.clone()
+                    } else {
+                        browser.folders[folder_idx]
+                            .files
+                            .iter()
+                            .filter(|n| n.to_lowercase().contains(&needle))
+                            .cloned()
+                            .collect()
+                    };
+                    browser.last_search = browser.search.clone();
+                }
+
+                ui.label(format!("{} files", browser.filtered.len()));
+                ui.separator();
+
+                // File list (left) + preview (right).
+                let mut new_hover: Option<String> = None;
+                ui.horizontal_top(|ui| {
+                    // Left: scrollable file list.
+                    ui.vertical(|ui| {
+                        ui.set_min_width(200.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("browser_files")
+                            .max_height(600.0)
+                            .show(ui, |ui| {
+                                for full_name in &browser.filtered {
+                                    let short = full_name
+                                        .strip_prefix(&format!("{}/", folder_name))
+                                        .unwrap_or(full_name);
+                                    let resp = ui.button(short);
+                                    if resp.clicked() {
+                                        if folder_is_video {
+                                            place_video_element(short, &mut editor);
+                                        } else {
+                                            place_element(
+                                                full_name,
+                                                &mut editor,
+                                                &mut ui_assets,
+                                                &game_assets,
+                                                &mut images,
+                                                &cfg,
+                                            );
+                                        }
+                                    }
+                                    if resp.hovered() {
+                                        new_hover = Some(full_name.clone());
+                                    }
+                                }
+                            });
+                    });
+
+                    ui.separator();
+
+                    // Right: preview of hovered file.
+                    ui.vertical(|ui| {
+                        ui.set_min_width(200.0);
+                        if let Some((ref name, tex_id, (pw, ph))) = browser.preview_tex {
+                            if new_hover.is_some() {
+                                let short = name.split('/').last().unwrap_or(name);
+                                ui.label(short);
+                                ui.weak(format!("{}x{}", pw, ph));
+                                if pw > 0 && ph > 0 {
+                                    let scale = (200.0 / pw as f32).min(1.0);
+                                    let w = pw as f32 * scale;
+                                    let h = ph as f32 * scale;
+                                    ui.image(egui::load::SizedTexture::new(tex_id, egui::vec2(w, h)));
+                                }
+                            }
+                        } else {
+                            ui.weak("Hover a file to preview");
+                        }
+                    });
+                });
+                browser.hovered_file = new_hover;
+            }
+        }
+    });
+
+    // Save window position when dragged.
+    if let Some(inner) = response {
+        let resp = inner.response;
+        if resp.drag_stopped() {
+            let id = egui::Id::new("lod_browser");
+            if let Some(rect) = resp.ctx.memory(|m: &egui::Memory| m.area_rect(id)) {
+                let pos = rect.left_top();
+                editor_cfg.browser_pos = Some([pos.x, pos.y]);
+                editor_cfg.mark_dirty();
+            }
+        }
+    }
+}
+
+/// Create a new element at canvas center and push it to the screen.
+fn place_element(
+    name: &str,
+    editor: &mut EditorScreen,
+    ui_assets: &mut UiAssets,
+    game_assets: &GameAssets,
+    images: &mut Assets<Image>,
+    cfg: &GameConfig,
+) {
+    let max_z = editor.screen.max_z();
+
+    let mut img = ImageElement::new(name, name, (REF_W / 2.0, REF_H / 2.0));
+    img.z = max_z + 1;
+
+    let bare = name.split('/').last().unwrap_or(name);
+    let handle = ui_assets
+        .get_or_load(name, game_assets, images, cfg)
+        .or_else(|| ui_assets.get_or_load(bare, game_assets, images, cfg));
+
+    if handle.is_some() {
+        let dims = ui_assets.dimensions(name).or_else(|| ui_assets.dimensions(bare));
+        if let Some((w, h)) = dims {
+            img.size = (w as f32, h as f32);
+        }
+    }
+
+    editor.screen.elements.push(ScreenElement::Image(img));
+    editor.dirty = true;
+}
+
+/// Create a new video element from a VID archive entry.
+fn place_video_element(name: &str, editor: &mut EditorScreen) {
+    let max_z = editor.screen.max_z();
+    // Strip extension if present (e.g. "3dologo.smk" -> "3dologo").
+    let video_name = name
+        .strip_suffix(".smk")
+        .or_else(|| name.strip_suffix(".SMK"))
+        .unwrap_or(name);
+
+    let vid = VideoElement {
+        id: format!("vid_{}", video_name),
+        position: (REF_W / 2.0, REF_H / 2.0),
+        size: (320.0, 240.0),
+        z: max_z + 1,
+        video: video_name.to_string(),
+        hidden: false,
+        looping: false,
+        skippable: false,
+        on_skip: Vec::new(),
+        on_end: Vec::new(),
+    };
+
+    editor.screen.elements.push(ScreenElement::Video(vid));
+    editor.dirty = true;
+}

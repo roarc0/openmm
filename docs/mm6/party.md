@@ -6,7 +6,7 @@
 
 The party moves together and shares the world position, gold, bank balance, food, calendar, reputation, quest state, hirelings and party effects. Each character has a name, face, sex, class, birthday, level, experience, skills, awards, equipment, pack, HP, SP, learned spells, conditions and recovery. The selected character, the next ready attacker and the event target are three different concepts. Selecting an unconscious portrait to inspect inventory should not grant a combat action.
 
-Current code has character and party structs, creation presets and save hydration in `openmm/src/game/player/party/` and `game/save/load.rs`. Compare the hardcoded creation lists in `creation.rs` with the executable matrices. Ensure edits reach the active party **and** the initial save before loading a map.
+Current code has character and party structs, creation presets and save hydration in `openmm/src/mm6/game/player/party/` and `mm6/game/save/load.rs`. Compare the hardcoded creation lists in `creation.rs` with the executable matrices. Ensure edits reach the active party **and** the initial save before loading a map.
 
 ### Character creation
 

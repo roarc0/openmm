@@ -34,7 +34,7 @@ def export(folder):
     for name in ("OPENMM_GOBLINWATCH_STAGE", "OPENMM_GOBLINWATCH_CHECKPOINT"):
         env.pop(name, None)
     env["OPENMM_ROUTE_EXPORT"] = str(folder.resolve())
-    subprocess.run([test_binary(), "--exact", "game::save::goblinwatch::goblinwatch_round_trip",
+    subprocess.run([test_binary(), "--exact", "mm6::game::save::goblinwatch::goblinwatch_round_trip",
                     "--ignored", "--nocapture"], cwd=ROOT / "openmm", check=True, env=env, timeout=180)
     for stage in ROUTE:
         checkpoint(folder, stage)

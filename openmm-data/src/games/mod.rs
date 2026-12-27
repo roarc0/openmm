@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-mod mm6;
+pub mod mm6;
 mod mm7;
 mod mm8;
 pub mod outdoor;

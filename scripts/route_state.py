@@ -1,7 +1,7 @@
 """Read and compare route checkpoints from either engine's native MM6 saves.
 
 This read-only probe checks gameplay fields independently of the Rust save
-codec. Layout references live in openmm-data/src/save/{party,character,
+codec. Layout references live in openmm-data/src/games/mm6/save/{party,character,
 inventory,header}.rs and assets/provider/archive/lod.rs. No extension chunks,
 timestamps, save labels, character names or screenshots enter the comparison.
 """

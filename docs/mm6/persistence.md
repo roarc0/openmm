@@ -13,7 +13,7 @@ New.lod | Initial archive structure and state. Instantiate into a separate slot 
 Save slot | A .mm6 LOD stores character and party state, NPC records, clock, header, previews, overlays and modified maps. A fresh load replaces the previous session, including cleared topic slots and empty collections.
 Runtime | Own current mutable state once. Keep original member bytes for unknown fields. Save transitions must flush the current map even if it is about to be unloaded.
 
-The current entry points are `openmm-data/src/assets/provider/archive/lod.rs`, `openmm-data/src/save/`, `openmm/src/game/save/` and `game/state/`. Archive read/write primitives, campaign reset, slot discovery, hydration and [local checkpoints](checks.md#c06) exist. Validate the entire round trip before claiming interchangeability.
+The current entry points are `openmm-data/src/assets/provider/archive/lod.rs`, `openmm-data/src/games/mm6/save/`, `openmm/src/mm6/game/save/` and `mm6/game/state/`. Archive read/write primitives, campaign reset, slot discovery, hydration and [local checkpoints](checks.md#c06) exist. Validate the entire round trip before claiming interchangeability.
 
 ## Data integration
 

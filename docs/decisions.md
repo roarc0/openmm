@@ -46,6 +46,12 @@ These are project policies and design targets. Implementation progress belongs i
 
 **Adopted.** Select the directory layout from the archive header. Keep compression conventions and typed save fields in the appropriate codec. Preserve unknown bytes when editing existing files and publish verified saves to new slots. Track each game's [evidence](status.md) independently.
 
+## D09 · Keep gameplay in each game's module
+
+**Adopted.** `openmm/src/lib.rs` installs exactly one of `mm6/`, `mm7/` and `mm8/`. Each owns its startup and gameplay rules. VI keeps its simulation, screens, loading and editor together. VII and VIII currently select their own installation and use the shared outdoor preview. They never initialize a VI party or save.
+
+Keep Bevy setup, texture filtering, sky geometry and preview controls in `shared/`. Keep archive formats in `openmm-archive`. Put game-specific payloads in `openmm-data/src/games/<game>/`. Existing callers can still use `openmm_data::save` for the VI codec. Share additional rules only after checking how the games use them.
+
 ## New decision template
 
 Copy the next ID, a short title, status (proposed, adopted or superseded), affected games, problem, chosen behavior, reason, consequences, evidence link and condition for revisiting it. Link the replacement if superseded.

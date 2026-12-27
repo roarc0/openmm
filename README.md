@@ -407,7 +407,9 @@ Type `help` in-game for the current full list.
 
 - **`openmm-archive/`** - [Native archive readers and writers](docs/openmm-data-crate.md) for tools and the game
 - **`openmm-data/`** - Game-specific maps, sprites, tables and MM6 save data
-- **`openmm/`** - Bevy game engine application
+- **`openmm/src/mm6/`** - VI gameplay, screens, loading and editor
+- **`openmm/src/mm7/`** and **`openmm/src/mm8/`** - Separate launch paths for the VII and VIII outdoor previews
+- **`openmm/src/shared/`** and **`openmm/src/system/`** - Bevy setup, rendering helpers, outdoor preview, configuration and logging
 - **`docs/`** - Technical documentation
 - **`assets/`** - Asset metadata and configuration files
 

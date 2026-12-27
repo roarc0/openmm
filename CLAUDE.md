@@ -29,18 +29,21 @@ The Cargo workspace contains three crates.
 - **`openmm-archive`** — Native LOD, SND and VID archive access and shared compression
 - **`openmm-data`** — Game-specific maps, models, tables, palettes, images and saves, independent of the engine
 - **`openmm`** — Bevy 0.20 game engine application
-  - `game/map/` — indoor (BLV), outdoor (ODM), collision, coords, spatial index
-  - `game/state/` — WorldState, GameVariables, GameTime
-  - `game/events/` — EVT scripting, event dispatch, event handlers
-  - `game/actors/` — AI, combat, physics, NPC dialogue
-  - `game/ui/` — UiState, UiMode, FooterText, OverlayImage
-  - `game/sprites/` — sprite loading, material, animation
-  - `game/sound/` — audio effects, music, spatial
-  - `game/rendering/` — lighting, sky, viewport
-  - `game/player/` — input, physics, party
-  - `game/spawn/` — shared actor/decoration spawning
-  - `game/interaction/` — click/hover detection, raycasting
-  - `game/save/` — save/load system, ActiveSave resource, .mm6 file bridge
+  - `lib.rs` selects one runtime. Keep gameplay in `mm6/`, `mm7/` or `mm8/`. VII and VIII currently install the outdoor preview only.
+  - `shared/` holds engine setup, image sampling, sky geometry and the outdoor preview. Keep it independent of game modules.
+  - `mm6/screens/`, `mm6/prepare/` and `mm6/editor/` own VI UI, loading and editing. VI save payloads live in `openmm-data/src/games/mm6/save/`.
+  - `mm6/game/map/` — indoor (BLV), outdoor (ODM), collision, coords, spatial index
+  - `mm6/game/state/` — WorldState, GameVariables, GameTime
+  - `mm6/game/events/` — EVT scripting, event dispatch, event handlers
+  - `mm6/game/actors/` — AI, combat, physics, NPC dialogue
+  - `mm6/game/ui/` — UiState, UiMode, FooterText, OverlayImage
+  - `mm6/game/sprites/` — sprite loading, material, animation
+  - `mm6/game/sound/` — audio effects, music, spatial
+  - `mm6/game/rendering/` — lighting, sky, viewport
+  - `mm6/game/player/` — input, physics, party
+  - `mm6/game/spawn/` — shared actor/decoration spawning
+  - `mm6/game/interaction/` — click/hover detection, raycasting
+  - `mm6/game/save/` — save/load system, ActiveSave resource, .mm6 file bridge
 
 ## Useful Resources
 
@@ -160,7 +163,7 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 
 ### HUD views
 
-- `UiState` resource (`game/ui/mod.rs`) holds `mode: UiMode` and `footer: FooterText`
+- `UiState` resource (`mm6/game/ui/mod.rs`) holds `mode: UiMode` and `footer: FooterText`
 - `UiMode` controls active view: `World`, `Building`, `NpcDialogue`, `Chest`, `Inventory`, `Stats`, `Rest`
 - When `UiMode` is not `World`: game time freezes (`Time<Virtual>` paused), player input disabled
 - Gate gameplay systems with `.run_if(|ui: Res<UiState>| ui.mode == UiMode::World)`
@@ -175,13 +178,13 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 - Sub-events use `push_front()` for depth-first processing
 - UI-opening events (SpeakInHouse, OpenChest) block the queue until UiMode returns to World
 - MoveToMap uses `LoadRequest` + `GameState::Loading` pipeline (same as boundary crossing and debug map switch)
-- `game/interaction/` is trigger-only — detects player interaction, pushes events to queue
-- `game/events/` handles all event logic (scripting, event handlers, map transitions)
+- `mm6/game/interaction/` is trigger-only — detects player interaction, pushes events to queue
+- `mm6/game/events/` handles all event logic (scripting, event handlers, map transitions)
 - `ChangeDoorState` triggers door open/close/toggle via `BlvDoors` resource
 
 ### Screen scripting
 
-- `screens/scripting.rs` — flat action executor for screen RON files
+- `mm6/screens/scripting.rs` — flat action executor for screen RON files
 - Action strings in `on_click`, `on_hover`, `on_end`, `keys` are one of:
   - Screen action (bare): `LoadScreen("menu")`, `ShowSprite("icon")`, `Hint("text")`, `Quit()`, `NewGame()`
   - EVT proxy (`evt:` prefix): `evt:PlaySound(75)`, `evt:Hint("text")`, `evt:StatusText("text")`
@@ -245,7 +248,7 @@ MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6
 
 ### In-game clock (GameTime)
 
-- `GameTime` resource in `game/state/time.rs` — authoritative in-game clock, 2 real seconds = 1 game minute.
+- `GameTime` resource in `mm6/game/state/time.rs` — authoritative in-game clock, 2 real seconds = 1 game minute.
 - Epoch: midnight, January 1, Year 1165 (Monday). Default start: 9:00am.
 - `time_of_day() -> f32`: 0.0 = midnight, 0.5 = noon, 0.75 = 6pm — consumed by lighting and sky.
 - `format_datetime() -> String`: e.g. `"Monday Jan 1 1165 9:00am"`.

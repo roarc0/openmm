@@ -21,7 +21,7 @@ At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 n
 
 **Verified · START · initial resources.** At `0x485F59..0x485FA2` the party receives 0x21C00 ticks at +0x98 with a zero high word, 200 gold at +0xE0, zero bank gold at +0xE4 and 7 food at +0xBC. At 256 ticks per game minute this is 09:00.
 
-`reset_campaign_discards_developer_progress` in `openmm-data/src/save/party/start.rs` checks the reset from installed `new.lod`. The template contains advanced progress. See [template inventory](persistence.md#template-inventory). See [C20](#c20) for stock on first browse. Custom party generation needs separate checks.
+`reset_campaign_discards_developer_progress` in `openmm-data/src/games/mm6/save/party/start.rs` checks the reset from installed `new.lod`. The template contains advanced progress. See [template inventory](persistence.md#template-inventory). See [C20](#c20) for stock on first browse. Custom party generation needs separate checks.
 
 ## C02
 
@@ -31,7 +31,7 @@ Run `reset_campaign_discards_developer_progress` and `journal_ids_are_msb_first_
 
 ## C03
 
-**Verified · START · placement.** `0x4588B8..0x458905` stores −9728, −11319, 160 and direction 512 at consecutive words spaced four bytes apart from `0x908C98` through `0x908CA4`. `quick_start_is_not_the_previous_campaign` in `openmm/src/game/save/new_game.rs` checks OUTE3, Bevy position `(-9728, 160, 11319)` and yaw zero. This covers the starting pose only.
+**Verified · START · placement.** `0x4588B8..0x458905` stores −9728, −11319, 160 and direction 512 at consecutive words spaced four bytes apart from `0x908C98` through `0x908CA4`. `quick_start_is_not_the_previous_campaign` in `openmm/src/mm6/game/save/new_game.rs` checks OUTE3, Bevy position `(-9728, 160, 11319)` and yaw zero. This covers the starting pose only.
 
 ## C04
 
@@ -61,7 +61,7 @@ At `2be71d6` the parser dropped 565 records. See the [corrected layouts](events.
 
 ## C06
 
-**Tested · SAVE · local restore.** `checkpoint_reloads_live_values_without_overwriting_source` in `openmm/src/game/save/write.rs` writes a distinct temporary checkpoint and compares source bytes. Check position [213, 86, 50], direction 1024, HP 7, condition mask 2, gold 654, bank 123, Q62, NPC 1 location 111 and second topic 123, active index 2, map variable 17 = 2 and dead OUTE3 actor 88.
+**Tested · SAVE · local restore.** `checkpoint_reloads_live_values_without_overwriting_source` in `openmm/src/mm6/game/save/write.rs` writes a distinct temporary checkpoint and compares source bytes. Check position [213, 86, 50], direction 1024, HP 7, condition mask 2, gold 654, bank 123, Q62, NPC 1 location 111 and second topic 123, active index 2, map variable 17 = 2 and dead OUTE3 actor 88.
 
 The checkpoint test advances 137 minutes, verifies header and party ticks, reopens a 150 × 112 RGB preview and checks store 47’s separate deadline. `resizing_keeps_unindexed_trailer_outside_the_directory` exercises trailer preservation.
 

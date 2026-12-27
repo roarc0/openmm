@@ -479,9 +479,9 @@ impl Default for GameConfig {
             window_mode: "borderless".into(),
             vsync: "auto".into(),
             fps_cap: 60,
-            game_tick_rate: crate::game::state::tick::DEFAULT_GAME_TICK_RATE,
-            close_actor_range: crate::game::state::tick::DEFAULT_CLOSE_RANGE,
-            medium_actor_range: crate::game::state::tick::DEFAULT_MEDIUM_RANGE,
+            game_tick_rate: DEFAULT_GAME_TICK_RATE,
+            close_actor_range: DEFAULT_CLOSE_RANGE,
+            medium_actor_range: DEFAULT_MEDIUM_RANGE,
             render_scale: 1.0,
             draw_distance: 16000.0,
             fog_start: 12000.0,
@@ -1100,3 +1100,12 @@ fn game_selection_keeps_mm6_map_defaults_out_of_other_campaigns() {
     assert_eq!(eight.map.as_deref(), Some("out02"));
     assert!(Cli::try_parse_from(["openmm", "--game", "9"]).is_err());
 }
+
+/// Default base tick rate for gameplay systems (Hz).
+pub(crate) const DEFAULT_GAME_TICK_RATE: f64 = 30.0;
+
+/// Default distance threshold for "close" actors (Bevy units).
+pub(crate) const DEFAULT_CLOSE_RANGE: f32 = 2000.0;
+
+/// Default distance threshold for "medium" actors (Bevy units).
+pub(crate) const DEFAULT_MEDIUM_RANGE: f32 = 5000.0;
