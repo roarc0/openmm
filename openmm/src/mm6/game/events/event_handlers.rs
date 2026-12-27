@@ -319,7 +319,7 @@ pub(super) fn handle_speak_npc(
         cursor_query,
         ..
     }: &mut EventOutput,
-    feedback: &EventFeedback,
+    feedback: &mut EventFeedback,
     world_state: &mut WorldState,
     party: &crate::mm6::game::player::party::Party,
     save: &mut crate::mm6::game::save::ActiveSave,
@@ -362,6 +362,23 @@ pub(super) fn handle_speak_npc(
                 })
             };
             profile.news = news.map(|r| (r.topic.clone(), r.text.clone()));
+        }
+        // VI 0x43C075 skips hired residents and uses reputation after profession modifiers.
+        let hired = save.npcs.iter().any(|row| row.id == npc_id && row.hired)
+            || world_state
+                .game_vars
+                .hires
+                .iter()
+                .flatten()
+                .any(|(map, id)| *id == npc_id && (map.is_empty() || map == &world_state.map.name.to_string()));
+        if !hired {
+            let reputation = save
+                .party
+                .effective_reputation(&save.npcs, world_state.game_vars.reputation);
+            feedback.reactions.write(super::reactions::Reaction::animation(
+                party.active,
+                if reputation < 0 { 23 } else { 22 },
+            ));
         }
         commands.insert_resource(portrait);
         commands.insert_resource(profile);

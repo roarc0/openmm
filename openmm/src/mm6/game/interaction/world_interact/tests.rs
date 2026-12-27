@@ -1,4 +1,5 @@
 use super::*;
+use crate::mm6::game::player::party::Party;
 
 #[test]
 #[ignore = "uses installed MM6 item data"]
@@ -246,10 +247,35 @@ fn check_body_search(button: Option<GamepadButton>, family: &str, variant: u8) {
     ]));
     press(&mut app);
     assert_eq!(count(&app), 0);
+    use crate::mm6::game::events::reactions::{Kind, Reaction};
+    assert!(app.world().resource::<Messages<Reaction>>().is_empty());
     app.world_mut().remove_resource::<OccluderFaces>();
+    // A full active pack must pass both the item and its reaction to the next member.
+    use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
+    let mut empty = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    let mut full = empty.clone();
+    while full.receive_item(assets.assets(), 301) {}
+    empty.hp = 10;
+    let mut save = app.world_mut().resource_mut::<crate::mm6::game::save::ActiveSave>();
+    save.party.characters[2] = full;
+    save.party.characters[3] = empty;
+    app.world_mut().resource_mut::<Party>().active = 2;
     press(&mut app);
     assert_eq!(count(&app), 1);
+    let events = app
+        .world_mut()
+        .resource_mut::<Messages<Reaction>>()
+        .drain()
+        .collect::<Vec<_>>();
+    assert!(matches!(
+        events.as_slice(),
+        [Reaction {
+            member: 3,
+            kind: Kind::Animation(60)
+        }]
+    ));
     assert!(app.world().get::<Actor>(body).is_none());
     press(&mut app);
+    assert!(app.world().resource::<Messages<Reaction>>().is_empty());
     assert_eq!(count(&app), 1);
 }

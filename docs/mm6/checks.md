@@ -690,14 +690,14 @@ The installed test visits 103 rows, including six empty ones, and checks initial
 
 | Action | VI executable observation | Control |
 |---|---|---|
-| Look up or down | 0x46434B, 0x464399 and 0x465A92 request 63 or 64 for the active member even at the pitch limit | Centering the view sends neither. |
+| Look up or down | 0x46434B, 0x464399 and 0x465A99 request 63 or 64 for the active member even at the pitch limit | Centering the view sends neither. |
 | Take a direct monster hit | 0x431E2C–0x431E45 checks remaining HP after secondary effects and requests 48 at 1–5 HP | Zero and six are outside the range. The projectile path branches away. |
 | Consume an item | 0x45908C–0x4596DE requests 36 for the recipient except for reagent 160. 0x459977 selects sound 210 for potions or 211 for reagents | Replaying a consumed item command does nothing. |
 | Hand a book to an unskilled character | 0x459A98 requests 20 on the reader | The book stays with its owner. |
 | Cast Raise Dead, Resurrection or Cure Insanity | 0x4270BA, 0x427329 and 0x427AB0 request 25 on an affected patient before checking condition age | No request if already weak or the relevant condition is absent. |
 | Confirm travel without sufficient food | 0x42C192 and 0x42C1DB check each member for weakness after rest | Cancellation and supplied trips produce no weakness cue. |
 
-This checks resource coverage and selected gameplay paths. To compare further triggers, record the member and first argument at 0x488CA0 for a single action and a negative control, then compare the debug log in OpenMM. Direct expression requests bypass the speech table. Remaining comparisons include item interactions at 0x4A3EEB–0x4A41F1, timing of simultaneous voices, and expression duration during speech. No live side-by-side pass yet.
+See the [trigger audit](reactions.md) for individual callers, tests and open questions. The calls at 0x4A3EEB–0x4A41F1 cover street persuasion. The instrument selector at 0x459B3A routes items 461, 462, 475, 478 and 479 to sounds 218, 215, 219, 216 and 217 respectively, then requests reaction 93 at 0x459EA9. Timing of simultaneous voices and expression duration during speech remain unverified.
 
 ## Keyboard shortcuts
 

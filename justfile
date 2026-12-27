@@ -135,6 +135,10 @@ mm6-review *args:
 mm6-progress *args:
     python3 -B scripts/mm6_progress.py "$@"
 
+# Check VI reaction call sites and compare optional paired gameplay logs.
+mm6-reactions *args:
+    python3 -B scripts/mm6_reactions.py "$@"
+
 # Check installed VI inputs and print executable and template fingerprints.
 mm6-preflight *args:
     python3 -B scripts/mm6_fixtures.py "$@"

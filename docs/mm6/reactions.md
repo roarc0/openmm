@@ -1,0 +1,103 @@
+# VI portrait and voice trigger audit
+
+The [reference build](checks.md#mm6-verification-records) has 143 direct calls to the reaction routine, five to the expression routine and four writes of a delayed cue. These are counts of instructions. Multiple paths share a call, and a single path can request multiple reactions. No live match is implied.
+
+Run `just mm6-preflight`, then `just mm6-reactions --gaps` with `OPENMM_PATH_MM6` set. The checker fingerprints the executable, scans its code section for relative calls, checks the delayed cue stores and reconciles each address once. It checks address coverage, not the interpretation of arguments, indirect calls or reachability. Addresses below are hexadecimal, cue numbers decimal. The ledger records observations, not the contents of the game's reaction table.
+
+- **Test** has a selected regression for the request or its selection rule. A test of one branch does not verify every call in a group.
+- **Code** has a matching OpenMM path identified by inspection. Its full timing, eligibility and speaker still need comparison.
+- **Partial** has a known limitation or an unresolved branch.
+- **Gap** has no corresponding request located. Check the original before adding it.
+
+## Direct requests
+
+Unless specified, each path requests one cue on the named member when the outcome occurs. Random choice of a recording and expression happens later in `events/reactions.rs`. Paths are relative to `openmm/src/mm6/game` unless noted.
+
+Kind | Sites | Cues | Evidence | Original trigger and speaker | OpenMM path or control
+--- | --- | --- | --- | --- | ---
+animation | 410F72 411013 | 17 16 | Test | Mixer on explosion or success respectively | events/gear.rs, potion_blast_commits_once_with_sound_reaction_and_impact and successful_potion_mix_keeps_inventory_open_without_a_blast
+animation | 41C655 | 7 8 9 | Code | Active appraiser, identified below 1000, at least 1000, or failed | gear::appraisal_feedback, compare combined broken and unidentified items
+animation | 41C75F | 10 11 | Code | Active repairer on success or failure | gear::appraisal_feedback
+animation | 41E0B5 486E2B | 15 | Partial | Active member on failed placement or exhausted inventory records | failed_disarm_then_reopen_and_pick_up_once covers chest refusal. Check EVT failures and record exhaustion
+animation | 41E61E | 4 | Code | Opener when disarming a trapped chest | chest::open, skip ordinary chests
+animation | 425CE4 | 43 | Code | Caster on failed spell | events/casting.rs, compare validation failures separately
+animation | 4270BA 427329 427AB0 | 25 | Test | Raise Dead, Resurrection and Cure Insanity patient if affected and not weak | weakness_reaction_targets_only_a_newly_affected_patient
+animation | 429B5E | 49 | Code | Caster after spell resolves | events/casting.rs
+animation | 42A0FA | 50 | Test | Archer on firing, including an untargeted shot | master_bow_fires_two_arrows_for_one_recovery, once per volley
+animation | 42B039 | 65 | Code | Active member yells outside turn combat | player/party/turns.rs
+animation | 42C192 42C1DB | 25 | Test | Each newly weak traveler with insufficient or zero rations | overland_cancel_confirm_and_shortage
+animation | 42C647 42C673 | 13 | Code | Active member on rejected campsite | events/rest.rs, compare enemies and bad terrain
+animation | 42CB49 | 12 | Code | Selected spellbook owner sets quick spell | screens/spellbook.rs
+animation | 42D114 | 14 | Code | Active member spends points on a skill | events/skills.rs
+animation | 430585 | 102 | Partial | Chosen portrait when cycling characters in creation | ui/party_creation.rs uses speech 42 directly, compare both directions and variant choice
+animation | 430B16 | 6 | Code | Each member avoiding a trap | chest/blast.rs
+animation | 430EFD 43142C | 52 | Code | Attacker on miss or zero damage | actors/strike.rs, distinguish a shot from melee
+animation | 4312D7 4312E5 431ACA | 1 2 | Partial | Killer on a roll below 20 out of 100, split at 100 maximum HP | monsters/combat.rs attack_cue covers physical attacks, check alternate kill path at 431ACA
+animation | 4312F5 43131F | 51 | Code | Attacker on damaging melee hit or kill without special reaction | actors/strike.rs and attack_cue
+animation | 431E45 | 48 | Test | Direct monster hit leaves victim at 1–5 HP | low_health_warning_only_for_conscious_hp_range, compare pre-resistance roll with final damage
+animation | 43A2C5 | 47 | Gap | Active member at indoor departure prompt with alarm bits set | event_handlers::show_passage, compare safe exit and canceled prompt
+animation | 43C0A8 | 22 23 | Test | Speaker greets non-hired NPC, 23 below zero effective reputation, otherwise 22 | greeting_checks_reputation_and_skips_hired_npcs
+animation | 43C546 | 3 | Code | Active member at a closed house | event_handlers::handle_speak_in_house
+animation | 43C7A5 | 84 | Code | Active member entering houses 204–550 | houses/audio.rs
+animation | 440BF3 4416C2 44264A | 96 | Partial | EVT award change on affected character | scripting/dispatch.rs gates on Add, compare Set and Subtract
+animation | 440CCC 4417D8 | 93 | Partial | EVT quest change on affected character | scripting/dispatch.rs gates on Add, compare Set
+animation | 440E39 441A1C 4427BC | 92 | Partial | Permanent attribute or resistance change, EVT target | Sparkle::for_variable handles Set and Add, check Subtract
+animation | 440F84 441CC7 442908 | 91 | Partial | Temporary stat change, EVT target | fountain_sparkles_only_on_the_drinker covers Set, check Subtract
+animation | 4540E3 | 99 | Code | One randomly selected capable survivor after party defeat | actors/defeat.rs
+animation | 459127 459161 459191 4591A6 4591DD 459210 459225 4592A4 4592DA 459311 45937C 4593E9 459455 4594C0 4594D9 459526 459553 45957E 4595A9 4595D4 459626 459668 459693 4596DE | 36 | Test | Consumer on eligible reagent or potion use, 160 bypasses this | inspect_potion_heals_recipient_and_returns_bottle_to_owner exercises 164 and replay
+animation | 45996E 459A98 | 21 20 | Test | Spellbook reader learns or lacks skill | recipient_reacts_to_an_unlearnable_book_without_consuming_it
+animation | 459B2B | 37 | Gap | Reader of a message item, IDs 500–552 in the panel path | Compare panel already open and invalid item paths
+animation | 459BFA 459D3F | 93 | Code | Horseshoe or fate deck recipient | events/gear.rs
+animation | 459EA9 | 93 | Test | Instrument recipient after playing the item sound | instrument_reacts_on_the_recipient_and_stays_in_the_pack
+animation | 45A0CC | 39 | Test | Wearer lacks required equipment skill | equipment_refusal_reacts_without_consuming_the_weapon
+animation | 46434B 464399 465A99 | 63 64 | Test | Active member looks up or down, outdoor paths share the last call | keyboard_pitch_steps_clamps_and_returns_to_level
+animation | 46603B | 66 | Code | Party during outdoor fall | player/fall.rs, compare repetition on long descents
+animation | 47D802 | 60 | Partial | Inventory recipient after successful party placement | space_searches_opaque_corpse_pixels_once covers corpse loot (421790, 421875, 421972 share 47D680). Check other callers including ground items
+animation | 47FFF7 | 24 | Code | Member loses HP | actors/damage.rs wound, compare fully resisted hits
+animation | 480FA9 480FFB 4810D7 481129 4811B8 | 30 25 65 31 29 | Code | Victim of curse, weakness, drunkenness, fear or insanity | monsters/bonus.rs Effect::feedback and actors/damage.rs
+animation | 48127F 481347 4813F2 | 27 | Code | Poison victim, three severities | Effect::feedback
+animation | 48146B 4814E3 48155B | 28 | Code | Disease victim, three severities | Effect::feedback
+animation | 48169F 4816F8 481759 4817C8 | 34 32 33 35 | Code | Victim of stone, unconsciousness, death or eradication | Effect::feedback, empty rows need no fabricated sound
+animation | 481827 481858 481889 4818B7 | 40 | Code | Equipment attack victim | gear_attack.rs GearResult::feedback
+animation | 4818E8 4818FD | 42 41 | Code | Aged or drained victim | Effect::feedback
+animation | 486902 | 5 44 46 80 | Partial | Delayed speaker must still be able to act | See pending requests below, check collisions across triggers
+animation | 4968E7 4969B1 4A3C22 4A3CE6 | 38 61 | Test | Active speaker lacks hiring fee or completes hire, two dialogue paths | dialogue_offer_requires_confirmation_and_dismissal_is_not_a_refund, skip preview and dismissal
+animation | 496A39 496B2F | 85 86 | Code | Active pupil purchases mastery or membership | events/guild.rs
+animation | 49A055 | 87 | Code | Successful trainee | events/houses.rs
+animation | 49D9BB | 71 72 | Test | Active traveler departing by coach or ship | house_audio_follows_service_result_and_active_portrait
+animation | 49DF57 49E22D | 83 82 | Code | Donor or temple patient after service | events/houses.rs
+animation | 49E7C4 | 81 | Test | Active depositor | house_audio_follows_service_result_and_active_portrait
+animation | 49F50B | 69 | Code | Tavern drinker, hiccup outcome | events/houses.rs
+animation | 49F591 49F5B5 49F5D9 49F5FD 49F621 49F645 49F666 | 68 | Code | Tavern drinker on attribute outcome | events/houses.rs, check outcome frequency
+animation | 49F7B8 49F8B8 | 70 67 | Code | Active tip recipient or already supplied food buyer | events/houses.rs
+animation | 4A3EEB 4A3F0C | 53 54 | Test | Active beggar, accepted or refused, repeat after success silent | street_reactions_follow_the_speakers_actual_outcome and street_dialogue_requotes_bribes_and_remembers_threats
+animation | 4A3FD2 4A3FF3 | 55 56 | Test | Active speaker threatens, accepted or refused | street_reactions_follow_the_speakers_actual_outcome
+animation | 4A419D 4A41C0 4A41F1 | 57 38 58 | Test | Active speaker bribes, paid, insufficient gold or refused | street_reactions_follow_the_speakers_actual_outcome
+animation | 4A4D56 | 78 | Code | Pupil buys skill | events/houses.rs
+animation | 4A519F 4A51B2 | 75 15 | Code | Buyer receives item or cannot carry it | events/houses.rs
+animation | 4A54D6 4A54E9 | 77 79 | Code | Seller succeeds or wrong shop | events/houses.rs
+animation | 4A5607 4A5683 | 73 76 | Code | Customer gets identification or no service needed | events/houses.rs
+animation | 4A57AF 4A57EC 4A57FF | 74 79 76 | Code | Customer gets repair, wrong shop or no service needed | events/houses.rs
+
+## Direct expressions and pending requests
+
+Kind | Sites | Cues | Evidence | Original trigger and speaker | OpenMM path or control
+--- | --- | --- | --- | --- | ---
+face | 43CEF0 43CF0F 43CF2F 43CF78 | dynamic | Code | EVT ShowFace on explicit, active, all or random members | scripting/dispatch.rs, target_indices
+face | 4646D7 | 46 | Code | Indoor fall, each member | player/fall.rs, no speech
+delay | 41E948 | 5 | Test | Failed chest disarm, opener after 256 ticks | saved_blast_resumes_and_hits_only_once
+delay | 4321CA | 44 | Gap | Party projectile source after party damage, 256 ticks if slot empty | Trace friendly fire, compare a monster projectile
+delay | 45583B | 46 | Gap | Indoor load with nonzero loader flag, random capable member after 256 ticks | Compare new, respawned and revisited interiors
+delay | 496404 | 80 | Code | Rude shop exit, capable member after 384 ticks | houses/audio.rs
+
+## Script coverage and live comparison
+
+The installed player frame table references 52 of 53 portrait images. Image 09 is absent from every playable group (checked by `installed_reactions_and_spell_layout`). Reaction 9 is a separate identifier. Of 103 reaction rows, 97 carry speech or an expression. The audit found no listed source for 18, 19, 26, 45, 59, 62, 88, 89, 97, 98, 100 or 101. Indirect or computed requests could still use them.
+
+The installed-data test `installed_reaction_commands` checks 68 scripts including GLOBAL. It found 47 ShowFace commands across 15 expression groups, with 15 active, 15 party and 17 random targets. No CharacterAnimation command was present. A command in a script may still be unreachable.
+
+For a paired run, start from matching party and map state. Include a positive control and an action expected to stay silent. In a local debugger on the reference build, log entry to 0x488CA0 as `VI animation MEMBER CUE` and 0x488F50 as `VI face MEMBER CUE`. For party members the zero-based index is (ECX − 0x908F34) / 0x161C. Read the first argument at ESP + 4. Exclude character creation and unrelated setup from both captures.
+
+Enable OpenMM debug logging for events/reactions.rs and retain the `portrait 2 Animation(50) speech ...` or `portrait 2 Expression(46) speech ...` lines. Run `just mm6-reactions --compare original.log openmm.log`. It checks order, speaker, request type, cue and duplicates. Random targets require matching rolls. Verify timing, selected frames and audible playback separately. Keep captures local.
+
+No paired run has passed yet. The headless Wine attempt stopped at DirectDraw initialization and debugger attachment was denied.

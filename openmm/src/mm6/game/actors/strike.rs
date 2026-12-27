@@ -108,6 +108,7 @@ pub(super) fn attack(
         clock,
         random,
         commands: spawn,
+        reactions,
         ..
     } = &mut strikes;
     let Some(clicked) = commands
@@ -204,6 +205,10 @@ pub(super) fn attack(
                 from + forward * distance
             });
             projectile::launch_party(spawn, data, id, from, aim, Payload::Weapon(blow), i);
+            // 0x42A0FA reacts once to the bow command, including an untargeted volley.
+            if !blaster {
+                reactions.write(Reaction::animation(i, 50));
+            }
             // 0x422ca6 sets the volley size before charging recovery once.
             if !blaster
                 && attacker.skills[openmm_data::skills::Skill::Bow as usize] & 0x80 != 0

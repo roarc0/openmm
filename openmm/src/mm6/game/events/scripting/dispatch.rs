@@ -341,7 +341,7 @@ pub(crate) fn process_events(
             if !changed && *var == EvtVariable::INVENTORY && !matches!(event, GameEvent::Subtract { .. }) {
                 feedback.reactions.write(Reaction::house(
                     party.active,
-                    crate::mm6::game::events::reactions::Cue::Full,
+                    crate::mm6::game::events::reactions::Cue::CantCarry,
                 ));
                 return;
             }
@@ -769,7 +769,7 @@ pub(crate) fn process_events(
                     *npc_id,
                     &sources,
                     &mut output,
-                    &feedback,
+                    &mut feedback,
                     &mut world_state,
                     &party,
                     &mut transition.active_save,
@@ -927,7 +927,7 @@ pub(crate) fn process_events(
                 if !given {
                     feedback.reactions.write(Reaction::house(
                         party.active,
-                        crate::mm6::game::events::reactions::Cue::Full,
+                        crate::mm6::game::events::reactions::Cue::CantCarry,
                     ));
                     return;
                 }

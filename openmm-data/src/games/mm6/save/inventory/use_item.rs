@@ -47,7 +47,7 @@ mod tests {
         assert_eq!((p.characters[1].resistances[2], mask), (2, 1 << 14));
         assert_eq!(p.characters[1].condition_mask(), mask);
         assert_eq!(instrument_sound(447), None);
-        assert_eq!(instrument_sound(461), Some(217));
+        assert_eq!(instrument_sound(461), Some(218));
     }
     #[test]
     fn inspect_repairs_even_when_identification_fails() {
@@ -515,7 +515,8 @@ impl SaveCharacter {
 // MM6.exe 0x459b3a. These portrait actions leave the instrument in the pack.
 pub fn instrument_sound(id: u16) -> Option<u32> {
     Some(match id {
-        461 | 479 => 217,
+        461 => 218,
+        479 => 217,
         462 => 215,
         475 => 219,
         478 => 216,

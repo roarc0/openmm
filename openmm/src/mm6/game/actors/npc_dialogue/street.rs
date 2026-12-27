@@ -154,25 +154,24 @@ impl NpcProfile {
         save: &mut ActiveSave,
         world: &mut WorldState,
         party: &Party,
-    ) {
-        let Some(s) = &mut self.street else { return };
+    ) -> Option<u8> {
+        let s = self.street.as_mut()?;
         if !s.blocked || !party.capable(party.active) || !s.choices.get(index).is_some_and(Option::is_some) {
-            return;
+            return None;
         }
-        let Some(kind) = assets.npcbtb().and_then(|t| t.npc_types.get(s.column)) else {
-            return;
-        };
-        let (way, row, allowed) = [
-            (Approach::Beg, 19, kind.can_beg),
-            (Approach::Threat, 23, kind.can_threat),
-            (Approach::Bribe, 21, kind.can_bribe),
+        let kind = assets.npcbtb()?.npc_types.get(s.column)?;
+        // VI 0x4A3E19–0x4A41F1. Only a new attempt gets a reply.
+        let (way, row, allowed, accepted, refused) = [
+            (Approach::Beg, 19, kind.can_beg, 53, 54),
+            (Approach::Threat, 23, kind.can_threat, 55, 56),
+            (Approach::Bribe, 21, kind.can_bribe, 57, 58),
         ][index];
         let key = (world.map.name.to_string(), self.id);
         let repeated = way == Approach::Beg && world.game_vars.street_moods.get(&key) == Some(&Mood::Begged);
         if repeated || !allowed {
             s.row = if repeated { 3 } else { row + 1 };
             self.street_reply(assets, save, world, party);
-            return;
+            return (!repeated).then_some(refused);
         }
         let score = save.party.diplomacy(
             party.members[party.active].skills[Skill::Diplomacy as usize],
@@ -181,7 +180,7 @@ impl NpcProfile {
         let vars = &mut world.game_vars;
         let Some(mood) = save.party.persuade(way, score, vars.gold, vars.reputation) else {
             self.greeting_text = assets.data().text.get(Label::Insufficient).map(str::to_owned);
-            return;
+            return Some(38);
         };
         vars.gold = save.party.gold;
         vars.reputation = save.party.reputation;
@@ -189,6 +188,7 @@ impl NpcProfile {
         s.blocked = false;
         s.row = row;
         self.street_reply(assets, save, world, party);
+        Some(accepted)
     }
 }
 
@@ -234,22 +234,98 @@ fn street_dialogue_requotes_bribes_and_remembers_threats() {
         .game_vars
         .street_moods
         .insert((world.map.name.to_string(), profile.id), Mood::Begged);
-    profile.persuade(0, &assets, &mut save, &mut world, &party);
+    assert_eq!(profile.persuade(0, &assets, &mut save, &mut world, &party), None);
     assert!(profile.refused());
     assert_eq!(world.game_vars.reputation, 0);
-    profile.persuade(2, &assets, &mut save, &mut world, &party);
+    assert_eq!(profile.persuade(2, &assets, &mut save, &mut world, &party), Some(38));
     assert!(profile.refused());
     assert_eq!(world.game_vars.gold, 43);
     world.game_vars.gold = 44;
-    profile.persuade(2, &assets, &mut save, &mut world, &party);
+    assert_eq!(profile.persuade(2, &assets, &mut save, &mut world, &party), Some(57));
     assert_eq!((world.game_vars.gold, world.game_vars.reputation), (0, -8));
     assert!(profile.resolve("invitation").is_some());
     profile.meet(&resident, &assets, &save, &mut world, &party);
     assert!(profile.refused());
     assert!(profile.resolve("topic_2").unwrap().contains("88"));
-    profile.persuade(1, &assets, &mut save, &mut world, &party);
+    assert_eq!(profile.persuade(1, &assets, &mut save, &mut world, &party), Some(55));
     assert_eq!(world.game_vars.reputation, -46);
     world.game_vars = ron::from_str(&ron::to_string(&world.game_vars).unwrap()).unwrap();
     profile.meet(&resident, &assets, &save, &mut world, &party);
     assert!(!profile.refused());
+}
+
+#[test]
+#[ignore = "uses installed VI resident personalities"]
+fn street_reactions_follow_the_speakers_actual_outcome() {
+    use crate::mm6::game::{
+        events::reactions::{Kind, Reaction},
+        state::GameTime,
+        ui::{UiMode, UiState, npc_dialogue::hire},
+    };
+    use bevy::prelude::*;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let save = ActiveSave::new_campaign(&assets).unwrap();
+    let mut party = Party { active: 2, ..default() };
+    party.members[2].hp = 10;
+    party.members[2].conditions = 0;
+    party.members[2].experience = 1000;
+    let mut app = App::new();
+    app.insert_resource(save)
+        .insert_resource(assets)
+        .insert_resource(party)
+        .init_resource::<WorldState>()
+        .init_resource::<GameTime>()
+        .init_resource::<Assets<Image>>()
+        .insert_resource(UiState {
+            mode: UiMode::NpcDialogue,
+            ..default()
+        })
+        .add_message::<hire::Command>()
+        .add_message::<Reaction>()
+        .add_systems(Update, hire::handle);
+    for (index, allowed, gold, expected) in [
+        (0, true, 0, 53),
+        (0, false, 0, 54),
+        (1, true, 0, 55),
+        (1, false, 0, 56),
+        (2, true, 1000, 57),
+        (2, false, 1000, 58),
+        (2, true, 0, 38),
+    ] {
+        let w = app.world_mut();
+        let column = w
+            .resource::<GameAssets>()
+            .npcbtb()
+            .unwrap()
+            .npc_types
+            .iter()
+            .position(|k| [k.can_beg, k.can_threat, k.can_bribe][index] == allowed)
+            .unwrap();
+        let mut world = w.resource_mut::<WorldState>();
+        world.game_vars.gold = gold;
+        world.game_vars.street_moods.clear();
+        w.insert_resource(NpcProfile {
+            street: Some(Street {
+                resident: 200,
+                female: false,
+                column,
+                row: 11,
+                blocked: true,
+                choices: std::array::from_fn(|_| Some(String::new())),
+            }),
+            ..default()
+        });
+        w.write_message(hire::Command::Persuade(index));
+        app.update();
+        let actual = app
+            .world_mut()
+            .resource_mut::<Messages<Reaction>>()
+            .drain()
+            .map(|r| (r.member, r.kind))
+            .collect::<Vec<_>>();
+        assert!(
+            matches!(actual.as_slice(), [(2, Kind::Animation(id))] if *id == expected),
+            "expected {expected}, got {actual:?}"
+        );
+    }
 }

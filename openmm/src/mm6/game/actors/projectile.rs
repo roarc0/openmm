@@ -1183,4 +1183,21 @@ fn master_bow_fires_two_arrows_for_one_recovery() {
     w.run_schedule(Update);
     assert_eq!(w.query::<&Flight>().iter(&w).count(), 2);
     assert_eq!(w.resource::<ActiveSave>().party.characters[0].recovery_delay, 92);
+    use crate::mm6::game::events::reactions::{Kind, Reaction};
+    let events = w.resource_mut::<Messages<Reaction>>().drain().collect::<Vec<_>>();
+    assert!(matches!(
+        events.as_slice(),
+        [Reaction {
+            member: 0,
+            kind: Kind::Animation(50)
+        }]
+    ));
+    w.write_message(Command::Attack(None));
+    w.run_schedule(Update);
+    // Recovery may rotate the active portrait. The original shooter cannot fire again.
+    assert!(
+        !w.resource_mut::<Messages<Reaction>>()
+            .drain()
+            .any(|e| e.member == 0 && matches!(e.kind, Kind::Animation(50)))
+    );
 }

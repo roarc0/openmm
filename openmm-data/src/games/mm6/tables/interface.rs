@@ -15,6 +15,16 @@ fn installed_reactions_and_spell_layout() {
     assert_eq!(ui.frame(25, 0), Some(25));
     assert_eq!(ui.frame(25, 4), Some(26));
     assert_eq!(ui.frame(25, 16), None);
+    // Distinguish frame images from group IDs and reaction IDs.
+    let mut referenced = std::collections::BTreeSet::new();
+    for group in 0..=u8::MAX {
+        let mut tick = 0;
+        while let Some(frame) = ui.frame(group, tick) {
+            referenced.insert(frame);
+            tick += 1;
+        }
+    }
+    assert_eq!((1..=53).filter(|id| !referenced.contains(id)).collect::<Vec<_>>(), [9]);
     let fire = &ui.schools[0];
     assert_eq!(fire.prefix, "fire");
     assert_eq!(fire.icons[1], (198, 32));

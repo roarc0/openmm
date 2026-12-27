@@ -145,7 +145,7 @@ pub(crate) fn handle(
                 text(Label::FoundItem).replacen("%s", name, 1)
             }
             None => {
-                reactions.write(Reaction::house(party.active, Cue::Full));
+                reactions.write(Reaction::house(party.active, Cue::CantCarry));
                 text(Label::PackFull).to_owned()
             }
         };
@@ -225,6 +225,22 @@ fn failed_disarm_then_reopen_and_pick_up_once() {
     let mut layers = world.resource_mut::<ScreenLayers>();
     layers.screens.insert("chest".into(), screen);
     layers.order.push("chest".into());
+    world.resource_mut::<Messages<Reaction>>().clear();
+    let mut full = world.resource::<ActiveSave>().party.characters[1].clone();
+    while full.receive_item(world.resource::<GameAssets>().assets(), item) {}
+    let original = std::mem::replace(&mut world.resource_mut::<ActiveSave>().party.characters[1], full);
+    world.write_message(Take { chest: 1, cell, item });
+    app.update();
+    let world = app.world_mut();
+    let events = world.resource_mut::<Messages<Reaction>>().drain().collect::<Vec<_>>();
+    assert!(matches!(
+        events.as_slice(),
+        [Reaction {
+            member: 1,
+            kind: Kind::Animation(15)
+        }]
+    ));
+    world.resource_mut::<ActiveSave>().party.characters[1] = original;
     for _ in 0..2 {
         world.write_message(Take { chest: 1, cell, item });
     }

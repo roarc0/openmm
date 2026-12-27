@@ -241,6 +241,7 @@ pub(crate) fn handle(
                     Err(Failure::Broken)
                 } else if let Some(sound) = openmm_data::save::inventory::use_item::instrument_sound(id) {
                     feedback.sounds.play_id(Some(sound));
+                    reactions.write(Reaction::animation(to, 93));
                     Ok(())
                 } else if id == 447 {
                     let m = &mut party.members[to];
@@ -411,7 +412,11 @@ pub(crate) fn handle(
             }
             Err(Failure::Known) => text(Label::AlreadyKnown).replace("%s", &info.name),
             Err(Failure::Skill) if book => text(Label::NeedSchool).replace("%s", &info.name),
-            Err(Failure::Skill) => text(Label::NeedSkill).replace("%s", &party.members[member].name),
+            Err(Failure::Skill) => {
+                // VI 0x45A0CC, distinct from a failed spellbook lesson.
+                reactions.write(Reaction::animation(member, 39));
+                text(Label::NeedSkill).replace("%s", &party.members[member].name)
+            }
             Err(Failure::Broken) => text(Label::Broken).into(),
             Err(Failure::Occupied) => text(Label::Full).into(),
             Err(Failure::Invalid) => continue,
@@ -678,4 +683,67 @@ fn horseshoe_awards_the_right_clicked_character_once() {
             .collect::<Vec<_>>(),
         [2]
     );
+}
+
+#[test]
+#[ignore = "installed VI weapon table"]
+fn equipment_refusal_reacts_without_consuming_the_weapon() {
+    let mut app = inventory_app(&[42]);
+    let w = app.world_mut();
+    w.resource_mut::<Party>().members[0].hp = 10;
+    w.write_message(Command {
+        member: 0,
+        from: Location::Pack(0),
+        id: 42,
+        destination: Destination::Use(None),
+    });
+    app.update();
+    let w = app.world_mut();
+    assert_eq!(
+        w.resource::<ActiveSave>().party.characters[0].pack_item(0).unwrap().id,
+        42
+    );
+    let events = w.resource_mut::<Messages<Reaction>>().drain().collect::<Vec<_>>();
+    assert!(matches!(
+        events.as_slice(),
+        [Reaction {
+            member: 0,
+            kind: Kind::Animation(39)
+        }]
+    ));
+}
+
+#[test]
+#[ignore = "installed VI instrument items and sounds"]
+fn instrument_reacts_on_the_recipient_and_stays_in_the_pack() {
+    use crate::mm6::game::sound::effects::PlayUiSoundEvent;
+    for (id, sound) in [(461, 218), (462, 215), (475, 219), (478, 216), (479, 217)] {
+        let mut app = inventory_app(&[id]);
+        app.world_mut().write_message(Command {
+            member: 0,
+            from: Location::Pack(0),
+            id,
+            destination: Destination::Portrait(3),
+        });
+        app.update();
+        let w = app.world_mut();
+        let events = w.resource_mut::<Messages<Reaction>>().drain().collect::<Vec<_>>();
+        assert!(matches!(
+            events.as_slice(),
+            [Reaction {
+                member: 3,
+                kind: Kind::Animation(93)
+            }]
+        ));
+        let sounds = w
+            .resource_mut::<Messages<PlayUiSoundEvent>>()
+            .drain()
+            .map(|e| e.sound_id)
+            .collect::<Vec<_>>();
+        assert_eq!(sounds, [sound]);
+        assert_eq!(
+            w.resource::<ActiveSave>().party.characters[0].pack_item(0).unwrap().id,
+            id
+        );
+    }
 }

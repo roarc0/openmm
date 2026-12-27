@@ -1011,3 +1011,36 @@ fn throne_entry_serves_a_sentence_at_the_reputation_boundary() {
             .all(|c| c.has_award(83))
     );
 }
+
+#[test]
+#[ignore = "installed MM6 NPC and map scripts"]
+fn greeting_checks_reputation_and_skips_hired_npcs() {
+    use crate::mm6::game::events::reactions::Kind;
+    let mut app = campaign();
+    for (reputation, hired, expected) in [(0, false, Some(22)), (-1, false, Some(23)), (-1, true, None)] {
+        let w = app.world_mut();
+        w.resource_mut::<Party>().active = 2;
+        w.resource_mut::<WorldState>().game_vars.reputation = reputation;
+        w.resource_mut::<ActiveSave>()
+            .npcs
+            .iter_mut()
+            .find(|r| r.id == 2)
+            .unwrap()
+            .hired = hired;
+        w.resource_mut::<UiState>().mode = UiMode::World;
+        w.resource_mut::<EventQueue>()
+            .push_single(openmm_data::evt::GameEvent::SpeakNPC { npc_id: 2 });
+        app.update();
+        let events = app
+            .world_mut()
+            .resource_mut::<Messages<Reaction>>()
+            .drain()
+            .map(|event| {
+                assert_eq!(event.member, 2);
+                let Kind::Animation(id) = event.kind else { panic!() };
+                id
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(events, expected.into_iter().collect::<Vec<_>>());
+    }
+}

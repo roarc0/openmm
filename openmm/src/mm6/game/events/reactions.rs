@@ -54,11 +54,15 @@ pub(crate) enum Cue {
     Train = 87,
 }
 impl Reaction {
-    pub fn house(member: usize, cue: Cue) -> Self {
+    pub fn animation(member: usize, id: u8) -> Self {
         Self {
             member,
-            kind: Kind::Animation(cue as u8),
+            kind: Kind::Animation(id),
         }
+    }
+
+    pub fn house(member: usize, cue: Cue) -> Self {
+        Self::animation(member, cue as u8)
     }
 }
 use openmm_data::assets::portraits::{FRAME_RATE, damage_group, idle_delay, idle_group};
