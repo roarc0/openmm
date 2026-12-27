@@ -52,7 +52,11 @@ fn installed_outlines_align_with_their_world_vertices() {
             })
             .unwrap();
         let first = &blv.vertices[outline.vertex1_id as usize];
-        let point = view.locate(Vec3::new(first.x as f32, 0., -(first.y as f32)));
+        let point = view.locate(Vec3::from(crate::shared::coords::map_position(
+            first.x.into(),
+            first.y.into(),
+            0,
+        )));
         let pos = (point * 264.).round().as_uvec2();
         assert_eq!(*canvas.get_pixel(pos.x, pos.y), ink);
         assert!(canvas.pixels().filter(|p| **p == ink).count() > 10, "{file}");

@@ -1,6 +1,8 @@
 //! VI save orientation and compatibility names for common map coordinates.
 use crate::shared::coords::DIRECTION_RANGE as MM6_DIRECTION_RANGE;
-pub(crate) use crate::shared::coords::{map_position as mm6_position_to_bevy, map_yaw as mm6_to_bevy_yaw};
+pub(crate) use crate::shared::coords::{
+    bevy_to_map_position as bevy_position_to_mm6, map_position as mm6_position_to_bevy, map_yaw as mm6_to_bevy_yaw,
+};
 pub use openmm_data::bsp_model::fixed_normal_to_yup as mm6_fixed_normal_to_bevy;
 
 /// Convert Bevy yaw back to MM6 direction (0-2047).

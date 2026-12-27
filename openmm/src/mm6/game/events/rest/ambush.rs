@@ -45,7 +45,7 @@ impl Site<'_, '_> {
             }
             let camp = Ambush {
                 pool,
-                center: [point.x as i32, -point.z as i32, point.y as i32],
+                center: crate::mm6::game::save::bevy_to_mm6_position(point),
                 seed: rng.next_u64() as u32,
             };
             let count = camp.resolve(&map, assets.assets()).ok()?.get_actors().len();

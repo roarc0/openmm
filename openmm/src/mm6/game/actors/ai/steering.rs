@@ -77,7 +77,8 @@ impl Navigation<'_> {
                 ticks,
                 [d.x, -d.z, if actor.can_fly { d.y } else { 0. }],
             );
-            let stride = Vec3::new(x as f32, z as f32, -(y as f32)).clamp_length_max(d.length());
+            let stride =
+                Vec3::from(crate::mm6::game::map::coords::mm6_position_to_bevy(x, y, z)).clamp_length_max(d.length());
             budget = stride.length();
             // Preserve integer endpoints on clear ground. Use the same
             // collision probes and detours as real time for blocked paths.

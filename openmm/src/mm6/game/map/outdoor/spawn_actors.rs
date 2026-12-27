@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::mm6::game::map::collision::{BuildingColliders, probe_ground_height};
+use crate::mm6::game::map::coords::mm6_position_to_bevy;
 use crate::mm6::game::spawn::SpawnCtx;
 use crate::mm6::game::spawn::actor::{ActorKind, ActorSpawnParams, spawn_actor};
 use crate::mm6::prepare::loading::PreparedWorld;
@@ -36,14 +37,11 @@ pub(super) fn spawn_npc_actors(
         };
 
         if actor.is_monster() {
-            let ground_y = probe_ground_height(
-                &prepared.map.height_map[..],
-                colliders,
-                actor.position[0] as f32,
-                -(actor.position[1] as f32),
-            )
-            .max(actor.position[2] as f32);
-            let ground_pos = Vec3::new(actor.position[0] as f32, ground_y, -(actor.position[1] as f32));
+            let [x, y, z] = actor.position;
+            let placed = Vec3::from(mm6_position_to_bevy(x, y, z));
+            let ground_y =
+                probe_ground_height(&prepared.map.height_map[..], colliders, placed.x, placed.z).max(placed.y);
+            let ground_pos = placed.with_y(ground_y);
 
             let params = ActorSpawnParams {
                 kind: ActorKind::Monster(actor.combat),
@@ -77,14 +75,10 @@ pub(super) fn spawn_npc_actors(
 
         // --- NPC branch: peasant identity logic stays, entity spawn delegated ---
 
-        let ground_y = probe_ground_height(
-            &prepared.map.height_map[..],
-            colliders,
-            actor.position[0] as f32,
-            -(actor.position[1] as f32),
-        )
-        .max(actor.position[2] as f32);
-        let ground_pos = Vec3::new(actor.position[0] as f32, ground_y, -(actor.position[1] as f32));
+        let [x, y, z] = actor.position;
+        let placed = Vec3::from(mm6_position_to_bevy(x, y, z));
+        let ground_y = probe_ground_height(&prepared.map.height_map[..], colliders, placed.x, placed.z).max(placed.y);
+        let ground_pos = placed.with_y(ground_y);
 
         let (hover_name, effective_npc_id) = if let Some(npc) = &actor.generated_npc {
             let gid = crate::mm6::game::events::GENERATED_NPC_ID_BASE + actor.source_index as i32;
