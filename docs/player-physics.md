@@ -1,6 +1,20 @@
 # Player and Physics
 
-## Player Settings
+## VII and VIII outdoor previews
+
+The viewer reads the Party Start marker, converts its heading and seats the
+camera 160 units above the supporting surface. F toggles free flight and
+landing. If a map has no usable marker, the first landing sets the walking
+start. Home restores the start on foot or the overview in flight.
+
+`shared/walking.rs` samples the preview mesh's fixed diagonal. It divides
+boosted movement into steps of at most half the collision radius, then uses
+the same wall, stair, floor and ceiling queries as VI. A bridge can support
+the camera over deep water. Open water and the outer grid edge stop walking.
+These are camera controls for inspection. They do not simulate swimming,
+damage, travel, party skills or the original games' movement speeds.
+
+## VI Player Settings
 
 Default values from `PlayerSettings`:
 

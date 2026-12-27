@@ -777,6 +777,14 @@ and all five VII archives use classic container layouts.
 
 ## OpenMM outdoor previews
 
+The VII and VIII map readers locate Party Start in the names following the
+32-byte decoration records. The installed map test checks Emerald Island
+at (12552, 800, 193) facing 512 and Dagger Wound Island at (3560, 7696, 544)
+facing 0 in original coordinates. `installed_islands_start_on_foot_and_allow_forward_motion`
+checks both opening routes when the data is present. Synthetic tests cover
+wall sliding, support over deep water, the terrain diagonal and map bounds.
+The preview uses shared building collision and its own camera movement.
+
 `games::outdoor::tests::installed_campaigns_load_independently` loads terrain
 and building geometry for 15 VI, 13 VII and 14 VIII outdoor maps in the local
 English installations. Run `cargo test -p openmm-data --lib games::` with

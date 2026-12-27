@@ -161,10 +161,13 @@ just run --game 7 --map out02   # Harmondale
 just run --game 8 --map out02   # Ravenshore
 ```
 
-**VII and VIII are outdoor previews.** Fly with WASD, use Q/E to descend or
-climb, hold Shift to move faster and use the arrow keys or right-drag to
-look around. Home resets the view. Esc exits. These modes load terrain and
-building models directly from the game archives. Parties, actors, decorations,
+**VII and VIII are outdoor previews.** Start on foot at the map's Party Start
+marker or in the air if no safe start is available. Walk with WASD, hold Shift
+to run, and right-drag or use the arrow keys to look around. Press F to fly,
+Q/E to descend or climb, and F again to land over solid ground. Home returns
+to the walking start or the aerial overview in flight. Esc exits.
+
+Buildings and terrain support collision on foot. Parties, actors, decorations,
 events, indoor maps and saves are still pending for VII and VIII.
 
 For the [original Windows games](#launching-the-original-windows-games-on-linux),

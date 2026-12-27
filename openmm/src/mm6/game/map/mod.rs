@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use openmm_data::utils::MapName;
 
-pub mod collision;
+pub(crate) use crate::shared::collision;
 pub mod coords;
 pub(crate) mod indoor;
 pub(crate) mod outdoor;

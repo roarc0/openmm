@@ -9,13 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::assets::enums::{ModelFaceAttributes, PolygonType};
 
-/// Convert an MM6 16.16 fixed-point face normal `[nx, ny, nz]` into a
-/// right-handed Y-up float vector for the renderer (axis swap + /65536 unscale).
-///
-/// `openmm-data` deliberately stays free of engine types, but the BSP mesh
-/// builders below pre-bake render-ready face normals, so this purely
-/// numerical helper lives here as a private utility.
-fn fixed_normal_to_yup(normal: [i32; 3]) -> [f32; 3] {
+/// Convert a 16.16 fixed-point map normal to the Y-up coordinates used
+/// by both the rendered mesh and its collision planes.
+pub fn fixed_normal_to_yup(normal: [i32; 3]) -> [f32; 3] {
     const FIXED_ONE: f32 = 65536.0;
     [
         normal[0] as f32 / FIXED_ONE,

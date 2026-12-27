@@ -130,7 +130,7 @@ pub(super) fn install(
             &map.bsp_models,
         ));
         commands.insert_resource(crate::mm6::game::map::collision::WaterMap { cells: water_cells });
-        commands.init_resource::<crate::mm6::game::map::collision::WaterWalking>();
+        commands.init_resource::<crate::mm6::game::player::WaterWalking>();
 
         crate::mm6::game::events::load_map_events(commands, game_assets, &map_base);
         commands.insert_resource(PreparedWorld {

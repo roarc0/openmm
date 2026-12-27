@@ -19,6 +19,10 @@ use crate::system::config::GameConfig;
 
 use input::{cursor_grab, player_look, player_movement, toggle_fly_mode, toggle_mouse_look, toggle_run_mode};
 
+/// Whether the player can walk on water (e.g. from a spell).
+#[derive(Resource, Default)]
+pub(crate) struct WaterWalking(pub bool);
+
 // --- Constants ---
 
 const WALK_SPEED: f32 = 640.0;
@@ -619,7 +623,7 @@ fn water_overlay_system(
     settings: Res<PlayerSettings>,
     mut actions: Option<bevy::ecs::message::MessageWriter<crate::mm6::screens::runtime::ScreenActions>>,
     mut showing: Local<bool>,
-    walking: Option<ResMut<crate::mm6::game::map::collision::WaterWalking>>,
+    walking: Option<ResMut<WaterWalking>>,
     mut save: ResMut<ActiveSave>,
     mut party: ResMut<party::Party>,
     clock: Res<crate::mm6::game::state::GameTime>,

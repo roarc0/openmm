@@ -1,3 +1,4 @@
+use super::WaterWalking;
 use bevy::ecs::system::SystemParam;
 use bevy::input::gamepad::{GamepadAxis, GamepadButton, GamepadInput};
 use bevy::input::mouse::AccumulatedMouseMotion;
@@ -5,7 +6,7 @@ use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use crate::mm6::game::map::collision::{
-    BuildingColliders, MAX_STEP_UP, TerrainHeightMap, WaterMap, WaterWalking, sample_terrain_height,
+    BuildingColliders, MAX_STEP_UP, TerrainHeightMap, WaterMap, sample_terrain_height,
 };
 use crate::mm6::game::spawn::WorldObstacle;
 use crate::mm6::prepare::loading::PreparedIndoorWorld;

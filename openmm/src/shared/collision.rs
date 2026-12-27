@@ -4,7 +4,7 @@ use openmm_data::assets::bsp_model::BSPModel;
 use openmm_data::enums::PolygonType;
 use openmm_data::odm::{ODM_HEIGHT_SCALE, ODM_SIZE, ODM_TILE_SCALE};
 
-use super::coords::mm6_fixed_normal_to_bevy;
+use openmm_data::assets::bsp_model::fixed_normal_to_yup;
 
 /// Maximum height the player can step up onto a BSP floor (e.g. climbing stairs).
 /// 128 units covers typical MM6 discrete stair step heights.
@@ -625,10 +625,6 @@ impl WaterMap {
     }
 }
 
-/// Whether the player can walk on water (e.g. from a spell).
-#[derive(Resource, Default)]
-pub struct WaterWalking(pub bool);
-
 /// Sample terrain height at a world position using bilinear interpolation.
 pub fn sample_terrain_height(height_map: &[u8], world_x: f32, world_z: f32) -> f32 {
     let col_f = (world_x / ODM_TILE_SCALE) + 64.0;
@@ -710,7 +706,7 @@ pub fn build_outdoor_colliders(bsp_models: &[BSPModel]) -> BuildingColliders {
             if face.vertices_count < 3 || face.is_invisible() {
                 continue;
             }
-            let normal = Vec3::from(mm6_fixed_normal_to_bevy(face.plane.normal));
+            let normal = Vec3::from(fixed_normal_to_yup(face.plane.normal));
 
             let poly_type = face.polygon_type_enum();
             let is_floor = matches!(

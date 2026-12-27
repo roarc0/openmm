@@ -1,5 +1,5 @@
 //! Read-only outdoor inspection. No MM6 save, simulation, or screen systems run here.
-use super::{engine::EngineConfigPlugin, textures::*, world};
+use super::{engine::EngineConfigPlugin, textures::*, walking::Ground, world};
 use crate::system::config::GameConfig;
 use bevy::{input::mouse::AccumulatedMouseMotion, prelude::*};
 use openmm_data::{
@@ -25,7 +25,7 @@ pub(crate) fn install(app: &mut App, cfg: GameConfig, path: String) {
         .add_plugins(EngineConfigPlugin)
         .insert_resource(ClearColor(Color::srgb(0.58, 0.77, 0.94)))
         .add_systems(Startup, setup)
-        .add_systems(Update, (fly, follow_sky).chain());
+        .add_systems(Update, (navigate, follow_sky).chain());
 }
 
 struct Scene {
@@ -113,9 +113,18 @@ fn terrain(map: &Outdoor, batches: &mut HashMap<String, Batch>) {
 }
 
 #[derive(Component)]
-struct Flight {
-    home: Transform,
+struct Viewer {
+    overview: Transform,
+    start: Option<Transform>,
+    flying: bool,
+    fall: f32,
 }
+
+#[derive(Component)]
+struct Controls;
+const WALK: &str = "Walk   WASD move | Shift run | F fly | Home reset | Esc exit";
+const FLY: &str = "Fly   WASD move | Q/E height | Shift fast | F land | Home | Esc";
+const BLOCKED: &str = "Cannot land here. Fly over solid ground and press F.";
 
 fn setup(
     mut commands: Commands,
@@ -182,7 +191,7 @@ fn setup(
         let (pos, count) = areas
             .entry((x.div_euclid(5000), y.div_euclid(5000)))
             .or_insert((Vec3::ZERO, 0));
-        *pos += Vec3::new(x as f32, z as f32, -(y as f32));
+        *pos += Vec3::from_array(super::coords::map_position(x, y, z));
         *count += 1;
     }
     let target = areas
@@ -190,7 +199,7 @@ fn setup(
         .max_by_key(|(_, n)| *n)
         .map(|(pos, n)| *pos / (*n as f32))
         .unwrap_or_default();
-    let home = Transform::from_translation(target + Vec3::new(-2100., 2070., 4200.)).looking_at(target, Vec3::Y);
+    let overview = Transform::from_translation(target + Vec3::new(-2100., 2070., 4200.)).looking_at(target, Vec3::Y);
     if let Some(sky) = textures.remove("sky01") {
         commands.spawn((
             Mesh3d(meshes.add(super::sky::build_sky_plane(140000., 6.))),
@@ -203,6 +212,14 @@ fn setup(
             Sky,
         ));
     }
+    let label = format!("{title}   [{}]\nRight-drag or arrows to look", map.file);
+    let marker = map.party_start;
+    let ground = Ground::new(map);
+    let start = marker.and_then(|m| ground.start(m));
+    let home = start.unwrap_or(overview);
+    let flying = start.is_none();
+    info!("Preview start at {:?}, flying={flying}", home.translation);
+    commands.insert_resource(ground);
     commands.spawn((
         Camera3d::default(),
         Projection::Perspective(PerspectiveProjection {
@@ -220,16 +237,18 @@ fn setup(
             ..default()
         },
         home,
-        Flight { home },
+        Viewer {
+            overview,
+            start,
+            flying,
+            fall: 0.,
+        },
     ));
-    let label = format!(
-        "{title}   [{}]\nWASD fly | Q/E height | Right drag to look | Shift boost | Home reset | Esc exit",
-        map.file
-    );
     commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
+                flex_direction: FlexDirection::Column,
                 left: px(12),
                 bottom: px(12),
                 max_width: percent(95),
@@ -246,13 +265,21 @@ fn setup(
                     ..default()
                 },
             ));
+            ui.spawn((
+                Controls,
+                Text::new(if flying { FLY } else { WALK }),
+                TextFont {
+                    font_size: FontSize::Px(13.),
+                    ..default()
+                },
+            ));
         });
 }
 
 #[derive(Component)]
 struct Sky;
 
-fn follow_sky(camera: Query<&Transform, With<Flight>>, mut sky: Query<&mut Transform, (With<Sky>, Without<Flight>)>) {
+fn follow_sky(camera: Query<&Transform, With<Viewer>>, mut sky: Query<&mut Transform, (With<Sky>, Without<Viewer>)>) {
     if let Ok(camera) = camera.single()
         && let Ok(mut sky) = sky.single_mut()
     {
@@ -260,11 +287,12 @@ fn follow_sky(camera: Query<&Transform, With<Flight>>, mut sky: Query<&mut Trans
     }
 }
 
-fn fly(
-    mut cameras: Query<(&mut Transform, &Flight)>,
+fn navigate(
+    mut cameras: Query<(&mut Transform, &mut Viewer)>,
+    ground: Option<Res<Ground>>,
+    mut controls: Query<&mut Text, With<Controls>>,
     keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    motion: Res<AccumulatedMouseMotion>,
+    (mouse, motion): (Res<ButtonInput<MouseButton>>, Res<AccumulatedMouseMotion>),
     time: Res<Time>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -272,9 +300,44 @@ fn fly(
         exit.write(AppExit::Success);
     }
     let axis = |p, n| (keys.pressed(p) as i32 - keys.pressed(n) as i32) as f32;
-    for (mut camera, flight) in &mut cameras {
-        if keys.just_pressed(KeyCode::Home) {
-            *camera = flight.home;
+    let Some(ground) = ground else {
+        return;
+    };
+    for (mut camera, mut viewer) in &mut cameras {
+        let reset = keys.just_pressed(KeyCode::Home);
+        if reset || keys.just_pressed(KeyCode::KeyF) {
+            let mut blocked = false;
+            if reset {
+                *camera = if viewer.flying {
+                    viewer.overview
+                } else {
+                    viewer.start.unwrap_or(viewer.overview)
+                };
+                if viewer.start.is_none() {
+                    viewer.flying = true;
+                }
+            } else if viewer.flying {
+                if ground.land(&mut camera) {
+                    viewer.flying = false;
+                    viewer.start.get_or_insert(*camera);
+                } else {
+                    blocked = true;
+                }
+            } else {
+                viewer.flying = true;
+            }
+            viewer.fall = 0.;
+            for mut text in &mut controls {
+                **text = if blocked {
+                    BLOCKED
+                } else if viewer.flying {
+                    FLY
+                } else {
+                    WALK
+                }
+                .to_owned();
+            }
+            continue;
         }
         let (yaw, pitch, _) = camera.rotation.to_euler(EulerRot::YXZ);
         let delta = if mouse.pressed(MouseButton::Right) {
@@ -286,10 +349,17 @@ fn fly(
         let yaw = yaw - delta.x + axis(KeyCode::ArrowLeft, KeyCode::ArrowRight) * dt * 1.6;
         let pitch = (pitch - delta.y + axis(KeyCode::ArrowUp, KeyCode::ArrowDown) * dt * 1.6).clamp(-1.54, 1.54);
         camera.rotation = Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.);
-        let dir = camera.forward() * axis(KeyCode::KeyW, KeyCode::KeyS)
-            + camera.right() * axis(KeyCode::KeyD, KeyCode::KeyA)
-            + Vec3::Y * axis(KeyCode::KeyE, KeyCode::KeyQ);
-        let speed = if keys.pressed(KeyCode::ShiftLeft) { 6500. } else { 1700. };
-        camera.translation += dir.normalize_or_zero() * dt * speed;
+        let forward = axis(KeyCode::KeyW, KeyCode::KeyS);
+        let right = axis(KeyCode::KeyD, KeyCode::KeyA);
+        let boost = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+        if viewer.flying {
+            let dir =
+                camera.forward() * forward + camera.right() * right + Vec3::Y * axis(KeyCode::KeyE, KeyCode::KeyQ);
+            camera.translation += dir.normalize_or_zero() * dt * if boost { 6500. } else { 1700. };
+        } else {
+            let dir = Quat::from_rotation_y(yaw) * Vec3::new(right, 0., -forward).normalize_or_zero();
+            let delta = dir * dt * if boost { 1200. } else { 560. };
+            ground.walk(&mut camera.translation, delta, dt, &mut viewer.fall);
+        }
     }
 }

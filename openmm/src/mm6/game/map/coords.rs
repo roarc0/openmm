@@ -1,43 +1,7 @@
-//! MM6 → Bevy coordinate conversions.
-//!
-//! MM6 uses a right-handed system with X right, Y forward, Z up.
-//! Bevy uses a right-handed system with X right, Y up, -Z forward.
-//! The conversion is `(x, y, z) -> (x, z, -y)`.
-//!
-//! These helpers live in the engine crate (not `openmm-data`) so the
-//! data crate stays free of engine-specific knowledge.
-
-/// Convert an MM6 integer position to a Bevy float position.
-///
-/// MM6 stores world positions as `i32` in `(X right, Y forward, Z up)`.
-/// Bevy uses `f32` in `(X right, Y up, -Z forward)`. This performs the
-/// axis swap with no scaling — units are preserved 1:1.
-pub fn mm6_position_to_bevy(x: i32, y: i32, z: i32) -> [f32; 3] {
-    [x as f32, z as f32, -(y as f32)]
-}
-
-/// Convert an MM6 fixed-point 16.16 plane normal `[nx, ny, nz]` (raw `i32`s
-/// from BSP/BLV face data) into a Bevy-axis float normal.
-///
-/// Performs the same axis swap as [`mm6_position_to_bevy`] plus the
-/// `/65536` fixed-point unscale that MM6 needs to recover the unit vector.
-pub fn mm6_fixed_normal_to_bevy(normal: [i32; 3]) -> [f32; 3] {
-    const FIXED_ONE: f32 = 65536.0;
-    [
-        normal[0] as f32 / FIXED_ONE,
-        normal[2] as f32 / FIXED_ONE,
-        -(normal[1] as f32) / FIXED_ONE,
-    ]
-}
-
-/// MM6 direction range: 0-2047 maps to a full circle (TAU radians).
-const MM6_DIRECTION_RANGE: f32 = 2048.0;
-
-/// Convert MM6 direction (0=east, 512=north, counterclockwise) to Bevy yaw.
-/// Bevy rotation_y: 0 = -Z (north), positive = counterclockwise from above.
-pub(crate) fn mm6_to_bevy_yaw(mm6_dir: i32) -> f32 {
-    (mm6_dir as f32) * std::f32::consts::TAU / MM6_DIRECTION_RANGE - std::f32::consts::FRAC_PI_2
-}
+//! VI save orientation and compatibility names for common map coordinates.
+use crate::shared::coords::DIRECTION_RANGE as MM6_DIRECTION_RANGE;
+pub(crate) use crate::shared::coords::{map_position as mm6_position_to_bevy, map_yaw as mm6_to_bevy_yaw};
+pub use openmm_data::bsp_model::fixed_normal_to_yup as mm6_fixed_normal_to_bevy;
 
 /// Convert Bevy yaw back to MM6 direction (0-2047).
 pub(crate) fn bevy_to_mm6_direction(yaw: f32) -> i32 {

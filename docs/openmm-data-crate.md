@@ -22,7 +22,10 @@ in the VI loader.
 `games/outdoor.rs` reads the three grids and BSP models for both the catalog
 and VI gameplay. VII and VIII include an extra normals block. The reader
 leaves the cursor after the last model so VI can continue with billboards
-and spawns. Terrain vertices use the same centered grid in all three modes.
+and spawns. The catalog reads the following decoration count, then pairs
+28-byte VI or 32-byte VII/VIII records with the separate 32-byte name array.
+It exposes the Party Start position and direction, plus deep water cells
+from the resolved tile flags. Terrain vertices use the same centered grid in all three modes.
 
 ## Reading and writing archives
 

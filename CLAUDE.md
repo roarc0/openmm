@@ -34,7 +34,8 @@ The Cargo workspace contains three crates.
   - `shared/world.rs` prepares terrain and textured meshes. Keep actor spawning, event bindings and collision rules in the game runtime.
   - `openmm-data/src/games/mm6/tables/` owns VI startup tables. The shared map catalog reads only common fields from each edition's table archive.
   - `mm6/screens/`, `mm6/prepare/` and `mm6/editor/` own VI UI, loading and editing. VI save payloads live in `openmm-data/src/games/mm6/save/`.
-  - `mm6/game/map/` — indoor (BLV), outdoor (ODM), collision, coords, spatial index
+  - `shared/collision.rs` contains geometry queries. `shared/walking.rs` handles preview movement. VI keeps its party physics in `mm6/game/player/`.
+  - `mm6/game/map/` — indoor (BLV), outdoor (ODM), coordinates and spatial index
   - `mm6/game/state/` — WorldState, GameVariables, GameTime
   - `mm6/game/events/` — EVT scripting, event dispatch, event handlers
   - `mm6/game/actors/` — AI, combat, physics, NPC dialogue
@@ -145,7 +146,7 @@ The test: if you can describe the new file in one sentence with a clear noun —
 
 MM6 coordinate system: X right, Y forward, Z up. Bevy: X right, Y up, Z = -Y_mm6.
 
-- `openmm_data::odm::mm6_to_bevy(x, y, z)` — converts i32 MM6 coords to `[f32; 3]` Bevy coords (no height scaling)
+- `shared::coords::map_position(x, y, z)` — converts i32 MM6 coords to `[f32; 3]` Bevy coords (no height scaling)
 - Height values from the heightmap are scaled by `ODM_HEIGHT_SCALE` (32.0) separately
 
 ### Shared image/sampler helpers (shared/textures.rs)
@@ -375,7 +376,7 @@ Known pitfalls that have caused bugs or wasted time — read before starting any
 
 - Rust 2024 edition
 - Bevy 0.20 ECS patterns: plugins, systems, components, resources
-- MM6 coordinate system: X right, Y forward, Z up -> Bevy: X right, Z = -Y, Y = Z. Use `openmm_data::odm::mm6_to_bevy()` for conversions.
+- MM6 coordinate system: X right, Y forward, Z up -> Bevy: X right, Z = -Y, Y = Z. Use `shared::coords::map_position()` for conversions.
 - Terrain is a 128x128 heightmap grid with 512-unit tile scale (u8 height values, multiplied by ODM_HEIGHT_SCALE=32)
 - Per-state entity markers (InGame, InLoading, etc.) for automatic cleanup on state exit
 - Use `OdmName::to_string()` for map filenames instead of inline `format!("out{}{}.odm", ...)`

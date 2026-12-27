@@ -9,7 +9,16 @@ use crate::{
 use byteorder::{ByteOrder, LittleEndian as Le};
 use std::{error::Error, io::Cursor};
 
+/// Original Z-up map position and heading in 2048 units per turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartyStart {
+    pub position: [i32; 3],
+    pub direction: i32,
+}
+
 pub struct Outdoor {
+    pub party_start: Option<PartyStart>,
+    pub deep_water: Vec<bool>,
     pub name: String,
     pub file: String,
     pub heights: Vec<u8>,
@@ -60,10 +69,13 @@ impl MapCatalog {
             })?;
         let name = self.tables.names.get(&file).cloned().unwrap_or_else(|| file.clone());
         let data = decode_member(raw)?;
-        let geometry = read_geometry(&mut Cursor::new(data.as_ref()), self.game)?;
+        let mut cursor = Cursor::new(data.as_ref());
+        let geometry = read_geometry(&mut cursor, self.game)?;
+        let party_start = read_party_start(&data[cursor.position() as usize..], self.game)?;
+        let mut water = [false; 256];
         // Four banks of terrain textures follow the 90 fixed tiles.
         let mut textures = Vec::with_capacity(256);
-        for id in 0..256 {
+        for (id, deep) in water.iter_mut().enumerate() {
             let index = match id {
                 0..90 => id,
                 _ => {
@@ -78,9 +90,12 @@ impl MapCatalog {
                 .tiles
                 .get(index)
                 .ok_or("invalid terrain texture index")?;
+            *deep = tile.is_water() && !tile.is_water_transition();
             textures.push(tile.name().ok_or("invalid terrain texture name")?);
         }
         Ok(Outdoor {
+            party_start,
+            deep_water: geometry.tiles.iter().map(|&id| water[id as usize]).collect(),
             name,
             file,
             heights: geometry.heights.to_vec(),
@@ -89,6 +104,35 @@ impl MapCatalog {
             models: geometry.models,
         })
     }
+}
+
+/// Decorations follow the models. VII/VIII extend each VI record by four
+/// bytes. Names are a separate parallel array, not inline with the records.
+fn read_party_start(bytes: &[u8], game: Game) -> Result<Option<PartyStart>, Box<dyn Error>> {
+    let stride = match game {
+        Game::Mm6 => 28,
+        Game::Mm7 | Game::Mm8 => 32,
+    };
+    let count = Le::read_u32(bytes.get(..4).ok_or("missing decoration count")?) as usize;
+    let bytes = &bytes[4..];
+    if count > bytes.len() / (stride + 32) {
+        return Err("truncated outdoor decorations".into());
+    }
+    let (records, names) = bytes.split_at(count * stride);
+    for (record, name) in records.chunks_exact(stride).zip(names.as_chunks::<32>().0) {
+        if name
+            .split(|&b| b == 0)
+            .next()
+            .unwrap_or_default()
+            .eq_ignore_ascii_case(b"party start")
+        {
+            return Ok(Some(PartyStart {
+                position: [4, 8, 12].map(|i| Le::read_i32(&record[i..])),
+                direction: Le::read_i32(&record[16..]),
+            }));
+        }
+    }
+    Ok(None)
 }
 
 /// The three grids borrow the original member. Leave the cursor immediately
@@ -154,6 +198,13 @@ mod tests {
     }
 
     #[test]
+    fn decoration_names_must_fit_the_member() {
+        assert!(read_party_start(&u32::MAX.to_le_bytes(), Game::Mm7).is_err());
+        assert_eq!(read_party_start(&[0; 4], Game::Mm8).unwrap(), None);
+        assert!(read_party_start(&[1, 0, 0, 0, 0], Game::Mm8).is_err());
+    }
+
+    #[test]
     fn installed_campaigns_load_independently() {
         for (game, title, count) in [
             (Game::Mm6, "New Sorpigal", None),
@@ -167,6 +218,14 @@ mod tests {
             let maps = Installation::locate(game, &root).unwrap().maps().unwrap();
             let start = maps.load(game.edition().first_map).unwrap();
             assert_eq!(start.name, title);
+            let expected = match game {
+                Game::Mm6 => None,
+                Game::Mm7 => Some(([12552, 800, 193], 512)),
+                Game::Mm8 => Some(([3560, 7696, 544], 0)),
+            };
+            if let Some((position, direction)) = expected {
+                assert_eq!(start.party_start, Some(PartyStart { position, direction }));
+            }
             if let Some(n) = count {
                 assert_eq!(start.models.len(), n);
             }
