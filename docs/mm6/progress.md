@@ -45,6 +45,7 @@ LOOT-02 | Tested | Save and restore CD2 drops across OpenMM checkpoints and map 
 LOOT-03 | Tested | Write dynamic CD2 drops to native DLV and verify collection in MM6 after reload | [Native re-save](checks.md#darkmoor-native-drops) | replacing_drop_suffix_preserves_native_slots_and_chest_tail
 LOOT-04 | Open | Compare corpse eligibility, drops and reload for an air elemental and a goblin | [Reproduction](../todo.md#combat-comparisons) | -
 LOOT-05 | Tested | Search a fallen Goblin once with Space while respecting cover | [Search](checks.md#combat-keys-and-space-search) | space_searches_opaque_corpse_pixels_once
+LOOT-06 | Tested | Search the same fallen Goblin with controller West while respecting cover | [Controller search](checks.md#combat-keys-and-space-search) | gamepad_searches_opaque_corpse_pixels_once
 WORLD-01 | Tested | Move door collision for both movement and rays | [Door checks](checks.md#weapon-and-cover-checks) | door_events_move_the_same_barrier_for_bodies_and_rays
 WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](checks.md#temple-floor-boundary) | temple_shortcut_cannot_walk_out_of_the_dungeon
 WORLD-03 | Open | Follow Sunday route 3 to the Arena, exercise NPC 307 and verify reward and return | [Arena](world-runs.md#optional-activities) | -

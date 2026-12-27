@@ -287,7 +287,8 @@ Run `cargo run -p openmm-data --example test_npc` to inspect the installed outdo
 
 ### Trigger conditions
 
-- Keys: `KeyE`, `Enter`, left mouse click, or gamepad West or East (center-screen targeting).
+- Space or gamepad West searches the center strip for nearby interactions, including fallen bodies and dropped items below the crosshair. In turn-based combat only loot is eligible.
+- E or gamepad East targets the crosshair while exploring. Left click uses the pointer or the crosshair when captured. Enter toggles turn-based combat.
 - Hold right mouse or R3 to inspect an enemy at range. The free mouse uses the HUD viewport and the active camera target size. R3 and captured mouse input use the crosshair. The nearest living monster under an opaque sprite pixel wins, subject to the same wall and door occlusion grid used for sight. The panel shows the actor's current health bar, front-facing idle frames and active conditions. Numeric HP requires the Horn of Ros in any party member's items. Additional combat stats come from the monster table.
 - Close range (no ray): `INTERACT_RANGE = 250` units.
 - Ray range: `RAYCAST_RANGE = 2000` units, cone with `RAY_ANGLE_TAN = 0.12` (~7°), minimum perpendicular threshold `RAY_MIN_PERP = 60`.

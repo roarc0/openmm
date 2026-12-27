@@ -649,6 +649,21 @@ mod tests {
         let floor = height(&app);
         frame(&mut app, Some(KeyCode::Space));
         assert_eq!(height(&app), floor);
+        let pad = app.world_mut().spawn(Gamepad::default()).id();
+        for button in [GamepadButton::West, GamepadButton::South] {
+            app.world_mut()
+                .get_mut::<Gamepad>(pad)
+                .unwrap()
+                .digital_mut()
+                .press(button);
+            frame(&mut app, None);
+            assert_eq!(height(&app) > floor, button == GamepadButton::South);
+            app.world_mut().get_mut::<Gamepad>(pad).unwrap().digital_mut().clear();
+        }
+        for _ in 0..120 {
+            frame(&mut app, None);
+        }
+        assert_eq!(height(&app), floor, "holding jump must not auto-jump");
         for ms in [1, 150, 16] {
             app.world_mut()
                 .resource_mut::<Time>()
