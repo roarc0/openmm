@@ -56,7 +56,7 @@
         )),
         Image((
             id: "icons/BUTTESC1",
-            position: (394.0, 318.0),
+            position: (394.0, 320.0),
             hit_area: Some((offset: (0.0, 0.0), size: (75.0, 33.0))),
             size: (61.0, 28.0),
             z: 10,
@@ -80,7 +80,7 @@
         )),
         Image((
             id: "icons/buttawa1",
-            position: (299.0, 315.0),
+            position: (300.0, 318.0),
             hit_area: Some((offset: (2.0, 3.0), size: (75.0, 33.0))),
             size: (64.0, 32.0),
             z: 11,
@@ -89,7 +89,7 @@
                     texture: "icons/buttawa2",
                 ),
                 "default": (
-                    texture: "icons/buttawa1",
+                    texture: "icons/buttawa${sheet.tab_awards}",
                 ),
             },
             on_click: [
@@ -105,7 +105,7 @@
         )),
         Image((
             id: "icons/buttski1",
-            position: (113.0, 315.0),
+            position: (114.0, 318.0),
             hit_area: Some((offset: (2.0, 3.0), size: (75.0, 33.0))),
             size: (64.0, 32.0),
             z: 12,
@@ -114,7 +114,7 @@
                     texture: "icons/buttski2",
                 ),
                 "default": (
-                    texture: "icons/buttski1",
+                    texture: "icons/buttski${sheet.tab_skills}",
                 ),
             },
             on_click: [
@@ -130,7 +130,7 @@
         )),
         Image((
             id: "icons/buttsta1",
-            position: (20.0, 315.0),
+            position: (21.0, 318.0),
             hit_area: Some((offset: (2.0, 3.0), size: (75.0, 33.0))),
             size: (64.0, 32.0),
             z: 13,
@@ -139,7 +139,7 @@
                     texture: "icons/buttsta2",
                 ),
                 "default": (
-                    texture: "icons/buttsta1",
+                    texture: "icons/buttsta${sheet.tab_stats}",
                 ),
             },
             on_click: [
@@ -155,7 +155,7 @@
         )),
         Image((
             id: "icons/buttinv1",
-            position: (206.0, 315.0),
+            position: (207.0, 318.0),
             hit_area: Some((offset: (2.0, 3.0), size: (75.0, 33.0))),
             size: (64.0, 32.0),
             z: 14,
@@ -164,7 +164,7 @@
                     texture: "icons/buttinv2",
                 ),
                 "default": (
-                    texture: "icons/buttinv1",
+                    texture: "icons/buttinv${sheet.tab_inventory}",
                 ),
             },
             on_click: [

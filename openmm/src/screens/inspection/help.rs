@@ -26,7 +26,7 @@ use openmm_data::{
     },
 };
 
-const STATS: [&str; 18] = [
+const STATS: [&str; 25] = [
     "Might",
     "Intellect",
     "Personality",
@@ -45,6 +45,13 @@ const STATS: [&str; 18] = [
     "Cold",
     "Poison",
     "Magic",
+    "Condition",
+    "Age",
+    "Armor Class",
+    "Attack Bonus",
+    "Attack Damage",
+    "Shoot Bonus",
+    "Shoot Damage",
 ];
 
 #[derive(Default)]
@@ -210,7 +217,7 @@ impl Context<'_> {
                 }
                 class(text).or_else(|| class(id))
             }
-            "chdetails_stats" => h.stat(STATS.get(index("stat_")?)?),
+            "chdetails_stats" => h.stat(STATS.get(index("stat_").or_else(|| index("value_"))?)?),
             "chdetails_skills" => {
                 let p = party?;
                 let (i, _, _) = self
@@ -218,7 +225,7 @@ impl Context<'_> {
                     .data()
                     .text
                     .learned_skills(&p.members[p.active].skills)
-                    .nth(index("skill_")?)?;
+                    .nth(index("skill_").or_else(|| index("rank_"))?)?;
                 h.skills.get(i).cloned()
             }
             "spellbook" => {

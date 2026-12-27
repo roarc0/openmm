@@ -2,14 +2,99 @@
 use crate::{
     assets::GameAssets,
     game::{player::party::Party, save::ActiveSave},
-    screens::{PropertyRegistry, PropertySource, runtime::ScreenLayers},
+    screens::{
+        PropertyRegistry, PropertySource,
+        runtime::{RuntimeText, ScreenLayers},
+    },
 };
 use bevy::prelude::*;
+use openmm_data::assets::global_text::{GlobalText, Label};
+
+#[derive(Default)]
+struct Stat {
+    label: String,
+    value: String,
+}
+
+struct SkillRow {
+    name: String,
+    rank: String,
+    group: usize,
+    line: usize,
+}
+
+#[derive(Default)]
+struct Skills {
+    groups: [String; 4],
+    level: String,
+    empty: String,
+    counts: [usize; 4],
+    rows: Vec<SkillRow>,
+}
+
+impl Skills {
+    fn new(text: &GlobalText, skills: &[u8]) -> Self {
+        let local = |key| text.get(key).unwrap_or_default().to_owned();
+        let mut sheet = Self {
+            groups: [Label::Weapons, Label::Armor, Label::Magic, Label::Misc].map(local),
+            level: local(Label::Level),
+            empty: local(Label::NoneKnown),
+            ..default()
+        };
+        // Keep the learned row index shared by hover, inspection and purchases.
+        for (slot, rank, name) in text.learned_skills(skills) {
+            let group = match slot {
+                0..=7 => 0,
+                8..=11 => 1,
+                12..=20 => 2,
+                _ => 3,
+            };
+            sheet.rows.push(SkillRow {
+                name: name.into(),
+                rank: text.skill_rank(rank),
+                group,
+                line: sheet.counts[group],
+            });
+            sheet.counts[group] += 1;
+        }
+        sheet
+    }
+
+    fn header_y(&self, group: usize) -> f32 {
+        if group < 2 {
+            46.
+        } else {
+            74. + 14. * self.counts[group - 2].max(1) as f32
+        }
+    }
+
+    fn position(&self, text: &mut RuntimeText) {
+        let Some((kind, index)) = text.source.strip_prefix("sheet.").and_then(|s| s.split_once('_')) else {
+            return;
+        };
+        let Ok(i) = index.parse::<usize>() else { return };
+        let (group, offset) = match kind {
+            "group" | "level" => (i, 0.),
+            "empty" => (i, 14.),
+            "rank" | "skill" => {
+                let Some(row) = self.rows.get(i) else { return };
+                (row.group, 14. * (row.line + 1) as f32)
+            }
+            _ => return,
+        };
+        let x = if group % 2 == 0 { 23. } else { 247. };
+        text.bounds.0 = x + if kind == "rank" || kind == "level" { 134. } else { 0. };
+        text.bounds.1 = self.header_y(group) + offset;
+    }
+}
+
 #[derive(Default)]
 struct Lines {
     title: String,
-    stats: Vec<String>,
-    skills: Vec<String>,
+    points: String,
+    tab: &'static str,
+    stats: Vec<Stat>,
+    skills: Skills,
     awards: Vec<String>,
     offset: usize,
 }
@@ -21,11 +106,22 @@ impl PropertySource for Lines {
         if key == "title" {
             return Some(self.title.clone());
         }
+        if key == "points" {
+            return Some(self.points.clone());
+        }
+        if let Some(tab) = key.strip_prefix("tab_") {
+            return Some(if tab == self.tab { "2" } else { "1" }.into());
+        }
         let (section, index) = key.split_once('_')?;
         let i = index.parse::<usize>().ok()?;
         let line = match section {
-            "skill" => self.skills.get(i),
-            "stat" => self.stats.get(i),
+            "skill" => self.skills.rows.get(i).map(|row| &row.name),
+            "rank" => self.skills.rows.get(i).map(|row| &row.rank),
+            "group" => self.skills.groups.get(i),
+            "level" => Some(&self.skills.level),
+            "empty" => (self.skills.counts.get(i) == Some(&0)).then_some(&self.skills.empty),
+            "stat" => self.stats.get(i).map(|s| &s.label),
+            "value" => self.stats.get(i).map(|s| &s.value),
             "award" => self.awards.get(self.offset.checked_add(i)?),
             _ => return None,
         };
@@ -41,6 +137,7 @@ pub(crate) fn update(
     mut registry: ResMut<PropertyRegistry>,
     mut scroll: Local<(usize, usize)>,
     keys: Res<ButtonInput<KeyCode>>,
+    mut texts: Query<&mut RuntimeText>,
 ) {
     if layers.input_screen("chdetails").is_none() {
         scroll.1 = 0;
@@ -61,62 +158,107 @@ pub(crate) fn update(
     let c = &save.party.characters[party.active];
     let data = assets.data();
     let label = |id| data.text.get(id).unwrap_or_default();
+    use Label::*;
+    let skills = layers.input_screen("chdetails_skills").is_some();
+    let name = data.text.npc_title(&m.name, m.class.name());
     let mut lines = Lines {
-        title: format!("{}     {}", m.name, m.class.name()),
+        title: if skills {
+            format!("{} {}", label(SkillsFor), m.name)
+        } else if awards {
+            format!("{} {name}", label(AwardsFor))
+        } else {
+            name
+        },
+        tab: if skills {
+            "skills"
+        } else if awards {
+            "awards"
+        } else if layers.input_screen("chdetails_inventory").is_some() {
+            "inventory"
+        } else {
+            "stats"
+        },
+        points: format!("{}: {}", label(SkillPoints), m.skill_points),
         ..default()
     };
-    use openmm_data::assets::global_text::Label::*;
-    let current = party.current_attributes(&save, party.active, now);
-    let gear = c.gear_bonuses();
-    for (i, key) in [Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck]
-        .into_iter()
-        .enumerate()
-    {
-        lines
-            .stats
-            .push(format!("{}    {} / {}", label(key), current[i], m.base_attrs[i]));
+    if skills {
+        lines.skills = Skills::new(&data.text, &m.skills);
+        for mut text in &mut texts {
+            lines.skills.position(&mut text);
+        }
     }
-    for (key, value) in [
-        (HitPoints, format!("{} / {}", m.hp, m.max_hp)),
-        (SpellPoints, format!("{} / {}", m.sp, m.max_sp)),
-        (
-            Level,
-            (i32::from(m.level) + i32::from(c.level_bonus()) + i32::from(gear.level)).to_string(),
-        ),
-        (Experience, m.experience.to_string()),
-        (SkillPoints, m.skill_points.to_string()),
-        (
-            QuickSpell,
-            data.spells_table
-                .as_ref()
-                .and_then(|db| db.get(c.ready_spell() as u16))
-                .map(|s| s.name.clone())
-                .unwrap_or_default(),
-        ),
-    ] {
-        lines.stats.push(format!("{}    {value}", label(key)));
-    }
-    for (i, key) in [Fire, Electricity, Cold, Poison, Magic].into_iter().enumerate() {
-        lines.stats.push(format!(
-            "{}    {}",
-            label(key),
-            i32::from(m.resistances[i])
+    if lines.tab == "stats" {
+        let mut stat = |key, value| {
+            lines.stats.push(Stat {
+                label: label(key).to_owned(),
+                value,
+            })
+        };
+        let current = party.current_attributes(&save, party.active, now);
+        let gear = c.gear_bonuses();
+        for (i, key) in [Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck]
+            .into_iter()
+            .enumerate()
+        {
+            stat(key, format!("{} / {}", current[i], m.base_attrs[i]));
+        }
+        stat(HitPoints, format!("{} / {}", m.hp, m.max_hp));
+        stat(SpellPoints, format!("{} / {}", m.sp, m.max_sp));
+        let level = i32::from(m.level) + i32::from(c.level_bonus()) + i32::from(gear.level);
+        stat(Level, format!("{level} / {}", m.level));
+        stat(Experience, m.experience.to_string());
+        stat(SkillPoints, m.skill_points.to_string());
+        let spell = data
+            .spells_table
+            .as_ref()
+            .and_then(|db| db.get(c.ready_spell() as u16))
+            .map_or(label(NoneKnown), |s| s.name.as_str());
+        stat(QuickSpell, spell.into());
+        for (i, key) in [Fire, Electricity, Cold, Poison, Magic].into_iter().enumerate() {
+            let base = i32::from(m.resistances[i]);
+            let current = base
                 + i32::from(m.resistance_bonuses[i])
                 + i32::from(gear.resistances[i])
                 + i32::from(
                     save.party
                         .buff(PartyBuff::PROTECTIONS[i], now)
-                        .map_or(0, |buff| buff.power)
-                )
-        ));
-    }
-    if layers.input_screen("chdetails_skills").is_some() {
-        lines
-            .title
-            .push_str(&format!("     {}   {}", label(SkillPoints), m.skill_points));
-    }
-    for (_, rank, name) in data.text.learned_skills(&m.skills) {
-        lines.skills.push(format!("{name}    {}", data.text.skill_rank(rank)));
+                        .map_or(0, |buff| buff.power),
+                );
+            stat(key, format!("{current} / {base}"));
+        }
+        stat(Condition, data.text.condition(m.conditions).into());
+        let year = clock.calendar_date().0 as i32;
+        let age = year.saturating_sub(c.birth_year);
+        let actual = c
+            .evt_bonus(openmm_data::enums::EvtVariable::AGE_BONUS, year)
+            .unwrap_or(age);
+        stat(Age, format!("{actual} / {age}"));
+        if let (Some(items), Some(growth)) = (&data.items_table, &data.growth) {
+            let combat = c.empowered(now);
+            stat(
+                ArmorClass,
+                format!(
+                    "{} / {}",
+                    combat.armor_class(items, growth),
+                    c.armor_class(items, growth)
+                ),
+            );
+            for (key, ranged) in [(Attack, false), (Shoot, true)] {
+                stat(key, format!("{:+}", combat.attack_bonus(items, growth, ranged)));
+                stat(
+                    Damage,
+                    match combat.damage_range(items, growth, ranged) {
+                        None => "N/A".into(),
+                        Some((lo, hi)) if lo == hi => lo.to_string(),
+                        Some((lo, hi)) => format!("{lo} - {hi}"),
+                    },
+                );
+            }
+        }
+        for i in [12, 18] {
+            let row = &mut lines.stats[i];
+            row.label = format!("{}: {}", row.label, row.value);
+        }
     }
     if awards && let Some(table) = &data.awards_table {
         lines.awards = table
