@@ -2,6 +2,7 @@
 //! Preserve the entire record so modifiers and charges survive a purchase.
 pub mod chest;
 pub mod equipment;
+pub mod ground;
 mod magic;
 mod refill;
 pub mod rewards;

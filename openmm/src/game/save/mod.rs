@@ -45,6 +45,7 @@ struct Session {
     armageddon: Option<armageddon::Armageddon>,
     doors: std::collections::BTreeMap<String, Vec<DoorPose>>,
     chests: chests::History,
+    collected: std::collections::BTreeMap<String, std::collections::BTreeSet<usize>>,
     blasts: Vec<Blast>,
     trap_warning: Option<chests::TrapWarning>,
     fresh_maps: bool,
@@ -64,6 +65,25 @@ struct DoorPose {
 }
 
 impl ActiveSave {
+    pub(crate) fn ground_items(
+        &self,
+        assets: &openmm_data::Assets,
+        map: &MapName,
+    ) -> Vec<openmm_data::save::inventory::ground::Pickup> {
+        let source = self
+            .use_saved_actors()
+            .then(|| SaveFile::open(&self.path).ok())
+            .flatten();
+        let taken = self.session.collected.get(&map.filename());
+        let mut rows = openmm_data::save::inventory::ground::pickups(assets, source.as_ref(), map).unwrap_or_default();
+        rows.retain(|r| !taken.is_some_and(|set| set.contains(&r.slot)));
+        rows
+    }
+
+    pub(crate) fn collect_ground_item(&mut self, map: &MapName, slot: usize) {
+        self.session.collected.entry(map.filename()).or_default().insert(slot);
+    }
+
     pub(crate) fn blasts(&self) -> &[Blast] {
         &self.session.blasts
     }

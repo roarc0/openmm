@@ -121,13 +121,16 @@ impl Reach<'_, '_> {
         let mut pickup = None;
         for (entity, item, at) in &self.drops {
             if let Some(t) = item.hit_distance(origin, dir, at.translation(), limit) {
-                pickup = Some((entity, item.item));
+                pickup = Some((entity, item.item, item.slot));
                 limit = t;
             }
         }
-        if let Some((entity, item)) = pickup {
+        if let Some((entity, item, slot)) = pickup {
             if !crate::game::events::scripting::progress::give(save, &mut world.game_vars, party, assets, item.into()) {
                 return None;
+            }
+            if let Some(slot) = slot {
+                save.collect_ground_item(&world.map.name, slot);
             }
             self.commands.entity(entity).despawn();
             return Some(());

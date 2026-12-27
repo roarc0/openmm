@@ -137,6 +137,8 @@ fn encounter_refills_use_elapsed_days_and_preserve_quest_slots() {
     let map = save.map_name.clone();
     let interval = assets.data().mapstats.get(&map.filename()).unwrap().respawn_days;
     assert_eq!(interval, 168);
+    save.collect_ground_item(&map, 38);
+    save.session = ron::from_str(&ron::to_string(&save.session).unwrap()).unwrap();
     let deadline = u64::from(interval) * 1440;
     let seed = save.spawn_seed(&map);
     assert!(!save.enter_encounter_map(&map, 540, interval, false));
@@ -158,7 +160,11 @@ fn encounter_refills_use_elapsed_days_and_preserve_quest_slots() {
     save.session = ron::from_str(&ron::to_string(&save.session).unwrap()).unwrap();
     assert!(!save.enter_encounter_map(&map, deadline, interval, false));
     assert_eq!(seed, save.spawn_seed(&map));
+    let rows = save.ground_items(assets.assets(), &map);
+    assert_eq!(rows.len(), 41);
+    assert!(!rows.iter().any(|r| r.slot == 38));
     assert!(save.enter_encounter_map(&map, deadline, interval, true));
+    assert_eq!(save.ground_items(assets.assets(), &map).len(), 42);
     assert_ne!(seed, save.spawn_seed(&map));
     assert!(!save.spawn_plan(&map, 0).legacy_slots);
     assert!(!save.enter_encounter_map(&map, deadline + 1, interval, true));

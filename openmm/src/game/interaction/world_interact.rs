@@ -126,7 +126,7 @@ pub(crate) fn world_interact_system(
 
     // Find the single nearest hit across all interactable types.
     enum Hit {
-        Item(Entity, u16),
+        Item(Entity, u16, Option<usize>),
         Face(u16, Option<String>, Vec3),
         /// Carries (event_id, billboard_index, display_name)
         Decoration(u16, Option<u16>, usize, Option<String>, Vec3),
@@ -255,12 +255,12 @@ pub(crate) fn world_interact_system(
             })
             && nearest.as_ref().is_none_or(|n| t < n.0)
         {
-            nearest = Some((t, Hit::Item(entity, item.item)));
+            nearest = Some((t, Hit::Item(entity, item.item, item.slot)));
         }
     }
     let now = params.time.elapsed_secs_f64();
     match nearest {
-        Some((_, Hit::Item(entity, id))) => {
+        Some((_, Hit::Item(entity, id, slot))) => {
             if crate::game::events::scripting::progress::give(
                 &mut save,
                 &mut world.game_vars,
@@ -268,6 +268,9 @@ pub(crate) fn world_interact_system(
                 &assets,
                 id.into(),
             ) {
+                if let Some(slot) = slot {
+                    save.collect_ground_item(&world.map.name, slot);
+                }
                 commands.entity(entity).despawn();
             }
         }
@@ -383,7 +386,11 @@ fn space_searches_below_crosshair_once_without_enter_or_click_side_effects() {
     let mut drop_at = |x, y, z| {
         app.world_mut()
             .spawn((
-                DropItem { item: 301, radius: 8. },
+                DropItem {
+                    slot: None,
+                    item: 301,
+                    radius: 8.,
+                },
                 GlobalTransform::from_translation(Vec3::new(x, y, z)),
             ))
             .id()

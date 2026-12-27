@@ -590,7 +590,11 @@ fn telekinesis_collects_only_the_nearest_visible_drop() {
     let mut drop_at = |distance: f32| {
         app.world_mut()
             .spawn((
-                DropItem { item: 301, radius: 16. },
+                DropItem {
+                    slot: Some(38),
+                    item: 301,
+                    radius: 16.,
+                },
                 GlobalTransform::from_translation(Vec3::NEG_Z * distance),
             ))
             .id()

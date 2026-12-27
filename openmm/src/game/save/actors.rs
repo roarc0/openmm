@@ -88,6 +88,7 @@ impl ActiveSave {
         }
         refill.day = day;
         self.session.ambushes.remove(&key);
+        self.session.collected.remove(&key);
         refill.complete_packs = true;
         refill.generation = refill.generation.wrapping_add(1);
         // Keep placed quest actors, EVT summons, doors and quest progress.

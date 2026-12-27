@@ -39,18 +39,14 @@ pub enum Loot {
     Gold(i32),
 }
 
-fn read(data: &[u8], at: usize) -> Option<usize> {
-    Some(u32::from_le_bytes(data.get(at..at.checked_add(4)?)?.try_into().ok()?) as usize)
-}
-
+#[cfg(test)]
+use super::ground::delta_name;
+use super::ground::{delta, objects, read};
 /// Both deltas have counted actors, objects and then MapChest records.
 /// The prefixes differ. Checked against all 15 DDM and 52 DLV originals.
 fn record_range(data: &[u8], outdoors: bool, id: u8) -> Option<std::ops::Range<usize>> {
-    let mut at: usize = if outdoors { 1944 } else { 883 };
-    for stride in [548, 100] {
-        let bytes = read(data, at)?.checked_mul(stride)?;
-        at = at.checked_add(4)?.checked_add(bytes)?;
-    }
+    let rows = objects(data, outdoors)?;
+    let at = rows.end;
     let count = read(data, at)?;
     if count > 20 || usize::from(id) >= count {
         return None;
@@ -130,12 +126,6 @@ fn chest_map_tables_and_transfers() {
     assert!(coins.pending.is_empty());
 }
 
-fn delta_name(map: &MapName) -> String {
-    let file = map.filename();
-    let stem = file.split('.').next().unwrap_or(&file);
-    format!("{stem}.{}", if map.is_outdoor() { "ddm" } else { "dlv" })
-}
-
 fn dimensions(a: &Assets, id: u16) -> Option<(u32, u32)> {
     let info = a.data().items_table.as_ref()?.get(id)?;
     let icon = a.lod().item_icon(&info.pic_file)?;
@@ -157,10 +147,7 @@ impl Chest {
         id: u8,
         mut roll: impl FnMut(usize) -> usize,
     ) -> Option<Self> {
-        let name = delta_name(map);
-        let data = save
-            .and_then(|s| s.get_file_ci(&name))
-            .or_else(|| a.get_decompressed(format!("games/{name}")).ok())?;
+        let data = delta(a, save, map)?;
         let row = record(&data, map.is_outdoor(), id)?;
         let picture = u16::from_le_bytes(row[..2].try_into().ok()?);
         if picture > 7 {

@@ -1,5 +1,6 @@
 //! Shared free-flight simulation for arrows, monster missiles and player spells.
 //! A shot retains a launch direction, never a homing reference to a victim.
+mod ground;
 mod trail;
 #[cfg(test)]
 use super::target::CombatCover;
@@ -54,6 +55,7 @@ impl Plugin for ProjectilePlugin {
             .add_systems(
                 Update,
                 (
+                    ground::place,
                     advance,
                     crate::game::events::chest::blast::advance,
                     (damage::landed, impact::landed, strike::landed, super::trap::landed),
@@ -237,6 +239,7 @@ fn spawn_flight(commands: &mut Commands, id: i16, from: Vec3, velocity: Vec3, re
 #[derive(Component)]
 pub(crate) struct DropItem {
     pub item: u16,
+    pub slot: Option<usize>,
     pub radius: f32,
 }
 
@@ -310,6 +313,7 @@ pub(crate) fn summon(
         ));
         if let Some(item) = item {
             entity.insert(DropItem {
+                slot: None,
                 item,
                 radius: f32::from(obj.radius),
             });
