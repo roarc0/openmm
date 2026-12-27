@@ -193,10 +193,10 @@ pub fn spawn_actor(
                 name: params.name.to_string(),
             });
         }
-        ActorKind::Npc { npc_id: 0, .. } => {} // Non-speaking street actor.
+        // A zero dialogue ID still needs a hit target for corpse searches (e.g. Ironfist Baa).
         ActorKind::Npc { hover_name, npc_id } => {
             commands.entity(ent).insert(NpcInteractable {
-                name: hover_name.to_string(),
+                name: if *npc_id == 0 { params.name } else { hover_name }.to_string(),
                 npc_id: *npc_id,
             });
         }

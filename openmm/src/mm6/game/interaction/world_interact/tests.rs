@@ -75,22 +75,33 @@ fn space_searches_below_crosshair_once_without_enter_or_click_side_effects() {
 #[test]
 #[ignore = "uses the installed MM6 inventory and monster tables"]
 fn space_searches_opaque_corpse_pixels_once() {
-    check_body_search(None);
+    check_body_search(None, "Goblin", 1);
 }
 
 #[test]
 #[ignore = "uses the installed MM6 inventory and monster tables"]
 fn gamepad_searches_opaque_corpse_pixels_once() {
-    check_body_search(Some(GamepadButton::West));
+    check_body_search(Some(GamepadButton::West), "Goblin", 1);
 }
 
-fn check_body_search(button: Option<GamepadButton>) {
+#[test]
+#[ignore = "uses the installed MM6 inventory and monster tables"]
+fn space_searches_ironfist_baa_without_dialogue_once() {
+    for variant in 1..=3 {
+        check_body_search(None, "PeasantM3", variant);
+    }
+}
+
+fn check_body_search(button: Option<GamepadButton>, family: &str, variant: u8) {
     use crate::mm6::game::{
-        actors::{Actor, ActorParams, MonsterAiMode, combat::ActorDead, damage::CombatProfile},
+        actors::{Actor, combat::ActorDead},
         events::casting::learned_spell,
         map::spatial_index::rebuild_and_cull,
         save::actors::Origin,
-        sprites::WorldEntity,
+        spawn::{
+            SpawnCtx,
+            actor::{ActorKind, ActorSpawnParams, spawn_actor},
+        },
         state::WorldState,
     };
     use bevy::camera::CameraProjection;
@@ -104,75 +115,82 @@ fn check_body_search(button: Option<GamepadButton>) {
     let mut camera = Camera::default();
     camera.computed.clip_from_view = PerspectiveProjection { fov: 1.5, ..default() }.get_clip_from_view();
     app.world_mut().spawn((PlayerCamera, camera, GlobalTransform::IDENTITY));
-    let assets = app.world().resource::<crate::mm6::assets::GameAssets>();
-    let stats = assets.data().monsters.get("Goblin", 1).unwrap();
-    let entry =
-        openmm_data::provider::monster::resolve_entry((stats.id - 1) as u8, assets.data(), assets.assets()).unwrap();
-    let (states, masks, w, h) = crate::mm6::game::sprites::loading::load_entity_sprites(
-        &entry.standing_sprite,
-        &entry.walking_sprite,
-        &entry.attacking_sprite,
-        &entry.dying_sprite,
-        stats.id,
-        assets.assets(),
-        &mut default(),
-        &mut default(),
-        &mut None,
-        entry.variant,
-        entry.palette_id,
-        false,
-    );
-    let scale = assets.assets().lod().dsft_scale_for_group(&entry.standing_sprite);
-    let (w, h) = (w * scale, h * scale);
-    let last = masks[3].last().unwrap().clone();
-    let mut sheet = SpriteSheet::new(states, vec![(w, h); masks.len()], masks);
+    let assets = app.world().resource::<crate::mm6::assets::GameAssets>().clone();
+    let stats = assets.data().monsters.get(family, variant).unwrap();
+    // Stage a dead placed actor with no dialogue ID using the installed sprite and combat data.
+    let mut raw = openmm_data::assets::ddm::Ddm::parse_actors_at(&[0; 548], 0, 1).remove(0);
+    raw.monlist_id = (stats.id - 1) as u8;
+    raw.name = stats.display_name.clone();
+    raw.ai_state = openmm_data::assets::AIState::Dead as u16;
+    let roster =
+        openmm_data::assets::Actors::from_raw_actors(assets.assets(), "outd3.odm", &[raw], None, assets.data())
+            .unwrap();
+    let entry = &roster.get_actors()[0];
+    assert_eq!(entry.is_npc(), family == "PeasantM3");
+    let mut ctx = SpawnCtx {
+        actors: None,
+        game_assets: &assets,
+        images: &mut default(),
+        meshes: &mut default(),
+        sprite_materials: &mut default(),
+        sprite_cache: &mut default(),
+        billboard_shadows: false,
+        actor_shadows: false,
+    };
+    let params = ActorSpawnParams {
+        kind: if entry.is_npc() {
+            ActorKind::Npc {
+                hover_name: entry.name.split_whitespace().next().unwrap(),
+                npc_id: entry.npc_id(),
+            }
+        } else {
+            ActorKind::Monster(entry.combat)
+        },
+        name: &entry.name,
+        standing_sprite: &entry.standing_sprite,
+        walking_sprite: &entry.walking_sprite,
+        attacking_sprite: &entry.attacking_sprite,
+        dying_sprite: &entry.dying_sprite,
+        variant: entry.variant,
+        palette_id: entry.palette_id,
+        ground_pos: Vec3::new(0., -160., -300.),
+        hp: entry.hp,
+        move_speed: 0.,
+        sound_ids: [0; 4],
+        tether_distance: 0.,
+        attack_range: 0.,
+        aggro_range: 0.,
+        recovery_secs: 0.,
+        can_fly: false,
+        ai_type: &entry.ai_type,
+        origin: Origin::Placed(0),
+        native: Some(entry),
+        group_id: 0,
+        hostile: true,
+    };
+    let body = spawn_actor(&mut app.world_mut().commands(), &mut ctx, &params, None).unwrap();
+    app.world_mut().flush();
+    let mut entity = app.world_mut().entity_mut(body);
+    let position = entity.get::<Transform>().unwrap().translation;
+    entity.insert((Visibility::default(), GlobalTransform::from_translation(position)));
+    entity.get_mut::<Actor>().unwrap().pending_loot = Some((301, false));
+    assert!(entity.contains::<ActorDead>());
+    let mut sheet = entity.get_mut::<SpriteSheet>().unwrap();
+    let (w, h) = sheet.state_dimensions[3];
+    let last = sheet.state_masks[3].last().unwrap().clone();
     sheet.current_state = 3;
     sheet.current_mask = Some(last[0].clone());
-    let position = Vec3::new(0., h * 0.5 - 160., -300.);
-    // The old three probes missed all five facing masks on this frame.
     for mask in &last {
-        assert!([0.25, 0.5, 0.75].into_iter().all(|v| !mask.test(0.5, v)));
+        if family == "Goblin" {
+            // The old three probes missed all five facing masks on this frame.
+            assert!([0.25, 0.5, 0.75].into_iter().all(|v| !mask.test(0.5, v)));
+        }
         let hit = search_body(mask, position, Vec3::X * (w * 0.5), h * 0.5, |point| {
             let ray = point.normalize();
             billboard_hit_test(Vec3::ZERO, ray, position, Quat::IDENTITY, w * 0.5, h * 0.5, Some(mask))
         });
         assert!(hit.is_some());
     }
-    let mut actor = Actor::new(ActorParams {
-        name: "Goblin".into(),
-        hp: 0,
-        position,
-        move_speed: 0.,
-        hostile: true,
-        sound_ids: [0; 4],
-        tether_distance: 0.,
-        attack_range: 0.,
-        ddm_id: 0,
-        group_id: 0,
-        aggro_range: 0.,
-        recovery_secs: 0.,
-        sprite_half_height: h * 0.5,
-        collision_radius: 32.,
-        can_fly: false,
-        ai_type: default(),
-    });
-    actor.pending_loot = Some((301, false));
-    let body = app
-        .world_mut()
-        .spawn((
-            WorldEntity,
-            Visibility::default(),
-            Transform::from_translation(position),
-            GlobalTransform::from_translation(position),
-            MonsterInteractable { name: "Goblin".into() },
-            sheet,
-            actor,
-            MonsterAiMode::Wander,
-            Origin::Placed(0),
-            ActorDead,
-            CombatProfile(entry.combat),
-        ))
-        .id();
     let pad = app.world_mut().spawn(Gamepad::default()).id();
     let press = |app: &mut App| {
         if let Some(button) = button {
@@ -187,6 +205,32 @@ fn check_body_search(button: Option<GamepadButton>) {
         app.update();
     };
     let count = |app: &App| app.world().resource::<WorldState>().game_vars.item_count(301);
+    if entry.is_npc() {
+        assert_eq!(app.world().get::<NpcInteractable>(body).unwrap().name, entry.name);
+        // The same target while alive and peaceful must neither talk nor yield its item.
+        let mut entity = app.world_mut().entity_mut(body);
+        entity.remove::<ActorDead>();
+        let mut actor = entity.get_mut::<Actor>().unwrap();
+        actor.hp = 1;
+        actor.hostile = false;
+        entity.get_mut::<SpriteSheet>().unwrap().current_mask = None;
+        press(&mut app);
+        assert!(app.world_mut().resource_mut::<EventQueue>().pop().is_none());
+        assert_eq!(count(&app), 0);
+        // Confirm this ray can talk to a speaker in the same position.
+        app.world_mut().get_mut::<NpcInteractable>(body).unwrap().npc_id = 1;
+        press(&mut app);
+        let event = app.world_mut().resource_mut::<EventQueue>().pop().unwrap();
+        assert!(matches!(
+            event.steps[0].event,
+            openmm_data::evt::GameEvent::SpeakNPC { npc_id: 1 }
+        ));
+        let mut entity = app.world_mut().entity_mut(body);
+        entity.get_mut::<NpcInteractable>().unwrap().npc_id = 0;
+        entity.insert(ActorDead);
+        entity.get_mut::<Actor>().unwrap().hp = 0;
+        entity.get_mut::<SpriteSheet>().unwrap().current_mask = Some(last[0].clone());
+    }
     app.insert_resource(OccluderFaces::new(vec![
         crate::mm6::game::map::indoor::OccluderFaceInfo {
             normal: Vec3::Z,

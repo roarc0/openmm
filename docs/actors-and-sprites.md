@@ -283,7 +283,7 @@ Run `cargo run -p openmm-data --example test_npc` to inspect the installed outdo
 
 - `BuildingInfo` — on BSP model entities: model name, position, event_ids list.
 - `DecorationInfo` — on billboard entities: event_id, position, billboard_index for SetSprite targeting.
-- `NpcInteractable` — on NPC entities: hover name (profession only), npc_id (quest NPC id from npcdata.txt, or generated_id ≥ GENERATED_NPC_ID_BASE for peasants).
+- `NpcInteractable` carries a hover name and dialogue ID. A zero ID prevents conversation with a living bystander. The actor keeps its hit target so the player can [search the body](mm6/checks.md#corpse-searches) after death.
 
 ### Trigger conditions
 
