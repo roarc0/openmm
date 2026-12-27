@@ -129,22 +129,19 @@ fn duration(name: &str, minutes: u64) -> String {
 fn portrait(a: &GameAssets, save: &ActiveSave, party: &Party, i: usize, now: u64) -> Option<Subject> {
     let member = party.members.get(i)?;
     let c = &save.party.characters[i];
-    let mut lines = vec![
-        format!("Level {} {}", member.level, member.class.name()),
-        format!(
-            "HP {}/{}     SP {}/{}",
-            member.hp, member.max_hp, member.sp, member.max_sp
-        ),
-    ];
     let text = &a.data().text;
-    if member.conditions == 0 {
-        lines.push(text.condition(0).into());
-    }
-    for bit in 0..17 {
-        if member.conditions & (1 << bit) != 0 {
-            lines.push(text.condition(1 << bit).into());
-        }
-    }
+    let spell = a
+        .data()
+        .spells_table
+        .as_ref()
+        .and_then(|db| db.get(c.ready_spell() as u16))
+        .map_or("None", |s| s.short_name.as_str());
+    let mut lines = vec![
+        format!("Hit Points:  {} / {}", member.hp, member.max_hp),
+        format!("Spell Points:  {} / {}", member.sp, member.max_sp),
+        format!("Condition: {}", text.condition(member.conditions)),
+        format!("Quick Spell: {spell}"),
+    ];
     use Personal::*;
     for (k, name) in [
         (Bless, "Bless"),
@@ -178,7 +175,11 @@ fn portrait(a: &GameAssets, save: &ActiveSave, party: &Party, i: usize, now: u64
             lines.push(duration(name, t));
         }
     }
-    Some(Subject::Help(member.name.clone(), lines))
+    Some(Subject::Member {
+        title: text.npc_title(&member.name, member.class.name()),
+        face: member.portrait.status_texture(member.expression, member.conditions),
+        lines,
+    })
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -279,20 +280,22 @@ impl Context<'_> {
     }
 }
 
+type HelpTarget = (
+    Entity,
+    &'static RuntimeElement,
+    &'static ComputedNode,
+    &'static UiGlobalTransform,
+    &'static InheritedVisibility,
+    Option<&'static RuntimeText>,
+    Option<&'static ZIndex>,
+);
+
 pub(super) fn inspect(
     ctx: Context,
     mut cache: Local<Option<Help>>,
     pads: Query<&Gamepad>,
     window: Query<(&Window, &CursorOptions), With<PrimaryWindow>>,
-    nodes: Query<(
-        Entity,
-        &RuntimeElement,
-        &ComputedNode,
-        &UiGlobalTransform,
-        &InheritedVisibility,
-        Option<&RuntimeText>,
-        Option<&ZIndex>,
-    )>,
+    nodes: Query<HelpTarget>,
     mut out: MessageWriter<Inspect>,
 ) {
     let Ok((win, cursor)) = window.single() else { return };
@@ -368,10 +371,10 @@ fn inspect_portrait_and_stock_show_live_values_without_mutating() {
     party.members[1].conditions = 2;
     save.party.characters[1].grant_personal(Personal::Bless, 5, 3, 200);
     save.party.grant_buff(PartyBuff::Torch, 1, 160, 1);
-    let Some(Subject::Help(_, lines)) = portrait(&assets, &save, &party, 1, 100) else {
+    let Some(Subject::Member { lines, .. }) = portrait(&assets, &save, &party, 1, 100) else {
         panic!()
     };
-    assert!(lines.iter().any(|s| s == assets.data().text.condition(2)));
+    assert!(lines.iter().any(|s| s.ends_with(assets.data().text.condition(2))));
     assert!(lines.contains(&"Bless   1h 40m".into()));
     assert!(lines.contains(&"Torch Light   1h 0m".into()));
     let record = save.party.inspect_stock(1, Stock::Standard, 0).unwrap();

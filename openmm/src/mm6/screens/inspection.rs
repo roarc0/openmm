@@ -11,8 +11,9 @@ use super::{REF_H, REF_W, fonts::GameFonts, runtime::ScreenLayers};
 use crate::mm6::{
     assets::GameAssets,
     game::{
-        actors::{Actor, damage::CombatProfile},
-        interaction::{MonsterInteractable, facing_rotation, raycast::billboard_hit_test},
+        actors::Actor,
+        events::{GENERATED_NPC_ID_BASE, MapEvents},
+        interaction::{NpcInteractable, facing_rotation, raycast::billboard_hit_test},
         map::indoor::OccluderFaces,
         player::PlayerCamera,
         sprites::loading::SpriteSheet,
@@ -30,11 +31,15 @@ pub(super) enum Subject {
     Item(InspectedItem),
     Help(String, Vec<String>),
     Shop(InspectedItem, String),
-    Enemy {
+    Member {
+        title: String,
+        face: String,
+        lines: Vec<String>,
+    },
+    Actor {
         name: String,
         hp: i16,
         max: i16,
-        kind: Option<u16>,
         frames: Vec<Handle<Image>>,
         exact: bool,
         status: Vec<&'static str>,
@@ -84,14 +89,37 @@ pub(super) struct InspectionView<'w, 's> {
     layers: Res<'w, ScreenLayers>,
     ui: Res<'w, UiState>,
     save: Option<Res<'w, crate::mm6::game::save::ActiveSave>>,
+    events: Option<Res<'w, MapEvents>>,
+    assets: Option<Res<'w, GameAssets>>,
     clock: Option<Res<'w, crate::mm6::game::state::GameTime>>,
 }
 
-pub(super) fn enemy(
+fn npc_title(view: &InspectionView, npc: &NpcInteractable) -> Option<String> {
+    let events = view.events.as_ref()?;
+    let id = i32::from(npc.npc_id);
+    let (name, job) = if id >= GENERATED_NPC_ID_BASE {
+        let n = events.generated_npcs.get(&id)?;
+        (&n.name, n.profession_id)
+    } else {
+        let n = events.npc_table.as_ref()?.get(id)?;
+        (&n.name, n.profession_id)
+    };
+    if name.is_empty() {
+        return None;
+    }
+    let data = view.assets.as_ref()?.data();
+    let profession = u16::try_from(job)
+        .ok()
+        .filter(|&j| j > 0)
+        .and_then(|j| data.prof_table.as_ref()?.get(j));
+    Some(profession.map_or_else(|| name.clone(), |p| data.text.npc_title(name, &p.name)))
+}
+
+pub(super) fn inspect_actor(
     mouse: Res<ButtonInput<MouseButton>>,
     pads: Query<&Gamepad>,
     view: InspectionView,
-    actors: Query<(&Actor, &GlobalTransform, &SpriteSheet, Option<&CombatProfile>), With<MonsterInteractable>>,
+    actors: Query<(&Actor, &GlobalTransform, &SpriteSheet, Option<&NpcInteractable>)>,
     mut walls: Option<ResMut<OccluderFaces>>,
     mut inspect: MessageWriter<Inspect>,
 ) {
@@ -129,7 +157,7 @@ pub(super) fn enemy(
         })
         .min(view.cfg.draw_distance);
     let mut nearest = None;
-    for (actor, at, sprite, profile) in &actors {
+    for (actor, at, sprite, npc) in &actors {
         let center = at.translation();
         if actor.hp <= 0 || (center - origin).dot(dir) <= 0. {
             continue;
@@ -148,10 +176,10 @@ pub(super) fn enemy(
         ) && distance < limit
         {
             limit = distance;
-            nearest = Some((actor, profile, sprite));
+            nearest = Some((actor, npc, sprite));
         }
     }
-    if let Some((actor, profile, sprite)) = nearest {
+    if let Some((actor, npc, sprite)) = nearest {
         let frames = sprite
             .states
             .first()
@@ -175,14 +203,15 @@ pub(super) fn enemy(
         .filter_map(|(on, name)| on.then_some(name))
         .collect();
         inspect.write(Inspect(
-            Subject::Enemy {
+            Subject::Actor {
                 frames,
-                name: actor.name.clone(),
+                name: npc
+                    .and_then(|n| npc_title(&view, n))
+                    .unwrap_or_else(|| actor.name.clone()),
                 hp: actor.hp,
                 max: actor.max_hp,
                 exact: view.save.as_ref().is_some_and(|s| has_horn(&s.party)),
                 status,
-                kind: profile.map(|p| p.0.monster_id),
             },
             anchor,
         ));
@@ -225,18 +254,18 @@ pub(super) fn display(
                 bevy::ui::FocusPolicy::Pass,
             ))
             .id();
-        if let Subject::Enemy { frames, .. } = subject
+        if let Subject::Actor { frames, .. } = subject
             && let Some(first) = frames.first()
         {
             let dims = images.get(first).map_or(Vec2::ONE, Image::size_f32);
-            let scaled = dims * (72. / dims.max_element().max(1.));
+            let scaled = dims * (subject.figure_height() / dims.y.max(1.)).min(228. / dims.x.max(1.));
             commands.entity(id).with_child((
                 Portrait(frames.clone()),
                 ImageNode::new(first.clone()),
                 Node {
                     position_type: PositionType::Absolute,
                     left: Val::Percent(50. - 50. * scaled.x / size.x),
-                    top: Val::Percent((46. - scaled.y / 2.) * 100. / size.y),
+                    top: Val::Percent((244. - scaled.y) * 100. / size.y),
                     width: Val::Percent(scaled.x * 100. / size.x),
                     height: Val::Percent(scaled.y * 100. / size.y),
                     ..default()
@@ -247,12 +276,19 @@ pub(super) fn display(
         *current = Some((subject.clone(), id, size));
     }
     let (_, id, size) = current.as_ref().unwrap();
-    let x = if point.x > REF_W / 2. {
-        point.x - size.x - 12.
-    } else {
-        point.x + 12.
+    let (x, y) = match subject {
+        Subject::Member { .. } => (38., 60.),
+        _ => (
+            if point.x > REF_W / 2. {
+                point.x - size.x - 30.
+            } else {
+                point.x + 30.
+            },
+            40.,
+        ),
     };
-    let y = (point.y - size.y / 2.).clamp(4., (REF_H - size.y - 4.).max(4.));
+    let x = x.clamp(0., (REF_W - size.x).max(0.));
+    let y = f32::min(y, (REF_H - size.y).max(0.));
     commands.entity(*id).insert(Node {
         position_type: PositionType::Absolute,
         left: Val::Percent(x / REF_W * 100.),
@@ -280,12 +316,11 @@ mod tests {
         let frame = |app: &mut App, hp: Option<i16>| {
             if let Some(hp) = hp {
                 app.world_mut().write_message(Inspect(
-                    Subject::Enemy {
+                    Subject::Actor {
                         frames: vec![],
                         name: "Goblin".into(),
                         hp,
                         max: 10,
-                        kind: None,
                         exact: false,
                         status: vec![],
                     },
@@ -296,7 +331,8 @@ mod tests {
             let world = app.world_mut();
             let mut query = world.query::<(&ImageNode, &Node)>();
             let (image, node) = query.single(world).ok()?;
-            assert!(matches!(node.left, Val::Percent(x) if (0.0..55.).contains(&x)));
+            assert_eq!(node.left, Val::Percent(352. / REF_W * 100.));
+            assert_eq!(node.top, Val::Percent(40. / REF_H * 100.));
             Some(image.image.id())
         };
         let first = frame(&mut app, Some(10)).unwrap();
@@ -306,7 +342,7 @@ mod tests {
     }
 
     #[test]
-    fn inspection_picks_the_nearest_live_enemy_until_release_or_occlusion() {
+    fn inspection_picks_the_nearest_live_civilian_until_release_or_occlusion() {
         use crate::mm6::game::{
             actors::{ActorParams, MonsterAiType},
             map::indoor::OccluderFaceInfo,
@@ -318,7 +354,7 @@ mod tests {
             .init_resource::<UiState>()
             .init_resource::<ButtonInput<MouseButton>>()
             .add_message::<Inspect>()
-            .add_systems(Update, enemy);
+            .add_systems(Update, inspect_actor);
         let world = app.world_mut();
         world.spawn((
             Window::default(),
@@ -337,7 +373,7 @@ mod tests {
                     hp,
                     move_speed: 0.,
                     position,
-                    hostile: true,
+                    hostile: false,
                     sound_ids: [0; 4],
                     tether_distance: 0.,
                     attack_range: 0.,
@@ -351,7 +387,10 @@ mod tests {
                     ai_type: MonsterAiType::Normal,
                 }),
                 GlobalTransform::from_translation(position),
-                MonsterInteractable { name: "Goblin".into() },
+                NpcInteractable {
+                    name: "Peasant".into(),
+                    npc_id: 0,
+                },
                 SpriteSheet::new(vec![], vec![(40., 60.)], vec![]),
             ));
         }
@@ -366,7 +405,7 @@ mod tests {
         world
             .resource_mut::<ButtonInput<MouseButton>>()
             .press(MouseButton::Right);
-        assert!(matches!(pick(&mut app), Some(Subject::Enemy { hp: 9, .. })));
+        assert!(matches!(pick(&mut app), Some(Subject::Actor { hp: 9, .. })));
         app.insert_resource(OccluderFaces::new(vec![OccluderFaceInfo {
             normal: Vec3::Z,
             plane_dist: -500.,

@@ -42,7 +42,10 @@ impl Plugin for ScreenRuntimePlugin {
             .add_message::<ScreenActions>()
             .add_message::<super::inventory::details::ScrollAwards>()
             .add_message::<super::inspection::Inspect>()
-            .add_systems(Update, super::inspection::enemy.run_if(in_state(GameState::Game)))
+            .add_systems(
+                Update,
+                super::inspection::inspect_actor.run_if(in_state(GameState::Game)),
+            )
             .add_systems(
                 PostUpdate,
                 super::inspection::display.before(bevy::ui::UiSystems::Layout),

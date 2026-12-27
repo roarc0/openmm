@@ -1,11 +1,11 @@
-//! Stats and bitmap layout for the two hold-to-inspect panels.
+//! MM6 inspection panels share the tiled frame but use distinct content layouts.
 use super::{GameAssets, GameFonts, InspectedItem, Subject};
 use crate::mm6::screens::fonts;
 use image::{
-    Rgba, RgbaImage,
+    RgbaImage,
     imageops::{FilterType, overlay, resize},
 };
-use openmm_data::assets::{items::ItemInfo, monsters::MonsterStats};
+use openmm_data::assets::{Font, items::ItemInfo};
 
 fn damage(dice: &str, bonus: i32) -> Option<String> {
     let (count, rest) = dice.split_once(['d', 'D'])?;
@@ -19,55 +19,23 @@ fn damage(dice: &str, bonus: i32) -> Option<String> {
     Some(format!("{count}d{sides}{suffix} ({lo}-{hi})"))
 }
 
+enum Layout {
+    Actor(i16, i16),
+    Member(String),
+    Item {
+        icon: String,
+        notes: String,
+        value: Option<u32>,
+    },
+    Help,
+}
 pub(super) struct Card {
     title: String,
-    portrait: bool,
-    health: Option<(i16, i16, bool)>,
+    layout: Layout,
     lines: Vec<String>,
 }
 
 impl Card {
-    fn monster(name: &str, hp: i16, max: i16, stats: Option<&MonsterStats>) -> Self {
-        let mut lines = Vec::new();
-        if let Some(m) = stats {
-            lines.push(format!("Level {}     Armor Class {}", m.level, m.armor_class));
-            lines.push(format!("Attack   {} {}", m.atk1_damage, m.atk1_type));
-            if m.atk2_chance > 0 {
-                lines.push(format!("Secondary   {} {}", m.atk2_damage, m.atk2_type));
-            }
-            if let Some(spell) = m.spell.split(',').next().filter(|s| !s.is_empty() && *s != "0") {
-                lines.push(format!("Spell   {spell}"));
-            }
-            let resistances = [
-                ("Fire", m.resist_fire),
-                ("Cold", m.resist_cold),
-                ("Electricity", m.resist_elec),
-                ("Poison", m.resist_poison),
-                ("Physical", m.resist_phys),
-                ("Magic", m.resist_magic),
-            ]
-            .into_iter()
-            .filter(|(_, r)| *r > 0)
-            .map(|(name, r)| {
-                if r == 200 {
-                    format!("{name} immune")
-                } else {
-                    format!("{name} {r}")
-                }
-            })
-            .collect::<Vec<_>>();
-            if !resistances.is_empty() {
-                lines.push(format!("Resists   {}", resistances.join(", ")));
-            }
-        }
-        Self {
-            title: name.into(),
-            portrait: false,
-            health: Some((hp, max, false)),
-            lines,
-        }
-    }
-
     fn item(info: &ItemInfo, identified: bool, broken: bool, record: Option<(InspectedItem, &GameAssets)>) -> Self {
         let mut title = info.name.clone();
         let mut lines = Vec::new();
@@ -82,6 +50,9 @@ impl Card {
             };
             lines.push("Unidentified".into());
         } else {
+            if !info.not_identified_name.is_empty() {
+                lines.push(format!("Type: {}", info.not_identified_name));
+            }
             if let Some(roll) = damage(&info.mod1, info.mod2) {
                 lines.push(format!("{}     Attack {:+}", info.skill_group, info.mod2));
                 lines.push(format!("Damage   {roll}"));
@@ -103,124 +74,250 @@ impl Card {
                     lines.push(effect);
                 }
             }
-            if !info.notes.is_empty() {
-                lines.push(info.notes.clone());
-            }
-            let value = record
+        }
+        let value = identified.then(|| {
+            record
                 .and_then(|(item, a)| item.value(a.assets()))
                 .and_then(|v| u32::try_from(v).ok())
-                .unwrap_or(info.value);
-            lines.push(format!("Value   {value} gold"));
-        }
+                .unwrap_or(info.value)
+        });
         Self {
             title,
-            portrait: false,
-            health: None,
+            layout: Layout::Item {
+                icon: info.pic_file.clone(),
+                notes: if identified { info.notes.clone() } else { String::new() },
+                value,
+            },
             lines,
         }
     }
 
     pub(super) fn paint(&self, assets: &GameAssets, fonts: &GameFonts) -> Option<RgbaImage> {
-        const WIDTH: u32 = 292;
-        const PAD: u32 = 12;
-        const INNER: u32 = WIDTH - 2 * PAD;
-        let heading = fonts.get("create")?;
-        let body = fonts.get("smallnum")?;
-        let mut rows = Vec::new();
-        let mut y = if self.portrait { PAD + 76 } else { PAD };
-        let mut bar = None;
-        let mut add = |font: &openmm_data::assets::Font, text: &str, centered: bool, y: &mut u32| {
-            let mut lines = Vec::new();
-            crate::mm6::game::ui::journal::wrap(text, |s| font.measure(s) <= INNER as i32, &mut lines);
-            for line in lines {
-                let ink = if centered {
-                    fonts::YELLOW
-                } else if text == "Broken" {
-                    [255, 134, 110, 255]
-                } else {
-                    fonts::WHITE
-                };
-                let (w, h, bytes) = font.render_text(&line, ink);
-                if let Some(bitmap) = RgbaImage::from_raw(w, h, bytes) {
-                    rows.push((bitmap, if centered { WIDTH.saturating_sub(w) / 2 } else { PAD }, *y));
+        let heading = fonts.get("arrus")?;
+        let body = fonts.get("comic")?;
+        let small = fonts.get("smallnum")?;
+        let gold = [255, 255, 155, 255];
+        let white = fonts::WHITE;
+        match &self.layout {
+            Layout::Actor(hp, max) => {
+                let mut buf = panel(assets, 256, 256)?;
+                label(&mut buf, body, &self.title, gold, None, 12);
+                health(&mut buf, assets, *hp, *max)?;
+                for (i, line) in self.lines.iter().enumerate() {
+                    label(&mut buf, small, line, white, None, 44 + i as u32 * 14);
                 }
-                *y += u32::from(font.height);
+                Some(buf)
             }
-            *y += 3;
-        };
-        add(heading, &self.title, true, &mut y);
-        if let Some((hp, max, exact)) = self.health {
-            if exact {
-                add(body, &format!("Hit Points   {hp} / {max}"), true, &mut y);
+            Layout::Member(face) => {
+                let mut buf = panel(assets, 400, 162 + 16 * self.lines.len().saturating_sub(5) as u32)?;
+                if let Some(pic) = assets.lod().item_icon(face.trim_start_matches("icons/")) {
+                    overlay(&mut buf, &pic.into_rgba8(), 24, 24);
+                }
+                label(&mut buf, heading, &self.title, gold, Some(122), 20);
+                for (i, line) in self.lines.iter().take(4).enumerate() {
+                    label(&mut buf, heading, line, white, Some(122), 36 + i as u32 * 16);
+                }
+                label(&mut buf, heading, "Active Spells:", white, Some(16), 112);
+                if self.lines.len() == 4 {
+                    label(&mut buf, heading, "None", white, Some(138), 112);
+                }
+                for (i, line) in self.lines.iter().skip(4).enumerate() {
+                    label(&mut buf, heading, line, white, Some(138), 112 + i as u32 * 16);
+                }
+                Some(buf)
             }
-            bar = Some((y, INNER * hp.max(0).min(max.max(0)) as u32 / max.max(1) as u32));
-            y += 14;
-        }
-        for line in &self.lines {
-            add(body, line, false, &mut y);
-        }
-        let height = y + PAD - 3;
-        let mut canvas = RgbaImage::from_pixel(WIDTH, height, Rgba([175, 143, 87, 255]));
-        let paper = assets
-            .lod()
-            .icon("parchment")
-            .map(|img| resize(&img.into_rgba8(), WIDTH - 4, height - 4, FilterType::Nearest))
-            .unwrap_or_else(|| RgbaImage::from_pixel(WIDTH - 4, height - 4, Rgba([44, 38, 32, 255])));
-        overlay(&mut canvas, &paper, 2, 2);
-        if let Some((top, filled)) = bar {
-            for y in 0..7 {
-                for x in 0..INNER {
-                    let color = match (x < filled, y) {
-                        (true, 1) => [231, 90, 52, 255],
-                        (true, 2..=5) => [159, 34, 18, 255],
-                        _ => [60, 32, 14, 255],
+            Layout::Item { icon, notes, value } => {
+                let picture = assets.lod().item_icon(icon).map(|p| p.into_rgba8());
+                let mut y = 35;
+                let mut rows = Vec::new();
+                for line in &self.lines {
+                    for part in wrap(body, line, 260) {
+                        rows.push((body, part, y));
+                        y += 18;
+                    }
+                }
+                for note in wrap(small, notes, 252) {
+                    rows.push((small, note, y));
+                    y += 11;
+                }
+                if let Some(value) = value {
+                    rows.push((body, format!("Value: {value}"), y + 14));
+                    y += 32;
+                }
+                let height = (y + 15).max(picture.as_ref().map_or(0, |p| p.height() + 54));
+                let mut buf = panel(assets, 384, height)?;
+                label(&mut buf, heading, &self.title, gold, None, 11);
+                if let Some(pic) = picture {
+                    let pic = if pic.width() > 84 {
+                        resize(&pic, 84, pic.height() * 84 / pic.width(), FilterType::Nearest)
+                    } else {
+                        pic
                     };
-                    canvas.put_pixel(PAD + x, top + y, Rgba(color));
+                    overlay(
+                        &mut buf,
+                        &pic,
+                        50 - i64::from(pic.width() / 2),
+                        i64::from((height - pic.height()) / 2),
+                    );
                 }
+                for (font, line, y) in rows {
+                    label(
+                        &mut buf,
+                        font,
+                        &line,
+                        if line == "Broken" { [255, 134, 110, 255] } else { white },
+                        Some(100),
+                        y,
+                    );
+                }
+                Some(buf)
+            }
+            Layout::Help => {
+                let rows: Vec<_> = self.lines.iter().flat_map(|l| wrap(small, l, 268)).collect();
+                let titles = wrap(heading, &self.title, 268);
+                let step = u32::from(small.height) + 2;
+                let mut y = 12;
+                let mut buf = panel(
+                    assets,
+                    292,
+                    (26 + 20 * titles.len() as u32 + step * rows.len() as u32).max(64),
+                )?;
+                for t in titles {
+                    label(&mut buf, heading, &t, gold, None, y);
+                    y += 20;
+                }
+                for l in rows {
+                    label(&mut buf, small, &l, white, Some(12), y);
+                    y += step;
+                }
+                Some(buf)
             }
         }
-        for (text, x, y) in rows {
-            overlay(&mut canvas, &text, x.into(), y.into());
-        }
-        Some(canvas)
     }
 }
 
+fn wrap(font: &Font, text: &str, width: i32) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !text.is_empty() {
+        crate::mm6::game::ui::journal::wrap(text, |s| font.measure(s) <= width, &mut lines);
+    }
+    lines
+}
+fn label(buf: &mut RgbaImage, font: &Font, text: &str, color: [u8; 4], x: Option<u32>, y: u32) {
+    let (w, h, pixels) = font.render_text(text, color);
+    let x = x.unwrap_or_else(|| buf.width().saturating_sub(w) / 2);
+    if let Some(pic) = RgbaImage::from_raw(w, h, pixels) {
+        overlay(buf, &pic, x.into(), y.into());
+    }
+}
+
+// 0x40fae0 tiles the paper and clips each edge before drawing the corner caps.
+fn panel(assets: &GameAssets, w: u32, h: u32) -> Option<RgbaImage> {
+    let icon = |name| assets.lod().icon(name).map(|img| img.into_rgba8());
+    let paper = icon("parchment")?;
+    let mut buf = RgbaImage::from_fn(w, h, |x, y| *paper.get_pixel(x % paper.width(), y % paper.height()));
+    for (name, right, bottom) in [
+        ("edge_top", false, false),
+        ("edge_btm", false, true),
+        ("edge_lf", false, false),
+        ("edge_rt", true, false),
+        ("cornr_ul", false, false),
+        ("cornr_ur", true, false),
+        ("cornr_ll", false, true),
+        ("cornr_lr", true, true),
+    ] {
+        let pic = if name.starts_with("cornr_") {
+            assets.lod().item_icon(name)?.into_rgba8()
+        } else {
+            icon(name)?
+        };
+        overlay(
+            &mut buf,
+            &pic,
+            if right { (w - pic.width()).into() } else { 0 },
+            if bottom { (h - pic.height()).into() } else { 0 },
+        );
+    }
+    Some(buf)
+}
+
+// MM6 0x417ab0 clips the fill independently of the two five-pixel end caps.
+fn health(buf: &mut RgbaImage, assets: &GameAssets, hp: i16, max: i16) -> Option<()> {
+    let max = i32::from(max).max(1);
+    let hp = i32::from(hp).clamp(0, max);
+    let width = max.clamp(25, 200);
+    let left = i64::from((256 - width) / 2);
+    let color = if hp * 100 <= max * 34 {
+        "mhp_red"
+    } else if hp * 100 <= max * 67 {
+        "mhp_yel"
+    } else {
+        "mhp_grn"
+    };
+    for (name, x, y, n) in [
+        ("mhp_bg", left, 32, width),
+        (color, left, 34, width * hp / max),
+        ("mhp_capl", left - 5, 32, 5),
+        ("mhp_capr", left + i64::from(width), 32, 5),
+    ] {
+        let pic = assets.lod().item_icon(name)?.into_rgba8();
+        let part = image::imageops::crop_imm(&pic, 0, 0, n as u32, pic.height());
+        overlay(buf, &*part, x, y);
+    }
+    Some(())
+}
+
 impl Subject {
+    pub(super) fn figure_height(&self) -> f32 {
+        if let Self::Actor { exact, status, .. } = self {
+            194. - 14. * (u8::from(*exact) + u8::from(!status.is_empty())) as f32
+        } else {
+            0.
+        }
+    }
     pub(super) fn card(&self, assets: &GameAssets) -> Option<Card> {
         Some(match self {
-            Self::Item(item) => {
-                let info = assets.data().items_table.as_ref()?.get(item.id)?;
-                Card::item(info, item.identified(), item.broken(), Some((*item, assets)))
+            Self::Item(item) => Card::item(
+                assets.data().items_table.as_ref()?.get(item.id)?,
+                item.identified(),
+                item.broken(),
+                Some((*item, assets)),
+            ),
+            Self::Shop(item, quote) => {
+                let mut card = Self::Item(*item).card(assets)?;
+                card.lines.push(quote.clone());
+                card
             }
             Self::Help(title, lines) => Card {
                 title: title.clone(),
                 lines: lines.clone(),
-                portrait: false,
-                health: None,
+                layout: Layout::Help,
             },
-            Self::Shop(item, quote) => {
-                let mut card = Subject::Item(*item).card(assets)?;
-                card.lines.push(quote.clone());
-                card
-            }
-            Self::Enemy {
+            Self::Member { title, lines, face } => Card {
+                title: title.clone(),
+                lines: lines.clone(),
+                layout: Layout::Member(face.clone()),
+            },
+            Self::Actor {
                 name,
                 hp,
                 max,
-                kind,
                 exact,
                 status,
-                frames,
+                ..
             } => {
-                let stats = kind.and_then(|id| assets.data().monsters.entries.values().find(|m| m.id == id));
-                let mut card = Card::monster(name, *hp, *max, stats);
-                card.portrait = !frames.is_empty();
-                card.health = Some((*hp, *max, *exact));
-                if !status.is_empty() {
-                    card.lines.insert(0, status.join(", "));
+                let mut lines = Vec::new();
+                if *exact {
+                    lines.push(format!("Hit Points: {hp}"));
                 }
-                card
+                if !status.is_empty() {
+                    lines.push(status.join(", "));
+                }
+                Card {
+                    title: name.clone(),
+                    lines,
+                    layout: Layout::Actor(*hp, *max),
+                }
             }
         })
     }
@@ -241,11 +338,27 @@ mod tests {
     fn inspection_uses_live_health_and_hides_unknown_item_details() {
         let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
         let fonts = GameFonts::load(&assets);
-        let goblin = assets.data().monsters.get("Goblin", 1).unwrap();
-        let card = Card::monster("Goblin", 3, 10, Some(goblin));
-        assert_eq!(card.health, Some((3, 10, false)));
-        assert!(card.lines.iter().any(|s| s.contains(&goblin.atk1_damage)));
+        let mut actor = Subject::Actor {
+            name: "Goblin".into(),
+            hp: 3,
+            max: 10,
+            exact: false,
+            status: vec![],
+            frames: vec![],
+        };
+        let card = actor.card(&assets).unwrap();
+        assert!(card.lines.is_empty());
+        assert_eq!(card.paint(&assets, &fonts).unwrap().dimensions(), (256, 256));
+        if let Subject::Actor { exact, .. } = &mut actor {
+            *exact = true;
+        }
+        assert_eq!(actor.card(&assets).unwrap().lines, ["Hit Points: 3"]);
         let db = assets.data().items_table.as_ref().unwrap();
+        let hat = Card::item(db.get(95).unwrap(), true, false, None)
+            .paint(&assets, &fonts)
+            .unwrap();
+        assert_eq!(hat.dimensions(), (384, 144));
+        assert!(!hat.pixels().any(|p| p.0 == [0, 255, 255, 255]));
         let sword = db.get(1).unwrap();
         let superior = db.get(2).unwrap();
         let unknown = Card::item(superior, false, false, None);
@@ -255,7 +368,7 @@ mod tests {
         let known = Card::item(sword, true, true, None);
         assert!(known.lines.iter().any(|s| s.contains("Damage")));
         assert!(known.lines.iter().any(|s| s.contains("Broken")));
-        assert!(known.lines.iter().any(|s| s.contains(&sword.notes)));
+        assert_eq!(known.paint(&assets, &fonts).unwrap().width(), 384);
         let armor = Card::item(db.get(74).unwrap(), true, false, None);
         assert!(armor.lines.iter().any(|s| s.contains("Armor Class +26")));
         let superior = Card::item(superior, true, false, None);
