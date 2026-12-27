@@ -124,6 +124,7 @@ pub(super) fn enter(w: &mut World) {
     walker.towards(w, JUNCTION);
     let approach = walker.towards(w, Vec2::new(900., -4864.));
     retract(w, approach, Vec3::X, Vec3::new(1300., eye, -4864.), 17);
+    super::fight::guard_room(w, &mut walker);
     let keypad = walker.towards(w, KEYPAD);
     button(w, keypad, 20);
     walker.finish(w);
@@ -172,6 +173,7 @@ pub(super) fn panel(w: &mut World) -> Vec3 {
     let (mut walker, _) = arrive(w);
     assert_eq!(pose(w, 1), DoorState::Closed);
     assert_eq!(pose(w, 17), DoorState::Closed);
+    super::fight::verify_guards(w);
     let landing = walker.towards(w, Vec2::new(601., -6200.));
     assert_eq!(pick(w, landing, Vec3::Z), None);
     walker.towards(w, JUNCTION);

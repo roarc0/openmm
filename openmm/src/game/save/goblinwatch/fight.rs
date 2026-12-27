@@ -43,7 +43,7 @@ fn recovery(w: &World) -> [i16; 4] {
         .map(|c| c.recovery_delay)
 }
 
-pub(super) fn defeat_ambusher(w: &mut World) {
+fn combat_controls(w: &mut World) -> turns::Command {
     let hud: Screen = ron::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/assets/screens/playing.ron"
@@ -55,6 +55,11 @@ pub(super) fn defeat_ambusher(w: &mut World) {
     w.init_resource::<Round>();
     w.init_resource::<Messages<ScreenActions>>();
     w.resource_mut::<Schedules>().add_systems(Update, turns::update);
+    attack
+}
+
+fn defeat_ambusher(w: &mut World) {
+    let attack = combat_controls(w);
     // No render app runs TransformPlugin in this world. Propagate every
     // sprite so aim sees the entire group instead of an isolated victim.
     for (tf, mut global) in w
@@ -140,4 +145,130 @@ fn goblinwatch_attacks_rotate_and_persist() {
         .unwrap();
     assert_eq!(remaining[corpse], 0);
     assert_eq!(w.resource::<Party>().members.each_ref().map(|m| m.experience), earned);
+}
+
+// Spawn the installed encounter around the D01 keypad, preserving the full
+// roster indices so the checkpoint overlay uses the same keys as gameplay.
+fn guards(w: &mut World) -> Vec<Entity> {
+    use crate::{
+        game::spawn::{SpawnCtx, actor::spawn_actor},
+        prepare::loading::PreparedIndoorWorld,
+    };
+    w.run_system_once(
+        |mut commands: Commands,
+         prepared: Res<PreparedIndoorWorld>,
+         save: Res<ActiveSave>,
+         assets: Res<GameAssets>,
+         mut images: ResMut<Assets<Image>>,
+         mut meshes: ResMut<Assets<Mesh>>,
+         mut materials: ResMut<Assets<crate::game::sprites::material::SpriteMaterial>>| {
+            let mut ctx = SpawnCtx {
+                actors: save.actors_on(&save.map_name),
+                game_assets: &assets,
+                images: &mut images,
+                meshes: &mut meshes,
+                sprite_materials: &mut materials,
+                sprite_cache: &mut Default::default(),
+                billboard_shadows: false,
+                actor_shadows: false,
+            };
+            let mut ids = Vec::new();
+            for mon in prepared.resolved_actors.as_ref().unwrap().get_actors() {
+                let params = indoor::monster_params(mon, actors::Origin::Generated(mon.source_index));
+                if params.ground_pos.distance(Vec3::new(2048., 0., -4864.)) < 256. {
+                    ids.push(spawn_actor(&mut commands, &mut ctx, &params, None).unwrap());
+                }
+            }
+            assert_eq!(ids.len(), 3);
+            ids
+        },
+    )
+    .unwrap()
+}
+
+pub(super) fn verify_guards(w: &mut World) {
+    for id in guards(w) {
+        assert_eq!(w.get::<Actor>(id).unwrap().hp, 0);
+        assert!(w.get::<ActorDead>(id).is_some());
+    }
+}
+
+pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
+    use crate::game::state::tick::GameTickConfig;
+    let ids = guards(w);
+    let player = w.query_filtered::<Entity, With<Player>>().single(w).unwrap();
+
+    let xp = w.resource::<Party>().members.each_ref().map(|m| m.experience);
+    let active = w.resource::<Party>().active;
+    let attack = combat_controls(w);
+    w.init_resource::<GameTickConfig>();
+    #[cfg(feature = "perf_log")]
+    w.init_resource::<crate::screens::debug::perf_log::PerfCounters>();
+    // Let the first guard complete a real windup before retaliating.
+    // Whether the attack connects is a separate combat roll.
+    let mut winding = None;
+    let mut released = false;
+    for tick in 1..=32 * 60 {
+        w.resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs_f32(1. / 32.));
+        w.resource_mut::<GameTickConfig>().tick = tick;
+        w.run_schedule(FixedUpdate);
+        let eye = w.get::<Transform>(player).unwrap().translation;
+        let mut target = None;
+        for &id in &ids {
+            let tf = *w.get::<Transform>(id).unwrap();
+            *w.get_mut::<GlobalTransform>(id).unwrap() = tf.into();
+            let a = w.get::<Actor>(id).unwrap();
+            if a.hp <= 0 {
+                continue;
+            }
+            if a.winding.is_some() {
+                winding.get_or_insert(id);
+            }
+            if winding == Some(id) && a.winding.is_none() && a.attack_timer > 0. {
+                released = true;
+            }
+            let d = eye.distance_squared(tf.translation);
+            if target.is_none_or(|(best, _)| d < best) {
+                target = Some((d, tf.translation));
+            }
+        }
+        let mut moved = false;
+        if let Some((distance, pos)) = target {
+            w.get_mut::<Transform>(player).unwrap().look_at(pos, Vec3::Y);
+            if released && distance > 180. * 180. {
+                // Chase a retreating goblin using the normal collision schedule.
+                walker.advance(w);
+                moved = true;
+            } else if released {
+                w.write_message(attack);
+            }
+        } else if recovery(w)[active] == 0 {
+            w.write_message(turns::Command::Select(active));
+        }
+        if !moved {
+            w.run_system_once(crate::game::state::time::advance_game_time).unwrap();
+        }
+        w.run_schedule(Update);
+        w.run_schedule(PostUpdate);
+        if ids.iter().all(|&id| w.get::<ActorDead>(id).is_some())
+            && w.resource::<Party>().active == active
+            && recovery(w)[active] == 0
+        {
+            assert!(released);
+            assert!(
+                w.resource::<Party>()
+                    .members
+                    .iter()
+                    .zip(xp)
+                    .any(|(m, old)| m.experience > old)
+            );
+            return;
+        }
+    }
+    panic!(
+        "Keypad guards survived. release {released}, hp {:?}, party {:?}",
+        health(w).values(),
+        w.resource::<Party>().members.each_ref().map(|m| m.hp)
+    );
 }

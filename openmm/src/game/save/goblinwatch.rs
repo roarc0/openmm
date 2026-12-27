@@ -77,7 +77,11 @@ fn scene(w: &mut World) {
 
 fn start(save: ActiveSave, assets: GameAssets) -> World {
     let mut app = App::new();
-    app.add_plugins(crate::game::actors::combat::ActorCombatPlugin);
+    app.add_plugins((
+        crate::game::actors::combat::ActorCombatPlugin,
+        crate::game::actors::physics::ActorPhysicsPlugin,
+        crate::game::actors::ai::MonsterAiPlugin,
+    ));
     let mut w = std::mem::take(app.world_mut());
     w.insert_resource(State::new(GameState::Game));
     w.init_resource::<Messages<crate::game::player::party::turns::Command>>();
@@ -287,6 +291,8 @@ fn goblinwatch_round_trip() {
     let mut copies = Copies::default();
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    // Keep the installed dungeon encounter roll stable across process restarts.
+    save.session.spawn_seed = Some(1234);
     save.finish_creation(&assets, true).unwrap();
     let mut w = start(save, assets);
     assert!(!owns(&w, 489));

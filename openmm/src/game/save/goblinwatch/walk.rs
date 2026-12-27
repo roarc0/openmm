@@ -49,6 +49,11 @@ impl Walker {
         }
     }
 
+    pub(super) fn advance(&mut self, w: &mut World) {
+        self.tick.run(w);
+        w.resource_mut::<ButtonInput<KeyCode>>().clear();
+    }
+
     pub(super) fn towards(&mut self, w: &mut World, destination: Vec2) -> Vec3 {
         for _ in 0..1800 {
             let eye = w.get::<Transform>(self.player).unwrap().translation;
@@ -61,8 +66,7 @@ impl Walker {
                 .look_to(Vec3::new(delta.x, 0., delta.y), Vec3::Y);
             w.resource_mut::<Time>()
                 .advance_by(std::time::Duration::from_secs_f64(1. / 60.));
-            self.tick.run(w);
-            w.resource_mut::<ButtonInput<KeyCode>>().clear();
+            self.advance(w);
             let after = w.resource::<WorldState>().player.position;
             assert!(
                 eye.xz().distance(after.xz()) <= 24.,
