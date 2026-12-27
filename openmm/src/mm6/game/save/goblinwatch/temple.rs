@@ -1,0 +1,88 @@
+//! D02's Queen Spider is in front of the double door. The direct route through
+//! the central stairs and caverns needs no side-room or treasure switches.
+use super::{walk::Walker, *};
+
+// Steering targets in horizontal engine coordinates. Height comes from the
+// live player controller, including on the stacked passages near the nest.
+const TRAIL: &[(i32, i32)] = &[
+    // Staircase and switchbacks.
+    (16384, 18800),
+    (16384, 17400),
+    (16384, 14400),
+    (16384, 13800),
+    (17216, 12400),
+    (17216, 11000),
+    (18048, 9800),
+    (18048, 8500),
+    (18880, 7400),
+    (18880, 5900),
+    (19712, 4700),
+    (19712, 4000),
+    // West through the caves, keeping clear of the north branch.
+    (18500, 1700),
+    (18000, -3400),
+    (17300, -5100),
+    (14000, -5650),
+    (9500, -6250),
+    (7500, -6450),
+    (5800, -4650),
+    (4000, -3550),
+    (800, -2750),
+    (-1200, -2000),
+    (-5450, -2750),
+    (-6400, -2000),
+    (-7400, 1300),
+    (-8350, 1900),
+    (-10600, 2350),
+    (-11700, 3200),
+    (-12000, 5000),
+    (-15400, 5250),
+    (-16300, 5350),
+    (-16900, 5550),
+    (-17400, 5850),
+    (-17500, 6200),
+    // Down the ramp and through the narrow bend into the nest.
+    (-17600, 7040),
+    (-18448, 8000),
+    (-21648, 8000),
+    (-21968, 8128),
+    (-22592, 8256),
+    (-22656, 8752),
+    (-22928, 9056),
+    (-23024, 9696),
+    (-23600, 10176),
+    (-24240, 10240),
+    (-29200, 10240),
+];
+
+pub(super) fn round_trip(w: &mut World, encounter: impl FnOnce(&mut World, &mut Walker)) {
+    inside::prepare(w);
+    let height = w.resource::<PlayerSettings>().eye_height;
+    let spawn = w.resource::<ActiveSave>().spawn_position;
+    assert_eq!(spawn, Vec3::new(16406., 865., 19669.));
+    let mut walker = Walker::new(w, spawn + height * Vec3::Y);
+    let walk = |w: &mut World, walker: &mut Walker, &(x, z): &(i32, i32)| {
+        let eye = walker.towards(w, vec2(x as f32, z as f32));
+        assert!(eye.y - height >= -2232., "fell below D02 at {eye:?}");
+        eye
+    };
+    let mut eye = spawn;
+    for step in TRAIL {
+        eye = walk(w, &mut walker, step);
+    }
+    let queen = Vec3::new(-29280., -2201., 10240.);
+    assert!((eye - height * Vec3::Y).distance(queen) < 100., "off target at {eye:?}");
+    encounter(w, &mut walker);
+    for step in TRAIL.iter().rev().skip(1) {
+        walk(w, &mut walker, step);
+    }
+    let exit = walker.towards(w, spawn.xz());
+    assert!(
+        (exit.y - height - spawn.y).abs() < 24.,
+        "missed exit stairs at {exit:?}"
+    );
+    let hit = inside::aimed_event(w, exit, 50);
+    walker.finish(w);
+    inside::record(w, exit, Vec3::Z);
+    local(w, hit);
+}
