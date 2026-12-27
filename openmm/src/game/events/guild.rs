@@ -25,6 +25,7 @@ pub(super) fn dialogue(
     vars: &mut GameVariables,
     assets: &GameAssets,
     party: &mut Party,
+    minutes: u64,
 ) -> Option<Reaction> {
     let services = &assets.data().houses.as_ref()?.services;
     let text = |id| assets.npctext()?.get(id).map(|t| t.text.clone());
@@ -33,7 +34,7 @@ pub(super) fn dialogue(
     match action {
         HouseAction::Offer(topic) if npc.topics.iter().any(|(id, _)| *id == topic) => {
             match services.offer(topic)? {
-                NativeOffer::Lesson(lesson) => match promotion(lesson, index, party, save, vars) {
+                NativeOffer::Lesson(lesson) => match promotion(lesson, index, party, save, vars, minutes) {
                     Ok(_) => {
                         npc.greeting_text = text(topic);
                         npc.invitation = lesson.invitation(&assets.data().text);
@@ -64,7 +65,7 @@ pub(super) fn dialogue(
             npc.invitation = None;
             let (_, label) = npc.topics.iter().find(|(id, _)| *id == topic)?;
             match services.offer(topic)? {
-                NativeOffer::Lesson(lesson) => match teach(lesson, index, party, save, vars, assets) {
+                NativeOffer::Lesson(lesson) => match teach(lesson, index, party, save, vars, assets, minutes) {
                     Ok(()) => {
                         npc.greeting_text = Some(format!("{}   {}", party.members[index].name, label));
                         return Some(Reaction::house(index, Cue::Mastery));
@@ -105,8 +106,9 @@ fn teach(
     save: &mut ActiveSave,
     vars: &mut GameVariables,
     assets: &GameAssets,
+    minutes: u64,
 ) -> Result<(), u16> {
-    let next = promotion(lesson, index, party, save, vars)?;
+    let next = promotion(lesson, index, party, save, vars, minutes)?;
     let member = &mut party.members[index];
     let saved = &mut save.party.characters[index];
     vars.gold -= lesson.fee;
@@ -117,21 +119,24 @@ fn teach(
     Ok(())
 }
 
-fn promotion(lesson: Lesson, index: usize, party: &Party, save: &ActiveSave, vars: &GameVariables) -> Result<u8, u16> {
-    let party_experience = party
-        .members
-        .iter()
-        .map(|m| m.experience)
-        .fold(0_i64, i64::saturating_add);
+fn promotion(
+    lesson: Lesson,
+    index: usize,
+    party: &Party,
+    save: &ActiveSave,
+    vars: &GameVariables,
+    minutes: u64,
+) -> Result<u8, u16> {
     let member = &party.members[index];
     let saved = &save.party.characters[index];
     let pupil = Pupil {
         skill: member.skills[lesson.skill],
         class: member.class.id(),
         conditions: member.conditions,
-        attributes: std::array::from_fn(|i| member.base_attrs[i].saturating_add(member.attr_bonuses[i])),
-        reputation: vars.reputation,
-        party_experience,
+        attributes: party.current_attributes(save, index, minutes),
+        // 0x496faf / 0x496fcd include companions when checking Light and Dark.
+        reputation: save.party.effective_reputation(&save.npcs, vars.reputation),
+        fame: party.fame(),
         ..Default::default()
     }
     .with_record(saved);
@@ -214,8 +219,9 @@ fn staff_lesson_uses_native_topic_checks_pupil_and_charges_once() {
     };
     party.active = 2;
     party.members[2].skills[0] = 4;
-    let mut act =
-        |cmd, vars: &mut GameVariables, npc: &mut NpcProfile| dialogue(cmd, npc, &mut save, vars, &assets, &mut party);
+    let mut act = |cmd, vars: &mut GameVariables, npc: &mut NpcProfile| {
+        dialogue(cmd, npc, &mut save, vars, &assets, &mut party, 0)
+    };
     for gold in [1999, 4000, 2000] {
         vars.gold = gold;
         assert!(act(HouseAction::Offer(200), &mut vars, &mut npc).is_none());

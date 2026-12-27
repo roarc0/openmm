@@ -1,4 +1,5 @@
 //! Exercise the real dialogue queue, dispatcher and checkpoint path together.
+mod attributes;
 mod council;
 mod handoffs;
 mod hive;

@@ -54,7 +54,7 @@ pub(super) fn reset_daily(mut day: ResMut<HireDay>, clock: Res<GameTime>, mut sa
     day.set_if_neq(HireDay(now));
 }
 
-pub(super) fn handle(
+pub(crate) fn handle(
     mut requests: MessageReader<Command>,
     mut air: Option<ResMut<AirMagic>>,
     mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,

@@ -85,6 +85,19 @@ pub(super) fn compare(
                     .is_some_and(|n| n >= value)
             })
         }
+        // 0x4402cb..0x44031f dispatches to the same live attribute
+        // accessors as master instructors. Base and bonus tests are separate.
+        v if (V::CUR_MIGHT.0..=V::CUR_LUCK.0).contains(&v.0) => {
+            let stat = usize::from(v.0 - V::CUR_MIGHT.0);
+            let now = time.map_or_else(
+                || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
+                GameTime::total_minutes,
+            );
+            party
+                .target_indices(party.active_target)
+                .into_iter()
+                .any(|i| party.current_attributes(save, i, now)[stat] >= value)
+        }
         V::HAS_FULL_HP | V::HAS_FULL_SP => party
             .target_indices(party.active_target)
             .into_iter()

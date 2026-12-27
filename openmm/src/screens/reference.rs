@@ -71,12 +71,7 @@ pub(super) fn update(
     let data = assets.data();
     let text = &data.text;
     let rep = save.party.effective_reputation(&save.npcs, world.game_vars.reputation);
-    // 485510 adds the low dwords of four experience totals before signed division.
-    let fame = party
-        .members
-        .iter()
-        .fold(0i32, |sum, m| sum.wrapping_add(m.experience as i32))
-        / 1000;
+    let fame = party.fame();
     let mut panel = Reference {
         columns: Default::default(),
         reputation: format!("{}: {}", text.reference_label(14), text.reputation(rep)),
@@ -87,7 +82,7 @@ pub(super) fn update(
         let c = save.party.characters[i].empowered(clock.total_minutes());
         let col = &mut panel.columns[i + 1];
         col[0] = m.name.clone();
-        col[1] = (i32::from(m.level) + i32::from(c.level_bonus())).to_string();
+        col[1] = (i32::from(m.level) + i32::from(c.level_bonus()) + i32::from(c.gear_bonuses().level)).to_string();
         col[2] = m.class.name().to_owned();
         col[3] = m.hp.to_string();
         col[4] = m.sp.to_string();
