@@ -1,13 +1,14 @@
 #!/usr/bin/env sh
 # Launch the installed game. Other arguments go to MM6, e.g. -nomovie to start at the menu.
 #   --isolated       play a disposable copy of the installation
-#   --proton NAME    use this Proton build (also OPENMM_PROTON) instead of asking
+#   --proton NAME    use this Proton build (also OPENMM_PROTON) instead of Proton 11.0
+#   --choose         pick a Proton build from a menu
 #   --list-protons   print the available builds
 # WINE selects a specific Wine executable and skips Proton.
 set -eu
 
 experimental="Proton - Experimental"
-last_choice="${XDG_STATE_HOME:-$HOME/.local/state}/openmm/proton"
+preferred="Proton 11.0"
 
 # Print the directory of every Proton build that has a Wine executable.
 find_protons() {
@@ -42,10 +43,9 @@ LIST
     return 1
 }
 
-# Set $build from a numbered menu. Enter repeats the last choice.
+# Set $build from a numbered menu. Enter takes the preferred build.
 select_from_menu() {
-    default=$experimental
-    if [ -f "$last_choice" ]; then IFS= read -r default <"$last_choice" || :; fi
+    default=$preferred
     select_named "$default" || default=$(list_names | { IFS= read -r name; echo "$name"; })
     echo "Proton builds:" >&2
     count=0
@@ -69,8 +69,6 @@ LIST
 $protons
 LIST
     done
-    mkdir -p "${last_choice%/*}"
-    echo "${build##*/}" >"$last_choice"
 }
 
 # Set up $wine and its environment for the Proton files directory $1.
@@ -111,10 +109,12 @@ use_proton() {
 }
 
 isolate=false
+choose=false
 requested=${OPENMM_PROTON:-}
 while [ $# -gt 0 ]; do
     case "$1" in
         --isolated) isolate=true ;;
+        --choose) choose=true ;;
         --proton)
             [ $# -ge 2 ] || { echo "--proton needs a build name" >&2; exit 1; }
             requested=$2
@@ -131,7 +131,12 @@ test -f MM6.exe || { echo "MM6.exe missing in $PWD" >&2; exit 1; }
 
 # Choose before copying the installation, so mistakes fail quickly.
 files=
-if [ -n "$requested" ]; then
+if $choose; then
+    protons=$(find_protons)
+    [ -n "$protons" ] || { echo "No Proton builds found" >&2; exit 1; }
+    select_from_menu
+    files="$build/files"
+elif [ -n "$requested" ]; then
     protons=$(find_protons)
     select_named "$requested" || {
         echo "Proton build '$requested' not found. Available:" >&2
@@ -143,12 +148,9 @@ elif [ -n "${WINE:-}" ]; then
     :
 elif [ -n "${OPENMM_PROTON_FILES:-}" ]; then
     files=$OPENMM_PROTON_FILES
-elif [ -t 0 ] && protons=$(find_protons) && [ -n "$protons" ]; then
-    select_from_menu
+elif protons=$(find_protons) && select_named "$preferred"; then
     files="$build/files"
 elif ! command -v wine >/dev/null; then
-    # Unattended runs ignore the remembered choice to stay repeatable.
-    protons=$(find_protons)
     [ -n "$protons" ] || { echo "Install Wine or Proton, or set WINE to a Wine executable" >&2; exit 1; }
     IFS= read -r build <<LIST
 $protons

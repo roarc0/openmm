@@ -34,7 +34,7 @@ run-release *args:
 run-release-native *args:
     {{ launch }} RUSTFLAGS="-C target-cpu=native ${RUSTFLAGS:-}" cargo run --release -p openmm -- "$@"
 
-# Run the original game, choosing a Proton build (see scripts/run_og.sh for options)
+# Run the original game with Proton 11.0, or pass --choose for a menu of builds
 run-og *args:
     ./scripts/run_og.sh "$@"
 

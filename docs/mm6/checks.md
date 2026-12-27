@@ -476,7 +476,7 @@ On a host with PipeWire running and an installed but inactive ALSA PipeWire conf
 
 ## Original game under Wine
 
-`just run-og` lists the installed Proton builds that contain Wine and asks which to use. Enter repeats the last choice. `--proton "Proton 11.0"` or OPENMM_PROTON selects one without asking, `--list-protons` prints the names, and WINE bypasses Proton. Without a terminal the launcher ignores the remembered choice and uses system Wine, then Proton Experimental, so comparisons stay repeatable. Each build has its own prefix (`~/.wine-mm6-proton` for Experimental, `~/.wine-mm6-proton-<build>` otherwise). If gamescope is installed, it scales the native 640x480 desktop to fullscreen. Otherwise OPENMM_OG_DESKTOP changes the desktop size.
+`just run-og` starts Proton 11.0 without asking. If that build is missing it uses system Wine, then Proton Experimental. `--choose` shows a menu of installed builds that contain Wine, `--proton "Proton Hotfix"` or OPENMM_PROTON selects one by name, `--list-protons` prints the names, and WINE bypasses Proton. Each build has its own prefix (`~/.wine-mm6-proton` for Experimental, `~/.wine-mm6-proton-<build>` otherwise). If gamescope is installed, it scales the native 640x480 desktop to fullscreen. Otherwise OPENMM_OG_DESKTOP changes the desktop size.
 
 The launcher clears NoDefaultCurrentDirectoryInExePath. Wine honors it, cannot find MM6.exe in the working directory, and exits with status 0 after a few seconds. Run `python3 -B -m unittest discover -s scripts -p test_run_og.py` for the selection and environment checks.
 

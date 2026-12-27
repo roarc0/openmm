@@ -58,16 +58,23 @@ class ProtonSelection(unittest.TestCase):
             ["Proton - Experimental", "Proton 11.0", "Proton-GE Latest"],
         )
 
-    def test_scripts_without_a_terminal_get_experimental(self):
-        result = self.launch("-nomovie")
+    def test_proton_11_runs_without_any_input(self):
+        for answer in (None, ""):
+            result = self.launch("-nomovie", answer=answer)
+            self.assertIn("Proton 11.0/files/bin/wine|", result.stdout)
+            self.assertIn("MM6.exe -nomovie", result.stdout)
+            self.assertNotIn("Choose", result.stderr)
+
+    def test_experimental_replaces_a_missing_preferred_build(self):
+        (self.home / STEAM / "steamapps/common/Proton 11.0/files/bin/wine").unlink()
+        result = self.launch()
         self.assertIn("Proton - Experimental/files/bin/wine|", result.stdout)
         self.assertIn(f"|{self.home}/.wine-mm6-proton|", result.stdout)
-        self.assertIn("MM6.exe -nomovie", result.stdout)
 
     def test_named_build_uses_its_own_prefix(self):
-        result = self.launch("--proton", "Proton 11.0")
-        self.assertIn("Proton 11.0/files/bin/wine|", result.stdout)
-        self.assertIn(f"|{self.home}/.wine-mm6-proton-11.0|", result.stdout)
+        result = self.launch("--proton", "Proton-GE Latest")
+        self.assertIn("Proton-GE Latest/files/bin/wine|", result.stdout)
+        self.assertIn(f"|{self.home}/.wine-mm6-proton-GE-Latest|", result.stdout)
 
     def test_unknown_build_is_an_error(self):
         result = self.launch("--proton", "Proton 10.0")
@@ -75,12 +82,12 @@ class ProtonSelection(unittest.TestCase):
         self.assertIn("Proton 11.0", result.stderr)
         self.assertEqual(result.stdout, "")
 
-    def test_menu_remembers_the_last_choice(self):
-        self.assertIn("Proton-GE Latest/", self.launch(answer="3\n").stdout)
-        self.assertIn("Proton-GE Latest/", self.launch(answer="\n").stdout)
+    def test_menu_picks_a_number_or_the_preferred_build(self):
+        self.assertIn("Proton-GE Latest/", self.launch("--choose", answer="3\n").stdout)
+        self.assertIn("Proton 11.0/", self.launch("--choose", answer="\n").stdout)
 
     def test_menu_rejects_invalid_numbers_and_asks_again(self):
-        self.assertIn("Proton 11.0/", self.launch(answer="9\nx\n2\n").stdout)
+        self.assertIn("Proton-GE Latest/", self.launch("--choose", answer="9\nx\n3\n").stdout)
 
     def test_explicit_wine_skips_the_menu(self):
         wine = self.home / "custom-wine"
