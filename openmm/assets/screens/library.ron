@@ -1,1 +1,1 @@
-Template("building")
+Compose(base: "building", parts: ["house_services"])

@@ -121,6 +121,19 @@ fn stock_page(
     Page::Goods { stock, offers }
 }
 
+// Oracle access is a 2DEvents exit, not an inbound MoveToMap in ORACLE.EVT.
+// Only this house has a verified indoor destination and Party Start marker.
+fn oracle_exit<'a>(
+    entry: &openmm_data::assets::twodevents::HouseEntry,
+    vars: &GameVariables,
+    assets: &'a GameAssets,
+) -> Option<&'a openmm_data::assets::mapstats::MapInfo> {
+    if entry.id != 170 || entry.quest_restriction <= 0 || !vars.has_qbit(entry.quest_restriction.into()) {
+        return None;
+    }
+    assets.data().mapstats.get_by_index(entry.exit_map.into())
+}
+
 pub(crate) fn handle(
     mut commands: MessageReader<HouseAction>,
     mut reactions: MessageWriter<Reaction>,
@@ -243,6 +256,38 @@ pub(crate) fn handle(
                     continue;
                 };
                 match service {
+                    Service::EnterMap => {
+                        let Some(map) = oracle_exit(entry, &state.game_vars, &assets) else {
+                            continue;
+                        };
+                        let Ok(room) = openmm_data::blv::Blv::load(assets.assets(), &map.filename) else {
+                            warn!("Cannot load house exit map {}", map.filename);
+                            continue;
+                        };
+                        let Some(start) = room
+                            .decorations
+                            .iter()
+                            .find(|d| d.name.eq_ignore_ascii_case("Party Start"))
+                        else {
+                            warn!("Missing Party Start in {}", map.filename);
+                            continue;
+                        };
+                        let [x, y, z] = start.position;
+                        queue.clear();
+                        queue.push_single(GameEvent::MoveToMap {
+                            x,
+                            y,
+                            z,
+                            direction: start.yaw,
+                            pitch: 0,
+                            vertical_speed: 0,
+                            house_id: 0,
+                            icon: 0,
+                            map_name: map.filename.clone(),
+                        });
+                        close_house(&mut ui, &mut teardown);
+                        return;
+                    }
                     Service::Study(skill) => {
                         let row = index;
                         let index = party.active;
@@ -914,6 +959,11 @@ pub(super) fn add_services(
         return;
     }
     match screen {
+        "library" => {
+            if let Some(map) = oracle_exit(entry, vars, assets) {
+                profile.add_service(Service::EnterMap, format!("{} {}", entry.enter_text, map.name));
+            }
+        }
         "guild" => {
             // 0x49c221 and 0x49ca81 remove the label AND the hit area.
             // Keep the command slots stable across rapid portrait changes.

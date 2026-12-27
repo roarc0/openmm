@@ -892,3 +892,30 @@ fn temple_treats_rest_resistant_conditions_without_resetting_fatigue() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires installed MM6 house records and indoor map"]
+fn oracle_exit_requires_the_live_cube_quest_and_uses_the_control_center_spawn() {
+    let mut app = service_app();
+    enter(&mut app, 170, "library");
+    assert!(app.world().resource::<HouseProfile>().services.is_empty());
+    app.world_mut().resource_mut::<WorldState>().game_vars.set_qbit(169);
+    enter(&mut app, 170, "library");
+    assert!(matches!(
+        app.world().resource::<HouseProfile>().services[0].action,
+        Service::EnterMap
+    ));
+    // A queued click cannot bypass the restriction.
+    app.world_mut().resource_mut::<WorldState>().game_vars.clear_qbit(169);
+    click(&mut app, 0);
+    assert!(app.world_mut().resource_mut::<EventQueue>().pop().is_none());
+    assert_eq!(app.world().resource::<UiState>().mode, UiMode::Building);
+    app.world_mut().resource_mut::<WorldState>().game_vars.set_qbit(169);
+    click(&mut app, 0);
+    assert_eq!(app.world().resource::<UiState>().mode, UiMode::World);
+    assert!(!app.world().contains_resource::<HouseProfile>());
+    let event = app.world_mut().resource_mut::<EventQueue>().pop().unwrap();
+    assert!(matches!(&event.steps[0].event, GameEvent::MoveToMap {
+        map_name, x: -9280, y: 4160, z: 196, direction: 0, house_id: 0, icon: 0, ..
+    } if map_name == "sci-fi.blv"));
+}
