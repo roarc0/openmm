@@ -87,6 +87,19 @@ impl Decorations {
                 continue;
             };
 
+            // MM6 outdoor maps include inert placements of descriptor zero (the null frame).
+            // Keep the original billboard indices for scripts that target later placements.
+            if bb.data.declist_id == 0
+                && declist_item.sft_index() == 0
+                && bb.data.event == 0
+                && bb.data.trigger_radius == 0
+                && declist_item
+                    .name()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(&bb.declist_name))
+            {
+                continue;
+            }
+
             // Skip markers and no-draw decorations
             if declist_item.is_marker() || declist_item.is_no_draw() {
                 continue;
@@ -303,6 +316,21 @@ impl GlobalDecorations {
             _ => return None,
         };
         Some(400 + selector as u16)
+    }
+}
+
+#[test]
+#[ignore = "requires installed MM6 outdoor maps"]
+fn outdoor_null_billboards_are_skipped_without_renumbering() {
+    let assets = Assets::new(crate::get_data_path()).unwrap();
+    for file in ["outa1.odm", "outa3.odm", "outd3.odm", "oute2.odm"] {
+        let map = crate::odm::Odm::load(&assets, file).unwrap();
+        assert!(map.billboards.iter().any(|bb| bb.data.declist_id == 0), "{file}");
+        let decorations = Decorations::load(&assets, &map.billboards).unwrap();
+        assert!(decorations.iter().all(|d| d.declist_id != 0), "{file}");
+        if file == "outa3.odm" {
+            assert_eq!(decorations.entries()[0].billboard_index, 2);
+        }
     }
 }
 

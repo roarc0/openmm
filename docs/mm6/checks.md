@@ -18,6 +18,16 @@ cargo test --locked --workspace --lib --no-fail-fast -- --include-ignored
 
 At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 named regressions below. The goblin spawn test now uses explicit input states. These totals count Rust tests, including installed-data fixtures. They do not measure campaign coverage.
 
+## MM6 sprite loading
+
+The installed archive checks use the companion data for the MM6 build above. Run
+`numbered_werewolf_roots_load_all_standing_frames` to check all three tiers through
+the actor sprite loader. Each has six standing frames under a numbered root.
+`outdoor_null_billboards_are_skipped_without_renumbering` checks the four outdoor
+maps with inert descriptor-zero placements and verifies that the next decoration
+in OUTA3 retains its original script index. These checks cover loading only.
+Original-engine rendering and collision at those positions remain unverified.
+
 ## Spell effect inventory
 
 Each [spell row](spell-coverage.md) names a test with an observable result. The data tests check damage bounds, status slots and buff strength or expiry. The [casting tests](../../openmm/src/mm6/game/events/casting/effect_tests.rs) learn books and submit commands, including portrait choice for cures. They stage the target modal. L7 and L8 remain open for broader mastery, failure and UI coverage.

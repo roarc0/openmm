@@ -351,13 +351,8 @@ pub fn load_sprite_frames(
     palette_id: u16,
     selflit: bool,
 ) -> SpriteFrames {
-    // Numbered DSFT sequences like ReaSta00 are exact image names.
-    // Strip a direction suffix only when the full key is absent.
-    let root = if root.ends_with(|c: char| c.is_ascii_digit()) && !assets.lod_contains("sprites", root) {
-        root.trim_end_matches(|c: char| c.is_ascii_digit())
-    } else {
-        root
-    };
+    // Digits can belong to a frame group (root + a0) or an exact image.
+    // Try the complete root first and let the prefix fallback handle extra suffixes.
     let key = (cache_key(root, variant, min_w, min_h, palette_id), selflit);
     if let Some(cache) = cache.as_mut() {
         if let Some(group) = cache.groups.get(&key).or_else(|| cache.reused.get(&key)) {
@@ -925,6 +920,35 @@ mod tests {
                 assert_frame_pixels(&padded, image, mat.uv_transform);
                 assert_eq!(mask.data, AlphaMask::from_image(&padded).data);
             }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires installed MM6 monster sprites"]
+    fn numbered_werewolf_roots_load_all_standing_frames() {
+        let assets = DataAssets::new(openmm_data::get_data_path()).unwrap();
+        let mut images = Assets::default();
+        let mut materials = Assets::default();
+        let mut cache = SpriteCache::default();
+        for index in 168..=170 {
+            let m = openmm_data::provider::monster::resolve_entry(index, assets.data(), &assets).unwrap();
+            let (states, masks, w, h) = load_entity_sprites(
+                &m.standing_sprite,
+                &m.walking_sprite,
+                &m.attacking_sprite,
+                &m.dying_sprite,
+                m.combat.monster_id,
+                &assets,
+                &mut images,
+                &mut materials,
+                &mut Some(&mut cache),
+                m.variant,
+                m.palette_id,
+                false,
+            );
+            assert_eq!(states.first().map(Vec::len), Some(6), "{}", m.internal_name);
+            assert_eq!(masks[0].len(), states[0].len());
+            assert!(w > 0.0 && h > 0.0);
         }
     }
 
