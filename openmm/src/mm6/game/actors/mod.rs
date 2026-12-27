@@ -28,6 +28,7 @@ mod strike;
 pub(crate) use strike::available as combat_active;
 pub(crate) mod target;
 mod timing;
+mod trace;
 pub(crate) mod trap;
 
 pub use actor::{Actor, ActorParams, MonsterAiType, collision_radius_from_sprite_width};

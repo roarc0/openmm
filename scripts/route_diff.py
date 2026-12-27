@@ -89,6 +89,10 @@ def report(original, candidate, out, tolerance, *, frames=False, readback=False,
             source = "independent Quick Starts" if stage == "new-sorpigal" else "MM6 re-save of OpenMM checkpoint"
         row = dict(stage=stage, source=source, original=left, openmm=right, differences=delta)
         summary = f"{stage}  {len(delta)} state differences"
+        if readback and stage != "new-sorpigal":
+            from route_combat import readback_summary
+            row["encounter"] = readback_summary(original, candidate, stage, left, right)
+            summary += f"  matched slots {row['encounter']['slots']}"
         if images[0].is_file():
             from route_pixels import compare
             pixels = compare(*images, out / f"{stage}.png", tolerance)

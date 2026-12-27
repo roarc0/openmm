@@ -70,15 +70,16 @@ pub(super) fn monster_ai_system(
     timing: ActorClock,
     mut cover: super::target::CombatCover,
     navigation: Navigation,
-    player: Query<&Transform, With<Player>>,
-    settings: Res<PlayerSettings>,
+    player: (Query<&Transform, With<Player>>, Res<PlayerSettings>),
     mut query: Movers,
+    mut random: Local<Option<crate::mm6::game::player::party::creation::SplitMix64>>,
     mut sounds: Option<MessageWriter<PlayOnceSoundEvent>>,
     #[cfg(feature = "perf_log")] mut perf: ResMut<crate::mm6::screens::debug::perf_log::PerfCounters>,
 ) {
     #[cfg(feature = "perf_log")]
     let _start = crate::mm6::screens::debug::perf_log::perf_start();
 
+    let (player, settings) = player;
     let Ok(player_tf) = player.single() else {
         return;
     };
@@ -230,6 +231,21 @@ pub(super) fn monster_ai_system(
                 }
                 // Route to the party's floor, not the camera's elevation.
                 let goal = player_pos.with_y(player_pos.y - settings.eye_height + actor.sprite_half_height);
+                let goal = if !turn_movement
+                    && !actor.missile_user
+                    && !actor.sight_blocked
+                    && navigation.outdoors()
+                    && distance < PURSUIT
+                {
+                    actor.route.approach(my_pos, goal, distance, elapsed.seconds, || {
+                        random
+                            .get_or_insert_with(crate::mm6::game::player::party::creation::SplitMix64::seeded)
+                            .next_u64()
+                    })
+                } else {
+                    actor.route.reset_heading();
+                    goal
+                };
                 if !navigation.pursue(&mut actor, &mut transform.translation, goal, dt, &mut searches) {
                     *anim_state = AnimationState::Idle;
                 }

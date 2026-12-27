@@ -15,7 +15,7 @@ _SLOTS = ("off_hand", "main_hand", "bow", "armor", "helm", "belt", "cloak",
           "ring5", "ring6")
 
 
-def _chunks(data):
+def members(data, wanted):
     if (len(data) < _DIRECTORY or data[:4] != b"LOD\0"
             or data[4:16].split(b"\0", 1)[0] not in (b"MMVI", b"GameMMVI")):
         raise ValueError("Expected an MM6 save LOD")
@@ -32,8 +32,13 @@ def _chunks(data):
         # Save cycles can leave tags after the NUL and duplicate entries.
         # The first case-insensitive match is the active record.
         name = raw.split(b"\0", 1)[0].lower()
-        if name in (b"header.bin", b"party.bin"):
+        if name in wanted:
             chunks.setdefault(name, memoryview(data)[start:start + size])
+    return chunks
+
+
+def _chunks(data):
+    chunks = members(data, (b"header.bin", b"party.bin"))
     for name, minimum in ((b"header.bin", 100), (b"party.bin", 64720)):
         if len(chunks.get(name, ())) < minimum:
             raise ValueError(f"Missing or incomplete {name.decode()}")

@@ -45,6 +45,9 @@ pub struct ActorCombatPlugin;
 
 impl Plugin for ActorCombatPlugin {
     fn build(&self, app: &mut App) {
+        if std::env::var_os("OPENMM_TRACE_COMBAT").is_some() {
+            app.add_systems(Last, super::trace::sample.run_if(in_state(GameState::Game)));
+        }
         app.add_observer(super::damage::penalize_aggression)
             .add_observer(super::aggression::rally)
             .add_message::<KillActorEvent>()
@@ -186,9 +189,9 @@ fn monster_attack_system(
         } else {
             actor.winding = Some(choice);
             actor.attack_anim_remaining = if windup > 0. { windup } else { ATTACK_ANIM_SECS };
-            if choice == openmm_data::assets::monsters::combat::Choice::Primary && enemy.0.primary_missile() {
-                actor.attack_timer += actor.attack_anim_remaining;
-            }
+            actor.attack_timer = enemy
+                .0
+                .realtime_delay(choice, actor.attack_timer, actor.attack_anim_remaining);
         }
 
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];

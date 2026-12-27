@@ -81,8 +81,9 @@ impl Population<'_> {
         for (i, actor) in self.placed.iter().enumerate() {
             let mut row = actor.to_bytes();
             if let Some(native) = templates
-                .chunks_exact(ACTOR_SIZE_MM6)
-                .nth(i)
+                .as_chunks::<ACTOR_SIZE_MM6>()
+                .0
+                .get(i)
                 .filter(|a| a[52] == row[52])
             {
                 row[172..196].copy_from_slice(&native[172..196]);
@@ -123,7 +124,7 @@ impl Population<'_> {
 }
 
 fn index(definitions: &mut BTreeMap<u16, Vec<u8>>, bytes: &[u8]) {
-    for row in bytes.chunks_exact(ACTOR_SIZE_MM6) {
+    for row in bytes.as_chunks::<ACTOR_SIZE_MM6>().0 {
         let id = u16::from(row[52]);
         if id != 0 && row[118..120] == id.to_le_bytes() {
             definitions.entry(id).or_insert_with(|| row.to_vec());

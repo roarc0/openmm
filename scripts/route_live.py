@@ -142,7 +142,9 @@ def openmm_route(root, stages, work, env, binary):
                 "--welcome", "false", "--profile", "classic", "--crosshair", "false",
                 "--mouse-look", "false", "--width", "640", "--height", "480",
                 "--window-mode", "windowed", "--fps-cap", "30", "--log-level", "info"]
-        with process(args, env, log, client) as game:
+        combat = stage == "spider-proof"
+        stage_env = dict(env, OPENMM_TRACE_COMBAT="1") if combat else env
+        with process(args, stage_env, log, client) as game:
             def ready():
                 if game.poll() is not None:
                     raise RuntimeError(f"OpenMM exited, check {log}")
@@ -151,6 +153,10 @@ def openmm_route(root, stages, work, env, binary):
             time.sleep(.6)
             if not grab(env, root / "openmm" / f"{stage}.png"):
                 raise ValueError(f"Missing OpenMM image at {stage}")
+            if combat:
+                from route_combat import samples
+                target = read_save(root / "original" / f"{stage}.mm6")["ticks"]
+                wait_for(lambda: max(samples(log), default=-1) >= target, "temple combat clock", 20)
 
 
 def capture(root, stages, binary):

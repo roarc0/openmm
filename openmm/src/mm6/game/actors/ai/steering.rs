@@ -20,6 +20,10 @@ pub(in crate::mm6::game::actors) struct Navigation<'w> {
 }
 
 impl Navigation<'_> {
+    pub(super) fn outdoors(&self) -> bool {
+        self.terrain.is_some()
+    }
+
     pub(super) fn indoor_floors(&self, actor: &Actor) -> Option<&BuildingColliders> {
         self.buildings
             .as_deref()

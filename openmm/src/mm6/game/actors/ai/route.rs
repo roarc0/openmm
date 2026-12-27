@@ -20,12 +20,49 @@ pub(in crate::mm6::game::actors) struct Route {
     goal: Vec3,
     retry: f32,
     shortcut_delay: f32,
+    heading: Vec3,
+    heading_remaining: f32,
 }
 
 impl Route {
     pub(super) fn clear(&mut self) {
         self.steps.clear();
         self.retry = 0.;
+        self.reset_heading();
+    }
+
+    pub(super) fn reset_heading(&mut self) {
+        self.heading_remaining = 0.;
+    }
+
+    /// MM6 0x402619, 0x402AE3 and 0x402CB7. A normal melee pursuit
+    /// uses a short direct heading near the party and longer angled runs
+    /// farther away. Leave obstacle routes in charge when steering fails.
+    pub(super) fn approach(
+        &mut self,
+        pos: Vec3,
+        goal: Vec3,
+        distance: f32,
+        dt: f32,
+        roll: impl FnOnce() -> u64,
+    ) -> Vec3 {
+        if !self.steps.is_empty() || self.retry > 0. {
+            self.reset_heading();
+            return goal;
+        }
+        let delta = goal - pos;
+        if self.heading_remaining <= 0. {
+            self.heading = delta.with_y(0.).normalize_or_zero();
+            if distance >= super::MISSILE_HOLD {
+                let sign = if roll() & 1 == 0 { -1. } else { 1. };
+                self.heading = Quat::from_rotation_y(sign * std::f32::consts::FRAC_PI_4) * self.heading;
+                self.heading_remaining = 1.;
+            } else {
+                self.heading_remaining = 32. / 128.;
+            }
+        }
+        self.heading_remaining -= dt;
+        (pos + self.heading * delta.xz().length()).with_y(goal.y)
     }
     pub(super) fn waypoint(&mut self, pos: Vec3, target: Vec3) -> Vec3 {
         while self.steps.last().is_some_and(|p| (*p - pos).xz().length_squared() < 1.) {
@@ -168,4 +205,18 @@ impl Navigation<'_> {
         }
         path
     }
+}
+
+#[test]
+fn far_heading_lasts_one_second_then_closes_directly() {
+    let mut route = Route::default();
+    let goal = Vec3::X * 1500.;
+    let first = route.approach(Vec3::ZERO, goal, 1024., 0.5, || 1);
+    assert!((first.x - first.z.abs()).abs() < 0.01);
+    let second = route.approach(Vec3::ZERO, goal, 990., 0.5, || panic!());
+    assert_eq!(first, second);
+    assert_eq!(route.approach(Vec3::ZERO, goal, 990., 0.25, || panic!()), goal);
+    route.clear();
+    let opposite = route.approach(Vec3::ZERO, goal, 1024., 0.25, || 0);
+    assert!((opposite.z + first.z).abs() < 0.01);
 }

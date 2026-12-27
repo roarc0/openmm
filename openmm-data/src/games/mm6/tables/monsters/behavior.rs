@@ -129,6 +129,17 @@ impl Combat {
             || self.primary_missile()
             || matches!(self.secondary, Some(super::combat::Attack::Projectile(_)))
     }
+    /// Real-time state 3 (0x403F4A) and state 13 (0x404343) add
+    /// the action length. State 2 and state 12 start recovery immediately.
+    pub fn realtime_delay(self, choice: super::combat::Choice, base: f32, action: f32) -> f32 {
+        use super::combat::Choice;
+        match choice {
+            Choice::Spell => base + action,
+            Choice::Primary if self.primary_missile() => base + action,
+            _ => base,
+        }
+    }
+
     pub fn primary_missile(self) -> bool {
         matches!(self.primary, Some(super::combat::Attack::Projectile(_)))
     }
@@ -193,4 +204,17 @@ fn opening_order_skips_ineligible_members() {
     assert_eq!(opening_delays([Some(90), Some(90), Some(60), None]), [4, 3, 2, 0]);
     assert_eq!(opening_delays([Some(90); 4]), [2, 3, 4, 5]);
     assert_eq!(opening_delays([Some(98), None, Some(56), Some(56)]), [4, 0, 2, 3]);
+}
+
+#[test]
+fn mage_cast_includes_action_length_in_realtime_recovery() {
+    use super::combat::Choice;
+    let profile = Combat::default();
+    let base = recovery(100, false, false);
+    let action = 96. / 128.;
+    // OUTE3 native readback at action tick 75 had 234 ticks remaining.
+    assert_eq!(profile.realtime_delay(Choice::Spell, base, action) * 128. - 75., 234.);
+    for choice in [Choice::Primary, Choice::Secondary] {
+        assert_eq!(profile.realtime_delay(choice, base, action) * 128., 213.);
+    }
 }
