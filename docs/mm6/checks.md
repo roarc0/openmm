@@ -971,3 +971,11 @@ spider-proof | Q130 active, one heart in the fourth pack. Monsters are visible o
 buford-reward | No heart, Q130 cleared, awards 42 and 53 on all four. Gold rose from 2210 to 3210 and every character gained 3000 XP. Only elapsed time differed in the compared fields. | 96.89% / 9.14%
 
 Timing and encounter rolls were not synchronized. Compare matched scene geometry, discovery bits and lighting separately. Verify exit pressure from the same outdoor actor snapshot and elapsed time before changing combat balance. This run does not establish an independent original quest playthrough.
+
+## Native encounter reimport
+
+Run `native_resave_replaces_stale_openmm_encounters` with the installed MM6 archives. It preserves a Quick Start session when the header and party clocks alone advance, then requires native encounter loading when the current outdoor delta advances with them.
+
+MM6.exe copies 14 dwords from 0x5F7D74 indoors (0x44FB74) or 0x689C78 outdoors (0x44FCB2). The common path at 0x44FCBC–0x44FCCA appends 56 bytes. In all nine native saves from the [temple comparison](#temple-readback) the first eight bytes of that trailer matched both header and party ticks. The eight imported checkpoints retained an older openmm.ron. At spider-proof the extension still recorded 230531 ticks while all three native clocks were 230834.
+
+The original OUTE3 delta copied from the OpenMM template had 210 actors and refill day 3004. The unsigned check at 0x46DAC1–0x46DAC5 triggers a refill at day one. The MM6 re-save had 216 actors and refill day one. A Classic launch with a copy of that re-save loaded 216 native actors and generated zero additional ODM monsters. The Buford re-save loaded 210 native actors and the temple entry used the saved D02 DLV. This corrects reimport after native play. Fresh OpenMM exports still carry template deltas. Matching movement, AI attack phases and damage over time remains open.

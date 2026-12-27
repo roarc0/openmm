@@ -14,10 +14,17 @@ use image::DynamicImage;
 use crate::Assets;
 use crate::assets::GameData;
 use crate::assets::provider::actors::{Actors, MapStateSnapshot};
+use crate::utils::MapName;
 
 use super::clock::SaveClock;
 use super::header::SaveHeader;
 use super::party::SaveParty;
+
+pub(super) fn delta_name(map: &MapName) -> String {
+    let file = map.filename();
+    let stem = file.split('.').next().unwrap_or(&file);
+    format!("{stem}.{}", if map.is_outdoor() { "ddm" } else { "dlv" })
+}
 
 /// An opened MM6 save file (.mm6 LOD archive).
 pub struct SaveFile {
@@ -108,6 +115,15 @@ impl SaveFile {
     /// List all file names in the save archive.
     pub fn list_files(&self) -> Vec<String> {
         self.lod.list_files().iter().map(|e| e.name.clone()).collect()
+    }
+
+    /// MM6 writes a 14-dword visit record last in both DLV and DDM
+    /// (0x44FB74, 0x44FCB2). Its first two dwords hold the party clock.
+    pub fn map_visit_ticks(&self, map: &MapName) -> Option<u64> {
+        let name = delta_name(map);
+        let data = self.chunk(&name)?;
+        let visit = data.last_chunk::<56>()?;
+        Some(u64::from_le_bytes(visit[..8].try_into().ok()?))
     }
 
     /// Load resolved actors for a map from the save's DDM/DLV data.

@@ -68,3 +68,42 @@ impl ActiveSave {
         !self.session.fresh_maps
     }
 }
+
+#[test]
+#[ignore = "uses the installed native New Sorpigal roster"]
+fn native_resave_replaces_stale_openmm_encounters() {
+    use openmm_data::save::SaveFile;
+    let template = slots::new_game_template();
+    let source = SaveFile::open(&template).unwrap();
+    let mut header = source.header();
+    let mut party = source.party();
+    let mut delta = source.get_file_ci("oute3.ddm").unwrap();
+    let mut session = Session {
+        fresh_maps: true,
+        ..Default::default()
+    };
+    session.variables.last_visit.insert("oute3.odm".into(), 230531);
+    header.map_name = "oute3.odm".into();
+    header.playing_time = 230834;
+    party.set_ticks(230834);
+    let at = delta.len() - 56;
+    let temp = std::env::temp_dir().join(format!(
+        "openmm-native-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_micros()
+    ));
+    std::fs::create_dir(&temp).unwrap();
+    for (name, ticks, native) in [("edited", 230531u64, false), ("resaved", 230834, true)] {
+        // Editing the party clock alone must not invalidate an OpenMM session.
+        delta[at..at + 8].copy_from_slice(&ticks.to_le_bytes());
+        let mut chunks = source.native_chunks(&header, &party).unwrap();
+        chunks.push((super::SESSION_ENTRY, ron::to_string(&session).unwrap().into_bytes()));
+        chunks.push(("oute3.ddm", delta.clone()));
+        let path = temp.join(format!("{name}.mm6"));
+        SaveFile::write_patched(&template, &path, &chunks).unwrap();
+        let save = ActiveSave::from_file(path.clone()).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(save.use_saved_actors(), native, "{name}");
+    }
+    std::fs::remove_dir(temp).unwrap();
+}

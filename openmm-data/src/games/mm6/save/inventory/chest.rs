@@ -40,7 +40,7 @@ pub enum Loot {
 }
 
 #[cfg(test)]
-use super::ground::delta_name;
+use super::super::file::delta_name;
 use super::ground::{delta, objects, read};
 /// Both deltas have counted actors, objects and then MapChest records.
 /// The prefixes differ. Checked against all 15 DDM and 52 DLV originals.

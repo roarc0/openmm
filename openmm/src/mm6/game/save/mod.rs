@@ -184,6 +184,18 @@ impl ActiveSave {
             .map(|data| ron::de::from_bytes(&data))
             .transpose()?
             .unwrap_or_default();
+        // Original MM6 copies unknown chunks unchanged. Its newer map,
+        // header and party clocks must agree before ignoring our old snapshot.
+        // An edited header or party alone is insufficient evidence.
+        if let Some(&last) = session.variables.last_visit.values().max()
+            && let Ok(ticks) = u64::try_from(header.playing_time)
+            && ticks > last
+            && party.ticks() == ticks
+            && save_file.map_visit_ticks(&map_name) == Some(ticks)
+        {
+            info!("Using native MM6 state at tick {ticks} instead of the older OpenMM snapshot at {last}");
+            session = Session::default();
+        }
         if !session.fresh_maps {
             for file in save_file.list_files() {
                 let lower = file.to_ascii_lowercase();

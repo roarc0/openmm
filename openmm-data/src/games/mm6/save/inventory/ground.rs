@@ -1,11 +1,7 @@
 //! MM6 map deltas store sprite objects between the actors and chests.
 use crate::{Assets, save::SaveFile, utils::MapName};
 
-pub(super) fn delta_name(map: &MapName) -> String {
-    let file = map.filename();
-    let stem = file.split('.').next().unwrap_or(&file);
-    format!("{stem}.{}", if map.is_outdoor() { "ddm" } else { "dlv" })
-}
+use super::super::file::delta_name;
 
 pub(super) fn read(data: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(data.get(at..at.checked_add(4)?)?.try_into().ok()?) as usize)

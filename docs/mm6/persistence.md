@@ -17,6 +17,8 @@ The current entry points are `openmm-data/src/assets/provider/archive/lod.rs`, `
 
 ## Data integration
 
+MM6 preserves unknown archive members when it re-saves a checkpoint. If header, party and current map clocks agree and exceed the latest recorded OpenMM visit, load the file as a [native save](checks.md#native-encounter-reimport). The stale extension remains untouched on disk. Its OpenMM-only state cannot be recovered reliably for the newer game. Keep the prior OpenMM checkpoint for that state. Same-tick saves and extensions without visit history cannot be distinguished by this check.
+
 Preserve duplicate directory entries and patch the first matching member. Prefer a usable header map over ambiguous padding. Fixed-width names use Windows-1252. Keep the menu checkpoint format and 1165 epoch. The data library can also write a snapshot with an optional runtime payload in `openmm.bin`. This does not enable an alternative F5 workflow. Both writers publish verified files without replacing existing destinations. Exercise `native_snapshot_roundtrip`, `patch_only_changes_requested_native_bytes` and [C06](checks.md#c06) together.
 
 ## Container rules
