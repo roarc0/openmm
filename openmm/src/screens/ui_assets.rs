@@ -56,7 +56,11 @@ impl UiAssets {
             // Stale cache entry: handle no longer exists in Assets<Image>.
             self.textures.remove(name);
         }
-        let img = game_assets.lod().icon(name)?;
+        let img = if let Some(state) = name.strip_prefix("advanced/") {
+            DynamicImage::ImageRgba8(super::welcome::menu_button(state))
+        } else {
+            game_assets.lod().icon(name)?
+        };
         let (w, h) = img.dimensions();
         let mask = Arc::new(AlphaMask::from_image(&img.to_rgba8()));
 

@@ -89,7 +89,11 @@ pub(super) fn menu_screen_setup(
     mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>,
     mut actions: Option<MessageWriter<ScreenActions>>,
 ) {
-    commands.spawn((Camera2d, ScreenLayer("__camera__".into())));
+    commands.spawn((
+        Camera2d,
+        bevy_egui::PrimaryEguiContext,
+        ScreenLayer("__camera__".into()),
+    ));
 
     let start = destination.map_or_else(|| startup_screen(cfg.skip_logo, cfg.skip_intro), |screen| screen.0);
     commands.remove_resource::<ReturnToMenu>();
