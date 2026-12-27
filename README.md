@@ -174,7 +174,15 @@ on the title screen to adjust the preview. Check **Reflections** for ripples,
 reflections and a visible bed in shallow water.
 
 Press T to switch between noon and midnight unless the sun is fixed. B flies
-to a nearby shoreline on maps with open water. H hides or restores the controls.
+to a nearby shoreline on maps with open water. Press **H** for an unobstructed
+view and **F1** for controls while the HUD is visible.
+
+**Map and compass** follow your position and heading. Click the minimap or
+press **Tab** to see the whole region. Esc closes the map first. Use the
+**+** and **−** buttons or keys to zoom the minimap. The HUD uses the
+installed artwork. Portraits are static previews and the other original
+action buttons are decorative.
+
 Press P to cycle through fixed actors, I for ground items or M for encounter
 markers. Each jump enters flight. The viewer shows one representative monster
 per encounter marker. It does not roll a full pack or random treasure.

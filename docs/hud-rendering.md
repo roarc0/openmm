@@ -1,6 +1,20 @@
 # HUD, Rendering, and Shaders
 
-## HUD Camera
+## VII and VIII outdoor HUDs
+
+Each game's `screens/hud.ron` defines a 640 × 480 layout in its own asset
+folder. The preview loads the selected installation's Icons archive once
+on entry and composites its static panels. A separate 2D camera draws the
+overlay. The world camera fits the opening in the frame and uses the full
+window when H hides the HUD. The frame keeps its aspect ratio on wide screens.
+
+`shared/preview/hud/minimap.rs` projects world X and Z onto a north-up map.
+The eight arrow images start at northeast and advance counterclockwise.
+The compass artwork repeats every 240 pixels. Tab expands the map and Esc
+closes it before leaving the preview. Portraits and non-map buttons show
+the layout while party simulation is pending.
+
+## VI HUD Camera
 
 - HUD uses a 2D camera (order=1, no clear color, `IsDefaultUiCamera`) that renders on top of the 3D camera (order=0)
 - Reference dimensions: `REF_W=640`, `REF_H=480`

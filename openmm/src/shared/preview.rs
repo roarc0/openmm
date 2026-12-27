@@ -1,4 +1,5 @@
 //! Read-only outdoor inspection. No MM6 save, simulation, or screen systems run here.
+mod hud;
 mod light;
 mod menu;
 mod scene;
@@ -43,7 +44,7 @@ pub(crate) fn install(app: &mut App, cfg: GameConfig, path: String) {
             Update,
             (
                 navigate,
-                toggle_legend,
+                hud::viewport,
                 follow_sky,
                 scenery::update,
                 light::update,
@@ -52,6 +53,7 @@ pub(crate) fn install(app: &mut App, cfg: GameConfig, path: String) {
                 .chain()
                 .run_if(in_state(Page::Outdoor)),
         );
+    hud::register(app);
     water::register(app);
     app.add_plugins(MaterialPlugin::<SkyMaterial>::default());
     if !direct {
@@ -70,18 +72,6 @@ struct Viewer {
     fall: f32,
 }
 
-#[derive(Component)]
-struct Controls;
-
-#[derive(Component)]
-struct Legend;
-fn toggle_legend(keys: Res<ButtonInput<KeyCode>>, mut legends: Query<&mut Visibility, With<Legend>>) {
-    if keys.just_pressed(KeyCode::KeyH) {
-        for mut visibility in &mut legends {
-            visibility.toggle_inherited_hidden();
-        }
-    }
-}
 const WALK: &str = "Walk   WASD move | Shift run | F fly | Home reset | Esc";
 const FLY: &str = "Fly   WASD move | Q/E height | Shift fast | F land | Home | Esc";
 const BLOCKED: &str = "Cannot land here. Fly over solid ground and press F.";
@@ -276,9 +266,10 @@ fn setup(
     let beach = if shore.is_some() { " | B shore" } else { "" };
     let toggle = if cfg.fixed_sun { "" } else { " | T day/night" };
     let mut label = format!(
-        "{title}   [{}]\nRight-drag or arrows to look{toggle}{beach}{heat} | H hide",
+        "{title}   [{}]\nRight-drag or arrows to look{toggle}{beach}{heat} | H HUD | Tab map | +/- zoom",
         map.file
     );
+    let art = hud::load(cfg.game, &root.0, &map);
     let marker = map.party_start;
     let ground = Ground::new(map);
     let start = marker.and_then(|m| ground.start(m));
@@ -342,38 +333,7 @@ fn setup(
     if let Some(smaa) = engine::camera_smaa(&cfg) {
         camera.insert(smaa);
     }
-    commands
-        .spawn((
-            DespawnOnExit(Page::Outdoor),
-            Legend,
-            Node {
-                position_type: PositionType::Absolute,
-                flex_direction: FlexDirection::Column,
-                left: px(12),
-                bottom: px(12),
-                max_width: percent(95),
-                padding: UiRect::axes(px(12), px(9)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.035, 0.045, 0.06, 0.82)),
-        ))
-        .with_children(|ui| {
-            ui.spawn((
-                Text::new(label),
-                TextFont {
-                    font_size: FontSize::Px(13.),
-                    ..default()
-                },
-            ));
-            ui.spawn((
-                Controls,
-                Text::new(if flying { FLY } else { WALK }),
-                TextFont {
-                    font_size: FontSize::Px(13.),
-                    ..default()
-                },
-            ));
-        });
+    hud::spawn(&mut commands, art, label, if flying { FLY } else { WALK });
 }
 
 #[derive(Component)]
@@ -390,12 +350,16 @@ fn follow_sky(camera: Query<&Transform, With<Viewer>>, mut sky: Query<&mut Trans
 fn navigate(
     mut cameras: Query<(&mut Transform, &mut Viewer)>,
     ground: Option<Res<Ground>>,
-    mut controls: Query<&mut Text, With<Controls>>,
+    hud: Option<ResMut<hud::Hud>>,
     keys: Res<ButtonInput<KeyCode>>,
     (mouse, motion): (Res<ButtonInput<MouseButton>>, Res<AccumulatedMouseMotion>),
     time: Res<Time>,
     (mut exit, mut next, root): (MessageWriter<AppExit>, ResMut<NextState<Page>>, Res<PreviewRoot>),
 ) {
+    let Some(mut hud) = hud else { return };
+    if hud.input(&keys) {
+        return;
+    }
     if keys.just_pressed(KeyCode::Escape) {
         if root.1 {
             exit.write(AppExit::Success);
@@ -420,9 +384,7 @@ fn navigate(
             *camera = view;
             viewer.flying = true;
             viewer.fall = 0.;
-            for mut text in &mut controls {
-                **text = FLY.into();
-            }
+            hud.controls = FLY;
         }
         let reset = keys.just_pressed(KeyCode::Home);
         if reset || keys.just_pressed(KeyCode::KeyF) {
@@ -447,16 +409,13 @@ fn navigate(
                 viewer.flying = true;
             }
             viewer.fall = 0.;
-            for mut text in &mut controls {
-                **text = if blocked {
-                    BLOCKED
-                } else if viewer.flying {
-                    FLY
-                } else {
-                    WALK
-                }
-                .to_owned();
-            }
+            hud.controls = if blocked {
+                BLOCKED
+            } else if viewer.flying {
+                FLY
+            } else {
+                WALK
+            };
             continue;
         }
         let (yaw, pitch, _) = camera.rotation.to_euler(EulerRot::YXZ);

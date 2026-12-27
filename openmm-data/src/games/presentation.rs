@@ -14,14 +14,22 @@ use std::{
 
 /// EnglishD uses a 64-byte name field instead of the usual 16 bytes.
 pub fn menu_image(archive: &LodArchive, game: Game, key: &str) -> Result<RgbaImage, Box<dyn Error>> {
+    interface_image(archive, key, if game == Game::Mm8 { 48 } else { 0 })
+}
+
+/// Both games keep HUD panels and outdoor maps in the standard Icons archive.
+pub fn icon_image(archive: &LodArchive, key: &str) -> Result<RgbaImage, Box<dyn Error>> {
+    interface_image(archive, key, 0)
+}
+
+fn interface_image(archive: &LodArchive, key: &str, offset: usize) -> Result<RgbaImage, Box<dyn Error>> {
     let raw = archive.member(key).ok_or_else(|| format!("missing {key}"))?;
     if key.to_ascii_lowercase().ends_with(".pcx") {
         return Ok(crate::pcx::decode(&decode_member(raw)?)
-            .ok_or("invalid menu PCX")?
+            .ok_or("invalid interface PCX")?
             .into_rgba8());
     }
-    let offset = if game == Game::Mm8 { 48 } else { 0 };
-    Ok(Image::try_from(raw.get(offset..).ok_or("short button")?)?
+    Ok(Image::try_from(raw.get(offset..).ok_or("short interface image")?)?
         .to_image_buffer()?
         .into_rgba8())
 }
