@@ -388,10 +388,50 @@ pub fn tint_variant(image: &mut DynamicImage, variant: u8) {
     }
 }
 
+/// Append opaque RGBA mip levels and return the number added. Use the
+/// caller's color transfer functions so rendering and asset conversion agree.
+/// Each output pixel covers an integer rectangle, including odd edge texels.
+pub fn append_opaque_mips(
+    data: &mut Vec<u8>,
+    mut w: usize,
+    mut h: usize,
+    linear: &[f32; 256],
+    encode: fn(f32) -> f32,
+) -> u32 {
+    if w == 0 || h == 0 {
+        return 0;
+    }
+    let mut levels = 0;
+    while w > 1 || h > 1 {
+        let start = data.len() - w * h * 4;
+        let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+        for y in 0..nh {
+            for x in 0..nw {
+                let mut rgb = [0.; 3];
+                let mut count = 0.;
+                for sy in y * h / nh..(y + 1) * h / nh {
+                    for sx in x * w / nw..(x + 1) * w / nw {
+                        let offset = start + (sy * w + sx) * 4;
+                        for c in 0..3 {
+                            rgb[c] += linear[data[offset + c] as usize];
+                        }
+                        count += 1.;
+                    }
+                }
+                data.extend(rgb.map(|v| (encode(v / count) * 255.).round() as u8));
+                data.push(255);
+            }
+        }
+        levels += 1;
+        (w, h) = (nw, nh);
+    }
+    levels
+}
+
 /// Match the opaque pixel threshold used by sprite picking.
 #[inline(never)]
 pub fn sprite_alpha_mask(bytes: &[u8]) -> Vec<bool> {
-    bytes.chunks_exact(4).map(|p| p[3] > 127).collect()
+    bytes.as_chunks::<4>().0.iter().map(|p| p[3] > 127).collect()
 }
 
 #[cfg(test)]

@@ -75,32 +75,12 @@ pub(crate) fn filtered_image(mut image: Image) -> Image {
     if image.texture_descriptor.format != TextureFormat::Rgba8UnormSrgb {
         return image;
     }
-    let (mut w, mut h) = (image.width() as usize, image.height() as usize);
+    let (w, h) = (image.width() as usize, image.height() as usize);
     let Some(data) = image.data.as_mut() else { return image };
-    let linear: [f32; 256] = std::array::from_fn(|i| Srgba::gamma_function(i as f32 / 255.));
-    while w > 1 || h > 1 {
-        let start = data.len() - w * h * 4;
-        let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
-        for y in 0..nh {
-            for x in 0..nw {
-                let mut rgb = [0.; 3];
-                let mut count = 0.;
-                for sy in y * h / nh..(y + 1) * h / nh {
-                    for sx in x * w / nw..(x + 1) * w / nw {
-                        let offset = start + (sy * w + sx) * 4;
-                        for c in 0..3 {
-                            rgb[c] += linear[data[offset + c] as usize];
-                        }
-                        count += 1.;
-                    }
-                }
-                data.extend(rgb.map(|v| (Srgba::gamma_function_inverse(v / count) * 255.).round() as u8));
-                data.push(255);
-            }
-        }
-        image.texture_descriptor.mip_level_count += 1;
-        (w, h) = (nw, nh);
-    }
+    static LINEAR: std::sync::LazyLock<[f32; 256]> =
+        std::sync::LazyLock::new(|| std::array::from_fn(|i| Srgba::gamma_function(i as f32 / 255.)));
+    image.texture_descriptor.mip_level_count +=
+        openmm_data::image::append_opaque_mips(data, w, h, &LINEAR, Srgba::gamma_function_inverse);
     if let ImageSampler::Descriptor(s) = &mut image.sampler {
         s.min_filter = ImageFilterMode::Linear;
         s.mipmap_filter = ImageFilterMode::Linear;
@@ -120,4 +100,16 @@ fn rectangular_mips_keep_the_native_pixels_and_average_in_linear_light() {
     let bytes = image.data.unwrap();
     assert_eq!(&bytes[..32], source.as_raw());
     assert_eq!(&bytes[32..], &[188, 0, 0, 255].repeat(3));
+}
+
+#[test]
+fn odd_mips_include_outer_edges_and_stop_at_one_pixel() {
+    let source = image::RgbaImage::from_fn(3, 5, |x, y| {
+        image::Rgba([if x == 2 { 255 } else { 0 }, if y == 4 { 255 } else { 0 }, 0, 255])
+    });
+    let image = filtered_image(rgba8_to_bevy_image(source.clone()));
+    assert_eq!(image.texture_descriptor.mip_level_count, 3);
+    let bytes = image.data.unwrap();
+    assert_eq!(&bytes[..60], source.as_raw());
+    assert_eq!(&bytes[60..], &[156, 0, 0, 255, 156, 156, 0, 255, 156, 113, 0, 255]);
 }

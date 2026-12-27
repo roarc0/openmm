@@ -3,6 +3,15 @@ use super::*;
 use crate::system::config::Profile;
 
 #[test]
+fn startup_workers_respect_cpu_and_map_limits() {
+    assert_eq!(startup_workers(1, 4), 1);
+    assert_eq!(startup_workers(8, 9), 4);
+    assert_eq!(startup_workers(32, 9), 6);
+    assert_eq!(startup_workers(12, 4), 4);
+    assert_eq!(startup_workers(12, 0), 0);
+}
+
+#[test]
 #[ignore = "requires installed MM6 maps and new.lod"]
 fn new_sorpigal_round_trip_preserves_slots_without_a_load() {
     round_trip(OdmName::default(), Profile::Custom);
@@ -71,13 +80,19 @@ fn round_trip(home: OdmName, profile: Profile) {
     w.insert_resource(ws);
     w.insert_resource(assets);
     let start = std::time::Instant::now();
-    while w.contains_resource::<LoadingProgress>() {
+    let mut previous = 0.;
+    while let Some(progress) = w.get_resource::<LoadingProgress>() {
+        let fraction = progress.fraction();
+        assert!((previous..=1.).contains(&fraction));
+        previous = fraction;
         assert!(start.elapsed().as_secs() < 90);
         w.run_system_once(loading_step).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     let grid = w.resource::<GridLoad>();
     assert_eq!(grid.total, 2);
+    assert!(grid.startup.is_none());
+    assert_eq!(grid.prepared.load(Ordering::Relaxed), grid.total * (UNITS_PER_MAP - 1));
     assert!(grid.pending.contains_key(&distant));
     assert!(grid.jobs.is_empty());
     w.insert_resource(State::new(GameState::Game));

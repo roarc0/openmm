@@ -9,6 +9,7 @@ use crate::mm6::game::{
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on};
 use openmm_data::odm::{ODM_PLAY_SIZE, ODM_SIZE, OdmData};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 type Maps = BTreeMap<OdmName, Odm>;
 
@@ -100,6 +101,13 @@ fn distance(a: &OdmName, b: &OdmName) -> u32 {
     (a.x as u32).abs_diff(b.x as u32).max((a.y as u32).abs_diff(b.y as u32))
 }
 
+// Atlas, scene geometry, texture preparation, sprite decoding, then installation.
+const UNITS_PER_MAP: usize = 5;
+
+fn startup_workers(cpus: usize, maps: usize) -> usize {
+    (cpus / 2).clamp(1, 6).min(maps)
+}
+
 #[derive(Resource)]
 pub(crate) struct GridLoad {
     uploading: Option<(OdmName, LoadingProgress, Sprites)>,
@@ -109,6 +117,8 @@ pub(crate) struct GridLoad {
     home: OdmName,
     save: Arc<ActiveSave>,
     total: usize,
+    prepared: Arc<AtomicUsize>,
+    startup: Option<bevy::tasks::TaskPool>,
 }
 
 impl GridLoad {
@@ -140,6 +150,9 @@ impl GridLoad {
             }
         }
         stitch(&mut maps, assets);
+        // Keep long-running jobs off Bevy's shared pools while the loading screen renders.
+        let nearby = maps.keys().filter(|key| distance(key, home) <= 1).count();
+        let workers = startup_workers(bevy::tasks::available_parallelism(), nearby);
         let mut grid = Self {
             home: home.clone(),
             uploading: None,
@@ -148,6 +161,13 @@ impl GridLoad {
             pending: default(),
             save: Arc::new(save.clone()),
             total: 0,
+            prepared: default(),
+            startup: (workers > 0).then(|| {
+                bevy::tasks::TaskPoolBuilder::new()
+                    .num_threads(workers)
+                    .thread_name("MM6 map loading".into())
+                    .build()
+            }),
         };
         for (key, map) in maps {
             let snapshot = save.legacy_deaths(&MapName::Outdoor(key.clone()), world);
@@ -173,7 +193,9 @@ impl GridLoad {
         let cfg = cfg.clone();
         let name = key.clone();
         let map_name = MapName::Outdoor(key.clone());
-        let task = AsyncComputeTaskPool::get().spawn(async move {
+        let prepared = self.prepared.clone();
+        let pool = self.startup.as_ref().unwrap_or_else(|| AsyncComputeTaskPool::get());
+        let task = pool.spawn(async move {
             let tiles = map.tile_table(assets.assets()).map_err(|e| e.to_string())?;
             let mesh = crate::shared::world::terrain_mesh(OdmData::connected(&map, &tiles, &name));
             let mut p = LoadingProgress {
@@ -188,6 +210,7 @@ impl GridLoad {
             if p.terrain_texture.is_none() {
                 return Err(format!("Missing atlas for {name}"));
             }
+            prepared.fetch_add(1, Ordering::Relaxed);
             outdoor::step_build_models_outdoor(&mut p, &assets);
             outdoor::step_build_billboards(&mut p, &assets);
             let request = LoadRequest {
@@ -195,12 +218,15 @@ impl GridLoad {
                 spawn_position: None,
                 spawn_yaw: None,
             };
+            prepared.fetch_add(1, Ordering::Relaxed);
             build_preload_queue(&mut p, &assets, &request, snapshot, &save);
             if p.music_track != 0 {
                 assets.preload_music(&p.music_track.to_string());
             }
             p.textures = Some(Textures::build(&mut p, &cfg));
+            prepared.fetch_add(1, Ordering::Relaxed);
             let sprites = Sprites::decode(&p, &assets);
+            prepared.fetch_add(1, Ordering::Relaxed);
             p.preload_queue = None;
             p.step = LoadingStep::Done;
             Ok((p, sprites))
@@ -230,6 +256,12 @@ impl GridLoad {
             state.set(GameState::Menu);
             return false;
         }
+        // This is a progress hint only. Joining the tasks still gates installation.
+        let installed = self.total - self.jobs.len();
+        progress.grid = Some((
+            self.prepared.load(Ordering::Relaxed) + installed,
+            self.total * UNITS_PER_MAP,
+        ));
         // Home installs through the ordinary reveal path after all neighbors.
         let Some(i) = self
             .jobs
@@ -244,10 +276,10 @@ impl GridLoad {
                 sprites.upload(images, materials, usize::MAX);
                 sprites.publish(&mut p, meshes);
                 if key == self.home {
+                    self.startup.take();
                     *progress = p;
                     return true;
                 }
-                progress.grid = Some((self.total - self.jobs.len(), self.total));
                 commands.queue(move |world: &mut World| assert!(stage(world, key, p).is_none()));
             }
             Err(e) => warn!("Could not prepare {key}: {e}"),
