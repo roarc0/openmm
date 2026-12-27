@@ -21,6 +21,7 @@ pub(super) fn spawn_world(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     state: Res<State<crate::GameState>>,
+    current: Res<crate::game::map::CurrentMap>,
     mut terrain_materials: Option<ResMut<Assets<spawn_terrain::TerrainMaterial>>>,
     mut bsp_water_materials: Option<ResMut<Assets<super::bsp_water::BspWaterMaterial>>>,
     mut prepared: ResMut<PreparedWorld>,
@@ -57,7 +58,15 @@ pub(super) fn spawn_world(
     );
 
     let player_spawn = active_save.spawn_position;
-    let orders = compute_all_sprites_spawns(prepared, player_spawn);
+    let mut orders = compute_all_sprites_spawns(prepared, player_spawn);
+    if cfg.streaming()
+        && let openmm_data::utils::MapName::Outdoor(key) = &current.0
+    {
+        // Filter spawn indices only. EVT selectors address the original billboard slots.
+        orders
+            .billboard
+            .retain(|&i| owns_scenery(key, prepared.decorations.entries()[i].position));
+    }
 
     commands.insert_resource(super::continent::Root(terrain_entity_id));
     if *state.get() == crate::GameState::Game {
@@ -132,4 +141,29 @@ fn compute_all_sprites_spawns(prepared: &PreparedWorld, player_spawn: Vec3) -> S
         actor,
         monster,
     }
+}
+
+/// Original maps include scenery in their non-playable apron. In connected
+/// mode that ground belongs to the neighbor. MM6 positive Y points north.
+fn owns_scenery(key: &super::OdmName, [x, y, _]: [i32; 3]) -> bool {
+    let edge = (super::PLAY_WIDTH / 2.) as i32;
+    (x >= -edge || key.go_west().is_none())
+        && (x <= edge || key.go_east().is_none())
+        && (y >= -edge || key.go_south().is_none())
+        && (y <= edge || key.go_north().is_none())
+}
+
+#[test]
+fn connected_scenery_follows_the_playable_edges_in_mm6_coordinates() {
+    let center = "outc2".parse().unwrap();
+    let edge = (super::PLAY_WIDTH / 2.) as i32;
+    for [x, y] in [[1, 0], [-1, 0], [0, 1], [0, -1]] {
+        assert!(owns_scenery(&center, [x * edge, y * edge, 0]));
+        assert!(!owns_scenery(&center, [x * (edge + 1), y * (edge + 1), 0]));
+    }
+    let southeast = super::OdmName::default();
+    assert!(owns_scenery(&southeast, [edge + 1, -edge - 1, 0]));
+    assert!(!owns_scenery(&southeast, [edge + 1, edge + 1, 0]));
+    // New Sorpigal's western Tree01 stands on a different map's ground.
+    assert!(!owns_scenery(&southeast, [-22900, -11912, 0]));
 }

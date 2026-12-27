@@ -45,7 +45,7 @@ struct Scene {
     occluders: OccluderFaces,
     textures: ModelTextures,
     events: MapEvents,
-    sprites: Vec<Entity>,
+    sprites: Vec<(Entity, Option<Mesh3d>)>,
 }
 
 fn position(world: &mut World, root: Entity, map: &OdmName, center: &OdmName) {
@@ -124,9 +124,18 @@ impl Scene {
             .flat_map(|children| children.iter())
             .collect();
         sprites.extend(lights);
-        for &id in &sprites {
-            world.entity_mut(id).insert(Disabled);
-        }
+        // Disabled stops normal queries, including render extraction. Remove
+        // the mesh explicitly so a previously visible instance cannot linger
+        // at its old coordinates while the terrain root moves underneath it.
+        let sprites = sprites
+            .into_iter()
+            .map(|id| {
+                let mut entity = world.entity_mut(id);
+                let mesh = entity.take::<Mesh3d>();
+                entity.insert(Disabled);
+                (id, mesh)
+            })
+            .collect();
         Self {
             sprites,
             root: world.remove_resource().unwrap(),
@@ -142,9 +151,12 @@ impl Scene {
     }
 
     fn activate(self, world: &mut World) {
-        for id in self.sprites {
+        for (id, mesh) in self.sprites {
             if let Ok(mut e) = world.get_entity_mut(id) {
                 e.remove::<Disabled>();
+                if let Some(mesh) = mesh {
+                    e.insert(mesh);
+                }
                 if e.contains::<DecorationInfo>() {
                     e.insert(scripting::decorations::Refresh);
                 }

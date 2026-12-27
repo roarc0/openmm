@@ -43,9 +43,14 @@ walking and flying. Returning from a dungeon currently rebuilds the grid.
 
 Each outdoor mesh ends at the playable edge facing another map. The two
 heightmaps share averaged border samples, including corners. The outer
-coast retains the horizon extension. Adjacent terrain, buildings and
-scenery are visible, but dormant gameplay entities and their lights have
-Bevy's Disabled component. Scenery previews share the original meshes and
+coast retains the horizon extension. MM6 places scenery beyond its
+playable borders to dress the horizon. At shared edges, spawn only
+decorations on the owning side. Keep the original billboard indices
+for EVT. Grounded props follow the change in height at a stitched edge,
+while elevated objects and markers retain their authored positions.
+
+Adjacent terrain, buildings and scenery are visible. Dormant gameplay
+entities and their lights have Bevy’s `Disabled` component. Scenery previews share the original meshes and
 materials and have no interaction or collision components.
 
 At a border, the game keeps the player, camera and HUD. It translates
@@ -57,11 +62,11 @@ and calendar refills use the normal entry rules. The player cannot fight
 monsters across an inactive border. Indoor transitions, scripted travel
 and missing destinations use the loading screen.
 
-For the installed-data regression, run
-`cargo test -p openmm --lib new_sorpigal_round_trip -- --ignored`.
-The test crosses north from New Sorpigal and back, checking the seam,
-actor identities and HP, map variables, event tables and absence of a
-loading request. In a live run the info log reports `Outdoor handoff`
+For installed-data regressions, run
+`cargo test -p openmm --lib crossing_tests -- --ignored`.
+The tests cross oute3 ↔ oute2 and outc3 ↔ outc2. They check the seam,
+scenery positions relative to the player, actor identities and HP,
+map variables, event tables and absence of a loading request. In a live run the info log reports `Outdoor handoff`
 with the map names and CPU switch time. This excludes rendering time.
 
 ## First visible frame
