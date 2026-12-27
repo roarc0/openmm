@@ -451,7 +451,7 @@ fn water_data(progress: &mut LoadingProgress, game_assets: &GameAssets) {
     }
 }
 
-fn step_build_models(
+pub(crate) fn step_build_models(
     progress: &mut LoadingProgress,
     game_assets: &GameAssets,
     load_request: &LoadRequest,
