@@ -1,4 +1,7 @@
 //! Native MM6 SpellInfo and SpellSounds tables, indexed by one-based spell ID.
+#[cfg(test)]
+mod audit;
+
 use crate::save::character::{PER_SCHOOL, SCHOOLS, SaveCharacter};
 use crate::save::{buffs::PartyBuff, npc::SavedNpc, party::SaveParty};
 
@@ -243,6 +246,9 @@ impl CastingTable {
     }
 
     pub fn prepare_scroll(&self, id: usize) -> Option<Cast> {
+        if id == 0 {
+            return None;
+        }
         let row = self.0.get(id)?;
         Some(Cast {
             cost: 0,
