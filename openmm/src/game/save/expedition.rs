@@ -95,6 +95,8 @@ impl Walker {
     }
 
     pub(super) fn towards(&mut self, w: &mut World, destination: Vec2) -> Vec3 {
+        use crate::game::player::party::turns::Round;
+        w.init_resource::<Round>();
         for _ in 0..1800 {
             let eye = w.get::<Transform>(self.player).unwrap().translation;
             let delta = destination - eye.xz();
@@ -107,6 +109,12 @@ impl Walker {
             w.resource_mut::<Time>()
                 .advance_by(std::time::Duration::from_secs_f64(1. / 60.));
             self.advance(w);
+            // Waypoint walks bypass Update. Combat callers of advance() already
+            // run turns::update and must not spend the same recovery ticks twice.
+            let dt = w.resource::<Time>().delta_secs();
+            w.resource_scope(|w, mut round: Mut<Round>| {
+                round.advance_recovery(&mut w.resource_mut::<ActiveSave>(), dt);
+            });
             let after = w.resource::<WorldState>().player.position;
             assert!(
                 eye.xz().distance(after.xz()) <= 24.,

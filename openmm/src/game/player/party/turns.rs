@@ -87,6 +87,20 @@ pub(crate) enum Step {
 }
 
 impl Round {
+    pub(crate) fn advance_recovery(&mut self, save: &mut ActiveSave, seconds: f32) {
+        if save.party.characters.iter().all(|c| c.recovery_delay <= 0) {
+            return;
+        }
+        self.remainder += seconds * RECOVERY_PER_SECOND;
+        let ticks = self.remainder as i16;
+        self.remainder -= f32::from(ticks);
+        if ticks > 0 {
+            for c in &mut save.party.characters {
+                c.recovery_delay = c.recovery_delay.saturating_sub(ticks).max(0);
+            }
+        }
+    }
+
     pub(crate) fn awaiting_input(&self, party: &Party, save: &ActiveSave) -> bool {
         self.in_battle
             && self.movement == 0
@@ -243,18 +257,10 @@ pub(crate) fn update(
         commands.clear();
         return;
     }
-    let mut delays = save.party.characters.each_ref().map(|c| c.recovery_delay);
-    if !inspecting && !paused && delays.iter().any(|&v| v > 0) {
-        round.remainder += time.delta_secs() * RECOVERY_PER_SECOND;
-        let ticks = round.remainder as i16;
-        round.remainder -= f32::from(ticks);
-        if ticks > 0 {
-            for (c, d) in save.party.characters.iter_mut().zip(&mut delays) {
-                *d = d.saturating_sub(ticks).max(0);
-                c.recovery_delay = *d;
-            }
-        }
+    if !inspecting && !paused {
+        round.advance_recovery(&mut save, time.delta_secs());
     }
+    let mut delays = save.party.characters.each_ref().map(|c| c.recovery_delay);
     for &command in commands.read() {
         let next = match command {
             Command::Yell if !inspecting && party.capable(party.active) => {

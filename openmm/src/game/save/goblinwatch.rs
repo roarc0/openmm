@@ -548,6 +548,14 @@ fn turn_in(mut w: World, rewarded: &std::path::Path) {
     let vars = &w.resource::<WorldState>().game_vars;
     assert_eq!(vars.gold, before.gold + 2000);
     assert_eq!(vars.reputation, before.reputation + 50);
+    assert!(
+        w.resource::<ActiveSave>()
+            .party
+            .characters
+            .iter()
+            .all(|c| c.recovery_delay == 0),
+        "recovery from the dungeon fight persisted through the walk home"
+    );
     export(&w, "janice-reward");
     assert_eq!(vars.npc_locations[&296], 0);
     assert_eq!(vars.npc_locations[&43], 486);
