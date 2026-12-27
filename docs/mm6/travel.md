@@ -16,12 +16,12 @@ The minimum is one day. Each day costs one food for the whole party.
 The confirmation path around dump lines 63950–64030 advances the
 calendar in one jump and clamps remaining food at zero.
 
-In OpenMM a supplied party rests. A shortfall causes immediate weakness
-and counts as one missed rest. Subsequent hungry trips and 03:00 checks
-can lead to insanity or death under the [fatigue rules](checks.md#sleep-deprivation-and-temple-healing).
-OpenMM retains the counter through repeated shortages. The original
-appears to reset it in 0x484D40 before applying a shortage. The effect
-of consecutive hungry trips needs a live comparison.
+The overland call at 0x42c15b advances time with rest before checking food.
+The rest routine clears days awake at 0x485113. Partial and empty supplies
+add one missed rest after weakness (0x42c1b5 and 0x42c1fe). Two consecutive
+hungry crossings therefore leave one missed rest. Subsequent 03:00 checks
+can still advance [fatigue](checks.md#sleep-deprivation-and-temple-healing).
+A live comparison of consecutive shortages remains open.
 
 Only explicit Modern [open world](../loading-pipeline.md#experimental-connected-outdoors)
 skips the walking prompt and cost. Boats, coaches, portals and EVT

@@ -688,3 +688,39 @@ Run `chest_keeps_the_hud_map_without_world_controls` and
 With installed data, include ignored tests for
 `defeated_party_waits_for_the_movie_and_returns_exactly_once` and
 `map_arrows_follow_player_on_hud_and_in_book`.
+
+## Paired route comparison
+
+Run from the repository root with an empty output location outside the game installation. Set `OPENMM_PATH_MM6` to the GOG folder containing MM6.exe and data. A local checkout with data/mm6 also works. Keep these outputs local because they contain saved parties, installation paths and captured game art.
+
+```sh
+just route-diff live target/route-run
+just route-diff export target/route-saves
+just route-diff compare target/route-run/original target/route-run/openmm target/recheck --require-frames --tolerance 8
+python3 -B -m unittest discover -s scripts
+```
+
+The live command needs Linux, Sway with Xwayland, grim, PipeWire with its Pulse server, WirePlumber, libxkbcommon, Pillow, a working graphics driver, and Wine or a Proton build supported by `scripts/run_og.sh`. Set `OPENMM_PROTON` to select a build. Allow space for a disposable installation and Wine prefix. Input targets private headless seats. Wine uses `--isolated` with gamescope disabled. The Classic client uses its own working directory and local save slot. Use `--binary` to select an already built OpenMM client.
+
+OpenMM walks the headless route, exporting the following native files in order. The original starts its own Quick Start for the first pair. For the other five pairs, it loads each exported file and saves again through the MM6 menu. This tests readback and presentation. It cannot verify whether playing the same quest in MM6 would generate the same rewards or door states. For an independent run, supply separate directories with matching names to `compare`.
+
+| Stem | OpenMM checkpoint |
+| --- | --- |
+| new-sorpigal | Quick Start before movement |
+| janice-key | Janice has given the key |
+| goblinwatch | D01 entry before descending |
+| vault-code | After collecting the code and returning to the stairs |
+| janice-reward | First hand-in, before accepting the next quest |
+| castle-ironfist | Arrival by coach on outd3.odm |
+
+The standalone parser reads header.bin and party.bin. Open `diff/index.html` for linked frame pairs and heatmaps. Check `diff/report.json` for raw values, per-field differences, scene and HUD counts. Items are compared by ownership and equipped slots. Charges, enchantments, pack layout, NPCs and map deltas are outside this comparison. Add same-stem PNG files on both sides for pixel heatmaps. Changed pixels exceed the tolerance in at least one RGB channel. `--strict` fails on any reported difference, including clock drift and random starter rolls. Missing checkpoints, wrong maps, one-sided frames and failed captures are errors even without strict mode.
+
+**Executable checks.** MM6.exe 0x44f2fc–0x44f307 divides the heading by TurnDelta and multiplies back, unless the increment is zero. Goblinwatch entry at 1400 loaded at 1280 with the original 16-step control. OpenMM Classic now defaults to 16 steps. Selecting 32 yields 1344 and smooth preserves 1400. See `loaded_heading_matches_goblinwatch_readback`.
+
+The coach and training paths at 0x49d9b0 and 0x49a040 call 0x496180, as does overland travel at 0x42c15b. At 0x4962c7 this calls 0x484d40 to restore the party. The installed service tests and `overland_cancel_confirm_and_shortage` exercise recovery and the shortage reset described in [travel](travel.md).
+
+**Reading the differences.** A paired GOG run had zero pitch in all twelve party records. The OpenMM camera previously started ten degrees above level. The player camera now reads the signed pitch at party.bin +0x38 and writes it on save, within the engine’s ±45° camera range. The native Goblinwatch entry file retains the raw event direction 1400. Compare the client's `Player spawn` log (135° in Bevy coordinates after rounding) with the original's re-save at 1280. The archive comparison deliberately keeps that raw difference visible.
+
+A second difference was a character still recovering from a dungeon attack at Janice's desk. The headless waypoint walk now uses the same elapsed-time recovery as live turns. The route checks for zero recovery at hand-in. Combat frames still run the normal update once. This change affects the regression driver.
+
+The comparison is frame based. Rendering, exposure, field of view, NPC placement, map reveal state and animation phases can all change the measured area. An RGB difference percentage is not a measure of game completion.
