@@ -1,13 +1,26 @@
 //! Exercise the combat -> Hive -> EVT -> native checkpoint path.
 use super::*;
 use crate::game::{
-    actors::{KillActorEvent, combat::monster_die_system},
+    actors::{
+        Actor, KillActorEvent,
+        ai::MonsterAiPlugin,
+        combat::{ActorCombatPlugin, monster_die_system},
+        projectile,
+    },
     events::hive::Boss,
     map::indoor,
-    player::Player,
+    player::{
+        Player,
+        party::turns::{self, Round},
+    },
+    save::actors::LiveActors,
+    sound::effects::PlayUiSoundEvent,
     spawn::SpawnCtx,
+    state::tick::GameTickConfig,
     ui::Ending,
 };
+use crate::screens::runtime::{ScreenActions, ScreenLayers};
+use bevy::ecs::system::RunSystemOnce;
 use openmm_data::{blv::Blv, dlv::Dlv};
 
 pub(super) fn enter(mut app: App) -> App {
@@ -18,7 +31,12 @@ pub(super) fn enter(mut app: App) -> App {
 
 fn spawn_bosses(mut app: App) -> App {
     visit(&mut app, "hive.blv");
-    let game = app.world().resource::<GameAssets>();
+    load_roster(app.world_mut());
+    app
+}
+
+fn load_roster(world: &mut World) {
+    let game = world.resource::<GameAssets>();
     let blv = Blv::load(game.assets(), "hive.blv").unwrap();
     let dlv = Dlv::new(game.assets(), "hive.blv", blv.door_count, blv.doors_data_size).unwrap();
     let roster =
@@ -26,7 +44,9 @@ fn spawn_bosses(mut app: App) -> App {
             .unwrap();
     assert_eq!(roster.get_actors().len(), 2);
     let mut ctx = SpawnCtx {
-        actors: None,
+        actors: world
+            .resource::<ActiveSave>()
+            .actors_on(&world.resource::<WorldState>().map.name),
         game_assets: game,
         images: &mut default(),
         meshes: &mut default(),
@@ -37,20 +57,25 @@ fn spawn_bosses(mut app: App) -> App {
     };
     let mut queue = bevy::ecs::world::CommandQueue::default();
     indoor::spawn_indoor_monsters(
-        &mut Commands::new(&mut queue, app.world()),
+        &mut Commands::new(&mut queue, world),
         &mut ctx,
-        app.world().resource(),
+        world.resource(),
         Some(&roster),
         None,
     );
-    queue.apply(app.world_mut());
-    let world = app.world_mut();
+    queue.apply(world);
     let mut bosses = world.query::<(
         &Boss,
         &crate::game::actors::Actor,
         &crate::game::actors::damage::CombatProfile,
     )>();
-    assert_eq!(bosses.iter(world).count(), 2);
+    let vars = &world.resource::<WorldState>().game_vars;
+    for boss in [Boss::Reactor, Boss::Queen] {
+        assert_eq!(
+            bosses.iter(world).filter(|(b, ..)| **b == boss).count(),
+            usize::from(!vars.has_qbit(boss.bit()))
+        );
+    }
     for (boss, actor, profile) in bosses.iter(world) {
         assert!(actor.hostile && actor.aggro_range > 0.);
         assert_eq!(profile.0.experience, 11000);
@@ -58,8 +83,12 @@ fn spawn_bosses(mut app: App) -> App {
             assert!(profile.0.spell.is_some());
         }
     }
-    app.insert_resource(indoor::build_blv_doors(&dlv.doors));
-    app
+    let mut doors = indoor::build_blv_doors(&dlv.doors);
+    world
+        .resource::<ActiveSave>()
+        .restore_doors(&world.resource::<WorldState>().map.name, &mut doors);
+    world.insert_resource(doors);
+    sync_positions(world);
 }
 pub(super) fn kill(app: &mut App, boss: Boss) {
     let w = app.world_mut();
@@ -144,72 +173,169 @@ fn hive_missing_ritual_loses_at_reactor_or_exit() {
     }
 }
 
-/// Stage the party within striking distance. Use the normal attack, recovery,
-/// death and reward systems. The focused tests above inject duplicate deaths
-/// to check idempotence separately.
-pub(super) fn battle(app: App) -> App {
-    use crate::game::{
-        actors::{Actor, combat::ActorCombatPlugin},
-        player::party::turns::{self, Round},
-        save::actors::LiveActors,
-    };
-    use crate::screens::runtime::{ScreenActions, ScreenLayers};
-    use bevy::ecs::system::RunSystemOnce;
-
-    let mut app = spawn_bosses(app);
-    crate::game::actors::projectile::party_flights(&mut app);
-    app.add_plugins(ActorCombatPlugin)
-        .insert_resource(State::new(GameState::Game))
-        .init_resource::<crate::system::config::GameConfig>()
-        .init_resource::<Round>()
-        .add_message::<turns::Command>()
-        .add_message::<ScreenActions>()
-        .add_systems(Update, turns::update);
-    let w = app.world_mut();
-    w.insert_resource(ScreenLayers::default());
-    w.resource_mut::<UiState>().mode = UiMode::World;
-    let player = w.spawn((Player, Transform::default())).id();
+fn sync_positions(w: &mut World) {
     for (pos, mut global) in w
         .query_filtered::<(&Transform, &mut GlobalTransform), With<Actor>>()
         .iter_mut(w)
     {
         *global = GlobalTransform::from(*pos);
     }
+}
+
+fn boss_id(w: &mut World, boss: Boss) -> Entity {
+    w.query::<(Entity, &Boss)>()
+        .iter(w)
+        .find(|(_, b)| **b == boss)
+        .unwrap()
+        .0
+}
+
+/// Recreate the actors from the saved records. Leaving the same entities
+/// alive would hide missing HP, aggression and pending attack data.
+fn checkpoint(app: &mut App) {
+    let w = app.world_mut();
+    w.run_system_once(
+        |mut save: ResMut<ActiveSave>, world: Res<WorldState>, actors: LiveActors, doors: Res<indoor::BlvDoors>| {
+            save.session.actors.record(&world.map.name, &actors);
+            save.record_doors(&world.map.name, &doors);
+        },
+    )
+    .unwrap();
+    let ids: Vec<_> = w.query_filtered::<Entity, With<Boss>>().iter(w).collect();
+    for id in ids {
+        w.despawn(id);
+    }
+    reload(app);
+    load_roster(app.world_mut());
+}
+
+fn arena(app: App) -> (App, Entity) {
+    let mut app = spawn_bosses(app);
+    projectile::party_flights(&mut app);
+    app.add_plugins(ActorCombatPlugin)
+        .insert_resource(State::new(GameState::Game))
+        .init_resource::<crate::system::config::GameConfig>()
+        .init_resource::<Round>()
+        .add_message::<turns::Command>()
+        .add_message::<PlayUiSoundEvent>()
+        .add_message::<ScreenActions>()
+        .add_systems(Update, turns::update);
+    let w = app.world_mut();
+    w.insert_resource(ScreenLayers::default());
+    w.resource_mut::<UiState>().mode = UiMode::World;
+    let player = w.spawn((Player, Transform::default())).id();
+    (app, player)
+}
+
+fn face_boss(w: &mut World, player: Entity, boss: Boss) -> Entity {
+    let target = boss_id(w, boss);
+    let at = w.get::<Transform>(target).unwrap().translation;
+    let height = w.resource::<PlayerSettings>().eye_height;
+    let actor = w.get::<Actor>(target).unwrap();
+    let eye = at + Vec3::new(0., height - actor.sprite_half_height, actor.collision_radius + 80.);
+    *w.get_mut::<Transform>(player).unwrap() = Transform::from_translation(eye).looking_at(at, Vec3::Y);
+    target
+}
+
+/// The Quick Start party has not trained during this route. Test enemy
+/// counterattacks separately below, including lethal damage to a portrait.
+pub(super) fn battle(app: App) -> App {
+    let (mut app, player) = arena(app);
     for boss in [Boss::Reactor, Boss::Queen] {
         let w = app.world_mut();
-        let (target, _, pos) = w
-            .query::<(Entity, &Boss, &Transform)>()
-            .iter(w)
-            .find(|(_, b, _)| **b == boss)
-            .unwrap();
-        let at = pos.translation;
-        let height = w.resource::<PlayerSettings>().eye_height;
-        let actor = w.get::<Actor>(target).unwrap();
-        let eye = at + Vec3::new(0., height - actor.sprite_half_height, actor.collision_radius + 80.);
-        *w.get_mut::<Transform>(player).unwrap() = Transform::from_translation(eye).looking_at(at, Vec3::Y);
+        let mut target = face_boss(w, player, boss);
         let before = w.resource::<Party>().members.each_ref().map(|m| m.experience);
+        let mut resumed = false;
         for _ in 0..10000 {
             let w = app.world_mut();
-            if w.get::<Actor>(target).unwrap().hp == 0 {
+            let actor = w.get::<Actor>(target).unwrap();
+            let (hp, max_hp) = (actor.hp, actor.max_hp);
+            if hp == 0 {
                 break;
             }
             w.resource_mut::<Time>()
                 .advance_by(std::time::Duration::from_millis(250));
-            w.write_message(turns::Command::Attack(Some(target)));
+            if !resumed && hp < max_hp {
+                if w.query::<&projectile::Flight>().iter(w).next().is_some() {
+                    // Let fired shots land before saving. Flights are transient.
+                    app.update();
+                    continue;
+                }
+                let delays = w
+                    .resource::<ActiveSave>()
+                    .party
+                    .characters
+                    .each_ref()
+                    .map(|c| c.recovery_delay);
+                checkpoint(&mut app);
+                let w = app.world_mut();
+                target = boss_id(w, boss);
+                assert_eq!(w.get::<Actor>(target).unwrap().hp, hp);
+                assert_eq!(
+                    w.resource::<ActiveSave>()
+                        .party
+                        .characters
+                        .each_ref()
+                        .map(|c| c.recovery_delay),
+                    delays
+                );
+                resumed = true;
+                continue;
+            }
+            w.write_message(turns::Command::Attack(None));
             app.update();
         }
-        let w = app.world_mut();
-        assert_eq!(w.get::<Actor>(target).unwrap().hp, 0, "boss survived");
-        w.run_system_once(
-            |mut save: ResMut<ActiveSave>, world: Res<WorldState>, actors: LiveActors| {
-                save.session.actors.record(&world.map.name, &actors);
-            },
-        )
-        .unwrap();
-        reload(&mut app);
+        assert!(resumed, "no mid-battle checkpoint for {boss:?}");
+        assert_eq!(app.world().get::<Actor>(target).unwrap().hp, 0, "boss survived");
+        checkpoint(&mut app);
         let party = app.world().resource::<Party>();
         assert!(party.members.iter().zip(before).any(|(m, xp)| m.experience > xp));
     }
     app.world_mut().remove_resource::<State<GameState>>();
     app
+}
+
+#[test]
+#[ignore = "uses the installed Hive bosses and Quick Start party"]
+fn hive_counterattacks_survive_windup_and_party_damage_reloads() {
+    for boss in [Boss::Reactor, Boss::Queen] {
+        let (mut app, player) = arena(campaign());
+        app.add_plugins(MonsterAiPlugin).init_resource::<GameTickConfig>();
+        #[cfg(feature = "perf_log")]
+        app.init_resource::<crate::screens::debug::perf_log::PerfCounters>();
+        let mut target = face_boss(app.world_mut(), player, boss);
+        let health = |w: &World| w.resource::<Party>().members.each_ref().map(|m| (m.hp, m.conditions));
+        let before = health(app.world());
+        let mut resumed = false;
+        let mut damaged = false;
+        for tick in 1..=32 * 60 {
+            let w = app.world_mut();
+            w.resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs_f32(1. / 32.));
+            w.resource_mut::<GameTickConfig>().tick = tick;
+            w.run_schedule(FixedUpdate);
+            sync_positions(w);
+            let actor = w.get::<Actor>(target).unwrap();
+            if !resumed && let Some(choice) = actor.winding {
+                let remaining = actor.attack_anim_remaining;
+                checkpoint(&mut app);
+                let w = app.world_mut();
+                target = boss_id(w, boss);
+                let actor = w.get::<Actor>(target).unwrap();
+                assert_eq!(actor.winding, Some(choice));
+                assert_eq!(actor.attack_anim_remaining, remaining);
+                resumed = true;
+            }
+            app.update();
+            let after = health(app.world());
+            if before.iter().zip(after).any(|(old, now)| old.0 > now.0) {
+                assert!(resumed, "damage before {boss:?} began an attack");
+                checkpoint(&mut app);
+                assert_eq!(health(app.world()), after);
+                damaged = true;
+                break;
+            }
+        }
+        assert!(damaged, "no incoming damage from {boss:?}");
+    }
 }
