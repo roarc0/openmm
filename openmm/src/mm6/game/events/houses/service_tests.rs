@@ -983,3 +983,140 @@ fn shop_repairs_then_identifies_loot_once_per_quote() {
         }
     }
 }
+
+fn open_native_topics(app: &mut App, id: i32) {
+    use crate::mm6::game::{actors::npc_dialogue::NpcProfile, events::MapEvents};
+    let world = app.world_mut();
+    let assets = world.resource::<GameAssets>();
+    let events = MapEvents {
+        global: Some(openmm_data::EvtFile::parse(assets.assets(), "global").unwrap()),
+        npc_table: assets.data().street_npcs.clone(),
+        ..default()
+    };
+    let mut profile = NpcProfile { id, ..default() };
+    profile.refresh_topics(&events, assets, &world.resource::<WorldState>().game_vars);
+    world.resource_mut::<UiState>().mode = UiMode::NpcDialogue;
+    world.insert_resource(profile);
+}
+
+fn ask_native(app: &mut App, topic: u16) {
+    use crate::mm6::game::actors::npc_dialogue::NpcProfile;
+    assert!(
+        app.world()
+            .resource::<NpcProfile>()
+            .topics
+            .iter()
+            .any(|(id, _)| *id == topic)
+    );
+    app.world_mut().write_message(HouseAction::Offer(topic));
+    app.update();
+}
+
+#[test]
+#[ignore = "uses the installed Seer, items and native topic data"]
+fn native_topics_recover_only_missing_items_and_renew_once_per_month() {
+    let mut app = service_app();
+    app.world_mut().resource_mut::<ActiveSave>().party.start_campaign();
+    open_native_topics(&mut app, 9);
+    app.world_mut().resource_mut::<WorldState>().game_vars.set_qbit(177);
+    for _ in 0..2 {
+        ask_native(&mut app, 45);
+        assert_eq!(app.world().resource::<WorldState>().game_vars.item_count(544), 1);
+    }
+    for expected in [false, true] {
+        let vars = &mut app.world_mut().resource_mut::<WorldState>().game_vars;
+        vars.set_qbit(205);
+        vars.set_qbit(206);
+        ask_native(&mut app, 41);
+        let vars = &app.world().resource::<WorldState>().game_vars;
+        assert_eq!(vars.has_qbit(205), expected);
+        assert_eq!(vars.has_qbit(206), expected);
+    }
+    app.insert_resource(GameTime::from_calendar(1165, 1, 1, 10, 0));
+    ask_native(&mut app, 41);
+    assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(206));
+}
+
+#[test]
+#[ignore = "uses installed bounty NPCs, monster levels and hirelings"]
+fn native_topics_bounty_kill_credit_pays_only_once() {
+    use openmm_data::save::party::towns::Bounty;
+    let mut app = service_app();
+    app.world_mut().resource_mut::<ActiveSave>().party.start_campaign();
+    app.insert_resource(HouseProfile { id: 89, ..default() });
+    open_native_topics(&mut app, 291);
+    ask_native(&mut app, 399);
+    let ticks = app.world().resource::<GameTime>().ticks();
+    let mut save = app.world_mut().resource_mut::<ActiveSave>();
+    let Some(Bounty::Hunt(kind)) = save.party.bounty(89, ticks, || unreachable!()) else {
+        panic!()
+    };
+    save.party.credit_bounty(kind.into());
+    let level = i32::from(
+        app.world()
+            .resource::<GameAssets>()
+            .data()
+            .monsters
+            .by_monlist_id(kind - 1)
+            .unwrap()
+            .level,
+    );
+    let before = app.world().resource::<WorldState>().game_vars.gold;
+    for _ in 0..2 {
+        ask_native(&mut app, 399);
+        assert_eq!(
+            app.world().resource::<WorldState>().game_vars.gold,
+            before + 100 * level
+        );
+    }
+}
+
+#[test]
+#[ignore = "uses installed Arena topics, monster sprites and combat data"]
+fn native_topics_arena_declines_early_claim_and_prevents_double_payment() {
+    use crate::mm6::{
+        game::{
+            actors::Actor, events::scripting::spawn_pending_groups, map::CurrentMap, player::Player,
+            sprites::material::SpriteMaterial,
+        },
+        system::config::GameConfig,
+    };
+    let mut app = service_app();
+    app.world_mut().resource_mut::<ActiveSave>().party.start_campaign();
+    let map = openmm_data::utils::MapName::try_from("zarena.blv").unwrap();
+    app.world_mut().resource_mut::<WorldState>().map.name = map.clone();
+    app.world_mut().resource_mut::<ActiveSave>().party.characters[0].level = 10;
+    app.insert_resource(CurrentMap(map.clone()))
+        .init_resource::<Assets<SpriteMaterial>>()
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(GameConfig::default());
+    app.world_mut().spawn((Player, Transform::default()));
+    open_native_topics(&mut app, 307);
+    ask_native(&mut app, 400);
+    use crate::mm6::{game::actors::npc_dialogue::NpcProfile, screens::PropertySource};
+    let npc = app.world().resource::<NpcProfile>();
+    for row in ["topic_0", "topic_1", "topic_2", "day_topic"] {
+        assert!(npc.resolve(row).is_some_and(|s| !s.is_empty()));
+    }
+    ask_native(&mut app, 581);
+    assert_eq!(app.world().resource::<UiState>().mode, UiMode::World);
+    spawn_pending_groups(app.world_mut());
+    let before = app.world().resource::<WorldState>().game_vars.gold;
+    open_native_topics(&mut app, 307);
+    ask_native(&mut app, 400);
+    assert_eq!(app.world().resource::<WorldState>().game_vars.gold, before);
+    let world = app.world_mut();
+    let mut actors = world.query::<&mut Actor>();
+    assert_eq!(actors.iter(world).count(), 20);
+    for mut actor in actors.iter_mut(world) {
+        assert!(actor.hostile);
+        actor.hp = 0;
+    }
+    for _ in 0..2 {
+        ask_native(&mut app, 400);
+        assert_eq!(app.world().resource::<WorldState>().game_vars.gold, before + 5000);
+    }
+    let mut save = app.world_mut().resource_mut::<ActiveSave>();
+    save.enter_encounter_map(&map, 800, 0, true);
+    assert!(save.arena().is_none());
+}

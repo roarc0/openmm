@@ -99,6 +99,8 @@ impl Route {
 
 #[derive(Default)]
 pub struct HouseServices {
+    pub lost_items: Vec<(u16, u16)>,
+    pub arena_positions: Vec<[i32; 3]>,
     pub(crate) stock: stock::StockTables,
     awards: HashMap<u32, u8>,
     fees: Vec<i32>,
@@ -119,6 +121,29 @@ impl HouseServices {
             ..Self::default()
         };
         table.load_guilds(data);
+        // MM6.exe 0x496611 walks 25 pairs of 16-bit quest and item IDs.
+        if let Some(rows) = data.get(0xc3dac..0xc3dac + 25 * 4) {
+            for &[a, b, c, d] in rows.as_chunks::<4>().0 {
+                let (bit, id) = (u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d]));
+                if !(1..512).contains(&bit) || !(1..=580).contains(&id) {
+                    table.lost_items.clear();
+                    break;
+                }
+                table.lost_items.push((bit, id));
+            }
+        }
+        // Twenty XY pairs in native map coordinates. A missing table disables entry.
+        if let Some(rows) = data.get(0xc4810..0xc4810 + 20 * 8) {
+            for point in rows.as_chunks::<8>().0 {
+                let x = i32::from_le_bytes(point[..4].try_into().unwrap());
+                let y = i32::from_le_bytes(point[4..].try_into().unwrap());
+                if !(1..=32767).contains(&x) || !(1..=32767).contains(&y) {
+                    table.arena_positions.clear();
+                    break;
+                }
+                table.arena_positions.push([x, y, 1]);
+            }
+        }
         for id in TRAINERS {
             let at = TRAINING_BASE + id as usize * 2;
             if let Some(word) = data.get(at..at + 2) {
