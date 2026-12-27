@@ -23,6 +23,7 @@ fn installed_spell_missile_and_impact_graphics() {
     assert_eq!(table.spell(6), Some(1050));
     assert_eq!(table.spell(11), Some(1100));
     assert_eq!(table.spell(100), Some(500));
+    assert_eq!(table.blaster(), Some(590));
     assert_eq!(table.spell(0), None);
     let fb = table.get(1050).unwrap();
     assert_eq!((fb.speed, fb.lifetime, fb.radius), (4000, 768, 16));
@@ -62,7 +63,7 @@ impl Projectiles {
     pub(crate) fn load(a: &Assets, exe: &[u8]) -> Self {
         const START: usize = 0xbdbd4;
         let spells = exe
-            .get(START..START + 101 * 4)
+            .get(START..START + 103 * 4)
             .unwrap_or_default()
             .as_chunks::<4>()
             .0
@@ -77,6 +78,9 @@ impl Projectiles {
     pub fn spell(&self, id: u16) -> Option<i16> {
         let obj = self.get(*self.spells.get(usize::from(id))?)?;
         (obj.speed > 0 && obj.sft_index > 0).then_some(obj.id)
+    }
+    pub fn blaster(&self) -> Option<i16> {
+        self.spell(102)
     }
     pub fn arrow(&self) -> Option<i16> {
         self.spell(100)

@@ -30,6 +30,7 @@ pub enum Damage {
     Poison,
     Physical,
     Magic,
+    Energy,
 }
 impl MonsterStats {
     pub(super) fn resistances(&self) -> [u8; 6] {
@@ -57,6 +58,10 @@ impl Combat {
     }
     /// 0x421dc0 tries up to four successive halvings. Immune targets skip the rolls.
     pub fn resist(self, kind: Damage, mut amount: i16, mut random: impl FnMut() -> u64) -> i16 {
+        // Energy has no entry in the six monster resistance columns.
+        if matches!(kind, Damage::Energy) {
+            return amount;
+        }
         let rating = self.resistances[kind as usize];
         if rating >= 200 {
             return 0;

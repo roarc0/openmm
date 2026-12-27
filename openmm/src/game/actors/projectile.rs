@@ -38,6 +38,12 @@ fn sweep_handles_fast_crossing_and_dodging() {
     assert_eq!(hit(Vec3::ZERO), Some(0.));
 }
 
+#[cfg(test)]
+pub(crate) fn party_flights(app: &mut App) {
+    app.add_message::<Arrival>()
+        .add_systems(Update, (advance, strike::landed).chain());
+}
+
 pub(super) struct ProjectilePlugin;
 impl Plugin for ProjectilePlugin {
     fn build(&self, app: &mut App) {
@@ -68,7 +74,7 @@ pub(crate) enum Payload {
     Object,
     Trap(openmm_data::assets::spells::trap::Bolt),
     Spell(impact::Shot),
-    Arrow(strike::Blow),
+    Weapon(strike::Blow),
 }
 
 #[derive(Message, Clone, Copy)]
@@ -446,7 +452,7 @@ fn advance(
             }
         } else if !scripted {
             for (id, actor, at) in &actors {
-                if actor.hp <= 0 || (!actor.hostile && !matches!(f.payload, Payload::Arrow(_) | Payload::Spell(_))) {
+                if actor.hp <= 0 || (!actor.hostile && !matches!(f.payload, Payload::Weapon(_) | Payload::Spell(_))) {
                     continue;
                 }
                 if let Some(t) = contact(start, heading, at.translation(), actor.collision_radius + radius)

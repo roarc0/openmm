@@ -59,6 +59,7 @@ pub(super) struct Strikes<'w, 's> {
 pub(crate) struct Blow {
     member: usize,
     damage: WeaponDamage,
+    kind: Damage,
     bonus: i32,
     origin: Option<Vec3>,
 }
@@ -146,7 +147,8 @@ pub(super) fn attack(
     // MM6.exe 0x42a32c fires a bow without a selected actor. With no
     // functional bow, the same input swings into empty space.
     let mut roll = || rng.next_u64();
-    let shot = if ranged {
+    let blaster = attacker.has_blaster();
+    let shot = if ranged || blaster {
         attacker.roll_attack(db, growth, true, &mut roll)
     } else {
         None
@@ -165,13 +167,19 @@ pub(super) fn attack(
     let bonus = attacker.attack_bonus(db, growth, fire);
 
     let blow = Blow {
+        kind: if blaster { Damage::Energy } else { Damage::Physical },
         member: i,
         damage,
         bonus,
         origin: fire.then_some(from),
     };
     if fire {
-        if let Some(id) = data.projectiles.arrow() {
+        let missile = if blaster {
+            data.projectiles.blaster()
+        } else {
+            data.projectiles.arrow()
+        };
+        if let Some(id) = missile {
             let aim = point.unwrap_or_else(|| {
                 let distance = data
                     .projectiles
@@ -179,7 +187,7 @@ pub(super) fn attack(
                     .map_or(0., |obj| f32::from(obj.speed) * obj.seconds());
                 from + forward * distance
             });
-            projectile::launch_party(spawn, data, id, from, aim, Payload::Arrow(blow), i);
+            projectile::launch_party(spawn, data, id, from, aim, Payload::Weapon(blow), i);
         }
     } else if !ranged && let Some((target, (mut actor, tf, enemy))) = victim {
         strikes.resolve(target, &mut actor, tf, enemy, blow);
@@ -192,7 +200,7 @@ pub(super) fn landed(
     mut strikes: Strikes,
 ) {
     for shot in arrivals.read() {
-        let Payload::Arrow(blow) = shot.payload else { continue };
+        let Payload::Weapon(blow) = shot.payload else { continue };
         let Some(id) = shot.target else { continue };
         let Ok((mut actor, tf, enemy)) = actors.get_mut(id) else {
             continue;
@@ -227,6 +235,7 @@ impl Strikes<'_, '_> {
             return;
         }
         let Blow {
+            kind,
             member: i,
             damage,
             bonus,
@@ -242,7 +251,7 @@ impl Strikes<'_, '_> {
         let damage = openmm_data::save::rest::fatigue::outgoing_damage(party.members[i].conditions, damage);
         let damage = if let Some(enemy) = enemy {
             if enemy.0.hit(bonus, range, 0, rng.next_u64()) {
-                enemy.0.resist(Damage::Physical, damage, || rng.next_u64())
+                enemy.0.resist(kind, damage, || rng.next_u64())
             } else {
                 0
             }
@@ -365,9 +374,10 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
     // Weakness halves the rolled damage at impact, rounding odd values down.
     world.resource_mut::<Party>().members[0].conditions = 1 << 1;
     world.write_message(Arrival {
-        payload: Payload::Arrow(Blow {
+        payload: Payload::Weapon(Blow {
             member: 0,
             damage: 9.into(),
+            kind: Damage::Physical,
             bonus: 0,
             origin: Some(Vec3::ZERO),
         }),
