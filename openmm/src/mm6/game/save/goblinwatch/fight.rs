@@ -54,7 +54,7 @@ fn recovery(w: &World) -> [i16; 4] {
         .map(|c| c.recovery_delay)
 }
 
-fn combat_controls(w: &mut World) -> turns::Command {
+pub(super) fn combat_controls(w: &mut World) -> turns::Command {
     let hud: Screen = ron::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/assets/mm6/screens/playing.ron"
@@ -64,6 +64,9 @@ fn combat_controls(w: &mut World) -> turns::Command {
         panic!("A must use the live aim path");
     };
     w.init_resource::<Round>();
+    if w.contains_resource::<Messages<ScreenActions>>() {
+        return attack;
+    }
     w.init_resource::<Messages<ScreenActions>>();
     w.resource_mut::<Schedules>().add_systems(Update, turns::update);
     attack
