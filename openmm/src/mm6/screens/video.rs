@@ -154,7 +154,7 @@ pub(super) fn video_tick(
         while vid.frame_timer >= vid.spf {
             vid.frame_timer -= vid.spf;
 
-            match vid.decoder.next_frame() {
+            match vid.advance_frame() {
                 Some(rgba) => {
                     if let Some(mut img) = images.get_mut(&vid.image_handle) {
                         img.data = Some(rgba);
@@ -173,6 +173,7 @@ pub(super) fn video_tick(
                                     img.data = Some(rgba);
                                 }
                                 vid.decoder = new_dec;
+                                vid.frames_shown = 1;
                                 // Note: we keep the remaining frame_timer to preserve timing alignment.
                             }
                             Err(e) => {
@@ -198,6 +199,18 @@ pub(super) fn video_tick(
 }
 
 impl InlineVideo {
+    // At 0x4A605E MM6 ends a one-shot after frame count - 1. Some SMK
+    // streams (including Comped and End_dome) also encode a ring frame
+    // to bridge loops. It does not belong to one-shot playback.
+    fn advance_frame(&mut self) -> Option<Vec<u8>> {
+        if !self.looping && self.frames_shown >= self.decoder.frame_count {
+            return None;
+        }
+        let rgba = self.decoder.next_frame()?;
+        self.frames_shown += 1;
+        Some(rgba)
+    }
+
     fn id_str(&self) -> &str {
         // Simple helper for error logging since InlineVideo doesn't store the ID string directly.
         "InlineVideo"
@@ -223,13 +236,16 @@ pub(super) fn playback(images: &mut Assets<Image>, bytes: Vec<u8>, mut decoder: 
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     );
-    if let Some(rgba) = decoder.next_frame() {
+    let first = decoder.next_frame();
+    let frames_shown = u32::from(first.is_some());
+    if let Some(rgba) = first {
         image.data = Some(rgba);
     }
     let image_handle = images.add(image);
 
     InlineVideo {
         decoder,
+        frames_shown,
         image_handle,
         frame_timer: 0.,
         spf,

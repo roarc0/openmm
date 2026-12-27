@@ -444,38 +444,8 @@ pub(super) fn invest(app: &mut App) {
 
 /// Complete each movie at the UI boundary and exercise the real result bindings.
 fn verify_result(app: &mut App) {
-    use crate::mm6::{
-        game::ui::overlay::OverlayPlugin,
-        screens::{PropertyRegistry, runtime::ScreenActions},
-    };
-    app.add_plugins(bevy::state::app::StatesPlugin)
-        .init_state::<GameState>()
-        .init_resource::<PropertyRegistry>()
-        .add_message::<ScreenActions>()
-        .add_plugins(OverlayPlugin);
-    app.world_mut()
-        .resource_mut::<NextState<GameState>>()
-        .set(GameState::Game);
-    for expected in [
-        Ending::start(true),
-        Ending::Dome,
-        Ending::FinalSequence,
-        Ending::Victory,
-    ] {
-        app.update();
-        assert_eq!(app.world().resource::<UiState>().mode, UiMode::Ending(expected));
-        let shown = format!(r#"ShowScreen("{}")"#, expected.screen());
-        assert!(
-            app.world_mut()
-                .resource_mut::<Messages<ScreenActions>>()
-                .drain()
-                .any(|batch| batch.actions.contains(&shown)),
-            "{shown}"
-        );
-        if let Some(next) = expected.next() {
-            app.world_mut().resource_mut::<UiState>().mode = UiMode::Ending(next);
-        }
-    }
+    use crate::mm6::screens::{PropertyRegistry, ending_tests::play_victory_movies};
+    play_victory_movies(app);
     let registry = app.world().resource::<PropertyRegistry>();
     for (i, member) in app.world().resource::<Party>().members.iter().enumerate() {
         assert!(

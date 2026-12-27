@@ -397,6 +397,7 @@ pub(super) struct HiddenByDefault;
 #[derive(Component)]
 pub(super) struct InlineVideo {
     pub(super) decoder: SmkDecoder,
+    pub(super) frames_shown: u32,
     pub(super) image_handle: Handle<Image>,
     pub(super) frame_timer: f32,
     pub(super) spf: f32,

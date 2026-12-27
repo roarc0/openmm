@@ -14,7 +14,10 @@ use crate::system::config::GameConfig;
 pub const REF_W: f32 = 640.0;
 pub const REF_H: f32 = 480.0;
 
+#[cfg(not(test))]
 const SCREENS_DIR: &str = "openmm/assets/screens";
+#[cfg(test)]
+const SCREENS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/screens");
 
 /// Color key transparency options.
 #[cfg(feature = "editor")]

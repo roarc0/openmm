@@ -45,4 +45,6 @@ pub use property_source::{PropertyRegistry, PropertySource, interpolate};
 struct ScreenButton;
 
 #[cfg(test)]
+pub(crate) mod ending_tests;
+#[cfg(test)]
 mod navigation_tests;
