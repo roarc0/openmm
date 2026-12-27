@@ -39,7 +39,6 @@
             size: (24.0, 43.0),
             z: 5,
             bindings: {"source": "turn.ready", "group": "newhand1"},
-            on_click: ["PassTurn()"],
         )),
         Image((
             id: "turn_hourglass",

@@ -978,3 +978,34 @@ fn chest_keeps_the_hud_map_without_world_controls() {
     }
     assert!(!chest.keys.contains_key("A"));
 }
+
+#[test]
+#[ignore = "uses the installed DSFT and turn sprites"]
+fn turn_indicators_use_passive_timed_sprites_at_the_native_bounds() {
+    let game = crate::assets::GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let all = screens();
+    let screen = &all["turnbattle"];
+    for (binding, group, pos, size, duration) in [
+        ("turn.ready", "newhand1", (433., 305.), (24., 43.), 16),
+        ("turn.waiting", "newglas1", (434., 306.), (22., 41.), 12),
+    ] {
+        let marker = screen
+            .elements
+            .iter()
+            .filter_map(|e| e.as_image())
+            .find(|img| img.bindings.get("source").is_some_and(|s| s == binding))
+            .unwrap();
+        assert_eq!(marker.bindings["group"], group);
+        assert!(marker.on_click.is_empty());
+        assert_eq!((marker.position, marker.size), (pos, size));
+        let cycle = game.data().dsft.group(group);
+        assert_eq!(cycle.iter().map(|f| f.time).sum::<i16>(), duration);
+        for f in cycle {
+            let frame = game
+                .lod()
+                .sprite_with_palette(&f.sprite_name().unwrap(), f.palette_id as u16)
+                .unwrap();
+            assert_eq!((frame.width() as f32, frame.height() as f32), size);
+        }
+    }
+}

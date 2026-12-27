@@ -66,6 +66,7 @@ ROUTES = {
     "combat": [
         "goblinwatch_ambush_survives_combat_and_checkpoint",
         "turn_encounter_stops_for_input_and_resumes_after_pass",
+        "turn_indicators_use_passive_timed_sprites_at_the_native_bounds",
         "ridge_cover_blocks_enemy_acquisition_and_interrupts_release",
         "hive_counterattacks_survive_windup_and_party_damage_reloads",
         "pursuit_waits_for_head_clearance_under_lifting_doors",
