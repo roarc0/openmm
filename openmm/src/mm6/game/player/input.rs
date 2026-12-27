@@ -383,7 +383,10 @@ pub(super) fn player_movement(
                 } // !on_bsp_floor
 
                 // Water check
-                let can_enter_water = map.water_walking.as_ref().is_some_and(|w| w.0)
+                let can_enter_water = map
+                    .water_walking
+                    .as_deref()
+                    .is_some_and(|w| *w != WaterWalking::Inactive)
                     || world_state.player.fly_mode
                     || !physics.on_ground;
                 if !can_enter_water

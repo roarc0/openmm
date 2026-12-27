@@ -71,8 +71,15 @@ Default values from `PlayerSettings`:
 
 ## Water
 
-- `WaterMap` resource (outdoor, `cells: Vec<bool>`) + `WaterWalking` resource (toggled by EVT)
-- Both are per-map resources inserted by `setup_collision_data`
+Outdoor loading supplies the terrain cells in `WaterMap`. After movement, `update_water_walking` checks the active buff, caster spell points, ground contact and bridge collision. Movement and the HUD share the resulting `WaterWalking` state.
+
+| State | Can step onto water | Boots animation |
+| --- | --- | --- |
+| Inactive | No | Held while the buff remains, hidden after expiry |
+| Ready | Yes | Held |
+| Walking | Yes | Advances |
+
+The player system handles spell-point upkeep. The [HUD](mm6/checks.md#hud-animations) owns the single boots indicator.
 
 ## Door Collision
 

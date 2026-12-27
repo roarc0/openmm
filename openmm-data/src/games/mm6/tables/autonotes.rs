@@ -1,4 +1,4 @@
-//! Parser for `autonotes.txt` — in-game autonote (auto-journal) entries from the icons LOD.
+//! Parser for `autonote.txt` — in-game autonote (auto-journal) entries from the icons LOD.
 //!
 //! TSV file with 1 header line, then one entry per row.
 //! Columns: Note bit, Autonote Text, Category
@@ -9,7 +9,7 @@ use std::error::Error;
 use crate::Assets;
 use crate::LodSerialise;
 
-/// One autonote entry from `autonotes.txt`.
+/// One autonote entry from `autonote.txt`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Autonote {
     /// 1-based bit index.
@@ -27,7 +27,12 @@ pub struct AutonotesTable {
 
 impl AutonotesTable {
     pub fn load(assets: &Assets) -> Result<Self, Box<dyn Error>> {
-        let raw = assets.get_bytes("icons/autonotes.txt")?;
+        // MM6.exe 0x46848B uses the singular table, including liquid notes 117–128.
+        let raw = if assets.lod_contains("icons", "autonote.txt") {
+            assets.get_bytes("icons/autonote.txt")?
+        } else {
+            assets.get_bytes("icons/autonotes.txt")?
+        };
         Self::try_from(raw.as_slice())
     }
 
@@ -155,6 +160,13 @@ fn original_autonote_tab_order() {
     assert_eq!(&tabs.ids(1)[45..], &[94, 95, 96]);
     assert_eq!(&tabs.ids(4)[10..12], &[107, 117]);
     assert!(tabs.ids(5).is_empty());
+    let notes = assets.data().autonotes_table.as_ref().unwrap();
+    for id in 117..=128 {
+        assert!(notes.get(id).is_some(), "missing liquid note {id}");
+    }
+    for id in [94, 95] {
+        assert!(notes.get(id).unwrap().text.contains("Snergle"));
+    }
 }
 
 #[cfg(test)]

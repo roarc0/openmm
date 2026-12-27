@@ -9,6 +9,7 @@ mod elements;
 pub(crate) mod fonts;
 mod format;
 pub(crate) mod gamepad;
+mod hud_effects;
 mod indoor_map;
 pub(crate) mod inspection;
 mod interaction;

@@ -179,7 +179,8 @@ impl Image {
             &self.data,
             &self.palette,
             |index, pixel: &[u8; 3]| {
-                if self.transparency && index == self.data[0] {
+                // 0x491959 skips index zero even when art touches the top-left corner.
+                if self.transparency && index == 0 {
                     Rgba([0, 0, 0, 0])
                 } else {
                     Rgba([pixel[0], pixel[1], pixel[2], 255])
@@ -392,6 +393,35 @@ mod test {
     use super::{ATLAS_TILE_PAD, get_atlas, sprite_palette_id};
     use crate::assets::test_lod;
     use image::GenericImageView;
+
+    #[test]
+    fn opaque_sprite_corner_does_not_replace_the_transparent_index() {
+        let sprite = super::Image {
+            width: 2,
+            height: 1,
+            data: vec![7, 0],
+            palette: [255; super::PALETTE_SIZE],
+            transparency: true,
+        };
+        let pixels = sprite.to_image_buffer().unwrap();
+        assert_eq!(pixels.get_pixel(0, 0)[3], 255);
+        assert_eq!(pixels.get_pixel(1, 0)[3], 0);
+    }
+
+    #[test]
+    #[ignore = "installed MM6 sprite and palette archives"]
+    fn literal_effect_frames() {
+        let assets = test_lod().unwrap();
+        for (name, count) in [("explo04f", 121), ("explo04g", 24), ("spark01a", 34), ("spark01f", 10)] {
+            let raw = assets.get_bytes(format!("sprites/{name}")).unwrap();
+            let palettes = assets.palettes().unwrap();
+            let frame = super::Image::try_from((raw.as_slice(), palettes)).unwrap();
+            assert_eq!(frame.data.iter().filter(|&&b| b != 0).count(), count, "{name}");
+            let swapped = super::Image::try_from_with_palette(&raw, palettes, 1).unwrap();
+            assert_eq!(frame.data, swapped.data);
+            assert!(super::Image::try_from((&raw[..raw.len() - 1], palettes)).is_err());
+        }
+    }
 
     #[test]
     fn sprite_palette_id_short_data_returns_none() {

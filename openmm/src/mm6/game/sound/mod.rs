@@ -62,21 +62,16 @@ impl SoundManager {
             self.failed.insert(sound_id);
             return None;
         };
-        let name = info.name().or_else(|| {
-            warn!("Sound ID {} has no associated name", sound_id);
-            None
-        });
-        let Some(name) = name else {
-            self.failed.insert(sound_id);
-            return None;
-        };
-        if name.is_empty() {
-            warn!("Sound ID {} has an empty name entry in dsounds.bin", sound_id);
+        // MM6.exe 0x48E0E1 and 0x48EF60: unnamed slots and missing samples
+        // have no playback buffer. Never substitute another monster's voice.
+        let name = info.name().unwrap_or_default();
+        if name.is_empty() || !self.snd_archive.contains(&name) {
+            debug!("No sample for sound ID {sound_id} ({name:?})");
             self.failed.insert(sound_id);
             return None;
         }
         let Some(wav_bytes) = self.snd_archive.get(&name).or_else(|| {
-            warn!("Sound '{}' (id={}) not found in Audio.snd", name, sound_id);
+            warn!("Cannot decode '{}' (id={}) in Audio.snd", name, sound_id);
             None
         }) else {
             self.failed.insert(sound_id);
@@ -176,4 +171,20 @@ fn init_sound_manager(mut commands: Commands, game_assets: Res<GameAssets>) {
         track_cache: HashMap::new(),
         failed: HashSet::new(),
     });
+}
+
+#[test]
+#[ignore = "installed MM6 DSounds and Audio.snd"]
+fn unavailable_samples_stay_silent() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut manager = SoundManager::from_game_assets(&assets).unwrap();
+    let mut audio = Assets::<AudioSource>::default();
+    for id in [1403, 1443, 1453, 18081, 1192, 1193, 1452, 6074, 5674, 31405] {
+        let name = manager.dsounds.get_by_id(id).unwrap().name().unwrap();
+        assert!(name.is_empty() || !manager.snd_archive.contains(&name));
+        assert!(manager.load_sound(id, &mut audio).is_none());
+        assert!(manager.failed.contains(&id));
+    }
+    assert!(audio.is_empty());
+    assert!(manager.load_sound(227, &mut audio).is_some());
 }
