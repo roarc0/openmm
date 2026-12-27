@@ -207,7 +207,15 @@ pub(super) fn loot_and_return(w: &mut World, keypad: Vec3) {
     let chest = aimed_event(w, recess, 41);
     take_from_chest(w, chest, 1, 543);
     w.remove_resource::<chest::Open>();
-    w.resource_mut::<UiState>().mode = UiMode::World;
+    w.resource_mut::<ScreenLayers>().order.retain(|name| name != "chest");
+    // Closing a chest must also return mouse capture to the player.
+    use bevy::window::{CursorOptions, PrimaryWindow};
+    w.run_system_once(
+        |mut ui: ResMut<UiState>, mut cursor: Query<&mut CursorOptions, With<PrimaryWindow>>| {
+            crate::game::ui::set_ui_mode(&mut ui, &mut cursor, UiMode::World);
+        },
+    )
+    .unwrap();
     for waypoint in [aisle, vault, lower, bend, upper, hall, Vec2::new(601., -6871.)] {
         walker.towards(w, waypoint);
     }

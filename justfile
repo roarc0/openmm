@@ -105,7 +105,7 @@ check-data:
 help:
     @just --list
 
-# Headless installed-data regressions. Optional route: campaign, world, combat, town.
+# Headless installed-data regressions. Optional route: campaign, goblinwatch, world, combat, town.
 gameplay *args:
     python3 scripts/gameplay.py "$@"
 

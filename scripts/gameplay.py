@@ -105,7 +105,7 @@ def test_binary():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("route", nargs="?", choices=["all", *ROUTES], default="all")
+    parser.add_argument("route", nargs="?", choices=["all", "goblinwatch", *ROUTES], default="all")
     parser.add_argument("--report", type=Path, help="Create a new JSON result file")
     args = parser.parse_args()
     binary = test_binary()
@@ -114,7 +114,9 @@ def main():
     names = [s.removesuffix(": test") for s in listing.splitlines() if s.endswith(": test")]
     results = []
     for group, cases in ROUTES.items():
-        if args.route not in ("all", group):
+        if args.route == "goblinwatch":
+            cases = [case for case in cases if case.startswith("goblinwatch_")]
+        elif args.route not in ("all", group):
             continue
         for case in cases:
             matches = [name for name in names if name.split("::")[-1] == case]

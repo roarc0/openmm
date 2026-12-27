@@ -92,6 +92,10 @@ const STREET: [Vec2; 3] = [
     Vec2::new(-10500., 6536.),
 ];
 const START: Vec2 = Vec2::new(-9728., 11319.);
+// D01 event 51 returns the party just outside the fort, facing north.
+const EXIT: Vec2 = Vec2::new(-18400., 14982.);
+const RIDGE: Vec2 = Vec2::new(-16800., 13000.);
+const GATE: Vec2 = Vec2::new(-18432., 14900.);
 const HALL: Vec2 = Vec2::new(-11000., 6536.);
 
 pub(super) fn to_town(w: &mut World) -> u16 {
@@ -102,12 +106,23 @@ pub(super) fn to_fort(w: &mut World) -> u16 {
     walk(
         w,
         HALL,
-        STREET
-            .into_iter()
-            .rev()
-            .chain([START, Vec2::new(-16800., 13000.), Vec2::new(-18432., 14900.)]),
+        STREET.into_iter().rev().chain([START, RIDGE, GATE]),
         Vec3::Z,
         101,
+    )
+}
+
+pub(super) fn reenter(w: &mut World) -> u16 {
+    walk(w, EXIT, [GATE].into_iter(), Vec3::Z, 101)
+}
+
+pub(super) fn return_to_hall(w: &mut World) -> u16 {
+    walk(
+        w,
+        EXIT,
+        [GATE, RIDGE, START].into_iter().chain(STREET).chain([HALL]),
+        Vec3::NEG_X,
+        28,
     )
 }
 

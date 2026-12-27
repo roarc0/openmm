@@ -210,7 +210,8 @@ fn checkpoint(w: &mut World, dir: &std::path::Path) -> std::path::PathBuf {
         w.resource_mut::<ActiveSave>().record_doors(&map, &doors);
     }
     let save = w.resource::<ActiveSave>();
-    let transform = Transform::from_translation(save.spawn_position);
+    let transform =
+        Transform::from_translation(save.spawn_position).with_rotation(Quat::from_rotation_y(save.spawn_yaw));
     write::write_checkpoint(dir, save, w.resource(), w.resource(), w.resource(), &transform, 0.).unwrap()
 }
 
@@ -345,11 +346,12 @@ fn solve(mut w: World, copies: &mut Copies) -> World {
     w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs(60));
     w.run_system_once(indoor::door_animation_system).unwrap();
     assert_eq!(pose(&w, 55), DoorState::Closed);
-    local(&mut w, 51);
+    inside::exit(&mut w, true);
     cross(&mut w, "oute3.odm");
     assert_eq!(w.resource::<WorldState>().game_vars.map_vars[0], 0);
     w = reload(w, copies);
-    local(&mut w, 101);
+    let gate = walk::reenter(&mut w);
+    local(&mut w, gate);
     cross(&mut w, "d01.blv");
     assert_eq!(pose(&w, 55), DoorState::Closed);
     assert_eq!(w.resource::<WorldState>().game_vars.map_vars[0], 1);
@@ -381,7 +383,7 @@ fn solve(mut w: World, copies: &mut Copies) -> World {
     for id in [40, 51, 52, 36, 47, 48, 38, 44, 55, 56, 57, 58, 59, 60] {
         assert_eq!(pose(&w, id), DoorState::Closed, "door {id}");
     }
-    take_from_chest(&mut w, 41, 1, 543);
+    inside::loot_and_return(&mut w, keypad);
     assert!(owns(&w, 543));
     assert!(
         w.resource::<ActiveSave>().party.characters[1]
@@ -483,10 +485,11 @@ fn turn_in(mut w: World) {
             .items()
             .any(|(_, id)| id == 543)
     );
-    local(&mut w, 51);
+    inside::exit(&mut w, false);
     cross(&mut w, "oute3.odm");
     w.resource_mut::<Party>().active = 0;
-    assert_eq!(speak(&mut w), 4);
+    let hall = walk::return_to_hall(&mut w);
+    assert_eq!(speak_at(&mut w, hall), 4);
     let before = w.resource::<WorldState>().game_vars.clone();
     let xp = w.resource::<Party>().members.each_ref().map(|m| m.experience);
     topic(&mut w, 4, 6);
