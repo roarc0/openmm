@@ -1,3 +1,4 @@
+mod fight;
 // Exercise the real event dispatcher, map archives, chest handler and checkpoint
 // codec without a window. All campaign-specific IDs are test expectations.
 use super::{ActiveSave, actors, load, write};

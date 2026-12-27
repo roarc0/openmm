@@ -17,6 +17,7 @@ ROUTES = {
         "letter_quest_survives_two_checkpoint_loads",
         "missing_letter_blocks_both_rewards",
         "goblinwatch_round_trip",
+        "goblinwatch_attacks_rotate_and_persist",
         "stable_reward_changes_on_the_31st_midnight",
         "council_admission_requires_each_of_the_six_awards_after_exposure",
         "six_council_objectives_share_one_party",
