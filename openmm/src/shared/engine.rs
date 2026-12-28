@@ -1,3 +1,4 @@
+use bevy::asset::io::embedded::EmbeddedAssetRegistry;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use bevy::render::{
@@ -175,6 +176,7 @@ impl Plugin for EngineConfigPlugin {
         app.add_plugins(plugins)
             .add_plugins(FramepacePlugin)
             .insert_resource(initial_framepace);
+        install_background_dof(app.world().resource::<EmbeddedAssetRegistry>());
 
         // Pre-populate the FrametimeLimit so the render-thread limiter is active
         // from the very first frame. Without this, the limit stays at 0ns until
@@ -374,21 +376,35 @@ pub fn camera_motion_blur(cfg: &GameConfig) -> Option<bevy::post_process::motion
     })
 }
 
-/// Bevy's DoF is physically based: focal length is derived from `sensor_height`
-/// (Bevy default 18.66mm Super 35) and FOV. MM6's world units are far larger than
-/// real-world meters, so we override `sensor_height` to a value that produces
-/// visible blur at MM6 scale. Not user-tunable — this is a unit-system constant.
+// Bevy 0.20 exposes a far depth clamp but no way to exclude foreground
+// pixels. Keep its passes and kernels, changing only the defocus term
+// before the renderer first loads the embedded shader.
+const DOF_SHADER: &str = "bevy_post_process/dof/dof.wesl";
+
+fn install_background_dof(registry: &EmbeddedAssetRegistry) {
+    let path = std::path::Path::new(DOF_SHADER);
+    let Some(asset) = registry.remove_asset(path) else {
+        warn!("Bevy depth of field shader missing, check the embedded path");
+        return;
+    };
+    let source = std::str::from_utf8(asset.value()).expect("WESL is UTF-8");
+    let background = source.replace("abs(depth - focus)", "max(depth - focus, 0.0)");
+    if background == source {
+        warn!("Bevy depth of field formula changed, using the stock shader");
+    }
+    registry.insert_asset(path.into(), path, background.into_bytes());
+}
+
+// MM6 positions go into Bevy without rescaling. Focus and lens dimensions
+// must use the same map units (160 units from ground to eye level).
 const DOF_SENSOR_HEIGHT: f32 = 10.0;
 
-/// Focus closer than a few steps blurs the whole playfield. Farther than the
-/// fog has no visible effect. Values outside the range come from old settings
-/// files or the console.
 pub const DOF_DISTANCE: std::ops::RangeInclusive<f32> = 300.0..=20000.0;
 pub const DOF_APERTURE: std::ops::RangeInclusive<f32> = 1.4..=22.0;
 
 /// Bevy allows 64 px of blur, which smears the whole view at a short focus.
 /// Keep it as a soft backdrop.
-const DOF_MAX_BLUR_PIXELS: f32 = 8.0;
+const DOF_MAX_BLUR_PIXELS: f32 = 3.0;
 
 /// Returns an optional DepthOfField component tuned for MM6's world unit scale.
 pub fn camera_dof(cfg: &GameConfig) -> Option<bevy::post_process::dof::DepthOfField> {
@@ -400,6 +416,8 @@ pub fn camera_dof(cfg: &GameConfig) -> Option<bevy::post_process::dof::DepthOfFi
             .depth_of_field_aperture
             .clamp(*DOF_APERTURE.start(), *DOF_APERTURE.end()),
         sensor_height: DOF_SENSOR_HEIGHT,
+        // Keep sky pixels finite in the shader’s depth ratio.
+        max_depth: 100_000.,
         max_circle_of_confusion_diameter: DOF_MAX_BLUR_PIXELS,
         ..default()
     })
@@ -415,6 +433,26 @@ pub fn camera_exposure(cfg: &GameConfig) -> bevy::camera::Exposure {
 }
 
 #[test]
+fn depth_of_field_keeps_the_foreground_sharp() {
+    let mut app = App::new();
+    app.init_resource::<EmbeddedAssetRegistry>()
+        .add_plugins(bevy::post_process::dof::DepthOfFieldPlugin);
+    let registry = app.world().resource::<EmbeddedAssetRegistry>();
+    install_background_dof(registry);
+    let shader = registry.remove_asset(std::path::Path::new(DOF_SHADER)).unwrap();
+    let source = std::str::from_utf8(shader.value()).unwrap();
+    assert!(source.contains("max(depth - focus, 0.0)"));
+    assert!(!source.contains("abs(depth - focus)"));
+
+    let cfg = GameConfig {
+        depth_of_field: true,
+        ..default()
+    };
+    let dof = camera_dof(&cfg).unwrap();
+    assert_eq!((dof.focal_distance, dof.aperture_f_stops), (800., 11.));
+}
+
+#[test]
 fn depth_of_field_clamps_old_settings_and_caps_blur() {
     let mut cfg = GameConfig {
         depth_of_field: true,
@@ -424,7 +462,7 @@ fn depth_of_field_clamps_old_settings_and_caps_blur() {
     };
     let dof = camera_dof(&cfg).unwrap();
     assert_eq!((dof.focal_distance, dof.aperture_f_stops), (300., 1.4));
-    assert_eq!(dof.max_circle_of_confusion_diameter, 8.);
+    assert_eq!(dof.max_circle_of_confusion_diameter, 3.);
     cfg.depth_of_field_distance = 1e6;
     cfg.depth_of_field_aperture = 128.;
     let dof = camera_dof(&cfg).unwrap();

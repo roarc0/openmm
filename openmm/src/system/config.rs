@@ -256,7 +256,7 @@ struct Cli {
     #[arg(long)]
     depth_of_field: Option<bool>,
 
-    /// Depth of field focal distance (world units)
+    /// Distance beyond which background blur starts (map units)
     #[arg(long)]
     depth_of_field_distance: Option<f32>,
 
@@ -617,7 +617,7 @@ pub struct GameConfig {
     pub actor_shadows: bool,
     /// Depth of field blur
     pub depth_of_field: bool,
-    /// Depth of field focal distance (world units)
+    /// Distance beyond which background blur starts (map units)
     pub depth_of_field_distance: f32,
     /// Depth of field aperture in f-stops — smaller = stronger blur
     pub depth_of_field_aperture: f32,
@@ -712,8 +712,8 @@ impl Default for GameConfig {
             billboard_shadows: false,
             actor_shadows: false,
             depth_of_field: false,
-            depth_of_field_distance: 3000.0,
-            depth_of_field_aperture: 4.0,
+            depth_of_field_distance: 800.0,
+            depth_of_field_aperture: 11.0,
             motion_blur: false,
             exposure: 0.0,
             world_inspector: false,

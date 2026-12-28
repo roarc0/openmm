@@ -209,6 +209,7 @@ Modern enables bloom, ambient occlusion, light shafts and scorch marks.
 Classic disables all four. Modern also turns off depth of field and motion blur
 to keep nearby textures and moving sprites clear.
 
+- **Depth of field** keeps nearby objects sharp. Blur starts beyond the focus distance (800 map units by default). Smaller aperture numbers strengthen the background blur, up to 3 pixels.
 - **Bloom** adds a glow around bright highlights in Modern lighting. Modern starts at 0.05. Adjust it in steps of 0.01 or compare `bloom off` with `bloom 0.05` in the console.
 - **Ambient occlusion** adds shading where nearby surfaces meet. Disable it first if frame time rises.
 
