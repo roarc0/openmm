@@ -21,6 +21,8 @@ pub(crate) fn hover_hint_system(
     decorations: Query<(&DecorationInfo, &GlobalTransform, Option<&SpriteSheet>)>,
     npcs: Query<(&NpcInteractable, &GlobalTransform, &SpriteSheet)>,
     monsters: Query<(&MonsterInteractable, &GlobalTransform, &SpriteSheet)>,
+    drops: Query<(&super::DropItem, &GlobalTransform)>,
+    assets: Res<crate::mm6::assets::GameAssets>,
     spatial: Res<EntitySpatialIndex>,
     map_events: Option<Res<MapEvents>>,
     mut footer: ResMut<UiState>,
@@ -162,8 +164,13 @@ pub(crate) fn hover_hint_system(
         }
     }
 
-    match nearest {
-        Some((_, name)) => footer.footer.set(&name),
+    let limit = nearest.as_ref().map_or(occluder_t, |(t, _)| t.min(occluder_t));
+    let name = super::nearest_drop(&drops, origin, dir, limit)
+        .and_then(|id| assets.data().items_table.as_ref()?.get(id))
+        .map(|item| item.name.as_str())
+        .or_else(|| nearest.as_ref().map(|(_, name)| name.as_str()));
+    match name {
+        Some(name) => footer.footer.set(name),
         // Don't clear footer when a screen UI element is being hovered —
         // the screen system owns the hint text in that case.
         None => {
@@ -177,4 +184,42 @@ pub(crate) fn hover_hint_system(
     {
         perf.time_hover_hint_us += crate::mm6::screens::debug::perf_log::perf_elapsed_us(_start);
     }
+}
+
+#[test]
+#[ignore = "uses installed MM6 item names"]
+fn hover_names_the_nearest_reachable_drop() {
+    use crate::mm6::{assets::GameAssets, game::actors::projectile::DropItem};
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let db = assets.data().items_table.as_ref().unwrap();
+    let names = [463, 301].map(|id| db.get(id).unwrap().name.clone());
+    let mut app = App::new();
+    app.insert_resource(assets)
+        .init_resource::<GameConfig>()
+        .init_resource::<EntitySpatialIndex>()
+        .init_resource::<UiState>()
+        .add_systems(Update, hover_hint_system);
+    #[cfg(feature = "perf_log")]
+    app.init_resource::<crate::mm6::screens::debug::perf_log::PerfCounters>();
+    app.world_mut()
+        .spawn((PlayerCamera, Camera::default(), GlobalTransform::IDENTITY));
+    let mut drop_at = |item, slot, x, z| {
+        app.world_mut()
+            .spawn((
+                DropItem { item, slot, radius: 8. },
+                GlobalTransform::from_translation(Vec3::new(x, 0., z)),
+            ))
+            .id()
+    };
+    drop_at(301, None, 20., -50.);
+    drop_at(463, Some(1), 0., -600.);
+    let far = drop_at(301, None, 0., -200.);
+    let near = drop_at(463, Some(0), 0., -100.);
+    for (entity, name) in [(near, &names[0]), (far, &names[1])] {
+        app.update();
+        assert_eq!(app.world().resource::<UiState>().footer.text(), name);
+        app.world_mut().despawn(entity);
+    }
+    app.update();
+    assert_eq!(app.world().resource::<UiState>().footer.text(), "");
 }
