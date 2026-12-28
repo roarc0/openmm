@@ -11,6 +11,10 @@ from mm6_fixtures import ROOT, check_output, installation, route_environment
 # Use unique test names so moving a test between Rust modules is harmless.
 ROUTES = {
     "campaign": [
+        "autosave_both_creation_paths_keep_the_starting_party",
+        "autosave_uses_departure_pose_on_entry_and_exit_and_skips_excluded_moves",
+        "autosave_cross_map_spells_keep_the_source_and_same_map_recall_skips_writing",
+        "autosave_new_game_replaces_only_the_local_slot_and_loading_does_not_save",
         "opened_chests_remain_map_local_and_keep_their_contents_on_reload",
         "native_resave_replaces_stale_openmm_encounters",
         "quick_start_is_not_the_previous_campaign",
@@ -64,6 +68,8 @@ ROUTES = {
         "druid_promotions_retire_each_altar_topic",
     ],
     "world": [
+        "overland_cancel_confirm_and_shortage",
+        "new_sorpigal_round_trip_preserves_slots_without_a_load",
         "failed_disarm_then_reopen_and_pick_up_once",
         "telekinesis_keeps_the_chest_origin_for_trap_damage",
         "saved_blast_resumes_and_hits_only_once",
@@ -90,6 +96,7 @@ ROUTES = {
         "sleep_is_bounded_by_duration_and_independent_of_fps",
     ],
     "combat": [
+        "defeated_party_waits_for_the_movie_and_returns_exactly_once",
         "curing_weakness_in_flight_restores_the_full_arrow_roll",
         "destroy_undead_casts_at_living_targets_but_does_not_hurt_them",
         "master_bow_fires_two_arrows_for_one_recovery",
@@ -139,6 +146,7 @@ ROUTES = {
         "equipping_and_stowing_arthur_refreshes_maximum_health_without_healing",
     ],
     "town": [
+        "autosave_paid_travel_keeps_departure_clock_and_does_not_repeat_after_rest",
         "purchased_weapon_can_be_sold_once_after_party_reload",
         "browsing_keeps_purchases_sold_until_the_first_minute_past_refill",
         "incapacitated_speaker_cannot_keep_a_shop_page_or_order_a_drink",

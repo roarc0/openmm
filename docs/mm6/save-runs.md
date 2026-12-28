@@ -12,14 +12,20 @@ An empty list covers only those fields. It omits faces, names, base attributes, 
 
 ## Automatic saves
 
-At `12d1da2` OpenMM can discover, label and load an existing autosave. The runtime checkpoint writer is invoked from the save menu. Starting a campaign or leaving a map does not publish an automatic checkpoint.
+**SAVE-11 · Tested in OpenMM.** The game keeps one local `data/Saves/autosave.mm6`. Quick Start and accepted custom parties write the starting party with a blank preview. A load does not rewrite it. Subsequent saves capture the departing map and party. Loading the slot returns to the departure side.
 
-On Windows MM6.exe `b804fda03f56`, the save routine at 0x44F320 conditionally copies the updated working archive to the autosave slot at 0x44FDF1–0x44FE01. MM6R describes the following triggers in its gameplay notes and `InGame::autosave`. Treat them as comparison cases pending live checks on a disposable installation.
+| Action | Expected slot after the action |
+| --- | --- |
+| Confirm a door, exit a dungeon or take a cross-map event | Source map, position, facing and camera tilt |
+| Cross an outdoor boundary | Source side before food, fatigue and days change. At a streaming seam the saved position is clamped one unit inside the boundary. |
+| Board a coach or boat | After payment and before travel rest. The delayed move does not write again. |
+| Town Portal or Lloyd’s Beacon to another map | Departure map and pose |
+| Same-map movement, refused or cancelled travel, defeat recovery | Previous slot unchanged |
+| Leave the Arena or leave the Hive after reactor destruction | Previous slot unchanged |
 
-1. Start a new party. Check for an immediate autosave with a black preview. Loading an existing manual slot should leave that autosave unchanged.
-2. Leave a map by a door, map edge, event, coach or spell. Reload the autosave and check the departure map, position, clock and party. For a coach trip, check that the travel days have yet to pass.
-3. Compare a cancelled trip and a move within one map. Record whether the autosave changes. Check death, the Arena and the interval between reactor destruction and leaving the Hive for suppressed writes.
-4. Keep original saves read-only. When testing OpenMM, check replacement of the local autosave without overwriting a named slot or any imported file.
+On Windows MM6.exe `b804fda03f56`, the save routine at 0x44F320 conditionally copies the working archive to the autosave slot at 0x44FDF1–0x44FE01. Call sites include 0x42C13C for overland travel, 0x49D84D for transport and 0x45894C for startup. MM6R corroborates the departure ordering in `World::travel` and the exclusions in `InGame::autosave`.
+
+Run `just gameplay all` with installed data. The [autosave tests](../../openmm/src/mm6/game/save/write/autosave.rs) reopen disposable slots after creation, replacement, failed writes and map changes. Travel, house, defeat and outdoor tests drive their respective systems. The streaming check crosses a loaded grid. The dungeon check sends movement events directly. Compare exact preview frames, departure poses and timing against live MM6.exe on an isolated copy before claiming full parity.
 
 ## J7 · Interrupt publication
 

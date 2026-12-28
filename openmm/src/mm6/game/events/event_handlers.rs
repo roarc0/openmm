@@ -213,6 +213,7 @@ pub(super) struct Destination<'a> {
     pub position: [i32; 3],
     pub direction: i32,
     pub beacon_pitch: Option<i32>,
+    pub departure_party: Option<&'a crate::mm6::game::player::party::Party>,
 }
 
 /// Handle MoveToMap: same-map teleport or cross-map transition.
@@ -223,6 +224,7 @@ pub(super) fn handle_move_to_map(
         position: [x, y, z],
         direction,
         beacon_pitch,
+        departure_party,
     }: Destination,
     event_queue: &mut EventQueue,
     feedback: &mut EventFeedback,
@@ -263,6 +265,16 @@ pub(super) fn handle_move_to_map(
         return;
     };
 
+    if let (Some(party), Some(clock)) = (departure_party, feedback.game_time.as_deref()) {
+        crate::mm6::game::save::write::autosave::departing(
+            commands,
+            &transition.active_save,
+            world_state,
+            party,
+            clock,
+            &target,
+        );
+    }
     let pos = mm6_position_to_bevy(x, y, z);
     let yaw = mm6_to_bevy_yaw(direction);
 

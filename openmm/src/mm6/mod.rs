@@ -94,5 +94,6 @@ pub(super) fn install(app: &mut App, cfg: GameConfig) {
     }
 
     // Game-only plugins — never loaded in dedicated editor mode.
+    app.insert_resource(game::save::write::autosave::Autosaves(slots::local_saves_dir()));
     app.add_plugins((LoadingPlugin, InGamePlugin, screens::runtime::ScreenRuntimePlugin));
 }

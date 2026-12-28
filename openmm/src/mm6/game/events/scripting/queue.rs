@@ -7,6 +7,8 @@ use openmm_data::evt::{EvtFile, EvtStep, GameEvent};
 pub(crate) struct EventSequence {
     /// A recalled pose is absolute. EVT moves use zero for omitted axes.
     pub beacon: bool,
+    /// Recovery from death never saves. Paid transport already saved before rest.
+    pub skip_autosave: bool,
     pub origin: Option<bevy::prelude::Vec3>,
     pub decoration: Option<usize>,
     pub event_id: Option<u16>,
@@ -56,19 +58,32 @@ impl EventQueue {
 
     /// Enqueue a single synthesized event (not from an EvtFile).
     pub fn push_single(&mut self, event: GameEvent) {
-        self.push_command(event, false);
+        self.push_command(event, EventSequence::default());
+    }
+
+    pub(crate) fn push_without_autosave(&mut self, movement: GameEvent) {
+        self.push_command(
+            movement,
+            EventSequence {
+                skip_autosave: true,
+                ..Default::default()
+            },
+        );
     }
 
     pub(crate) fn push_beacon(&mut self, movement: GameEvent) {
-        self.push_command(movement, true);
+        self.push_command(
+            movement,
+            EventSequence {
+                beacon: true,
+                ..Default::default()
+            },
+        );
     }
 
-    fn push_command(&mut self, event: GameEvent, beacon: bool) {
-        self.sequences.push_back(EventSequence {
-            beacon,
-            steps: vec![EvtStep { step: 0, event }],
-            ..Default::default()
-        });
+    fn push_command(&mut self, event: GameEvent, mut sequence: EventSequence) {
+        sequence.steps.push(EvtStep { step: 0, event });
+        self.sequences.push_back(sequence);
     }
 
     /// Keep the full script. A lifecycle entry can jump to an earlier label.

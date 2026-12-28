@@ -862,7 +862,7 @@ pub(super) fn process_pending_actions(
                                 error!("Cannot equip default party: {reason}");
                                 continue;
                             }
-                            save.enter(&mut commands);
+                            save.start_campaign(&mut commands);
                         }
                         Err(e) => error!("Could not start campaign: {e}"),
                     }

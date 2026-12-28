@@ -1,4 +1,5 @@
-//! Publish an independent party checkpoint. Never overwrite the source archive.
+//! Publish validated local checkpoints without modifying imported archives.
+pub(crate) mod autosave;
 use super::{ActiveSave, slots};
 use crate::mm6::game::{
     player::{Player, PlayerSettings, party::Party},
@@ -179,15 +180,23 @@ fn publish(
     destination: Option<&slots::Destination>,
 ) -> SaveResult<PathBuf> {
     snapshot.update_from_transform(&feet);
-    snapshot.update_map(&world.map.name);
     let stamp = chrono::Local::now();
     snapshot.header.save_name = destination
         .map(|slot| slot.name.clone())
         .unwrap_or_else(|| stamp.format("OMM %m/%d %H:%M:%S").to_string());
+    let name = destination
+        .map(slots::Destination::stem)
+        .unwrap_or_else(|| stamp.format("openmm-%Y%m%d-%H%M%S-%f").to_string());
+    freeze(&mut snapshot, world, party, time);
+    commit(dir, snapshot, &name, destination.is_some_and(|slot| slot.overwrite))
+}
+
+// Capture the source before a transition changes the clock, party or map.
+fn freeze(snapshot: &mut ActiveSave, world: &WorldState, party: &Party, time: &GameTime) {
+    snapshot.update_map(&world.map.name);
     let vars = &world.game_vars;
     let data = &mut snapshot.party;
     data.set_ticks(time.ticks());
-    snapshot.header.playing_time = i64::try_from(time.ticks())?;
     data.set_airborne(vars.flying && world.map.name.is_outdoor());
     data.gold = vars.gold;
     data.food = vars.food;
@@ -210,6 +219,22 @@ fn publish(
         saved.resistance_bonuses = member.resistance_bonuses;
         saved.sync_conditions(member.conditions, time.total_minutes());
     }
+    snapshot.session.separate_indoor_rosters = true;
+    snapshot.session.active = party.active;
+    snapshot.session.variables = vars.clone();
+    snapshot
+        .session
+        .variables
+        .last_visit
+        .insert(world.map.name.to_string(), time.ticks());
+}
+
+fn commit(dir: &Path, mut snapshot: ActiveSave, name: &str, overwrite: bool) -> SaveResult<PathBuf> {
+    let stamp = chrono::Local::now();
+    let mut session = snapshot.session;
+    let vars = &session.variables;
+    let data = &snapshot.party;
+    snapshot.header.playing_time = i64::try_from(data.ticks())?;
     let source = SaveFile::open(&snapshot.path)?;
     let mut chunks = source.native_chunks(&snapshot.header, data)?;
     // A resumed archive can carry a picture of a different map. Keep a valid
@@ -219,16 +244,6 @@ fn publish(
             .ok_or("invalid preview dimensions")?;
         chunks.push(("image.pcx", blank));
     }
-    let mut session = super::Session {
-        separate_indoor_rosters: true,
-        active: party.active,
-        variables: vars.clone(),
-        ..snapshot.session
-    };
-    session
-        .variables
-        .last_visit
-        .insert(world.map.name.to_string(), time.ticks());
     if !snapshot.npcs.is_empty() {
         for npc in &mut snapshot.npcs {
             if !npc.hired
@@ -247,9 +262,6 @@ fn publish(
     }
     fs::create_dir_all(dir)?;
     check_directory(dir, slots::original_saves_dir().as_deref())?;
-    let name = destination
-        .map(slots::Destination::stem)
-        .unwrap_or_else(|| stamp.format("openmm-%Y%m%d-%H%M%S-%f").to_string());
     let file = dir.join(format!("{name}.mm6"));
     let pending = dir.join(format!(".{name}-{}.tmp", stamp.timestamp_micros()));
     // The data writer creates the staging file exclusively. Only clean up a file we own.
@@ -283,7 +295,7 @@ fn publish(
         fs::File::open(&pending)?.sync_all()?;
         // Exclusive publication protects empty slots if another writer races us.
         // Confirmed replacement is atomic and never uses an imported archive path.
-        if destination.is_some_and(|slot| slot.overwrite) && file.exists() {
+        if overwrite && file.exists() {
             if fs::symlink_metadata(&file)?.file_type().is_symlink() {
                 return Err("refusing to overwrite a linked save".into());
             }

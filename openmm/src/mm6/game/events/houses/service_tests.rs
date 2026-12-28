@@ -1198,3 +1198,49 @@ fn purchased_weapon_can_be_sold_once_after_party_reload() {
         );
     }
 }
+
+#[test]
+#[ignore = "installed New Sorpigal coach and boat routes"]
+fn autosave_paid_travel_keeps_departure_clock_and_does_not_repeat_after_rest() {
+    use crate::mm6::game::{
+        player::{Player, PlayerSettings},
+        save::write::autosave::Probe,
+    };
+    for (house, day, delay) in [(48, 0, 1500), (57, 1, 2500)] {
+        let mut app = service_app();
+        let w = app.world_mut();
+        let slot = Probe::install(w);
+        w.init_resource::<PlayerSettings>();
+        w.spawn((Player, Transform::default()));
+        w.resource_mut::<ActiveSave>().party.start_campaign();
+        w.resource_mut::<WorldState>().map.name = openmm_data::utils::MapName::try_from("oute3.odm").unwrap();
+        w.resource_mut::<WorldState>().game_vars.gold = 0;
+        w.resource_mut::<Party>().members[2].hp = 1;
+        let mut clock = w.resource_mut::<GameTime>();
+        while clock.day_of_week() != day {
+            clock.advance_minutes(1440);
+        }
+        let before = clock.ticks();
+        enter(&mut app, house, "travel");
+        click(&mut app, 0);
+        assert!(!slot.0.exists());
+        app.world_mut().resource_mut::<WorldState>().game_vars.gold = 1000;
+        click(&mut app, 0);
+        let saved = slot.read();
+        assert_eq!(saved.map_name.filename(), "oute3.odm");
+        assert_eq!(saved.party.ticks(), before);
+        assert_eq!(saved.party.characters[2].hp, 1);
+        assert!(app.world().resource::<GameTime>().ticks() > before);
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(delay));
+        app.update();
+        assert!(
+            app.world_mut()
+                .resource_mut::<EventQueue>()
+                .pop()
+                .unwrap()
+                .skip_autosave
+        );
+    }
+}
