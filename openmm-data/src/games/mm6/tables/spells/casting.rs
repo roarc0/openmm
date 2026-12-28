@@ -71,7 +71,25 @@ fn healing_and_cure_scale_with_rank() {
 }
 
 #[test]
+fn timed_cure_windows_follow_each_spell_branch() {
+    for id in [23, 40, 49, 53, 55, 57, 60, 64, 67, 72, 74] {
+        let limits = if matches!(id, 23 | 55 | 57 | 60 | 64 | 67 | 72 | 74) {
+            [3, 180, 4320]
+        } else {
+            [3, 60, 1440]
+        };
+        for (rank, limit) in limits.into_iter().enumerate() {
+            let Some(Effect::Cure { minutes, .. }) = effect(id, 4, rank) else {
+                panic!()
+            };
+            assert_eq!(minutes, 4 * limit, "spell {id} rank {rank}");
+        }
+    }
+}
+
+#[test]
 fn illness_cures_scale_per_skill_and_check_each_severity_separately() {
+    use crate::monsters::bonus::BonusOutcome;
     use crate::monsters::bonus::Effect::{Disease1, Disease2, Disease3, Poison1, Poison2, Poison3};
     use crate::utils::time::TICKS_PER_MINUTE;
     for (id, tiers, other) in [
@@ -92,10 +110,19 @@ fn illness_cures_scale_per_skill_and_check_each_severity_separately() {
             let mut conditions = 0;
             let onset = 100 * TICKS_PER_MINUTE + 123;
             for (i, tier) in tiers.into_iter().enumerate() {
-                assert!(c.apply_monster_bonus_at_tick(tier, &mut conditions, onset + i as u64));
+                assert_eq!(
+                    c.apply_monster_bonus_at_tick(tier, &mut conditions, onset + i as u64),
+                    BonusOutcome::Applied
+                );
             }
-            assert!(c.apply_monster_bonus_at_tick(other, &mut conditions, onset + 2));
-            assert!(!c.apply_monster_bonus_at_tick(tiers[0], &mut conditions, onset + 100));
+            assert_eq!(
+                c.apply_monster_bonus_at_tick(other, &mut conditions, onset + 2),
+                BonusOutcome::Applied
+            );
+            assert_eq!(
+                c.apply_monster_bonus_at_tick(tiers[0], &mut conditions, onset + 100),
+                BonusOutcome::Repeat
+            );
             let mut loaded = SaveCharacter::parse(&c.to_bytes());
             loaded.cure_at_tick(&mut conditions, mask, onset + 1 + minutes * TICKS_PER_MINUTE, minutes);
             let expected = (1 << tiers[0] as u8) | (1 << tiers[1] as u8) | (1 << other as u8);
@@ -436,7 +463,8 @@ fn effect(id: usize, level: i16, rank: usize) -> Option<Effect> {
     use Effect::*;
     // 0x42800D and 0x428288 use 180, 10800 or 259200 seconds per skill point.
     let cure_minutes = match id {
-        72 | 74 => [3, 180, 4320],
+        // VI 0x424EDE and 0x427297 onward use three hours/days per point.
+        23 | 55 | 57 | 60 | 64 | 67 | 72 | 74 => [3, 180, 4320],
         _ => [3, 60, 1440],
     };
     let cure = |mask| Cure {

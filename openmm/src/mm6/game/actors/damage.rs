@@ -3,7 +3,8 @@ use super::projectile::{self, Arrival, Payload};
 use crate::mm6::{
     assets::GameAssets,
     game::{
-        events::reactions::{Kind, Reaction},
+        events::reactions::{Kind, PortraitEffect, Reaction},
+        optional::OptionalWrite,
         player::party::{Party, creation::SplitMix64, member::Skill},
         save::ActiveSave,
         state::GameTime,
@@ -11,6 +12,10 @@ use crate::mm6::{
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
 use openmm_data::assets::monsters::combat::{Attack, Combat, DAMAGED, kill_shares, rewarded_experience};
+use openmm_data::assets::{
+    monsters::bonus::{BonusOutcome, Effect},
+    portraits::Sparkle,
+};
 
 #[derive(Component)]
 pub(crate) struct CombatProfile(pub Combat);
@@ -119,11 +124,11 @@ pub(super) fn reward(enemy: &CombatProfile, party: &mut Party, save: &mut Active
     }
 }
 
-pub(crate) fn wound(party: &mut Party, save: &mut ActiveSave, i: usize, amount: i16, minutes: u64) -> Reaction {
+pub(crate) fn wound(party: &mut Party, save: &mut ActiveSave, i: usize, amount: i16, ticks: u64) -> Reaction {
     let member = &mut party.members[i];
     let c = &mut save.party.characters[i];
     c.hp = i32::from(member.hp);
-    c.wound(amount, &mut member.conditions, minutes);
+    c.wound_at_tick(amount, &mut member.conditions, ticks);
     member.hp = c.hp.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
     Reaction {
         member: i,
@@ -138,6 +143,7 @@ pub(super) struct Incoming<'w, 's> {
     save: ResMut<'w, ActiveSave>,
     assets: Res<'w, GameAssets>,
     clock: Res<'w, GameTime>,
+    portraits: Option<MessageWriter<'w, PortraitEffect>>,
     reactions: MessageWriter<'w, Reaction>,
     sounds: MessageWriter<'w, crate::mm6::game::sound::effects::PlayUiSoundEvent>,
     map: Option<Res<'w, crate::mm6::game::map::CurrentMap>>,
@@ -298,8 +304,10 @@ impl Incoming<'_, '_> {
         let skills = self.save.party.combat_skills(&self.save.npcs);
         let armor = c.armor_class(db, growth, skills);
         if let Some(amount) = source.damage(&c, armor, growth, now, divisor, || rng.next_u64()) {
-            let reaction = wound(&mut self.party, &mut self.save, i, amount, self.clock.total_minutes());
-            self.reactions.write(reaction);
+            let reaction = wound(&mut self.party, &mut self.save, i, amount, self.clock.ticks());
+            if amount > 0 {
+                self.reactions.write(reaction);
+            }
             if let Some(attack) = melee.and_then(|m| m.gear_attack)
                 && let Some(result) =
                     attack.apply(&mut self.save.party.characters[i], &c, db, growth, || rng.next_u64())
@@ -309,6 +317,10 @@ impl Incoming<'_, '_> {
                 {
                     world.game_vars.remove_item(id.into(), 1);
                 }
+                self.portraits.try_write(PortraitEffect {
+                    member: i,
+                    sparkle: Sparkle::Equipment,
+                });
                 let (animation, sound_id) = result.feedback();
                 self.reactions.write(Reaction {
                     member: i,
@@ -328,11 +340,18 @@ impl Incoming<'_, '_> {
                 let member = &mut self.party.members[i];
                 let saved = &mut self.save.party.characters[i];
                 saved.sp = i32::from(member.sp);
-                if saved.apply_monster_bonus_at_tick(effect, &mut member.conditions, self.clock.ticks()) {
+                let outcome = saved.apply_monster_bonus_at_tick(effect, &mut member.conditions, self.clock.ticks());
+                if outcome != BonusOutcome::Blocked {
+                    self.portraits.try_write(PortraitEffect {
+                        member: i,
+                        sparkle: effect.overlay(),
+                    });
                     member.hp = saved.hp.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
                     member.sp = saved.sp as i16;
                     let (animation, sound_id) = effect.feedback();
-                    if let Some(id) = animation {
+                    if outcome == BonusOutcome::Applied
+                        && let Some(id) = animation
+                    {
                         self.reactions.write(Reaction {
                             member: i,
                             kind: Kind::Animation(id),
@@ -340,6 +359,11 @@ impl Incoming<'_, '_> {
                     }
                     self.sounds
                         .write(crate::mm6::game::sound::effects::PlayUiSoundEvent { sound_id });
+                } else if effect == Effect::Stone {
+                    self.portraits.try_write(PortraitEffect {
+                        member: i,
+                        sparkle: Sparkle::Vital,
+                    });
                 }
             }
             // VI 0x431E2C checks the victim after the monster bonus, even on repeated hits.
@@ -389,4 +413,55 @@ fn queued_melee_range_is_independent_of_swing_initiation() {
     assert!(queued_melee_reaches(Vec3::ZERO, Vec3::X * 650.));
     assert!(queued_melee_reaches(Vec3::ZERO, Vec3::X * 5151.));
     assert!(!queued_melee_reaches(Vec3::ZERO, Vec3::X * 5152.));
+}
+
+#[test]
+#[ignore = "uses installed MM6 monster and attribute tables"]
+fn resisted_cobra_hits_apply_poison_once_but_repeat_the_flash_and_sound() {
+    use crate::mm6::game::sound::effects::PlayUiSoundEvent;
+    use bevy::ecs::system::RunSystemOnce;
+    let mut w = super::encounter_tests::setup();
+    w.init_resource::<Messages<PortraitEffect>>();
+    let mut cobra = w
+        .resource::<GameAssets>()
+        .data()
+        .monsters
+        .get("Cobra", 1)
+        .unwrap()
+        .clone();
+    cobra.bonus_type = "Poison1x100".into();
+    cobra.level = 100;
+    use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
+    let mut victim = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    victim.base_stats.fill(13);
+    w.resource_mut::<ActiveSave>().party.characters[2] = victim;
+    let enemy = cobra.combat();
+    let strike = enemy.attack(0).unwrap();
+    for i in [0, 1, 3] {
+        w.resource_mut::<Party>().members[i].conditions = 1 << 14;
+    }
+    w.resource_mut::<Party>().members[2].conditions = 1 << 2;
+    w.run_system_once(move |mut incoming: Incoming| {
+        for _ in 0..2 {
+            *incoming.random = Some(SplitMix64::from_seed(13));
+            incoming.hit(strike, 100, Some(enemy));
+        }
+    })
+    .unwrap();
+    let member = &w.resource::<Party>().members[2];
+    assert_eq!((member.hp, member.conditions), (1000, 1 << 6));
+    assert_eq!(w.resource::<ActiveSave>().party.characters[2].condition_mask(), 1 << 6);
+    let reactions: Vec<_> = w.resource_mut::<Messages<Reaction>>().drain().collect();
+    assert_eq!(reactions.len(), 1);
+    assert_eq!(reactions[0].member, 2);
+    assert!(matches!(reactions[0].kind, Kind::Animation(27)));
+    let effects: Vec<_> = w.resource_mut::<Messages<PortraitEffect>>().drain().collect();
+    assert_eq!(effects.len(), 2);
+    assert!(effects.iter().all(|e| e.member == 2 && e.sparkle == Sparkle::Illness));
+    let sounds: Vec<_> = w
+        .resource_mut::<Messages<PlayUiSoundEvent>>()
+        .drain()
+        .map(|e| e.sound_id)
+        .collect();
+    assert_eq!(sounds, vec![222; effects.len()]);
 }

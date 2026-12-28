@@ -318,3 +318,74 @@ pub(crate) struct PortraitEffect {
     pub member: usize,
     pub sparkle: openmm_data::assets::portraits::Sparkle,
 }
+
+#[test]
+#[ignore = "uses installed MM6 portrait, overlay and audio resources"]
+fn monster_conditions_resolve_for_every_portrait() {
+    use openmm_data::assets::{monsters::bonus::Effect::*, portraits::condition_image};
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut manager = SoundManager::from_game_assets(&assets).unwrap();
+    let mut audio = Assets::<AudioSource>::default();
+    let ui = &assets.data().interface;
+    let mut rng = SplitMix64::seeded();
+    for (slot, effect) in [
+        Curse,
+        Weak,
+        Sleep,
+        Fear,
+        Drunk,
+        Insane,
+        Poison1,
+        Disease1,
+        Poison2,
+        Disease2,
+        Poison3,
+        Disease3,
+        Paralyze,
+        Unconscious,
+        Dead,
+        Stone,
+        Eradicated,
+        Age,
+        DrainSp,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (reaction, sound) = effect.feedback();
+        assert!(
+            manager.load_sound(sound, &mut audio).is_some(),
+            "{effect:?} sound {sound}"
+        );
+        let voiced = reaction.and_then(|id| ui.reaction(id, 0).0).is_some();
+        assert_eq!(
+            voiced,
+            !matches!(
+                effect,
+                Sleep | Fear | Paralyze | Unconscious | Stone | Dead | Eradicated
+            ),
+            "{effect:?}"
+        );
+        if slot >= 17 {
+            continue;
+        }
+        assert_eq!(effect as usize, slot);
+        let mask = 1 << slot;
+        let group = ui.condition_group(mask).unwrap();
+        let frame = Track::default().frame(ui, 0., mask, &mut rng);
+        if !matches!(effect, Dead | Eradicated) {
+            assert_eq!(Some(frame.index()), ui.frame(group, 0), "{effect:?}");
+            assert_ne!(frame.index(), 1, "{effect:?}");
+        }
+        for portrait in PortraitId::ALL {
+            let path = portrait.status_texture(frame, mask);
+            assert!(
+                assets.lod().icon(path.strip_prefix("icons/").unwrap()).is_some(),
+                "{path}"
+            );
+        }
+    }
+    assert_eq!(condition_image(1 << 14), Some("DEAD"));
+    assert_eq!(condition_image((1 << 14) | (1 << 15)), None);
+    assert_eq!(condition_image((1 << 15) | (1 << 16)), Some("ERADCATE"));
+}

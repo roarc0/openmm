@@ -75,10 +75,8 @@ pub(crate) fn advance(
         return;
     }
     let data = assets.data();
-    let now = clock.as_ref().map_or_else(
-        || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
-        |c| c.total_minutes(),
-    );
+    let ticks = clock.as_deref().map_or_else(|| save.party.ticks(), GameTime::ticks);
+    let now = ticks / openmm_data::utils::time::TICKS_PER_MINUTE;
     let mut pending = std::mem::take(save.blasts_mut());
     pending.retain_mut(|blast| {
         let (id, element) = blast.trap.descriptor();
@@ -110,7 +108,7 @@ pub(crate) fn advance(
                             rng.next_u64()
                         });
                 if damage > 0 {
-                    reactions.write(wound(&mut party, &mut save, i, damage, now));
+                    reactions.write(wound(&mut party, &mut save, i, damage, ticks));
                 }
             }
         }

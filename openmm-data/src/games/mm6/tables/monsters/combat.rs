@@ -378,7 +378,8 @@ impl Attack {
                 amount /= 2;
             }
         }
-        (amount > 0).then_some(amount)
+        // A landed hit still wakes its target and rolls melee specials at zero HP loss.
+        Some(amount)
     }
 }
 
@@ -428,6 +429,7 @@ fn melee_damage_uses_selected_dice_and_target_resistance() {
         assert!(matches!(strike, Attack::Melee(_)));
         assert_eq!(strike.damage(&c, 0, growth, 1, 1, || 0), None);
         c.resistances.fill(0);
+        assert_eq!(strike.damage(&c, 0, growth, 1, 100, || 5), Some(0));
         assert_eq!(strike.damage(&c, 0, growth, 1, 1, || 5), Some(base));
         c.resistances[slot] = 100;
         let mut rolls = [5]

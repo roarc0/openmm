@@ -78,7 +78,7 @@ pub(super) fn react(
             for i in 0..4 {
                 let amount = injury(party.members[i].max_hp, drop);
                 if amount > 0 && party.members[i].hp > 0 {
-                    reactions.write(wound(&mut party, &mut save, i, amount, clock.total_minutes()));
+                    reactions.write(wound(&mut party, &mut save, i, amount, clock.ticks()));
                 }
             }
         }

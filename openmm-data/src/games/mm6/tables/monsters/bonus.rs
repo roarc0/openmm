@@ -9,8 +9,8 @@ pub enum Effect {
     Curse,
     Weak,
     Sleep,
-    Drunk,
     Fear,
+    Drunk,
     Insane,
     Poison1,
     Disease1,
@@ -101,7 +101,26 @@ impl Bonus {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BonusOutcome {
+    Blocked,
+    Repeat,
+    Applied,
+}
+
 impl Effect {
+    pub fn overlay(self) -> crate::assets::portraits::Sparkle {
+        use crate::assets::portraits::Sparkle;
+        use Effect::*;
+        match self {
+            Curse | Weak | Sleep | Drunk | Fear => Sparkle::Affliction,
+            Poison1 | Poison2 | Poison3 | Disease1 | Disease2 | Disease3 => Sparkle::Illness,
+            Insane | Paralyze | Unconscious => Sparkle::Incapacitation,
+            Dead | Stone | Eradicated => Sparkle::Fatal,
+            Age | DrainSp => Sparkle::Drain,
+        }
+    }
+
     /// CharacterAnimation and SFX operands at 0x480F94..0x48191F.
     pub fn feedback(self) -> (Option<u8>, u32) {
         use Effect::*;
@@ -109,8 +128,8 @@ impl Effect {
             Curse => (Some(30), 221),
             Weak => (Some(25), 221),
             Sleep => (None, 221),
-            Drunk => (Some(65), 221),
-            Fear => (Some(31), 221),
+            Fear => (Some(65), 221),
+            Drunk => (Some(31), 221),
             Insane => (Some(29), 224),
             Poison1 | Poison2 | Poison3 => (Some(27), 222),
             Disease1 | Disease2 | Disease3 => (Some(28), 222),

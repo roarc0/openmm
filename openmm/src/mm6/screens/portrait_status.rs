@@ -24,7 +24,7 @@ pub(super) struct Marker {
 }
 enum Art {
     Rim(Vec<Handle<Image>>),
-    Sparkles([Vec<Handle<Image>>; 3]),
+    Sparkles([Vec<Handle<Image>>; 9]),
     Ready([Handle<Image>; 3]),
 }
 impl Marker {
@@ -43,7 +43,17 @@ impl Marker {
             Art::Ready([load("default")?, load("yellow")?, load("red")?])
         } else if kind == "party.sparkle" {
             let mut load = |key: &str| group_cycle(img.bindings.get(key)?, assets, images, cfg);
-            Art::Sparkles([load("vital")?, load("temporary")?, load("permanent")?])
+            Art::Sparkles([
+                load("vital")?,
+                load("temporary")?,
+                load("permanent")?,
+                load("affliction")?,
+                load("illness")?,
+                load("equipment")?,
+                load("incapacitation")?,
+                load("fatal")?,
+                load("drain")?,
+            ])
         } else {
             let cycle = sprite_cycle(img, assets, images, cfg)?;
             Art::Rim(cycle)
@@ -152,9 +162,22 @@ fn group_cycle(
 ) -> Option<Vec<Handle<Image>>> {
     let mut cycle = Vec::new();
     for frame in assets.data().dsft.group(group) {
-        let pic = assets
-            .lod()
-            .sprite_with_palette(&frame.sprite_name()?, frame.palette_id as u16)?;
+        let name = frame.sprite_name()?;
+        let Some(mut pic) = assets.lod().sprite_with_palette(&name, frame.palette_id as u16) else {
+            // VI references a missing final frame in over05. Keep the playable prefix.
+            if group == "over05" && !cycle.is_empty() && !frame.is_not_group_end() {
+                break;
+            }
+            return None;
+        };
+        // Status overlays cover the face, while spell overlays also cover the rim.
+        if (pic.width(), pic.height()) == (59, 79)
+            && matches!(group, "dm01" | "dm02" | "dm03" | "dm04" | "over04" | "over05")
+        {
+            let mut canvas = image::DynamicImage::new_rgba8(69, 90);
+            image::imageops::overlay(&mut canvas, &pic, 4, 5);
+            pic = canvas;
+        }
         let mut image = crate::mm6::assets::dynamic_to_bevy_image(pic);
         image.sampler = super::ui_assets::hud_sampler(cfg);
         let handle = images.add(image);
@@ -213,5 +236,73 @@ pub(super) fn turn_indicator(
                 image.image = frame.clone();
             }
         }
+    }
+}
+
+#[test]
+#[ignore = "uses installed MM6 portrait overlays"]
+fn monster_overlays_load_at_portrait_size_and_stop() {
+    let a = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut images = Assets::default();
+    for group in ["dm01", "dm02", "dm03", "dm04", "over04", "over05"] {
+        let frames = group_cycle(group, &a, &mut images, &GameConfig::default()).unwrap();
+        let mut length = 0;
+        for frame in a.data().dsft.group(group) {
+            let name = frame.sprite_name().unwrap();
+            if name.eq_ignore_ascii_case("oval10f") && a.lod().sprite(&name).is_none() {
+                continue;
+            }
+            length += frame.time.max(1) as usize;
+        }
+        assert_eq!(frames.len(), length, "{group}");
+        for handle in &frames {
+            let image = images.get(handle).unwrap();
+            assert_eq!((image.width(), image.height()), (69, 90));
+        }
+        assert_eq!(Sparkle::Illness.frame(length as f64 / 16., length), None);
+    }
+}
+
+#[test]
+#[ignore = "uses installed MM6 portrait icons"]
+fn hud_resolves_dead_and_eradicated_portraits_and_restores_faces() {
+    use super::{PropertyRegistry, ScreenElement, interpolate};
+    use crate::mm6::{
+        GameState,
+        game::{
+            sound::effects::test_hud,
+            ui::party_creation::{PartyCreationState, update_party_creation_registry},
+        },
+    };
+    let mut app = App::new();
+    app.insert_resource(State::new(GameState::Game))
+        .insert_resource(GameAssets::new(openmm_data::get_data_path().into()).unwrap())
+        .init_resource::<Party>()
+        .init_resource::<PropertyRegistry>()
+        .init_resource::<PartyCreationState>()
+        .add_systems(Update, update_party_creation_registry);
+    let hud = test_hud();
+    for mask in [1 << 14, 1 << 16, 0] {
+        for member in &mut app.world_mut().resource_mut::<Party>().members {
+            member.conditions = mask;
+        }
+        app.update();
+        let w = app.world();
+        let mut seen = [false; 4];
+        for element in &hud.screens["ingame"].elements {
+            let ScreenElement::Image(img) = element else { continue };
+            if img.bindings.get("source").map(String::as_str) != Some("party.portrait") {
+                continue;
+            }
+            let i = img.bindings["member"].parse::<usize>().unwrap();
+            let texture = interpolate(
+                img.texture_for_state("default").unwrap(),
+                w.resource::<PropertyRegistry>(),
+            );
+            let member = &w.resource::<Party>().members[i];
+            assert_eq!(texture, member.portrait.status_texture(member.expression, mask));
+            seen[i] = true;
+        }
+        assert_eq!(seen, [true; 4]);
     }
 }

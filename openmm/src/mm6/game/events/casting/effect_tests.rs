@@ -104,6 +104,50 @@ fn learned_cures_clear_the_matching_condition_and_apply_revival_penalties() {
     }
 }
 
+#[test]
+#[ignore = "uses installed MM6 spell books"]
+fn expired_revival_weakens_without_reviving_or_erasing_other_conditions() {
+    for (id, bit) in [(53, 14), (55, 16), (64, 5)] {
+        let mut app = learned(id);
+        let mask = (1 << bit) | (1 << 6);
+        let world = app.world_mut();
+        let now = world.resource::<GameTime>().total_minutes();
+        let member = &mut world.resource_mut::<Party>().members[1];
+        member.conditions = mask;
+        member.hp = 0;
+        let saved = &mut world.resource_mut::<ActiveSave>().party.characters[1];
+        saved.sync_conditions(mask, now - 9);
+        saved.hp = 0;
+        cast(&mut app, id, Some(1));
+        let member = &app.world().resource::<Party>().members[1];
+        let saved = &app.world().resource::<ActiveSave>().party.characters[1];
+        assert_eq!((member.hp, member.conditions), (0, mask | 2), "spell {id}");
+        assert_eq!((saved.hp, saved.condition_mask()), (0, mask | 2));
+    }
+}
+
+#[test]
+#[ignore = "uses installed MM6 Spirit Magic books"]
+fn revival_spells_only_remove_their_own_condition() {
+    for (id, other) in [(53, 16), (55, 14)] {
+        let mut app = learned(id);
+        let world = app.world_mut();
+        let mask = (1 << 14) | (1 << 16);
+        let now = world.resource::<GameTime>().total_minutes();
+        let member = &mut world.resource_mut::<Party>().members[1];
+        member.conditions = mask;
+        member.hp = 0;
+        let saved = &mut world.resource_mut::<ActiveSave>().party.characters[1];
+        saved.sync_conditions(mask, now);
+        saved.hp = 0;
+        cast(&mut app, id, Some(1));
+        let member = &app.world().resource::<Party>().members[1];
+        let saved = &app.world().resource::<ActiveSave>().party.characters[1];
+        assert_eq!((member.hp, member.conditions), (0, (1 << other) | 2), "spell {id}");
+        assert_eq!((saved.hp, saved.condition_mask()), (0, member.conditions));
+    }
+}
+
 fn victim(app: &mut App) -> Entity {
     let mut camera = Camera::default();
     camera.computed.clip_from_view = PerspectiveProjection { fov: 1.5, ..default() }.get_clip_from_view();

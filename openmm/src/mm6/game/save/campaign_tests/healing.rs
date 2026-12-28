@@ -119,10 +119,11 @@ pub(super) fn prepare(app: &mut App) {
 fn expedition_pays_for_recovery_once() {
     let mut app = campaign();
     let before = gold(&app);
+    let ticks = app.world().resource::<GameTime>().ticks();
     let minutes = app.world().resource::<GameTime>().total_minutes();
     app.world_mut().resource_scope(|w, mut party: Mut<Party>| {
         let mut save = w.resource_mut::<ActiveSave>();
-        crate::mm6::game::actors::damage::wound(&mut party, &mut save, 0, 1, minutes);
+        crate::mm6::game::actors::damage::wound(&mut party, &mut save, 0, 1, ticks);
         // Sleep heals the first portrait but poison on another needs the temple.
         let poison = 1 << 6;
         party.members[2].conditions = poison;
