@@ -143,7 +143,11 @@ pub(crate) fn handle(
                     });
                 if amount > 0 {
                     reactions.write(crate::mm6::game::actors::damage::wound(
-                        &mut party, &mut save, i, amount, now,
+                        &mut party,
+                        &mut save,
+                        i,
+                        amount,
+                        clock.ticks(),
                     ));
                 }
             }
@@ -420,14 +424,22 @@ pub(crate) fn handle(
                                 });
                             }
                             saved.cure_at_tick(&mut member.conditions, mask, clock.ticks(), minutes);
-                            if affected && member.conditions & mask == 0 && matches!(id, 53 | 55 | 64) {
-                                member.conditions |= 2;
-                                if id != 64 {
+                            if affected && matches!(id, 53 | 55 | 64) {
+                                // 0x427B19 refreshes weakness even when the timed cure failed.
+                                saved.apply_evt_condition(
+                                    &mut member.conditions,
+                                    openmm_data::enums::EvtVariable::COND_WEAK,
+                                    false,
+                                    clock.ticks(),
+                                );
+                                if id != 64
+                                    && member.conditions & mask == 0
+                                    && SaveCharacter::can_receive_healing(member.conditions)
+                                {
                                     member.hp = 1;
                                     saved.hp = 1;
                                     saved.wake_from_unconsciousness(&mut member.conditions);
                                 }
-                                saved.sync_conditions(member.conditions, now);
                             }
                             if affected {
                                 member.refresh_maxima(data.growth.as_ref(), saved, now);

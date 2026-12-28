@@ -409,6 +409,19 @@ A rendered oute3 → oute2 → oute3 run preserved the player and camera,
 switched EVT tables and returned to the original set of actor slots
 without a loading screen. These checks do not cover every map script.
 
+## Monster conditions and revival
+
+K and L, reference MM6 executable and installed archives. These are static observations and headless tests with injected party states. A paired live comparison of overlay placement, duration and audio mixing remains open.
+
+- At 0x47FEF5 sleep clears before resistance. 0x47FFF7 requests the hurt reaction only for changed HP. The melee bonus roll at 0x431DC1 still runs after a landed hit with zero HP loss. At 0x47FF33 the death threshold includes worn Endurance. Armor breaks at −10 HP or on entering death, even above that threshold. MM6r harm.cpp agrees.
+- At 0x4810C2 and 0x481114 fear and drunkenness occupy slots 3 and 4 respectively. Poison at 0x481269 skips the first reaction on repeat hits and preserves the onset. The sound and portrait overlay still fire (0x48129C, 0x48196D). MM6r supplies the same overlay groups. OpenMM follows the executable for the first reaction. The installed final frame of the age and SP drain group is unavailable, so playback ends after the last available frame.
+- The [voice check](#character-reactions) covers the twelve portraits. Sleep and paralysis have no monster reaction call. Fear, unconsciousness, stone, death and eradication request no voice in the installed reaction table. Death uses the gravestone, stone takes priority over death, and eradication overrides both.
+- Raise Dead targets death at 0x42708C. Resurrection targets eradication at 0x4272FB. 0x484840 tests strict age against the saved tick. The shared path at 0x427B19 refreshes weakness even on an expired matching target, including Cure Insanity. OpenMM retains MM6r’s 1 HP recovery on successful revival when no other fatal condition or stone remains. The exact post-cast HP still needs a live VI comparison.
+- VI uses 3 minutes, 1 hour or 1 day per skill point for Stone to Flesh, Remove Curse and Raise Dead (0x426362, 0x426B0E, 0x427016). MM6r assigns the longer window to all cures. The other timed cures use 3 minutes, 3 hours or 3 days (0x424EDE, 0x427297, 0x427556, 0x427763, 0x427A1E, 0x427DAE, 0x42802F, 0x4282AA).
+- Temple exceptions and fatigue are [below](#sleep-deprivation-and-temple-healing). Divine Intervention clears the party’s conditions. Expert Healer preserves death, stone and eradication. Master Healer clears them before calculating full HP (0x4A2B71–0x4A2B86).
+
+After preflight run `cargo test --workspace --lib -- --include-ignored resisted_cobra hud_resolves_dead monster_conditions_resolve monster_overlays landed_hits_wake timed_cure_windows expired_revival revival_spells_only follower_action temple_treats intervention_restores fatigue defeated_party_waits`. The cobra test raises its bonus chance and shrinks damage to zero to isolate repeated contact.
+
 ## Sleep deprivation and temple healing
 
 MM6.exe 0x41DE79 calls 0x41D330 once per rest-screen draw. Each step advances six minutes and picks the sky frame by hour and minute. OpenMM plays 60 steps per second regardless of render rate, so eight hours take about 1.33 seconds. This is a presentation choice. MM6's actual speed depends on draw rate. Escape finishes the remaining interval (0x42BB84). Waiting leaves the panel open. A successful camp restores the party before advancing 480 minutes, shows sleeping portraits and closes on waking (0x42C840 and 0x41D48B).

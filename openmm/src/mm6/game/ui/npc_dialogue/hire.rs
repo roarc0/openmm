@@ -168,8 +168,14 @@ pub(crate) fn handle(
                 }
                 Ok(Some(HireAction::Heal { keep_conditions })) => {
                     for (member, saved) in party.members.iter_mut().zip(&mut save.party.characters) {
+                        use openmm_data::save::character::primary_condition;
+                        let before = primary_condition(member.conditions);
                         member.conditions &= keep_conditions;
                         saved.sync_conditions(member.conditions, clock.total_minutes());
+                        // VI 0x4A2B86 measures HP after the healer clears conditions.
+                        if before != primary_condition(member.conditions) {
+                            member.refresh_maxima(assets.data().growth.as_ref(), saved, clock.total_minutes());
+                        }
                         member.hp = member.max_hp;
                         saved.hp = i32::from(member.hp);
                     }
@@ -481,4 +487,50 @@ fn follower_action_uses_native_topic_and_daily_clock() {
     assert!(app.world().resource::<NpcProfile>().resolve("topic_0").is_some());
     run(&mut app, Command::UseAbility);
     assert_eq!(app.world().resource::<WorldState>().game_vars.food, 14);
+
+    let w = app.world_mut();
+    let mut save = w.remove_resource::<ActiveSave>().unwrap();
+    save.party.dismiss(1);
+    let healer = Hireling {
+        name: "Ada".into(),
+        portrait: 81,
+        profession: 12,
+    };
+    let job = w
+        .resource::<GameAssets>()
+        .data()
+        .prof_table
+        .as_ref()
+        .unwrap()
+        .get(12)
+        .unwrap();
+    assert_eq!(save.party.hire(&healer, job, &mut gold).unwrap(), 1);
+    let mask = (1 << 14) | (1 << 15) | (1 << 16);
+    let now = w.resource::<GameTime>().total_minutes();
+    let c = &mut save.party.characters[0];
+    c.sync_conditions(mask, now);
+    c.hp = 0;
+    let (hp, _) = w
+        .resource::<GameAssets>()
+        .data()
+        .growth
+        .as_ref()
+        .unwrap()
+        .live_maxima(c, 0, now)
+        .unwrap();
+    let member = &mut w.resource_mut::<Party>().members[0];
+    member.conditions = mask;
+    member.hp = 0;
+    member.max_hp = 1;
+    w.insert_resource(save);
+    run(&mut app, Command::Follower(1));
+    run(&mut app, Command::UseAbility);
+    let member = &app.world().resource::<Party>().members[0];
+    assert_eq!((member.conditions, member.hp, member.max_hp), (0, hp, hp));
+    let saved = &app.world().resource::<ActiveSave>().party;
+    assert_eq!(
+        (saved.characters[0].condition_mask(), saved.characters[0].hp),
+        (0, hp.into())
+    );
+    assert!(saved.hire_action(1).is_none());
 }

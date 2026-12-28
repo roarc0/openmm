@@ -142,7 +142,7 @@ impl Interface {
 pub fn condition_image(mask: u32) -> Option<&'static str> {
     if mask & (1 << 16) != 0 {
         Some("ERADCATE")
-    } else if mask & (1 << 14) != 0 {
+    } else if mask & (1 << 14) != 0 && mask & (1 << 15) == 0 {
         Some("DEAD")
     } else {
         None
@@ -173,6 +173,12 @@ pub enum Sparkle {
     Vital,
     Temporary,
     Permanent,
+    Affliction,
+    Illness,
+    Equipment,
+    Incapacitation,
+    Fatal,
+    Drain,
 }
 impl Sparkle {
     /// Spell cases calling 0x4358F0, grouped by the DOVERLAY sprites over01/02/03.
@@ -204,7 +210,13 @@ impl Sparkle {
 
     pub fn reaction(self) -> Option<u8> {
         match self {
-            Self::Vital => None,
+            Self::Vital
+            | Self::Affliction
+            | Self::Illness
+            | Self::Equipment
+            | Self::Incapacitation
+            | Self::Fatal
+            | Self::Drain => None,
             Self::Temporary => Some(91),
             Self::Permanent => Some(92),
         }

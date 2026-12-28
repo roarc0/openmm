@@ -91,6 +91,11 @@ pub(crate) struct SplitMix64 {
 }
 
 impl SplitMix64 {
+    #[cfg(test)]
+    pub(crate) fn from_seed(state: u64) -> Self {
+        Self { state }
+    }
+
     pub fn seeded() -> Self {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)

@@ -886,12 +886,16 @@ pub(crate) fn process_events(
                         || random.next_u64(),
                     );
                     if damage > 0 {
+                        let ticks = feedback
+                            .game_time
+                            .as_ref()
+                            .map_or_else(|| transition.active_save.party.ticks(), |clock| clock.ticks());
                         let reaction = crate::mm6::game::actors::damage::wound(
                             &mut party,
                             &mut transition.active_save,
                             i,
                             damage,
-                            now,
+                            ticks,
                         );
                         feedback.reactions.write(reaction);
                     }

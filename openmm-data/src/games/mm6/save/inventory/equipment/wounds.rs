@@ -1,6 +1,26 @@
 //! Incoming physical damage and condition changes (0x47fee0).
 use super::*;
 use crate::assets::progression::Growth;
+use crate::monsters::bonus::BonusOutcome;
+
+#[test]
+fn landed_hits_wake_even_at_zero_and_worn_endurance_delays_death() {
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    c.base_stats[3] = 4;
+    c.hp = 1;
+    c.raw[Slot::Armor.offset()] = 1;
+    c.raw[ITEMS] = 66;
+    c.raw[ITEMS + 4] = 4;
+    c.raw[ITEMS + 8] = 2;
+    let mut mask = 1 << 2;
+    c.sync_conditions(mask, 1);
+    c.wound(0, &mut mask, 2);
+    assert_eq!((c.hp, mask, c.condition_mask()), (1, 0, 0));
+    c.wound(6, &mut mask, 3);
+    assert_eq!((c.hp, mask, c.raw[ITEMS + FLAGS]), (-5, 1 << 13, 0));
+    c.wound(1, &mut mask, 4);
+    assert_eq!((c.hp, mask, c.raw[ITEMS + FLAGS]), (-6, (1 << 13) | (1 << 14), 2));
+}
 
 #[test]
 fn wounds_wake_sleepers_and_preserve_unrelated_conditions() {
@@ -79,21 +99,31 @@ impl SaveCharacter {
     }
 
     pub fn wound(&mut self, damage: i16, conditions: &mut u32, now_minutes: u64) {
-        if damage <= 0 {
+        self.wound_at_tick(
+            damage,
+            conditions,
+            now_minutes.saturating_mul(crate::utils::time::TICKS_PER_MINUTE),
+        );
+    }
+
+    pub fn wound_at_tick(&mut self, damage: i16, conditions: &mut u32, ticks: u64) {
+        if damage < 0 {
             return;
         }
         *conditions &= !(1 << 2);
         self.hp = self.hp.saturating_sub(i32::from(damage));
         if self.hp <= 0 {
-            let endurance = i32::from(self.base_stats[3]);
+            // 0x47FF33 adds worn Endurance to the base stat before breaking armor.
+            let endurance = i32::from(self.base_stats[3]) + i32::from(self.gear_bonuses().attributes[3]);
+            let newly_dead = self.hp + endurance <= 0 && *conditions & (1 << 14) == 0;
             *conditions |= if self.hp + endurance > 0 { 1 << 13 } else { 1 << 14 };
-            if self.hp <= -10
+            if (newly_dead || self.hp <= -10)
                 && let Some(armor) = self.link(Slot::Armor)
             {
                 self.raw[ITEMS + armor * ITEM_SIZE + FLAGS] |= 2;
             }
         }
-        self.sync_conditions(*conditions, now_minutes);
+        self.sync_conditions_at_tick(*conditions, ticks);
     }
 }
 
@@ -104,7 +134,7 @@ impl SaveCharacter {
         effect: crate::monsters::bonus::Effect,
         conditions: &mut u32,
         ticks: u64,
-    ) -> bool {
+    ) -> BonusOutcome {
         use crate::monsters::bonus::Effect::*;
         let protection = match effect {
             Disease1 | Disease2 | Disease3 => Some(18u32),
@@ -126,10 +156,11 @@ impl SaveCharacter {
                     || (id == 21 && slot == Slot::Cloak && self.equipped(slot) == Some(410))
                     || (id == 23 && matches!(slot, Slot::MainHand | Slot::OffHand) && self.equipped(slot) == Some(423))
                 {
-                    return false;
+                    return BonusOutcome::Blocked;
                 }
             }
         }
+        let mut outcome = BonusOutcome::Applied;
         match effect {
             Age => {
                 let age = i16::from_le_bytes([self.raw[0x36], self.raw[0x37]]);
@@ -139,19 +170,19 @@ impl SaveCharacter {
             _ => {
                 let bit = 1u32 << (effect as u8);
                 if *conditions & bit != 0 {
-                    return false;
+                    outcome = BonusOutcome::Repeat;
                 }
                 *conditions |= bit;
                 if matches!(effect, Unconscious | Dead | Eradicated) {
                     self.hp = self.hp.min(0);
                 }
                 if matches!(effect, Dead | Eradicated) {
-                    self.sp = 0;
+                    self.sp = self.sp.min(0);
                 }
                 self.sync_conditions_at_tick(*conditions, ticks);
             }
         }
-        true
+        outcome
     }
 }
 
@@ -162,13 +193,25 @@ fn melee_status_respects_worn_protection_and_survives_reload() {
     let mut mask = 0;
     c.raw[Slot::Armor.offset()] = 1;
     c.raw[ITEMS + 12] = 21;
-    assert!(!c.apply_monster_bonus_at_tick(Poison2, &mut mask, 10));
+    assert_eq!(
+        c.apply_monster_bonus_at_tick(Poison2, &mut mask, 10),
+        BonusOutcome::Blocked
+    );
     c.raw[ITEMS + FLAGS] = 2;
-    assert!(c.apply_monster_bonus_at_tick(Poison2, &mut mask, 10));
-    assert!(!c.apply_monster_bonus_at_tick(Poison2, &mut mask, 20));
+    assert_eq!(
+        c.apply_monster_bonus_at_tick(Poison2, &mut mask, 10),
+        BonusOutcome::Applied
+    );
+    assert_eq!(
+        c.apply_monster_bonus_at_tick(Poison2, &mut mask, 20),
+        BonusOutcome::Repeat
+    );
     c.hp = 50;
     c.sp = 30;
-    assert!(c.apply_monster_bonus_at_tick(Dead, &mut mask, 25));
+    assert_eq!(
+        c.apply_monster_bonus_at_tick(Dead, &mut mask, 25),
+        BonusOutcome::Applied
+    );
     let loaded = SaveCharacter::parse(&c.to_bytes());
     assert_eq!(
         (loaded.hp, loaded.sp, loaded.condition_mask()),

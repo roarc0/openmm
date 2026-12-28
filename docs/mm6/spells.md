@@ -18,7 +18,7 @@ Current coverage includes the following effects.
 - Awaken, Stone to Flesh, Remove Curse, Remove Fear, Cure Paralysis, Cure Insanity, Cure Weakness, Cure Poison and Cure Disease apply the mastery time limit to each condition’s onset. 0x484840 uses a strict age check. Healing Touch, First Aid, Cure Wounds and Power Cure clamp to the character maximum. Shared Life follows the eligibility and single division at 0x427142, then caps each member individually.
 - All 99 IDs map to a player-casting handler. The spellbook still checks the character’s learned flags and school skill. Coverage of the dispatch table does not establish that all spells are obtainable in a normal campaign.
 - Bless, Heroism, Haste, Shield, Stone Skin and the seven attribute bonuses occupy 16-byte character records starting at 0x1268. Haste removes 25 recovery ticks (0x481e3d) and leaves Weak when the timer expires. Day of the Gods writes the seven attributes at 0x428a43. Hour of Power uses the 3840-second base and Master duration multiplier 12 at 0x428daf. Day of Protection uses a four-hour base at 0x42962e. Party protections feed the live sheet, incoming missile saves and spell splash. Guardian Angel uses the expiry and mastery in party slot 8 on defeat.
-- Raise Dead and Resurrection use a timed cure and apply Weak. Create Food uses the rank-weighted result at 0x428627. If the party already carries more food, 0x428656 still charges SP and 0x428682 sends the failure cue (209) and reaction through the recovery path.
+- [Raise Dead and Resurrection](checks.md#monster-conditions-and-revival) target death and eradication respectively. Both apply Weak on a matching target even after the time limit. Create Food uses the rank-weighted result at 0x428627. If the party already carries more food, 0x428656 still charges SP and 0x428682 sends the failure cue (209) and reaction through the recovery path.
 - Divine Intervention checks 05:00 and 20:00, increments the per-member count at 0x1618, restores healthy HP and SP maxima after clearing conditions (0x429053–0x429078) and adds ten years of unnatural age up to 120. Armageddon uses the adjacent count at 0x1619 and applies 50 plus skill damage after two unpaused seconds to spawned actors and party members. Casting Armageddon raises 50 harmless rocks and plays 9armageddon02. The world view shakes and turns red until the blast. Both daily limits reset at 03:00 (0x4881c4 and 0x4883d8).
 - [Fire Blast, Sparks and Shrapmetal](checks.md#fan-spell-trajectories) spread 3, 5 or 7 shots across approximately 60°. Poison Spray fires one straight shot at Normal and fans out to 3 or 5 at Expert and Master. Fire Blast follows the view even with a target.
 - [Meteor Shower and Starburst](checks.md#outdoor-spell-trajectories) drop 8, 12 or 16 shots over a visible hostile or 2048 units ahead. They glance off monsters before bursting on scenery. Death Blossom arcs upward at 45° along the party’s facing and passes through monsters. All three are outdoor-only player casts.
@@ -107,7 +107,7 @@ ID | Spell | Res field | SP text | SP exe | Delay | Test
 52 | Turn Undead | Magic | 15, 15, 15 | 15, 15, 15 | 140, 120, 100 | Undead flee
 53 | Raise Dead | none | 20, 20, 20 | 20, 20, 20 | 240, 240, 240 | Death window
 54 | Shared Life | none | 25, 25, 25 | 25, 25, 25 | 150, 150, 150 | HP redistribution
-55 | Resurrection | none | 30, 30, 30 | 30, 30, 30 | 1000, 1000, 1000 | Eradication and death
+55 | Resurrection | none | 30, 30, 30 | 30, 30, 30 | 1000, 1000, 1000 | Eradication window
 
 ## Mind
 

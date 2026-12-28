@@ -276,13 +276,17 @@
             align: "right",
         )),
         Image((id:"sparkle_0",position:(18.0,378.0),size:(69.0,90.0),z:17,hidden:true,
-            bindings:{"source":"party.sparkle","member":"0","vital":"over01","temporary":"over02","permanent":"over03"})),
+            bindings:{"source":"party.sparkle","member":"0","vital":"over01","temporary":"over02","permanent":"over03",
+                "affliction":"dm01","illness":"dm02","equipment":"dm03","incapacitation":"dm04","fatal":"over04","drain":"over05"})),
         Image((id:"sparkle_1",position:(131.0,378.0),size:(69.0,90.0),z:17,hidden:true,
-            bindings:{"source":"party.sparkle","member":"1","vital":"over01","temporary":"over02","permanent":"over03"})),
+            bindings:{"source":"party.sparkle","member":"1","vital":"over01","temporary":"over02","permanent":"over03",
+                "affliction":"dm01","illness":"dm02","equipment":"dm03","incapacitation":"dm04","fatal":"over04","drain":"over05"})),
         Image((id:"sparkle_2",position:(244.0,378.0),size:(69.0,90.0),z:17,hidden:true,
-            bindings:{"source":"party.sparkle","member":"2","vital":"over01","temporary":"over02","permanent":"over03"})),
+            bindings:{"source":"party.sparkle","member":"2","vital":"over01","temporary":"over02","permanent":"over03",
+                "affliction":"dm01","illness":"dm02","equipment":"dm03","incapacitation":"dm04","fatal":"over04","drain":"over05"})),
         Image((id:"sparkle_3",position:(356.0,378.0),size:(69.0,90.0),z:17,hidden:true,
-            bindings:{"source":"party.sparkle","member":"3","vital":"over01","temporary":"over02","permanent":"over03"})),
+            bindings:{"source":"party.sparkle","member":"3","vital":"over01","temporary":"over02","permanent":"over03",
+                "affliction":"dm01","illness":"dm02","equipment":"dm03","incapacitation":"dm04","fatal":"over04","drain":"over05"})),
         Image((id:"active_0",position:(16.0,376.0),size:(69.0,91.0),z:15,hidden:true,
             bindings:{"source":"party.active","member":"0","group":"aframe1"})),
         Image((id:"ready_0",position:(78.0,378.0),size:(7.0,10.0),z:16,hidden:true,
@@ -310,7 +314,7 @@
             z: 11,
             states: {
                 "default": (
-                    texture: "icons/${member1.face}",
+                    texture: "${member1.face}",
                 ),
             },
             on_click: ["Portrait(\"1\")"],
@@ -323,7 +327,7 @@
             z: 12,
             states: {
                 "default": (
-                    texture: "icons/${member2.face}",
+                    texture: "${member2.face}",
                 ),
             },
             on_click: ["Portrait(\"2\")"],
@@ -336,7 +340,7 @@
             z: 13,
             states: {
                 "default": (
-                    texture: "icons/${member3.face}",
+                    texture: "${member3.face}",
                 ),
             },
             on_click: ["Portrait(\"3\")"],
@@ -371,7 +375,7 @@
             z: 2,
             states: {
                 "default": (
-                    texture: "icons/${member0.face}",
+                    texture: "${member0.face}",
                 ),
             },
             on_click: ["Portrait(\"0\")"],

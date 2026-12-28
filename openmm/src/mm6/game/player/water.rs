@@ -112,7 +112,7 @@ pub(crate) fn update_water_walking(
         for i in 0..party.members.len() {
             let amount = party.members[i].max_hp / 10;
             if amount > 0 {
-                reactions.write(wound(&mut party, &mut save, i, amount, now));
+                reactions.write(wound(&mut party, &mut save, i, amount, clock.ticks()));
             }
         }
     }

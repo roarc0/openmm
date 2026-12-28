@@ -177,7 +177,7 @@ pub(super) fn landed(
                 || rng.next_u64(),
             );
             if amount > 0 {
-                reactions.write(wound(&mut party, &mut save, i, amount, now));
+                reactions.write(wound(&mut party, &mut save, i, amount, clock.ticks()));
             }
         }
     }

@@ -261,7 +261,7 @@ impl Impact<'_, '_> {
                         || rng.next_u64(),
                     );
                     if amount > 0 {
-                        reactions.write(wound(party, save, i, amount, now));
+                        reactions.write(wound(party, save, i, amount, clock.ticks()));
                     }
                 }
             }

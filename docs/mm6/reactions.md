@@ -54,7 +54,7 @@ animation | 46434B 464399 465A99 | 63 64 | Test | Active member looks up or down
 animation | 46603B | 66 | Code | Party during outdoor fall | player/fall.rs, compare repetition on long descents
 animation | 47D802 | 60 | Partial | Inventory recipient after successful party placement | space_searches_opaque_corpse_pixels_once covers corpse loot (421790, 421875, 421972 share 47D680). Check other callers including ground items
 animation | 47FFF7 | 24 | Code | Member loses HP | actors/damage.rs wound, compare fully resisted hits
-animation | 480FA9 480FFB 4810D7 481129 4811B8 | 30 25 65 31 29 | Code | Victim of curse, weakness, drunkenness, fear or insanity | monsters/bonus.rs Effect::feedback and actors/damage.rs
+animation | 480FA9 480FFB 4810D7 481129 4811B8 | 30 25 65 31 29 | Code | Victim of curse, weakness, fear, drunkenness or insanity | monsters/bonus.rs Effect::feedback and actors/damage.rs
 animation | 48127F 481347 4813F2 | 27 | Code | Poison victim, three severities | Effect::feedback
 animation | 48146B 4814E3 48155B | 28 | Code | Disease victim, three severities | Effect::feedback
 animation | 48169F 4816F8 481759 4817C8 | 34 32 33 35 | Code | Victim of stone, unconsciousness, death or eradication | Effect::feedback, empty rows need no fabricated sound
