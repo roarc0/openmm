@@ -166,9 +166,9 @@ Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validate
 
 - `render_scale` config (0.1–1.0, default 1.0): renders 3D at a fraction of the window resolution. HUD stays at native res.
 - Console: `render_scale 0.5` or `rs 0.5`. Essential on 4K displays — borderless mode ignores `width`/`height` and renders at native monitor resolution.
-- At scale < 1.0, the 3D camera renders to a low-res off-screen image (`RenderScaleState` resource). A UI `ImageNode` stretches the result to fill the viewport area.
-- At scale 1.0 (default), renders directly to the window viewport with no overhead.
-- `viewport.rs` manages the render target lifecycle: creates the image + display node when scaling down, tears it down when returning to 1.0.
+- The 3D camera renders directly to the window at scale 1.0 unless an effect needs a separate texture. Auto exposure, contact shadows, GPU occlusion culling, vignette and color fringes use that texture even at full resolution.
+- At reduced scale or with one of those effects enabled, an `ImageNode` displays the camera texture behind the HUD. Its `RenderScaleState` component caches the size. Map cleanup removes both together so the next camera gets a visible target.
+- For a regression check, enter the Abandoned Temple from New Sorpigal with auto exposure on. The corridor should replace the progress bar as the indoor minimap appears. Repeat at half scale with effects off.
 
 ### Player details
 

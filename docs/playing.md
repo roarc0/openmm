@@ -202,7 +202,7 @@ start off in both.
 
 - **Light shafts** scatter sunlight through the air, mostly at sunrise and sunset. They need sun shadows.
 - **Scorch marks** fade after 45 seconds. At most 24 stay visible. They do not appear on macOS, where Bevy cannot project them.
-- **Contact shadows** darken the ground where objects stand. They also turn off smooth sprite edges and can speckle walls.
+- **Contact shadows (experimental)** darken the ground where objects stand. They also turn off smooth sprite edges and can speckle walls.
 - **Sharpening** suits TAA or a reduced render scale.
 - **Vignette** darkens the corners and **Color fringes** split colors toward the edges.
 - **Auto exposure** adapts to the brightness of the view. It uses HDR and disables MSAA.

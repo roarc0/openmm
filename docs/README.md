@@ -136,7 +136,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### Engine reference
 
-- [Crate boundaries, archive access, terrain meshes and runtime conventions](engine.md)
+- [Crate boundaries, archive access, terrain meshes, render scale and runtime conventions](engine.md)
 - [Actor/NPC/monster sprite system, DSFT resolution, billboard updates, sprite padding, caching, wander AI, interaction](actors-and-sprites.md)
 - [WorldState, GameVariables, Party, MapEvents, save system](game-state.md)
 - [HUD camera, compact layout, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
