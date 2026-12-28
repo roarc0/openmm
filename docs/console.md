@@ -54,7 +54,7 @@ F1 on the Console tab or Escape closes Advanced. Settings edits are already appl
 | `flicker on` / `flicker off` | Animate flame light intensity or hold it steady. |
 | `ssao on` / `ssao off` / `ssao 32` | Toggle ambient occlusion or enable it with a radius in world units. |
 | `filtering <nearest\|linear>` | Set global texture filtering |
-| `tonemapping <none\|aces\|agx\|…>` | Set tonemapping operator |
+| `tonemapping <none\|reinhard\|aces\|agx\|blender_filmic\|tony_mc_mapface>` | Set tonemapping operator |
 | `exposure <value>` | Set camera exposure |
 
 **Audio**

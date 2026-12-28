@@ -292,7 +292,7 @@ The image sources `party.health` and `party.mana` take a zero-based `member` bin
 
 ## Lighting and Day/Night Cycle
 
-- `fixed_sun = true` in `openmm.toml` holds the outdoor sun, ambient light, fog, sky color and sprite tints at noon. The game clock, cloud scroll and waves keep running. Shadow maps still render when enabled. The default is false.
+- `fixed_sun = true` in `openmm.toml` (not on the Advanced sheet) holds the outdoor sun, ambient light, fog, sky color and sprite tints at noon. The game clock, cloud scroll and waves keep running. Shadow maps still render when enabled. The default is false.
 - Compare the same scene with `just run map=oute3 --fixed-sun true` and `just run map=oute3 --fixed-sun false`. Use `--shadows false` to test the cost of shadow rendering separately.
 - `GameTime::lighting_time()` samples the clock ten times per game minute for outdoor light, sky and sprite tints. See [Game state](game-state.md).
 - The CPU updates Bevy’s directional light roughly ten times per second while time advances. The sky and water shaders use the same light direction and sun visibility as the renderer. The shadow camera uses a fixed Z up vector so it stays stable through noon.

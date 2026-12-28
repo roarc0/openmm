@@ -131,13 +131,13 @@ pub(super) fn cmd_msaa(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str
 
 pub(super) fn cmd_tonemap(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
     match arg {
-        "none" | "reinhard" | "aces" | "agx" | "blender_filmic" => {
+        "none" | "reinhard" | "aces" | "agx" | "blender_filmic" | "tony_mc_mapface" => {
             cfg.tonemapping = arg.to_string();
             state.push_output(format!("Tonemapping: {}", arg));
         }
         _ => {
             state.push_output(format!("Current: {}", cfg.tonemapping));
-            state.push_output("Usage: tonemap <none|reinhard|aces|agx|blender_filmic>".to_string());
+            state.push_output("Usage: tonemap <none|reinhard|aces|agx|blender_filmic|tony_mc_mapface>".to_string());
         }
     }
 }

@@ -626,7 +626,7 @@ impl Default for GameConfig {
             ssao: false,
             ssao_radius: 32.,
             flicker: false,
-            tonemapping: "reinhard".into(),
+            tonemapping: "tony_mc_mapface".into(),
             shadows: true,
             reflective_water: false,
             visible_sun: true,
@@ -876,7 +876,7 @@ impl GameConfig {
     pub(crate) fn controlled_by_profile(key: &str) -> bool {
         matches!(
             key,
-            "lighting" | "visible_sun" | "fixed_sun" | "flicker" | "shadows" | "bloom" | "weather"
+            "lighting" | "visible_sun" | "fixed_sun" | "flicker" | "shadows" | "bloom" | "weather" | "tonemapping"
         )
     }
 
@@ -1014,7 +1014,7 @@ impl GameConfig {
         }
         if !matches!(
             self.tonemapping.as_str(),
-            "none" | "reinhard" | "aces" | "blender_filmic" | "agx"
+            "none" | "reinhard" | "aces" | "blender_filmic" | "agx" | "tony_mc_mapface"
         ) {
             warn!("Unknown tonemapping '{}' — using 'agx'", self.tonemapping);
         }

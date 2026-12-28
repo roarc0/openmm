@@ -52,6 +52,9 @@ impl GameConfig {
         self.flicker = modern;
         self.fixed_sun = false;
         self.bloom = false;
+        // Classic shows palette colors as they are. Modern keeps hue and
+        // saturation in bright light, where Reinhard dulls and shifts them.
+        self.tonemapping = if modern { "tony_mc_mapface" } else { "none" }.into();
         self.weather = if modern {
             WeatherStyle::Enhanced
         } else {
