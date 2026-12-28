@@ -7,6 +7,7 @@ import bevy_pbr::render::{
     pbr_types::{PbrInput, STANDARD_MATERIAL_FLAGS_UNLIT_BIT},
 };
 import bevy_pbr::render::pbr_functions::main_pass_post_lighting_processing;
+import bevy_pbr::decal::clustered::apply_decals;
 
 // Water texture bound at slots 100-101 (extension bind group)
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
@@ -61,6 +62,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     // lighting and animating another water surface underneath the overlay.
     if reflective_overlay != 0u && mask_val > 0.5 {
         return pbr_input.material.base_color;
+    }
+    if mask_val <= 0.5 {
+        apply_decals(&pbr_input);
     }
     if mask_val > 0.5 {
         let t = globals.time;

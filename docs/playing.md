@@ -193,6 +193,27 @@ To check the current weather, use `weather` in the [in-game console](console.md)
 Only the console can force conditions. Try `set_weather fog`, then
 `set_weather auto` to resume the selected style. Overrides expire on restart.
 
+### Optional effects
+
+Find these under **Advanced → Effects**, in the [console](console.md) or as launch
+options such as `--light-shafts false`. Changing one switches the profile to Custom.
+Modern enables light shafts and scorch marks. Classic enables none of them. The rest
+start off in both.
+
+- **Light shafts** scatter sunlight through the air, mostly at sunrise and sunset. They need sun shadows.
+- **Scorch marks** fade after 45 seconds. At most 24 stay visible. They do not appear on macOS, where Bevy cannot project them.
+- **Contact shadows** darken the ground where objects stand. They also turn off smooth sprite edges and can speckle walls.
+- **Sharpening** suits TAA or a reduced render scale.
+- **Vignette** darkens the corners and **Color fringes** split colors toward the edges.
+- **Auto exposure** adapts to the brightness of the view. It uses HDR and disables MSAA.
+
+**Advanced → Display → GPU occlusion culling** skips hidden geometry. It turns off
+smooth sprite edges and helps only some scenes, so measure it. Profiles leave it alone.
+
+**Advanced → Developer → Game clock speed** runs the clock from 1x to 48x, where a full
+day passes in one real minute. It lasts until you quit and is never saved. `--time-scale`
+sets it at launch.
+
 ### Experimental reflective water
 
 Enable **Reflective water** on the welcome screen, set `reflective_water = true` in `openmm.toml`, or try it for one run with

@@ -14,18 +14,20 @@ just fmt          # auto-format
 just test         # run tests
 ```
 
-`OPENMM_LIGHTING_SWEEP=<dir>` captures the start view at nine clock times, from 05:30 to midnight, then exits. `OPENMM_LIGHTING_SWEEP_TIMES=07:00,12:00` overrides the list. Use a windowed launch on macOS, because a borderless window without a monitor renders black:
+`OPENMM_LIGHTING_SWEEP=<dir>` captures the start view at nine clock times, from 05:30 to midnight, then exits. `OPENMM_LIGHTING_SWEEP_TIMES=07:00,12:00` overrides the list. `OPENMM_LIGHTING_SWEEP_WEATHER=fog` forces a condition and `OPENMM_LIGHTING_SWEEP_POSE=x,y,z,yaw` moves the party to the map coordinates printed by `pos`, facing `yaw` degrees. Use a windowed launch on macOS, because a borderless window without a monitor renders black:
 
 ```
 OPENMM_LIGHTING_SWEEP=/tmp/sweep just run save=autosave --window-mode windowed --width 1280 --height 960
 ```
 
-`--time-scale <FACTOR>` speeds up the game clock for one launch and is never saved.
+`--time-scale <FACTOR>` speeds up the game clock for one launch and is never saved. **Advanced → Developer** changes it during play.
 `24` runs a full day in 2 real minutes, `48` in 1 minute:
 
 ```
 just run save=autosave --time-scale 48
 ```
+
+`just test-shuffled 7` runs the installed combat tests with their systems shuffled by seed 7. `OPENMM_SHUFFLE_SEED=7 cargo run -p openmm --features openmm/dev,openmm/shuffle` plays with systems in a random but repeatable order. A bug that appears only with some seeds points to a missing ordering constraint. Hidden sync points limit how far systems move, so a clean run proves nothing.
 
 For installed VI runs set `OPENMM_PATH_MM6` to the absolute installation root containing `MM6.exe` and `data/`. Run `just mm6-preflight` before using the installation. `just dev-check` exercises the Python tools and documentation without game data.
 

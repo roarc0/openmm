@@ -196,7 +196,7 @@ impl Plugin for EngineConfigPlugin {
 pub fn camera_msaa(cfg: &GameConfig) -> Msaa {
     let wants_msaa = matches!(cfg.antialiasing.as_str(), "msaa2" | "msaa4" | "msaa8");
 
-    let needs_msaa_off = cfg.ssao || cfg.bloom;
+    let needs_msaa_off = cfg.ssao || cfg.bloom || cfg.auto_exposure;
     if needs_msaa_off && wants_msaa {
         warn!(
             "Post-processing (bloom/SSAO/DOF) requires Msaa::Off — disabling MSAA (antialiasing='{}' ignored)",
@@ -288,6 +288,80 @@ pub fn camera_ssao(cfg: &GameConfig) -> Option<bevy::pbr::ScreenSpaceAmbientOccl
     } else {
         None
     }
+}
+
+/// Effects that read scene depth. Removing one of them must not take the
+/// prepass away from the others.
+pub fn needs_depth_prepass(cfg: &GameConfig) -> bool {
+    cfg.ssao || cfg.depth_of_field || cfg.motion_blur || cfg.contact_shadows || cfg.occlusion_culling
+}
+
+/// Returns an optional ContactShadows component. Lengths are world units,
+/// where a person stands about 160 tall. Bevy's defaults assume meters.
+pub fn camera_contact_shadows(cfg: &GameConfig) -> Option<bevy::pbr::ContactShadows> {
+    cfg.contact_shadows.then_some(bevy::pbr::ContactShadows {
+        linear_steps: 24,
+        thickness: 16.,
+        length: 120.,
+    })
+}
+
+/// Returns the raymarching settings for light shafts. The scene already has
+/// ambient light and distance fog, so only direct sunlight scatters.
+pub fn camera_light_shafts(cfg: &GameConfig) -> Option<bevy::light::VolumetricFog> {
+    (cfg.light_shafts && cfg.shadows).then_some(bevy::light::VolumetricFog {
+        ambient_intensity: 0.,
+        step_count: 64,
+        ..default()
+    })
+}
+
+/// Bevy runs these across the whole render texture and ignores the viewport.
+/// Beside the HUD they land on the wrong pixels, and culling hides people and
+/// buildings in plain view.
+pub fn needs_own_target(cfg: &GameConfig) -> bool {
+    cfg.contact_shadows
+        || cfg.occlusion_culling
+        || cfg.auto_exposure
+        || cfg.vignette > 0.
+        || cfg.chromatic_aberration > 0.
+}
+
+/// Returns an optional corner darkening.
+pub fn camera_vignette(cfg: &GameConfig) -> Option<bevy::post_process::effect_stack::Vignette> {
+    (cfg.vignette > 0.).then(|| bevy::post_process::effect_stack::Vignette {
+        intensity: cfg.vignette.min(1.),
+        ..default()
+    })
+}
+
+/// Returns optional color fringes. Full strength is Bevy's default streak.
+pub fn camera_fringes(cfg: &GameConfig) -> Option<bevy::post_process::effect_stack::ChromaticAberration> {
+    (cfg.chromatic_aberration > 0.).then(|| bevy::post_process::effect_stack::ChromaticAberration {
+        intensity: 0.02 * cfg.chromatic_aberration.min(1.),
+        ..default()
+    })
+}
+
+/// Returns optional exposure adaptation. Two stops either way keep night dark.
+pub fn camera_auto_exposure(cfg: &GameConfig) -> Option<bevy::post_process::auto_exposure::AutoExposure> {
+    cfg.auto_exposure
+        .then(|| bevy::post_process::auto_exposure::AutoExposure {
+            range: -2.0..=2.0,
+            ..default()
+        })
+}
+
+/// Returns an optional sharpening pass.
+pub fn camera_sharpening(
+    cfg: &GameConfig,
+) -> Option<bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening> {
+    (cfg.sharpening > 0.).then(
+        || bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening {
+            sharpening_strength: cfg.sharpening.min(1.),
+            ..default()
+        },
+    )
 }
 
 /// Returns an optional MotionBlur component.

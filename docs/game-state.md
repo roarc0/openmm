@@ -49,7 +49,9 @@ Launch arguments accept only `classic` and `enhanced` for `--weather`.
 
 Cloud cover desaturates the sky texture, dims directional light and hides
 the sun disc in heavy cloud. Haze compresses the configured outdoor fog
-range. The indoor camera keeps its own black fog. The fixed-sun setting
+range. The sky and water reflections read the same range and raise the haze
+above distant buildings, so thick fog covers the whole sky. The height is an
+approximation that has not been compared with MM6.exe. The indoor camera keeps its own black fog. The fixed-sun setting
 holds lighting at noon while weather follows the actual clock.
 
 Classic and Modern reset lighting, visible sun, fixed sun, shadows, bloom,

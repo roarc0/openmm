@@ -20,6 +20,7 @@ use crate::mm6::{
             indoor::OccluderFaces,
         },
         player::{Player, PlayerSettings},
+        rendering::scorch::Scorch,
         sound::effects::{PlayOnceSoundEvent, PlayUiSoundEvent},
         sprites::{
             Billboard,
@@ -49,6 +50,10 @@ pub(crate) fn party_flights(app: &mut App) {
     );
 }
 
+/// Projectile movement, contact and visuals for this frame.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct FlightSet;
+
 pub(super) struct ProjectilePlugin;
 impl Plugin for ProjectilePlugin {
     fn build(&self, app: &mut App) {
@@ -65,6 +70,7 @@ impl Plugin for ProjectilePlugin {
                     render.run_if(resource_exists::<Assets<SpriteMaterial>>),
                 )
                     .chain()
+                    .in_set(FlightSet)
                     .run_if(in_state(GameState::Game))
                     .run_if(crate::mm6::game::ui::combat_view),
             );
@@ -399,6 +405,7 @@ struct FlightScene<'w, 's> {
     buildings: Option<Res<'w, BuildingColliders>>,
     trails: Option<ResMut<'w, trail::Trails>>,
     impacts: Option<MessageWriter<'w, PlayOnceSoundEvent>>,
+    scorches: Option<MessageWriter<'w, Scorch>>,
 }
 
 // 46293D / 462FE7 halve vertical speed on floors. 462C90 and
@@ -431,6 +438,7 @@ fn advance(
         buildings,
         mut trails,
         mut impacts,
+        mut scorches,
     } = scene;
     let table = &assets.data().projectiles;
     for (entity, mut tf, mut visual, flight, drop_item, mut arc) in &mut shots {
@@ -563,6 +571,17 @@ fn advance(
             }
             commands.entity(entity).despawn();
             continue;
+        }
+        if obj.flags.contains(Flags::TRAIL_FIRE)
+            && !party_hit
+            && target.is_none()
+            && let Some(normal) = normal
+            && let Some(writer) = scorches.as_mut()
+        {
+            writer.write(Scorch {
+                at: tf.translation,
+                normal: if normal.dot(heading) > 0. { -normal } else { normal },
+            });
         }
         let spell = match f.payload {
             Payload::Spell(shot) => Some(shot.id),

@@ -1,7 +1,9 @@
 pub(super) mod actor_light;
 pub(super) mod armageddon;
+pub(super) mod effects;
 pub(crate) mod flame;
 pub(crate) mod lighting;
+pub(crate) mod scorch;
 pub(crate) mod sky;
 pub(super) mod snow;
 pub(crate) mod viewport;

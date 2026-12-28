@@ -157,7 +157,7 @@ fn free_cursor_aim_ignores_hud_and_tracks_downscaled_targets() {
 }
 
 /// Update the 3D camera viewport to the letterboxed area minus HUD borders.
-/// When `render_scale < 1.0`, renders to a lower-res texture and displays
+/// When `render_scale < 1.0` or an effect needs its own target, renders to a texture and displays
 /// it stretched via a UI node — HUD stays at native resolution.
 pub(crate) fn update_viewport(
     mut commands: Commands,
@@ -190,7 +190,7 @@ pub(crate) fn update_viewport(
 
     let scale = cfg.render_scale.clamp(0.1, 1.0);
 
-    if scale >= 1.0 {
+    if scale >= 1.0 && !crate::shared::engine::needs_own_target(&cfg) {
         // Native resolution: render directly to window viewport.
         // Tear down render-to-texture state if it exists.
         if let Some(state) = scale_state {
@@ -376,6 +376,23 @@ mod tests {
             let camera = app.world().entity(hud);
             assert_eq!(camera.contains::<Hdr>(), hdr);
             assert_eq!(camera.get::<Msaa>(), Some(&samples));
+        }
+    }
+
+    #[test]
+    fn whole_texture_effects_move_the_view_off_the_window_and_back() {
+        let mut app = App::new();
+        app.init_resource::<GameConfig>()
+            .init_resource::<UiAssets>()
+            .init_resource::<Assets<Image>>()
+            .add_systems(Update, update_viewport);
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        let cam = app.world_mut().spawn((Camera::default(), PlayerCamera)).id();
+        for on in [false, true, false] {
+            app.world_mut().resource_mut::<GameConfig>().occlusion_culling = on;
+            app.update();
+            assert_eq!(app.world().contains_resource::<RenderScaleState>(), on);
+            assert_eq!(app.world().get::<Camera>(cam).unwrap().viewport.is_none(), on);
         }
     }
 

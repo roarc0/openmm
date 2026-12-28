@@ -65,7 +65,7 @@ fn restore_water(
     for (entity, taa) in &cameras {
         let mut camera = commands.entity(entity);
         camera.remove::<ScreenSpaceTransmission>();
-        if !(cfg.ssao || cfg.depth_of_field || taa) {
+        if !(taa || crate::shared::engine::needs_depth_prepass(&cfg)) {
             camera.remove::<DepthPrepass>();
         }
     }

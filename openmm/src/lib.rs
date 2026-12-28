@@ -1,4 +1,4 @@
-use bevy::prelude::{App, ChildOf, Commands, Component, Entity, Plugin, Query, With};
+use bevy::prelude::{App, Commands, Component, Plugin, With};
 use openmm_data::games::Game;
 use system::config::GameConfig;
 
@@ -15,6 +15,8 @@ pub struct GamePlugin;
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         let cfg = GameConfig::load();
+        #[cfg(feature = "shuffle")]
+        app.add_plugins(system::shuffle::ShufflePlugin);
         match cfg.game {
             Game::Mm6 => mm6::install(app, cfg),
             Game::Mm7 => mm7::install(app, cfg),
@@ -23,8 +25,14 @@ impl Plugin for GamePlugin {
     }
 }
 
+/// Bevy's bulk despawn takes children along and skips marked entities that
+/// already went with their parent.
+pub fn despawn_all<T: Component>(mut commands: Commands) {
+    commands.queue(bevy::ecs::system::command::despawn_all::<With<T>>());
+}
+
 #[test]
-fn map_cleanup_targets_only_the_highest_marked_ancestor() {
+fn map_cleanup_removes_marked_trees_and_keeps_unmarked_ancestors() {
     use bevy::prelude::*;
     #[derive(Component)]
     struct Marked;
@@ -32,29 +40,13 @@ fn map_cleanup_targets_only_the_highest_marked_ancestor() {
     let outer = world.spawn_empty().id();
     let root = world.spawn((ChildOf(outer), Marked)).id();
     let branch = world.spawn(ChildOf(root)).id();
-    world.spawn((ChildOf(branch), Marked));
-    world.spawn((ChildOf(root), Marked));
-    let mut query = world.query_filtered::<Entity, With<Marked>>();
-    let mut parents = world.query::<&ChildOf>();
-    let roots: Vec<_> = cleanup_roots(&query.query(&world), &parents.query(&world)).collect();
-    assert_eq!(roots, [root]);
-}
-
-/// Despawning a parent recursively removes all its children, including
-/// decorations carrying the same lifecycle marker as their map root.
-fn cleanup_roots<'a, T: Component>(
-    marked: &'a Query<Entity, With<T>>,
-    parents: &'a Query<&ChildOf>,
-) -> impl Iterator<Item = Entity> + 'a {
-    marked.iter().filter(|&entity| {
-        !parents
-            .iter_ancestors::<ChildOf>(entity)
-            .any(|ancestor| marked.contains(ancestor))
-    })
-}
-
-pub fn despawn_all<T: Component>(to_despawn: Query<Entity, With<T>>, parents: Query<&ChildOf>, mut commands: Commands) {
-    for entity in cleanup_roots(&to_despawn, &parents) {
-        commands.entity(entity).despawn();
+    let nested = world.spawn((ChildOf(branch), Marked)).id();
+    let child = world.spawn((ChildOf(root), Marked)).id();
+    let other = world.spawn_empty().id();
+    world.run_system_cached(despawn_all::<Marked>).unwrap();
+    for gone in [root, branch, nested, child] {
+        assert!(world.get_entity(gone).is_err());
     }
+    assert!(world.get_entity(outer).is_ok() && world.get_entity(other).is_ok());
+    assert!(world.get::<Children>(outer).is_none_or(|c| c.is_empty()));
 }

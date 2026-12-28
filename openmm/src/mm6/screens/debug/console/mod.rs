@@ -228,6 +228,14 @@ fn execute_command(
         "speed" => commands::cmd_speed(state, speed_mul, arg),
         "bloom" => commands::cmd_bloom(state, cfg, arg),
         "ssao" => commands::cmd_ssao(state, cfg, arg),
+        "contact_shadows"
+        | "light_shafts"
+        | "scorch_marks"
+        | "auto_exposure"
+        | "occlusion_culling"
+        | "sharpening"
+        | "vignette"
+        | "chromatic_aberration" => commands::cmd_effect(state, cfg, parts[0], arg),
         "fog" => commands::cmd_fog(state, cfg, &parts),
         "draw_distance" | "dd" => commands::cmd_draw_distance(state, cfg, arg),
         "exposure" => commands::cmd_exposure(state, cfg, arg),
@@ -326,6 +334,9 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  shadows [on|off] - Toggle shadows",
     "  bloom [on|off|N] - Bloom / intensity",
     "  ssao [on|off|N]  - Ambient occlusion / world radius",
+    "  contact_shadows|light_shafts|scorch_marks [on|off]",
+    "  auto_exposure|occlusion_culling [on|off]",
+    "  sharpening|vignette|chromatic_aberration [0-1] - 0 = off",
     "  fog <start> <end> - Set fog range",
     "  dd <distance>    - Set draw distance",
     "  lighting <mode>  - classic or enhanced",
@@ -478,7 +489,7 @@ fn sync_config_to_scene(
                     bevy::pbr::ScreenSpaceAmbientOcclusion,
                     bevy::core_pipeline::prepass::NormalPrepass,
                 )>();
-                if !(taa || transmission || cfg.depth_of_field) {
+                if !(taa || transmission || engine::needs_depth_prepass(&cfg)) {
                     camera.remove::<bevy::core_pipeline::prepass::DepthPrepass>();
                 }
             }
@@ -486,7 +497,10 @@ fn sync_config_to_scene(
         if let Some(bloom) = engine::camera_bloom(&cfg) {
             camera.insert(bloom);
         } else {
-            camera.remove::<(bevy::post_process::bloom::Bloom, bevy::camera::Hdr)>();
+            camera.remove::<bevy::post_process::bloom::Bloom>();
+            if !cfg.auto_exposure {
+                camera.remove::<bevy::camera::Hdr>();
+            }
         }
     }
 

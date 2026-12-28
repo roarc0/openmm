@@ -57,6 +57,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(hud_filtering, "HUD filtering", FILTER),
             field!(terrain_filtering, "Terrain filtering", FILTER),
             field!(models_filtering, "Model filtering", FILTER),
+            field!(occlusion_culling, "GPU occlusion culling", Toggle),
         ],
     ),
     (
@@ -122,6 +123,13 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(bloom_intensity, "Bloom intensity", UNIT),
             field!(ssao, "Ambient occlusion", Toggle),
             field!(ssao_radius, "Occlusion radius", Number(0.1, 1024., 2.)),
+            field!(contact_shadows, "Contact shadows", Toggle),
+            field!(light_shafts, "Light shafts", Toggle),
+            field!(scorch_marks, "Scorch marks", Toggle),
+            field!(sharpening, "Sharpening (0 = off)", UNIT),
+            field!(vignette, "Vignette (0 = off)", UNIT),
+            field!(chromatic_aberration, "Color fringes (0 = off)", UNIT),
+            field!(auto_exposure, "Auto exposure", Toggle),
             field!(depth_of_field, "Depth of field", Toggle),
             field!(depth_of_field_distance, "Focus distance", Number(300., 20000., 100.)),
             field!(depth_of_field_aperture, "Aperture", Number(1.4, 22., 0.1)),
@@ -168,6 +176,18 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
                 Select(&["error", "warn", "info", "debug", "trace"])
             ),
             field!(world_inspector, "World inspector", Toggle),
+            Field {
+                key: "time_scale",
+                label: "Game clock speed (this session)",
+                // MM6 days last 48 real minutes, so 48x runs one in a minute.
+                kind: Select(&["1x", "2x", "4x", "8x", "16x", "24x", "48x"]),
+                get: |c| format!("{}x", c.time_scale),
+                set: |c, s| {
+                    let speed = s.trim_end_matches('x').parse::<f32>().ok()?;
+                    c.time_scale = (speed.is_finite() && speed >= 0.).then_some(speed)?;
+                    Some(())
+                },
+            },
         ],
     ),
 ];
@@ -303,6 +323,8 @@ fn catalog_matches_serialized_settings() {
     let cfg = GameConfig::default();
     let mut keys = toml::Table::try_from(&cfg).unwrap();
     keys.insert("map".into(), "".into());
+    // Offered for the running session, never written to the file.
+    assert!(keys.insert("time_scale".into(), "".into()).is_none());
     keys.remove("profile");
     keys.remove("custom_profile");
     // A comparison switch for openmm.toml and the console, not a player choice.
@@ -341,6 +363,53 @@ fn typed_options_reject_bad_input_and_can_remove_start_map() {
     assert_eq!(draft.map.as_deref(), Some("d01"));
     find("map").edit(&mut draft, Some(""), 0).unwrap();
     assert_eq!(draft.map, None);
+}
+
+#[test]
+fn clock_speed_steps_from_normal_to_a_day_per_minute_and_reset_restores_it() {
+    use openmm_data::utils::time::{MINS_PER_DAY, TICKS_PER_MINUTE, TICKS_PER_REAL_SECOND};
+    let field = fields().find(|f| f.key == "time_scale").unwrap();
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Classic);
+    assert_eq!(field.shown(&cfg), "1x");
+    field.edit(&mut cfg, None, -1).unwrap();
+    assert_eq!(field.shown(&cfg), "48x");
+    let day = MINS_PER_DAY as f32 * TICKS_PER_MINUTE as f32 / TICKS_PER_REAL_SECOND as f32;
+    assert_eq!(day / cfg.time_scale, 60.);
+    // A development aid keeps the chosen profile.
+    assert_eq!(cfg.profile, Profile::Classic);
+    reset(&mut cfg);
+    assert_eq!(cfg.time_scale, 1.);
+}
+
+#[test]
+fn optional_effects_belong_to_presets_except_culling() {
+    let mut cfg = GameConfig::default();
+    for (key, managed) in [
+        ("light_shafts", true),
+        ("scorch_marks", true),
+        ("contact_shadows", true),
+        ("sharpening", true),
+        ("vignette", true),
+        ("chromatic_aberration", true),
+        ("auto_exposure", true),
+        ("occlusion_culling", false),
+    ] {
+        cfg.apply_profile(Profile::Modern);
+        let before = cfg.occlusion_culling;
+        fields()
+            .find(|f| f.key == key)
+            .unwrap()
+            .edit(&mut cfg, None, 1)
+            .unwrap();
+        assert_eq!(cfg.profile == Profile::Custom, managed, "{key}");
+        assert_eq!(cfg.occlusion_culling != before, !managed, "{key}");
+    }
+    cfg.apply_profile(Profile::Classic);
+    assert!(!cfg.light_shafts && !cfg.scorch_marks);
+    cfg.apply_profile(Profile::Modern);
+    assert!(cfg.light_shafts && cfg.scorch_marks && !cfg.contact_shadows);
+    assert_eq!((cfg.sharpening, cfg.vignette, cfg.chromatic_aberration), (0., 0., 0.));
 }
 
 #[test]

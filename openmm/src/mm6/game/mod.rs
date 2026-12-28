@@ -57,6 +57,8 @@ impl Plugin for RenderingPlugin {
             rendering::sky::SkyPlugin,
             rendering::snow::SnowPlugin,
             rendering::water::WaterPlugin,
+            rendering::effects::EffectsPlugin,
+            rendering::scorch::ScorchPlugin,
             sprites::tint_buffer::SpriteTintBufferPlugin,
             MaterialPlugin::<map::outdoor::TerrainMaterial>::default(),
             MaterialPlugin::<map::outdoor::BspWaterMaterial>::default(),

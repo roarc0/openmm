@@ -219,6 +219,47 @@ pub(super) fn cmd_ssao(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str
     ));
 }
 
+/// Optional camera effects. Presets own all of them except occlusion culling.
+pub(super) fn cmd_effect(state: &mut ConsoleState, cfg: &mut GameConfig, name: &str, arg: &str) {
+    let amount = match name {
+        "sharpening" => Some(&mut cfg.sharpening),
+        "vignette" => Some(&mut cfg.vignette),
+        "chromatic_aberration" => Some(&mut cfg.chromatic_aberration),
+        _ => None,
+    };
+    if let Some(amount) = amount {
+        if !arg.is_empty() {
+            let Some(value) = arg.parse::<f32>().ok().filter(|v| (0. ..=1.).contains(v)) else {
+                state.push_output(format!("Usage: {name} [0.0-1.0]"));
+                return;
+            };
+            *amount = value;
+            cfg.profile = Profile::Custom;
+        }
+        state.push_output(format!("{name}: {amount}"));
+        return;
+    }
+    if !matches!(arg, "" | "on" | "off" | "1" | "0") {
+        state.push_output(format!("Usage: {name} [on|off]"));
+        return;
+    }
+    let value = match name {
+        "contact_shadows" => &mut cfg.contact_shadows,
+        "light_shafts" => &mut cfg.light_shafts,
+        "scorch_marks" => &mut cfg.scorch_marks,
+        "auto_exposure" => &mut cfg.auto_exposure,
+        _ => &mut cfg.occlusion_culling,
+    };
+    *value = parse_toggle(arg, *value);
+    state.push_output(format!("{name}: {}", if *value { "on" } else { "off" }));
+    if GameConfig::controlled_by_profile(name) {
+        cfg.profile = Profile::Custom;
+    }
+    if name == "light_shafts" && cfg.light_shafts && !cfg.shadows {
+        state.push_output("Light shafts need sun shadows. Try: shadows on".into());
+    }
+}
+
 pub(super) fn cmd_fog(state: &mut ConsoleState, cfg: &mut GameConfig, parts: &[&str]) {
     let arg = parts.get(1).copied().unwrap_or("");
     if arg.is_empty() {
