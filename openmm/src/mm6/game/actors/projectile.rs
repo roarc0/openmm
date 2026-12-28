@@ -21,7 +21,7 @@ use crate::mm6::{
         },
         player::{Player, PlayerSettings},
         rendering::scorch::Scorch,
-        sound::effects::{PlayOnceSoundEvent, PlayUiSoundEvent},
+        sound::effects::{PlayOnceSoundEvent, PlayUiSoundEvent, SoundSource},
         sprites::{
             Billboard,
             material::{SpriteMaterial, unlit_billboard_material},
@@ -565,9 +565,13 @@ fn advance(
                 spawn_flight(&mut commands, shard.id, origin, velocity, f32::INFINITY, f.payload);
             }
             if let Some(sound_id) = assets.data().casting.ice_blast_sound()
-                && let Some(output) = sounds.as_mut()
+                && let Some(output) = impacts.as_mut()
             {
-                output.write(PlayUiSoundEvent { sound_id });
+                output.write(PlayOnceSoundEvent {
+                    source: SoundSource::Projectile(entity),
+                    sound_id,
+                    position: tf.translation,
+                });
             }
             commands.entity(entity).despawn();
             continue;
@@ -593,7 +597,7 @@ fn advance(
             && let Some(writer) = impacts.as_mut()
         {
             writer.write(PlayOnceSoundEvent {
-                actor: None,
+                source: SoundSource::Projectile(entity),
                 sound_id,
                 position: tf.translation,
             });
@@ -1095,7 +1099,7 @@ fn ice_blast_splits_on_contact_and_only_shards_deal_damage() {
     app.insert_resource(time)
         .init_resource::<PlayerSettings>()
         .add_message::<Arrival>()
-        .add_message::<PlayUiSoundEvent>()
+        .add_message::<PlayOnceSoundEvent>()
         .add_systems(Update, advance);
     let w = app.world_mut();
     w.spawn((Player, Transform::default()));
@@ -1115,7 +1119,15 @@ fn ice_blast_splits_on_contact_and_only_shards_deal_damage() {
     app.update();
     let w = app.world_mut();
     assert!(w.resource::<Messages<Arrival>>().is_empty());
-    assert_eq!(w.resource::<Messages<PlayUiSoundEvent>>().len(), 1);
+    assert_eq!(w.resource::<Messages<PlayOnceSoundEvent>>().len(), 1);
+    assert!(matches!(
+        w.resource_mut::<Messages<PlayOnceSoundEvent>>()
+            .drain()
+            .next()
+            .unwrap()
+            .source,
+        SoundSource::Projectile(_)
+    ));
     let mut velocities = Vec::new();
     for (flight, visual) in w.query::<(&Flight, &Visual)>().iter(w) {
         assert_eq!(visual.id, 3092);

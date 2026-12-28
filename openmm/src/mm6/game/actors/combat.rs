@@ -13,7 +13,7 @@ use crate::mm6::game::optional::OptionalWrite;
 use crate::mm6::game::player::party::turns::{self, Round, Step};
 use crate::mm6::game::player::{Player, PlayerSettings};
 use crate::mm6::game::save::actors::Origin;
-use crate::mm6::game::sound::effects::PlayOnceSoundEvent;
+use crate::mm6::game::sound::effects::{PlayOnceSoundEvent, SoundSource};
 use crate::mm6::game::sprites::AnimationState;
 use crate::mm6::game::state::tick::GameTickSet;
 use crate::mm6::game::{player::party::Party, save::ActiveSave};
@@ -295,7 +295,7 @@ fn monster_attack_system(
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];
         if attack_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {
-                actor: Some(id),
+                source: SoundSource::Actor(id),
                 sound_id: attack_sound as u32,
                 position: transform.translation,
             });
@@ -368,7 +368,7 @@ pub(crate) fn monster_die_system(
         let die_sound = actor.sound_ids[ActorSoundSlot::Die as usize];
         if die_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {
-                actor: Some(*entity),
+                source: SoundSource::Actor(*entity),
                 sound_id: die_sound as u32,
                 position: transform.translation,
             });

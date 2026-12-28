@@ -14,7 +14,7 @@ use crate::mm6::{
             },
         },
         save::{ActiveSave, slots::new_game_template},
-        sound::effects::{PlayOnceSoundEvent, PlayUiSoundEvent},
+        sound::effects::{PlayOnceSoundEvent, PlayUiSoundEvent, SoundSource},
         sprites::{AnimationState, WorldEntity},
         state::{
             GameTime,
@@ -618,9 +618,9 @@ fn recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup() {
     let cues: Vec<_> = w
         .resource_mut::<Messages<PlayOnceSoundEvent>>()
         .drain()
-        .map(|cue| (cue.actor, cue.sound_id))
+        .map(|cue| (cue.source, cue.sound_id))
         .collect();
-    assert_eq!(cues, [(Some(id), 77)]);
+    assert_eq!(cues, [(SoundSource::Actor(id), 77)]);
     assert!(w.get::<Actor>(id).unwrap().hit_remaining < duration);
     assert_eq!(w.get::<Transform>(id).unwrap().translation.x, 700.);
     for _ in 0..(duration * 32.).ceil() as usize + 2 {
@@ -1094,7 +1094,7 @@ fn monster_voices_start_once_per_attack_and_death() {
     for (id, slots) in voices {
         let heard: Vec<_> = events
             .iter()
-            .filter(|e| e.actor == Some(id))
+            .filter(|e| e.source == SoundSource::Actor(id))
             .map(|e| e.sound_id)
             .collect();
         assert_eq!(heard, [u32::from(slots[0]), u32::from(slots[1])]);

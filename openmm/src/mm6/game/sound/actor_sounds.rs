@@ -2,7 +2,7 @@
 use bevy::prelude::*;
 use openmm_data::ActorSoundSlot;
 
-use super::effects::PlayOnceSoundEvent;
+use super::effects::{PlayOnceSoundEvent, SoundSource};
 use crate::mm6::game::{actors::Actor, player::party::creation::SplitMix64};
 
 #[derive(Clone, Copy)]
@@ -61,7 +61,7 @@ fn play(
     let sound_id = actor.sound_ids[slot as usize].into();
     if sound_id != 0 {
         output.write(PlayOnceSoundEvent {
-            actor: Some(id),
+            source: SoundSource::Actor(id),
             sound_id,
             position,
         });

@@ -127,3 +127,59 @@ fn temple_shortcut_cannot_walk_out_of_the_dungeon() {
     let stopped = walker.finish(&mut w);
     assert!(stopped.xz().distance(eye.xz()) > 100., "party didn't move");
 }
+
+#[test]
+#[ignore = "installed D02 event script and projectile descriptors"]
+fn temple_sparks_are_silent_at_entry_but_still_fire() {
+    use crate::mm6::game::{
+        actors::projectile::Flight,
+        player::Player,
+        sound::{
+            SoundManager,
+            effects::{PlayOnceSoundEvent, SoundSource, mix_once},
+        },
+    };
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    let mut w = start(save, assets);
+    local(&mut w, 102);
+    cross(&mut w, "d02.blv");
+    let eye = w.resource::<ActiveSave>().spawn_position + w.resource::<PlayerSettings>().eye_height * Vec3::Y;
+    let player = w.spawn((Player, Transform::from_translation(eye))).id();
+    w.insert_resource(SoundManager::from_game_assets(w.resource()).unwrap());
+    w.init_resource::<Assets<AudioSource>>();
+    w.init_resource::<Messages<PlayOnceSoundEvent>>();
+    w.resource_mut::<Messages<PlayUiSoundEvent>>().clear();
+    let fire = |w: &mut World| {
+        w.resource_scope(|w, mut queue: Mut<EventQueue>| {
+            queue.push_from(30, w.resource::<MapEvents>().evt.as_ref().unwrap(), 1);
+        });
+        w.run_system_once(process_events).unwrap();
+        assert!(w.resource::<Messages<PlayUiSoundEvent>>().is_empty());
+        let messages = w.resource::<Messages<PlayOnceSoundEvent>>();
+        assert_eq!(messages.len(), 4);
+        assert!(
+            messages
+                .iter_current_update_messages()
+                .all(|s| s.source == SoundSource::Event && s.sound_id == 11030)
+        );
+        mix_once(w);
+        w.query_filtered::<&Transform, With<AudioPlayer>>()
+            .iter(w)
+            .map(|t| t.translation)
+            .collect::<Vec<_>>()
+    };
+    assert!(fire(&mut w).is_empty());
+    let origins: Vec<_> = w
+        .query_filtered::<&Transform, With<Flight>>()
+        .iter(&w)
+        .map(|t| t.translation)
+        .collect();
+    assert_eq!(origins.len(), 12);
+    w.get_mut::<Transform>(player).unwrap().translation = origins[0] + Vec3::X * 100.;
+    let heard = fire(&mut w);
+    // Four requests share MM6 channels 10 through 12.
+    assert_eq!(heard.len(), 3);
+    assert!(heard.iter().all(|s| origins.iter().any(|o| o.xz() == s.xz())));
+}
