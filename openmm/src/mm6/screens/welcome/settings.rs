@@ -123,7 +123,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(bloom_intensity, "Bloom intensity", UNIT),
             field!(ssao, "Ambient occlusion", Toggle),
             field!(ssao_radius, "Occlusion radius", Number(0.1, 1024., 2.)),
-            field!(contact_shadows, "Contact shadows", Toggle),
+            field!(contact_shadows, "Contact shadows (experimental)", Toggle),
             field!(light_shafts, "Light shafts", Toggle),
             field!(scorch_marks, "Scorch marks", Toggle),
             field!(sharpening, "Sharpening (0 = off)", UNIT),

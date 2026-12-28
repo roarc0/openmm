@@ -7,14 +7,10 @@ use crate::mm6::game::player::PlayerCamera;
 use crate::mm6::screens::ui_assets::UiAssets;
 use crate::system::config::GameConfig;
 
-/// Holds the render-to-texture state when `render_scale < 1.0`.
-/// The 3D camera renders to `image` at reduced resolution; `display_node`
-/// is a UI ImageNode that stretches the result to fill the viewport area.
-#[derive(Resource)]
-pub struct RenderScaleState {
-    pub image: Handle<Image>,
-    display_node: Entity,
-    /// Cached (vp_w, vp_h, scale) to detect when we need to recreate.
+/// Keep the target size on the display node so map teardown invalidates
+/// the cache together with the image shown behind the HUD.
+#[derive(Component)]
+pub(crate) struct RenderScaleState {
     cached_key: (u32, u32, u32),
 }
 
@@ -166,7 +162,7 @@ pub(crate) fn update_viewport(
     ui_assets: Res<UiAssets>,
     mut images: ResMut<Assets<Image>>,
     mut player_cameras: Query<(Entity, &mut Camera, Option<&RenderTarget>), With<PlayerCamera>>,
-    scale_state: Option<ResMut<RenderScaleState>>,
+    mut displays: Query<(Entity, &ImageNode, &mut RenderScaleState)>,
 ) {
     let Ok(window) = windows.single() else {
         return;
@@ -193,13 +189,12 @@ pub(crate) fn update_viewport(
     if scale >= 1.0 && !crate::shared::engine::needs_own_target(&cfg) {
         // Native resolution: render directly to window viewport.
         // Tear down render-to-texture state if it exists.
-        if let Some(state) = scale_state {
-            commands.entity(state.display_node).despawn();
+        if let Ok((display, _, _)) = displays.single() {
+            commands.entity(display).despawn();
             // Restore camera to render to the primary window.
             for (cam_entity, _, _) in player_cameras.iter() {
                 commands.entity(cam_entity).insert(RenderTarget::default());
             }
-            commands.remove_resource::<RenderScaleState>();
         }
 
         let pos = UVec2::new(vp_x, vp_y);
@@ -233,6 +228,14 @@ pub(crate) fn update_viewport(
     let logical_w = vp_w as f32 / sf;
     let logical_h = vp_h as f32 / sf;
 
+    let layout = || Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(logical_left),
+        top: Val::Px(logical_top),
+        width: Val::Px(logical_w),
+        height: Val::Px(logical_h),
+        ..default()
+    };
     let image_target = |handle: Handle<Image>| -> RenderTarget {
         RenderTarget::Image(ImageRenderTarget {
             handle,
@@ -240,10 +243,10 @@ pub(crate) fn update_viewport(
         })
     };
 
-    if let Some(mut state) = scale_state {
+    if let Ok((display, node, mut state)) = displays.single_mut() {
         if state.cached_key != key {
             // Resolution or scale changed — resize the render target.
-            if let Some(mut img) = images.get_mut(&state.image) {
+            if let Some(mut img) = images.get_mut(&node.image) {
                 img.resize(Extent3d {
                     width: scaled_w,
                     height: scaled_h,
@@ -251,22 +254,12 @@ pub(crate) fn update_viewport(
                 });
             }
             state.cached_key = key;
-            // Update display node size/position.
-            if let Ok(mut node) = commands.get_entity(state.display_node) {
-                node.insert(Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(logical_left),
-                    top: Val::Px(logical_top),
-                    width: Val::Px(logical_w),
-                    height: Val::Px(logical_h),
-                    ..default()
-                });
-            }
+            commands.entity(display).insert(layout());
         }
         // A camera can be replaced while the scaled texture is still alive.
         for (entity, mut camera, target) in &mut player_cameras {
-            if !matches!(target, Some(RenderTarget::Image(image)) if image.handle == state.image) {
-                commands.entity(entity).insert(image_target(state.image.clone()));
+            if !matches!(target, Some(RenderTarget::Image(image)) if image.handle == node.image) {
+                commands.entity(entity).insert(image_target(node.image.clone()));
             }
             if camera.viewport.is_some() {
                 camera.viewport = None;
@@ -289,33 +282,19 @@ pub(crate) fn update_viewport(
 
         // UI node that stretches the render texture to fill the viewport area.
         // Rendered behind the HUD (default UI ordering).
-        let display_node = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(logical_left),
-                    top: Val::Px(logical_top),
-                    width: Val::Px(logical_w),
-                    height: Val::Px(logical_h),
-                    ..default()
-                },
-                ImageNode::new(image_handle.clone()).with_mode(NodeImageMode::Stretch),
-                // Low z-index so HUD renders on top.
-                ZIndex(-100),
-                crate::mm6::game::InGame,
-            ))
-            .id();
+        commands.spawn((
+            RenderScaleState { cached_key: key },
+            layout(),
+            ImageNode::new(image_handle.clone()).with_mode(NodeImageMode::Stretch),
+            // Low z-index so HUD renders on top.
+            ZIndex(-100),
+            crate::mm6::game::InGame,
+        ));
 
         for (cam_entity, mut camera, _) in player_cameras.iter_mut() {
             commands.entity(cam_entity).insert(image_target(image_handle.clone()));
             camera.viewport = None;
         }
-
-        commands.insert_resource(RenderScaleState {
-            image: image_handle,
-            display_node,
-            cached_key: key,
-        });
     }
 }
 
@@ -379,6 +358,14 @@ mod tests {
         }
     }
 
+    fn displayed_image(world: &mut World) -> Option<Handle<Image>> {
+        world
+            .query_filtered::<&ImageNode, With<RenderScaleState>>()
+            .single(world)
+            .ok()
+            .map(|node| node.image.clone())
+    }
+
     #[test]
     fn whole_texture_effects_move_the_view_off_the_window_and_back() {
         let mut app = App::new();
@@ -391,8 +378,39 @@ mod tests {
         for on in [false, true, false] {
             app.world_mut().resource_mut::<GameConfig>().occlusion_culling = on;
             app.update();
-            assert_eq!(app.world().contains_resource::<RenderScaleState>(), on);
+            assert_eq!(displayed_image(app.world_mut()).is_some(), on);
             assert_eq!(app.world().get::<Camera>(cam).unwrap().viewport.is_none(), on);
+        }
+    }
+
+    #[test]
+    fn map_change_restores_the_image_displayed_behind_the_hud() {
+        use crate::mm6::game::InGame;
+        use bevy::ecs::system::RunSystemOnce;
+        for (render_scale, auto_exposure, contact_shadows) in
+            [(1.0, true, false), (1.0, false, true), (0.5, false, false)]
+        {
+            let mut app = App::new();
+            app.insert_resource(GameConfig {
+                render_scale,
+                auto_exposure,
+                contact_shadows,
+                ..default()
+            })
+            .init_resource::<UiAssets>()
+            .init_resource::<Assets<Image>>()
+            .add_systems(Update, update_viewport);
+            app.world_mut().spawn((Window::default(), PrimaryWindow));
+            for _ in 0..3 {
+                let camera = app.world_mut().spawn((Camera::default(), PlayerCamera, InGame)).id();
+                app.update();
+                let world = app.world_mut();
+                let image = displayed_image(world).expect("missing world view");
+                assert!(
+                    matches!(world.get::<RenderTarget>(camera), Some(RenderTarget::Image(target)) if target.handle == image)
+                );
+                world.run_system_once(crate::despawn_all::<InGame>).unwrap();
+            }
         }
     }
 
@@ -421,9 +439,9 @@ mod tests {
         assert_eq!(initial, ticks(&app));
         let other = app.world_mut().spawn((Camera::default(), PlayerCamera)).id();
         app.update();
-        let image = &app.world().resource::<RenderScaleState>().image;
+        let image = displayed_image(app.world_mut()).unwrap();
         assert!(
-            matches!(app.world().get::<RenderTarget>(other), Some(RenderTarget::Image(target)) if target.handle == *image)
+            matches!(app.world().get::<RenderTarget>(other), Some(RenderTarget::Image(target)) if target.handle == image)
         );
     }
 }

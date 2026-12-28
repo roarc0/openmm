@@ -191,7 +191,7 @@ struct Cli {
     #[arg(long)]
     ssao: Option<bool>,
 
-    /// Trace short sun shadows where objects meet the ground
+    /// Trace short sun shadows where objects meet the ground (experimental)
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     contact_shadows: Option<bool>,
 
@@ -576,7 +576,7 @@ pub struct GameConfig {
     pub bloom: bool,
     /// Bloom intensity (0.0 - 1.0)
     pub bloom_intensity: f32,
-    /// Screen-space ambient occlusion (contact shadows)
+    /// Screen-space ambient occlusion
     pub ssao: bool,
     pub ssao_radius: f32,
     /// Short screen-space sun shadows where objects touch the ground
