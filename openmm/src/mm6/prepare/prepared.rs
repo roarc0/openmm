@@ -8,6 +8,10 @@ use bevy::prelude::*;
 /// Returned values are in linear HDR space — values > 1.0 produce bloom.
 pub fn texture_emissive(name: &str) -> LinearRgba {
     let n = name.to_ascii_lowercase();
+    // MM6 uses these bitmaps for painted magic shop signs (e.g. OUTE3, event 14).
+    if matches!(n.as_str(), "magicpor" | "magicmid" | "magicrch") {
+        return LinearRgba::BLACK;
+    }
     if n.contains("lava") {
         LinearRgba::rgb(3.0, 0.9, 0.15)
     } else if n.contains("fire") || n.contains("flam") {

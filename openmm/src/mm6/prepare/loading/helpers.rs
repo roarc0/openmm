@@ -38,3 +38,11 @@ pub(super) fn outdoor_material(texture_name: &str) -> StandardMaterial {
         ..default()
     }
 }
+
+#[test]
+fn magic_shop_signs_use_surface_lighting() {
+    for name in ["Magicpor", "Magicmid", "MAGICRCH"] {
+        assert_eq!(outdoor_material(name).emissive, LinearRgba::BLACK, "{name}");
+    }
+    assert_ne!(outdoor_material("magic_fx").emissive, LinearRgba::BLACK);
+}
