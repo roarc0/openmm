@@ -471,7 +471,7 @@ The billboard paths at 0x433D63–0x433D91 and 0x46B576–0x46B5A4 divide scale 
 
 ## Spell impacts and portrait effects
 
-- For MAGIC-04, MM6.exe 0x4318F3 checks the family on impact. In `destroy_undead_casts_at_living_targets_but_does_not_hurt_them` the caster spends 40 SP in both layouts. A living bystander in the path stops the shot unharmed. Move the bystander aside and the skeleton takes damage.
+- For MAGIC-04, MM6.exe 0x4318F3 checks the family on impact. In `destroy_undead_casts_at_living_targets_but_does_not_hurt_them` the caster spends 40 SP in five layouts. A living blocker stops the shot unharmed. Moving it aside or behind the skeleton lets the skeleton take damage. Each target alone gives the same respective result. Native targeting and recovery still need live comparison.
 - `direct_missiles_use_the_native_launch_height` checks Fire Bolt at one third of standing height and Acid Burst, Blades, Flying Fist and Toxic Cloud at half height. Shrapmetal also uses half height in the fan test.
 - The MM6 portrait overlay calls to 0x4358F0 select one of three sparkle variants. Check Cure Weakness on one portrait with `casting_validates_mana_recovery_and_target_before_charging` and all four portraits with `intervention_restores_healthy_maxima_and_daily_casts_reset_at_three`.
 - `shrinking_ray_speeds_up_actor_sounds_only_while_active` checks playback rates of 1.5×, 2× and 2.5× and the return to normal at expiry. Compare pitch and duration by ear in live play.
@@ -694,6 +694,14 @@ Run `held_combat_keys_repeat_only_in_uninterrupted_real_time` and `free_cursor_a
 Run `just gameplay` from the workspace with the installed MM6 data. Select `campaign`, `town`, `world` or `combat` to run a subset. For a machine-readable result use `just gameplay all --report results.json` with a new filename. The runner compiles the library tests once, resolves each scenario by its unique Rust name and runs it in isolation. Missing, ambiguous, failed and timed-out cases fail the run.
 
 These routes drive headless systems, not screen coordinates. Goblinwatch opens checkpoints in three new processes so that only the save crosses those boundaries. Other scenarios can use seeded inventories and direct map setup. The victory test carries the same party into the Oracle and Hive. Standalone fixtures cover alternative endings and incoming fire. Later map visits still use scripted positioning.
+
+### Combat and shop scenarios
+
+The installed runner adds 40 cases to the previous 107. These include existing checks for interrupted attacks, chest traps, scrolls, party services and persistent quest rewards. Run each group with `just gameplay combat`, `town`, `world` or `campaign`.
+
+- FIGHT-09 · `curing_weakness_in_flight_restores_the_full_arrow_roll` launches a bow shot with Weakness, cures the shooter before contact and replays the same impact with Weakness restored. Removing the armor roll isolates the damage change. The weakened result is half the cured result rounded down. This is a staged OpenMM check. The original-game comparison remains open.
+- MAGIC-04 · [Five Destroy Undead layouts](#spell-impacts-and-portrait-effects) separate obstruction from immunity.
+- D7/D8 · `purchased_weapon_can_be_sold_once_after_party_reload` buys the first weapon in New Sorpigal, serializes and reparses the party, then sells it twice from the same cell. The first sale pays the quoted amount. The second pays nothing. The rack stays empty and the pack loses the item. This covers the party record only. Compare a complete restart and shop visit in both games separately.
 
 ### Recovery and equipment readback
 

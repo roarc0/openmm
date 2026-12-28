@@ -31,6 +31,7 @@ SAVE-07 | Tested | Resume a native cast for the remaining ticks and release once
 SAVE-08 | Tested | Write the remaining native action and clear it after release | [Queued melee](checks.md#queued-melee-and-saved-actions) | native_cast_round_trip_counts_down_and_clears_after_release
 SAVE-09 | Tested | Reload the previous slot after process exit before rename and retry | [J7](checks.md#interrupted-replacement) | interrupted_replacement_reloads_the_last_complete_slot
 SAVE-10 | Tested | Clear the previous scene before capture and tolerate an abandoned preview file | [Previews](checks.md#checkpoint-previews) | interrupted_preview_never_shows_the_previous_checkpoint
+SAVE-11 | Missing | Write a local autosave at campaign start and before map departure | [Automatic saves](save-runs.md#automatic-saves) | -
 TIME-01 | Tested | Preserve fractional time across calendar jumps | [Clock](checks.md#real-time-clock) | native_real_time_preserves_half_minutes_and_calendar_jumps
 QUEST-01 | Tested | Withhold the letter and block both rewards | [C07](checks.md#c07) | missing_letter_blocks_both_rewards
 QUEST-02 | Tested | Retain letter quest state through two reloads | [C07](checks.md#c07) | letter_quest_survives_two_checkpoint_loads
