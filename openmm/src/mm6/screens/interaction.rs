@@ -726,15 +726,21 @@ pub(super) struct InputNode(pub Entity);
 
 pub(super) fn resolve_buttons(
     focus: Res<super::gamepad::Focus>,
+    cursors: Query<&CursorOptions, With<PrimaryWindow>>,
     mut buttons: Query<(Entity, Option<&InputNode>, &mut ButtonState)>,
     interactions: Query<&Interaction>,
 ) {
+    // Bevy still reports hits at the hidden pointer while mouse look owns the cursor.
+    let grabbed = cursors
+        .single()
+        .is_ok_and(|c| c.grab_mode != bevy::window::CursorGrabMode::None);
     for (entity, input, mut state) in &mut buttons {
         let target = input.map_or(entity, |node| node.0);
         let interaction = match focus.target {
             Some(id) if id == entity && focus.select => Interaction::Pressed,
             Some(id) if id == entity => Interaction::Hovered,
             Some(_) => Interaction::None,
+            None if grabbed => Interaction::None,
             None => interactions.get(target).copied().unwrap_or_default(),
         };
         state.set_if_neq(ButtonState(interaction));
@@ -1336,6 +1342,35 @@ fn proxy_evt_action(evt_str: &str, event_queue: &mut crate::mm6::game::events::s
 mod tests {
     use super::{CloseWindowTarget, resolve_close_window_target};
     use crate::mm6::game::ui::UiMode;
+
+    #[test]
+    fn grabbed_cursor_blocks_pointer_but_keeps_gamepad_selection() {
+        use super::{ButtonState, Interaction, ScreenButton, resolve_buttons};
+        use crate::mm6::screens::gamepad::Focus;
+        use bevy::prelude::*;
+        use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+
+        let mut app = App::new();
+        app.init_resource::<Focus>().add_systems(Update, resolve_buttons);
+        let window = app.world_mut().spawn((PrimaryWindow, CursorOptions::default())).id();
+        let button = app.world_mut().spawn((ScreenButton, Interaction::Pressed)).id();
+        for (mode, expected) in [
+            (CursorGrabMode::None, Interaction::Pressed),
+            (CursorGrabMode::Confined, Interaction::None),
+            (CursorGrabMode::Locked, Interaction::None),
+        ] {
+            app.world_mut().get_mut::<CursorOptions>(window).unwrap().grab_mode = mode;
+            app.update();
+            assert_eq!(app.world().get::<ButtonState>(button).unwrap().0, expected);
+        }
+
+        app.world_mut().entity_mut(button).insert(Interaction::None);
+        let mut focus = app.world_mut().resource_mut::<Focus>();
+        focus.target = Some(button);
+        focus.select = true;
+        app.update();
+        assert_eq!(app.world().get::<ButtonState>(button).unwrap().0, Interaction::Pressed);
+    }
 
     #[test]
     fn screen_buttons_track_interaction_and_preserve_explicit_focus_policy() {

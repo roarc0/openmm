@@ -177,6 +177,7 @@ Screen input follows insertion order from front to back. The top modal and the l
   Opening `chest` replaces `playing` and keeps these shared HUD elements in
   place. The modal owns the chest controls.
 - The outdoor overview shares the minimap texture through `map.overview`. The `map.player` arrow uses the same world projection as the minimap and scales to the overview rectangle. MAPSTATS supplies the title. The calendar reads the current time, day, month and year.
+- While mouse look has grabbed the cursor, clicks aim into the world and the hidden pointer cannot hover or press HUD buttons. Releasing the cursor with Escape restores pointer input even if the mouse look preference stays on.
 - Controller focus follows the rendered button positions on the active layers. The D-pad moves between choices and wraps at the edges. A/Cross uses the highlighted button’s hover and click handlers. B/Circle follows the screen’s Escape binding. The controls panel and travel pickers use their own hit areas. Moving the mouse restores pointer control.
 - Escape and the close button use the current screen actions. Unbound E and Enter also request `CloseWindow()` in building, chest and NPC modes.
 
