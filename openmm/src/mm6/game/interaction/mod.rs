@@ -33,7 +33,7 @@ pub(crate) fn nearest_drop(
     for (drop, tf) in drops {
         if let Some(t) = drop.hit_distance(origin, dir, tf.translation(), limit) {
             limit = t;
-            nearest = Some(drop.item);
+            nearest = Some(drop.item.id());
         }
     }
     nearest

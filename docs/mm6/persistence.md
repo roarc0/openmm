@@ -114,8 +114,11 @@ at 0x448a97, then uses ordinary equipment generation at 0x448b6d.
 A duplicate candidate falls back to normal treasure. The party can discover
 up to 13 random artifacts. Discovery bytes live at party.bin offset 0x15b.
 
-Chest slots and pending corpse rewards keep complete generated records,
-including charges and modifiers. Legacy pending item IDs remain readable.
+Chest slots, pending corpse rewards and ground objects keep the complete
+28-byte item record, including charges and modifiers. Legacy item IDs
+remain readable. Direct pickup and Telekinesis transfer the stored roll.
+See the [VI loot checks](checks.md#vi-loot-generation-and-persistence)
+for selection boundaries and the scripted chest sweep.
 A scripted reward without storage reserves an artifact only on delivery.
 Cross-check with MM6R 590da7fb item generation. Live save interchange with
 an unclaimed reward remains to be checked.

@@ -59,7 +59,7 @@ impl Dlv {
     /// the same packed records as outdoors. The count is unaligned.
     pub(crate) const ACTOR_COUNT_OFFSET: usize = 8 + 0x36B;
 
-    pub(crate) fn parse_actors(data: &[u8]) -> Result<Vec<DdmActor>, Box<dyn Error>> {
+    pub fn parse_actors(data: &[u8]) -> Result<Vec<DdmActor>, Box<dyn Error>> {
         let mut cursor = Cursor::new(data);
         cursor.set_position(Self::ACTOR_COUNT_OFFSET as u64);
         let count = cursor.read_u32::<LittleEndian>()? as usize;

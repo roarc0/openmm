@@ -27,7 +27,7 @@ pub(super) fn delta(a: &Assets, save: Option<&SaveFile>, map: &MapName) -> Optio
 pub struct Pickup {
     pub slot: usize,
     pub sprite: i16,
-    pub item: u16,
+    pub item: super::rewards::LootItem,
     pub position: [i32; 3],
 }
 
@@ -49,7 +49,7 @@ pub fn pickups(a: &Assets, save: Option<&SaveFile>, map: &MapName) -> Option<Vec
                 Some(Pickup {
                     slot,
                     sprite,
-                    item,
+                    item: super::rewards::LootItem::Generated(row[36..36 + super::ITEM_SIZE].try_into().ok()?),
                     position: [read(row, 4)? as i32, read(row, 8)? as i32, read(row, 12)? as i32],
                 })
             })
@@ -62,12 +62,12 @@ fn stable_shoes_and_reagents() {
     let Some(a) = crate::test_lod() else { return };
     let rows = pickups(&a, None, &MapName::try_from("oute3.odm").unwrap()).unwrap();
     assert_eq!(rows.len(), 42);
-    assert_eq!(rows.iter().filter(|r| matches!(r.item, 160..=162)).count(), 38);
+    assert_eq!(rows.iter().filter(|r| matches!(r.item.id(), 160..=162)).count(), 38);
     assert_eq!(rows[38].position, [-11272, -8968, 160]);
     assert_eq!(rows[39].position, [-10616, -8944, 160]);
     for r in rows {
         if r.slot >= 38 {
-            assert_eq!(r.item, 463);
+            assert_eq!(r.item.id(), 463);
         }
         let obj = a.data().projectiles.get(r.sprite).unwrap();
         assert!(!obj.flags.contains(crate::assets::dobjlist::ObjectDescFlags::NO_PICKUP));

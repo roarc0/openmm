@@ -133,7 +133,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Event execution and compatibility defects](mm6/events.md)
 - [Party, chest inspection, character development and training](mm6/party.md) · [Worn effects and Wizard Eye](mm6/party.md#worn-effects-and-wizard-eye) · [New Game and party controls](mm6/checks.md#new-game-and-party-controls)
 - [Skill effects and executable comparisons](mm6/skills.md)
-- [LODs, new game and save compatibility](mm6/persistence.md) · [Generated treasure](mm6/persistence.md#generated-treasure)
+- [LODs, new game and save compatibility](mm6/persistence.md) · [Generated treasure](mm6/persistence.md#generated-treasure) · [Loot and reload checks](mm6/checks.md#vi-loot-generation-and-persistence)
 - [House and profession coverage](mm6/services.md)
 - [All 99 spell implementation targets](mm6/spells.md)
 - [Scheduled transport and portals](mm6/travel.md)

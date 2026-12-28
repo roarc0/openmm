@@ -1374,3 +1374,19 @@ In paired isolated MM6 loads with a removed Queen and a day-one population, 671 
 Run the installed tests imported_dungeon_uses_native_day_until_refilled and goblinwatch_transfers_render_data_and_keeps_door_geometry. Check one day before expiry, the exact deadline, a same-map load, a second visit after saving and a subsequent refill. A disposable imported checkpoint produced no living hostiles in Goblinwatch before the change and a populated encounter after it. A more recently populated dungeon kept its roster.
 
 Enhanced lighting raises indirect light and the indoor sprite tint. Classic and daylight retain their previous values. Compare dark corners, a lit doorway and Torch Light in motion before considering P5 closed.
+
+## VI loot generation and persistence
+
+For LOOT-04, separate the reward roll from the search and inventory transfer. On the VI executable used for preflight (SHA-256 prefix `b804fda03f56`), 0x456353 combines a negative chest marker and the map tier. The six ordinary marker magnitudes across map levels 0 through 6 agree with the 42 inclusive ranges at 0x4C03A8 and MM6r revision `590da7fb`. Each marker requests one to five attempts. A draw below 20 gives nothing, below 60 gives gold and the rest select an item. Fixed positive IDs keep their records. OpenMM generates when loading the chest. MM6r expands the map's roster together. This does not establish identical RNG order.
+
+The original category loop at 0x448A2B uses a zero draw when the total weight is zero. At 0x448A58 the first matching item therefore wins even with a zero weight. D02 event 17 step 2 exercises this for a tier-one amulet. MM6r returns no item for zero total. Unrestricted selection at 0x448B2F stops on equality and 0x448B37 maps zero to item 1. For standard bonuses 0x448C56 also stops on equality. Special bonuses increment the draw before the comparison at 0x448E4E. Charge, condition, bonus and strength fields belong to the rolled item.
+
+With VI preflight complete, run the focused checks from the workspace root.
+
+```sh
+cargo test -p openmm-data --lib -- --include-ignored inventory:: monsters::loot:: original_campaign_summons_resolve
+cargo test -p openmm --lib -- --include-ignored chest drop loot corpse pickup ground_item space_searches_below only_picking_up
+cargo test -p openmm-data --example resource_audit
+```
+
+The scripted chest sweep selects the empty, gold and item branches at all 355 distinct EVT chest targets, then checks each visible slot and the complete set of item records after native reload. The generated chest ring check rejects a full pack, patches a native chest, reopens with different rolls and transfers once. The ring test checks all 100 bonus percentile draws at each tier, then equips and reloads a representative of each outcome. The corpse check covers fixed items, repeat eligibility, typed treasure, charged wands and artifact history. The Darkmoor checkpoint check compares a modified sword with a plain control in both the session and the native DLV. MMExtension's VI MapObject stores the 28-byte item at offset 0x24 of the 100-byte object. Direct pickup and Telekinesis preserve that record. These are scripted tests. They do not compare a live original run, the exact random stream or every special effect in combat.

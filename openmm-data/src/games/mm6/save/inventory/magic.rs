@@ -179,18 +179,33 @@ pub(super) fn roll_treasure_bonus(
         6 => b"D",
         _ => b"",
     };
-    apply_bonus(record, a, col, draw >= standard, usize::from(level), groups, roll)
+    let kind = if draw >= standard {
+        BonusKind::Special
+    } else {
+        BonusKind::StandardLoot
+    };
+    apply_bonus(record, a, col, kind, usize::from(level), groups, roll)
+}
+
+enum BonusKind {
+    StandardLoot,
+    StandardSpell,
+    Special,
 }
 
 fn apply_bonus(
     record: &mut [u8],
     a: &Assets,
     col: usize,
-    special: bool,
+    kind: BonusKind,
     level: usize,
     groups: &[u8],
     roll: &mut impl FnMut(usize) -> usize,
 ) -> Option<()> {
+    // Standard loot at 0x448C56 compares the zero-based roll directly.
+    // Specials increment it first at 0x448E4D. Spell 29 has its own roll.
+    let inclusive = matches!(kind, BonusKind::StandardLoot);
+    let special = matches!(kind, BonusKind::Special);
     let name = if special { "spcitems" } else { "stditems" };
     let raw = a.get_decompressed(format!("icons/{name}.txt")).ok()?;
     let column = if special { col + 2 } else { col - 1 };
@@ -203,7 +218,7 @@ fn apply_bonus(
             continue;
         }
         let w = number(r.get(column)?)?;
-        if w != 0 {
+        if w != 0 || inclusive {
             weights.push((i + 1, w))
         }
     }
@@ -213,7 +228,7 @@ fn apply_bonus(
     }
     let mut choice = roll(total);
     let (id, _) = weights.into_iter().find(|(_, w)| {
-        if choice < *w {
+        if choice < *w || (inclusive && choice == *w) {
             true
         } else {
             choice -= w;
@@ -264,7 +279,12 @@ impl SaveCharacter {
                 }
                 if success && info.value >= if col < 3 { 250 } else { 450 } {
                     let special = col < 3 || (rank > 0 && roll(100) >= 80);
-                    apply_bonus(r, a, col, special, if rank == 0 { 3 } else { 4 }, b"AB", &mut roll)?;
+                    let kind = if special {
+                        BonusKind::Special
+                    } else {
+                        BonusKind::StandardSpell
+                    };
+                    apply_bonus(r, a, col, kind, if rank == 0 { 3 } else { 4 }, b"AB", &mut roll)?;
                     return Some(0);
                 }
             }
@@ -296,4 +316,48 @@ fn quoted_value_survives_purchase_and_reload() {
         super::SaveParty::parse(&bytes).shop_value(1, super::Stock::Standard, 0, &a),
         Some(1050)
     );
+}
+
+#[test]
+#[ignore = "installed VI standard and special item weights"]
+fn ring_bonus_boundaries_use_distinct_draw_origins() {
+    let a = crate::test_lod().expect("installed MM6 archives");
+    for special in [false, true] {
+        let file = if special {
+            "icons/spcitems.txt"
+        } else {
+            "icons/stditems.txt"
+        };
+        let raw = a.get_decompressed(file).unwrap();
+        let groups = b"ABC";
+        let choices: Vec<_> = rows(&raw)
+            .take_while(|r| !r[0].trim_ascii().is_empty())
+            .enumerate()
+            .filter_map(|(i, r)| {
+                if special && !groups.contains(r.get(15)?.trim_ascii().first()?) {
+                    return None;
+                }
+                let w = number(r.get(if special { 12 } else { 9 })?)?;
+                (w > 0).then_some((i + 1, w))
+            })
+            .collect();
+        let boundary = choices[0].1;
+        for draw in [boundary - 1, boundary, boundary + 1] {
+            let mut item = [0; ITEM_SIZE];
+            let mut first = Some(draw);
+            let kind = if special {
+                BonusKind::Special
+            } else {
+                BonusKind::StandardLoot
+            };
+            apply_bonus(&mut item, &a, 10, kind, 4, groups, &mut |n| {
+                let v = first.take().unwrap_or(0);
+                assert!(v < n);
+                v
+            })
+            .unwrap();
+            let next = usize::from(draw > boundary || (special && draw == boundary));
+            assert_eq!(field(&item, if special { 12 } else { 4 }), choices[next].0);
+        }
+    }
 }

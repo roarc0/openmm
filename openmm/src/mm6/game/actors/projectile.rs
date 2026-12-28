@@ -292,7 +292,7 @@ fn spawn_flight(
 
 #[derive(Component)]
 pub(crate) struct DropItem {
-    pub item: u16,
+    pub item: openmm_data::save::inventory::rewards::LootItem,
     pub slot: Option<usize>,
     pub radius: f32,
 }
@@ -368,7 +368,7 @@ pub(crate) fn summon(
         if let Some(item) = item {
             entity.insert(DropItem {
                 slot: None,
-                item,
+                item: openmm_data::save::inventory::rewards::LootItem::Fixed(item),
                 radius: f32::from(obj.radius),
             });
         }
@@ -984,7 +984,7 @@ fn campaign_object_bursts_use_evt_speeds_and_drop_cd2_items() {
     let mut drops = world.query::<(&DropItem, &Transform, &Flight)>();
     assert_eq!(drops.iter(&world).count(), 2);
     for (item, tf, f) in drops.iter(&world) {
-        assert_eq!(item.item, 1);
+        assert_eq!(item.item.id(), 1);
         assert_eq!(tf.translation.y, 320.);
         assert_eq!(tf.translation.z, -14144.);
         assert!(matches!(f.payload, Payload::Object) && f.velocity == Vec3::Y * 10.);

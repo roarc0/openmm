@@ -19,7 +19,28 @@ pub struct Search {
     pub remains: bool,
 }
 
+/// Item branch of a successful search, before checking inventory space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropRule {
+    Fixed(u16),
+    Random { level: u8, kind: u8, chance: u8 },
+}
+
 impl Treasure {
+    pub fn drop_rule(self) -> Option<DropRule> {
+        if self.fixed != 0 {
+            Some(DropRule::Fixed(self.fixed))
+        } else if self.chance > 0 && self.level > 0 {
+            Some(DropRule::Random {
+                level: self.level,
+                kind: self.kind,
+                chance: self.chance,
+            })
+        } else {
+            None
+        }
+    }
+
     pub(super) fn parse(stats: &MonsterStats) -> Self {
         let text = stats.treasure.trim().to_ascii_lowercase();
         let (chance, body) = text

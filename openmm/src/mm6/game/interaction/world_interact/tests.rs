@@ -16,12 +16,16 @@ fn space_searches_below_crosshair_once_without_enter_or_click_side_effects() {
     let mut camera = Camera::default();
     camera.computed.clip_from_view = PerspectiveProjection { fov: 1.5, ..default() }.get_clip_from_view();
     app.world_mut().spawn((PlayerCamera, camera, GlobalTransform::IDENTITY));
+    let mut ring = [0u8; 28];
+    ring[0] = 120;
+    ring[4] = 1;
+    ring[8] = 3;
     let mut drop_at = |x, y, z| {
         app.world_mut()
             .spawn((
                 DropItem {
                     slot: None,
-                    item: 301,
+                    item: openmm_data::save::inventory::rewards::LootItem::Generated(ring),
                     radius: 8.,
                 },
                 GlobalTransform::from_translation(Vec3::new(x, y, z)),
@@ -60,6 +64,21 @@ fn space_searches_below_crosshair_once_without_enter_or_click_side_effects() {
     keys.press(KeyCode::Space);
     app.update();
     assert!(app.world().get::<DropItem>(near).is_none());
+    let found = app
+        .world()
+        .resource::<crate::mm6::game::save::ActiveSave>()
+        .party
+        .characters[0]
+        .inspect_item(openmm_data::save::inventory::equipment::Location::Pack(0))
+        .unwrap();
+    assert_eq!(found.id, 120);
+    assert!(!found.identified());
+    assert!(
+        found
+            .enchantment(app.world().resource::<crate::mm6::assets::GameAssets>().assets())
+            .unwrap()
+            .starts_with("+3 ")
+    );
     app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
     app.update();
     assert!(app.world().get::<DropItem>(far).is_some());

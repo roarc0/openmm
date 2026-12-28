@@ -173,7 +173,7 @@ pub(crate) fn world_interact_system(
 
     // Find the single nearest hit across all interactable types.
     enum Hit {
-        Item(Entity, u16, Option<usize>),
+        Item(Entity, openmm_data::save::inventory::rewards::LootItem, Option<usize>),
         Face(u16, Option<String>, Vec3),
         /// Carries (event_id, billboard_index, display_name)
         Decoration(u16, Option<u16>, usize, Option<String>, Vec3),

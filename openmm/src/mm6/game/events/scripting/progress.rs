@@ -7,7 +7,7 @@ use crate::mm6::{
         state::{GameTime, WorldState, state::GameVariables, variables},
     },
 };
-use openmm_data::{enums::EvtVariable as V, evt::GameEvent};
+use openmm_data::{enums::EvtVariable as V, evt::GameEvent, save::inventory::rewards::LootItem};
 
 #[test]
 #[ignore = "uses the installed GLOBAL.EVT and party records"]
@@ -164,10 +164,11 @@ pub(crate) fn take_ground_item(
     world: &mut WorldState,
     party: &Party,
     assets: &GameAssets,
-    id: u16,
+    item: LootItem,
     slot: Option<usize>,
 ) -> bool {
-    if !give(save, &mut world.game_vars, party, assets, id.into()) {
+    let id = item.id();
+    if !transfer(save, &mut world.game_vars, party, assets, item) {
         return false;
     }
     world.game_vars.mark_quest_pickup(id);
@@ -186,11 +187,20 @@ pub(super) fn first_recipient(party: &Party) -> usize {
 
 pub(crate) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, value: i32) -> bool {
     let Ok(id) = u16::try_from(value) else { return false };
+    transfer(save, vars, party, a, LootItem::Fixed(id))
+}
+
+fn transfer(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, item: LootItem) -> bool {
     let first = first_recipient(party);
     let len = save.party.characters.len();
     for offset in 0..len {
-        if save.party.characters[(first + offset) % len].receive_item(a.assets(), id) {
-            vars.give_item(value, 1);
+        let member = &mut save.party.characters[(first + offset) % len];
+        let received = match item {
+            LootItem::Fixed(id) => member.receive_item(a.assets(), id),
+            LootItem::Generated(_) => member.receive_loot(a.assets(), item),
+        };
+        if received {
+            vars.give_item(item.id().into(), 1);
             return true;
         }
     }
@@ -436,9 +446,23 @@ fn only_picking_up_a_proof_marks_its_quest_bit() {
     let party = Party::default();
     let mut world = WorldState::default();
     assert!(give(&mut save, &mut world.game_vars, &party, &assets, 455));
-    assert!(take_ground_item(&mut save, &mut world, &party, &assets, 481, None));
+    assert!(take_ground_item(
+        &mut save,
+        &mut world,
+        &party,
+        &assets,
+        LootItem::Fixed(481),
+        None
+    ));
     assert!(!world.game_vars.has_qbit(184) && !world.game_vars.has_qbit(185));
-    assert!(take_ground_item(&mut save, &mut world, &party, &assets, 506, None));
+    assert!(take_ground_item(
+        &mut save,
+        &mut world,
+        &party,
+        &assets,
+        LootItem::Fixed(506),
+        None
+    ));
     assert!(world.game_vars.has_qbit(184) && !world.game_vars.has_qbit(185));
     assert_eq!(world.game_vars.item_count(506), 1);
 }

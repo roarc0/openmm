@@ -1,4 +1,6 @@
 //! VI archive inventory and coverage from one or more local gameplay traces.
+#[path = "resource_audit/loot.rs"]
+mod loot;
 use openmm_archive::usage::member_key;
 use openmm_data::{Assets, EvtFile, evt::GameEvent};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -7,6 +9,7 @@ use std::error::Error;
 #[derive(Default)]
 struct Evidence {
     tables: BTreeSet<String>,
+    loot: BTreeSet<String>,
     events: BTreeSet<String>,
     dispatched: BTreeSet<String>,
 }
@@ -139,11 +142,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     if std::env::var_os("OPENMM_RESOURCE_TRACE").is_some() {
         return Err("Unset OPENMM_RESOURCE_TRACE before inventorying".into());
     }
+    let assets = Assets::new(openmm_data::get_data_path())?;
+    if assets
+        .get_lod("games")
+        .is_none_or(|lod| lod.version != openmm_archive::Version::MM6)
+    {
+        return Err("Expected MM6 Games.lod".into());
+    }
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--loot") {
+        loot::Loot::scan(&assets)?.print();
+        return Ok(());
+    }
     let mut trace = HashSet::new();
     for path in std::env::args_os().skip(1) {
         trace.extend(std::fs::read_to_string(path)?.lines().map(str::to_owned));
     }
-    let assets = Assets::new(openmm_data::get_data_path())?;
     let dirs: BTreeMap<_, _> = assets.directories().collect();
     for required in [
         "icons.lod",
@@ -166,6 +179,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     references(&assets, &mut index, &trace)?;
+    loot::Loot::scan(&assets)?.annotate(&assets, &mut index);
     let mut out = csv::WriterBuilder::new()
         .delimiter(b'\t')
         .from_writer(std::io::stdout());
@@ -178,6 +192,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "tables",
         "evt_sources",
         "dispatched_operands",
+        "possible_loot",
     ])?;
     for (archive, entries) in dirs {
         let mut totals = BTreeMap::new();
@@ -196,6 +211,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 joined(&evidence.tables),
                 joined(&evidence.events),
                 joined(&evidence.dispatched),
+                joined(&evidence.loot),
             ))?;
         }
         eprintln!("{archive} {} {totals:?}", entries.len());

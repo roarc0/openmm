@@ -281,3 +281,11 @@ Pass just the traces you collected. The report in `target/mm6-resources/` includ
 Start with `event-gaps.tsv`. The audit follows direct sound, sprite replacement, texture and video operands in global and installed map scripts. Sources show script, event ID and step. `dispatches.txt` records operands reached by the dispatcher. Several sites can share one operand. A read may be a preload, a dispatch may be muted or culled, and a headless scenario may omit the renderer or mixer. Confirm the visible or audible result at the trigger before closing a gap.
 
 Table hints cover item pictures, sound IDs, monster and decoration sounds and sprite frame names. Direction suffix matches are candidates. A sprite event points to its initial image. Scripts marked `no-map` lack a matching ODM or BLV and are outside the map scan. Investigate these and unseen resources before inferring dead content. Reads count successful individual archive fetches, excluding directory iteration, in-memory archives and loose files.
+
+### Loot sources and item persistence
+
+`just mm6-resources` also writes `loot.tsv` and `unseen-loot.tsv`. Follow an EVT source through the chest key to its fixed items, possible gold piles and treasure pools. The source key records map, event ID and step. Chest keys use the map and native chest index. A repeated marker or reward appears once. The result is a set of possible item IDs. It does not predict quantities or pack space.
+
+The scan includes global and map scripts, placed pickups, resolved actors, scripted summons and candidate MapStats monster families. The last group includes variants which might never spawn. Branch conditions, encounter eligibility and artifact history may rule out individual outcomes. Item icons can be shared. Only actual ground objects and pickup-producing summons contribute object sprite hints. Static candidates never increase the read count.
+
+For each pool the audit compares every ordinary weighted draw with the VI cumulative selection rule using OpenMM's category filters. It also checks the no-draw fallback separately through the two set-difference columns. Tier-six unrestricted candidates include artifacts for a fresh party. The comparison excludes artifact odds, the random stream, affixes and placement. See the [loot checks](mm6/checks.md#vi-loot-generation-and-persistence).

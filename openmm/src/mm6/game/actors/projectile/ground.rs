@@ -16,7 +16,7 @@ use bevy::prelude::*;
 // in a checkpoint copy. The live entity owns their state during play.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct SavedDrop {
-    item: u16,
+    item: openmm_data::save::inventory::rewards::LootItem,
     sprite: i16,
     #[serde(default)]
     descriptor: u16,
@@ -174,7 +174,7 @@ fn staging_does_not_duplicate_stable_pickups() {
     let mut rows = w.query::<(&DropItem, &Transform)>();
     assert_eq!(rows.iter(w).count(), 42);
     let (shoe, tf) = rows.iter(w).find(|(d, _)| d.slot == Some(38)).unwrap();
-    assert_eq!(shoe.item, 463);
+    assert_eq!(shoe.item.id(), 463);
     assert_eq!(tf.translation.xz(), Vec2::new(-11272., 8968.));
     assert!(
         shoe.hit_distance(tf.translation + Vec3::Y * 100., Vec3::NEG_Y, tf.translation, 200.)
@@ -214,6 +214,13 @@ fn darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups() {
     world.flush();
     let ids: Vec<_> = world.query_filtered::<Entity, With<DropItem>>().iter(&world).collect();
     assert_eq!(ids.len(), 2);
+    // Give only the resting sword a special bonus, preserving the other as a control.
+    use openmm_data::save::inventory::rewards::LootItem;
+    let mut record = [0u8; 28];
+    record[0] = 1;
+    record[12] = 3;
+    record[20] = 1;
+    world.get_mut::<DropItem>(ids[0]).unwrap().item = LootItem::Generated(record);
     // One sword has landed, one still has its launch velocity.
     let resting = Vec3::new(1.25, 300.5, -14144.);
     world
@@ -249,15 +256,23 @@ fn darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups() {
         openmm_data::save::inventory::ground::pickups(world.resource::<GameAssets>().assets(), Some(&save), &map)
             .unwrap()
             .into_iter()
-            .filter(|row| row.item == 1)
+            .filter(|row| row.item.id() == 1)
             .collect::<Vec<_>>()
     };
     let swords = native_swords(&world, &file);
     assert_eq!(swords.len(), 2);
-    assert!(swords.iter().any(|s| s.position == [1, 14144, 300]));
+    assert!(
+        swords
+            .iter()
+            .any(|s| s.position == [1, 14144, 300] && s.item == LootItem::Generated(record))
+    );
+    assert_eq!(
+        swords.iter().filter(|s| s.item == LootItem::Generated(record)).count(),
+        1
+    );
     let loaded = ActiveSave::from_file(file.clone()).unwrap();
     let assets = world.resource::<GameAssets>().assets();
-    assert!(loaded.ground_items(assets, &map).iter().all(|row| row.item != 1));
+    assert!(loaded.ground_items(assets, &map).iter().all(|row| row.item.id() != 1));
     world.insert_resource(loaded);
     for id in ids {
         world.despawn(id);
@@ -288,11 +303,13 @@ fn darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups() {
     let remaining = reentry.take_drops(&map);
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].position, resting.to_array());
+    assert_eq!(remaining[0].item, LootItem::Generated(record));
     let second =
         save::write::write_checkpoint(&dir, &after, &state, &party, &clock, &Transform::default(), 0.).unwrap();
     let remaining = native_swords(&world, &second);
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].position, [1, 14144, 300]);
+    assert_eq!(remaining[0].item, LootItem::Generated(record));
     let mut empty = ActiveSave::from_file(second.clone()).unwrap();
     assert_eq!(empty.take_drops(&map).len(), 1);
     let third = save::write::write_checkpoint(&dir, &empty, &state, &party, &clock, &Transform::default(), 0.).unwrap();
