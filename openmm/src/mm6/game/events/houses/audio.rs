@@ -76,7 +76,9 @@ pub(crate) fn update(
                 .is_some_and(|award| !save.party.characters[party.active].has_guild_award(award));
             sounds.say(Speaker::Owner, if denied { m.guild_refusal() } else { m.enter_sound() });
         }
-        if (204..=550).contains(&id) && party.capable(party.active) {
+        // A sole resident opens SpeakNPC on the next update. Starting the same member’s
+        // house greeting now would let its first samples play before it is replaced.
+        if (204..=550).contains(&id) && house.sole_resident().is_none() && party.capable(party.active) {
             reactions.write(Reaction::house(party.active, Cue::HelloHouse));
         }
     } else if ui.mode == UiMode::World {

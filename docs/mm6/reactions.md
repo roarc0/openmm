@@ -53,7 +53,7 @@ animation | 431E45 | 48 | Test | Direct monster hit leaves victim at 1–5 HP | 
 animation | 43A2C5 | 47 | Gap | Active member at indoor departure prompt with alarm bits set | event_handlers::show_passage, compare safe exit and canceled prompt
 animation | 43C0A8 | 22 23 | Test | Speaker greets non-hired NPC, 23 below zero effective reputation, otherwise 22 | greeting_checks_reputation_and_skips_hired_npcs
 animation | 43C546 | 3 | Code | Active member at a closed house | event_handlers::handle_speak_in_house
-animation | 43C7A5 | 84 | Code | Active member entering houses 204–550 | houses/audio.rs
+animation | 43C7A5 | 84 | Test | Active member entering houses 204–550 | house_audio_leaves_direct_greetings_to_speak_npc
 animation | 440BF3 4416C2 44264A | 96 | Partial | EVT award change on affected character | scripting/dispatch.rs gates on Add, compare Set and Subtract
 animation | 440CCC 4417D8 | 93 | Partial | EVT quest change on affected character | scripting/dispatch.rs gates on Add, compare Set
 animation | 440E39 441A1C 4427BC | 92 | Partial | Permanent attribute or resistance change, EVT target | Sparkle::for_variable handles Set and Add, check Subtract
@@ -109,9 +109,9 @@ delay | 496404 | 80 | Test | Rude shop exit, random capable member after 384 tic
 
 The sound routine at 0x48EB40 checks a nonzero object ID against every playing sample. If one matches, it keeps the same sound or stops a different one (0x48EDB2–0x48EE0B). Members speak as 0x138 + 8 × index | 4 (0x488D87) and house owners as 0x326 (0x496385). One member therefore says one line at a time, while other members and the owner can overlap. `sound/effects.rs` gives each `Speaker` a channel with the same rule. Its test is `a_new_line_replaces_only_the_same_speakers_line`.
 
-In VI, `SpeakNPC` requests the active member’s greeting once (22 or 23) and skips hired NPCs. Opening the dialogue screen adds no sound, so it also stays silent when inspecting a hireling. See `npc_greeting_is_owned_by_dialogue`.
+In VI, `SpeakNPC` requests the active member’s greeting once (22 or 23) and skips hired NPCs. Opening the dialogue screen adds no sound, so it also stays silent when inspecting a hireling. See `npc_greeting_is_owned_by_dialogue` and `outdoor_greeting_plays_once_for_the_selected_member`.
 
-A house with one resident opens the dialogue at once. Reaction 84 and the EVT SpeakNPC greeting (0x43CB3E calls 0x43BE50) then target the same active member, and the later greeting replaces the earlier line.
+When a house opens dialogue automatically, reaction 84 and the EVT SpeakNPC greeting (0x43CB3E calls 0x43BE50) target the same active member. OpenMM can dispatch the conversation a frame after entry. To keep the first line from starting before the second replaces it, these visits leave the greeting to SpeakNPC. Houses with a resident selection still play reaction 84 on entry.
 
 ## Script coverage and live comparison
 
