@@ -1220,18 +1220,6 @@ pub(super) fn process_pending_actions(
                         );
                     }
                 }
-                Action::GreetingSound => {
-                    const GREETING_SOUNDS: &[&str] = &["MaleA31a", "MaleA31b"];
-                    let nanos = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .subsec_nanos() as usize;
-                    push_sound_by_name(
-                        GREETING_SOUNDS[nanos % GREETING_SOUNDS.len()],
-                        params.sound_manager.as_deref(),
-                        &mut params.event_queue,
-                    );
-                }
                 Action::Creation(action) => {
                     ui_action_set.p1().write(action);
                 }

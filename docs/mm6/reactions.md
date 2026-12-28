@@ -109,6 +109,8 @@ delay | 496404 | 80 | Test | Rude shop exit, random capable member after 384 tic
 
 The sound routine at 0x48EB40 checks a nonzero object ID against every playing sample. If one matches, it keeps the same sound or stops a different one (0x48EDB2–0x48EE0B). Members speak as 0x138 + 8 × index | 4 (0x488D87) and house owners as 0x326 (0x496385). One member therefore says one line at a time, while other members and the owner can overlap. `sound/effects.rs` gives each `Speaker` a channel with the same rule. Its test is `a_new_line_replaces_only_the_same_speakers_line`.
 
+In VI, `SpeakNPC` requests the active member’s greeting once (22 or 23) and skips hired NPCs. Opening the dialogue screen adds no sound, so it also stays silent when inspecting a hireling. See `npc_greeting_is_owned_by_dialogue`.
+
 A house with one resident opens the dialogue at once. Reaction 84 and the EVT SpeakNPC greeting (0x43CB3E calls 0x43BE50) then target the same active member, and the later greeting replaces the earlier line.
 
 ## Script coverage and live comparison

@@ -54,8 +54,6 @@ pub enum Action {
     CloseWindow,
     /// Play a UI sound by dsounds name (e.g. "click", "spell_01").
     PlaySoundNamed(String),
-    /// Play a random NPC greeting sound (peasant charge voice lines).
-    GreetingSound,
     /// Enter turn-based combat mode.
     EnterTurnBattle,
     // EVT proxy — raw action string after stripping "evt:" prefix
@@ -221,9 +219,6 @@ pub fn parse_action(input: &str) -> Action {
     }
     if let Some(name) = parse_string_arg(s, "PlaySoundNamed") {
         return Action::PlaySoundNamed(name.to_string());
-    }
-    if s == "GreetingSound()" {
-        return Action::GreetingSound;
     }
     if s == "EnterTurnBattle()" {
         return Action::EnterTurnBattle;

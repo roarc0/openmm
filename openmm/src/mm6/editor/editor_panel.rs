@@ -321,7 +321,6 @@ pub fn action_list_editor(ui: &mut egui::Ui, actions: &mut Vec<String>, dirty: &
         "Quit()",
         "EnterTurnBattle()",
         "NewGame()",
-        "GreetingSound()",
         "SaveConfig(\"\", \"\")",
         "Compare(\"\")",
         "Else()",

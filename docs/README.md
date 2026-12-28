@@ -92,7 +92,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Evidence, edition and repeatable checks](mm6/evidence.md)
 - [Fixture checks, independent play and save readback](mm6/validation.md)
 - [Executable observations, data comparisons and regression results](mm6/checks.md) · [MM6 sprite loading](mm6/checks.md#mm6-sprite-loading) · [Castle Ironfist corpse searches](mm6/checks.md#corpse-searches)
-- [Portrait and voice triggers](mm6/reactions.md) and [character condition feedback](mm6/reactions.md#character-condition-feedback)
+- [Portrait and voice triggers](mm6/reactions.md), [NPC greetings and voice channels](mm6/reactions.md#voice-channels) and [character condition feedback](mm6/reactions.md#character-condition-feedback)
 - [Abandoned Temple trap timing, collision and damage](mm6/checks.md#abandoned-temple-sparks-trap)
 - [Ground pickup hints and inspection](mm6/checks.md#ground-pickups-and-portrait-feedback)
 - [Monster conditions and revival](mm6/checks.md#monster-conditions-and-revival)

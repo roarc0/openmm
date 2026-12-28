@@ -11,9 +11,6 @@
             "CloseWindow()",
         ],
     },
-    on_load: [
-        "GreetingSound()",
-    ],
     on_close: [
         "PlaySoundNamed(\"SelectingANewCharacter\")",
     ],

@@ -24,6 +24,12 @@ fn screens() -> BTreeMap<String, Screen> {
 }
 
 #[test]
+fn npc_greeting_is_owned_by_dialogue() {
+    // SpeakNPC selects the active member’s reaction, including silence for hirelings.
+    assert!(screens()["npc_speak"].on_load.is_empty());
+}
+
+#[test]
 fn shipped_routes_resolve() {
     let all = screens();
     let mut errors = Vec::new();
