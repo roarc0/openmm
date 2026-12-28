@@ -9,6 +9,21 @@ Run `just mm6-preflight`, then `just mm6-reactions --gaps` with `OPENMM_PATH_MM6
 - **Partial** has a known limitation or an unresolved branch.
 - **Gap** has no corresponding request located. Check the original before adding it.
 
+## Character condition feedback
+
+**Open issue.** Changing a party member’s condition does not guarantee a check for animation, voice or sound effects. `PartyMember::set_var` edits condition bits for EVT variables. Other callers write the mask directly. `SaveCharacter::sync_conditions` maintains onset times. None of these operations dispatches feedback.
+
+Each frame, `Track::frame` in `events/reactions.rs` selects a standing portrait from the current conditions. That portrait can change silently. A separate `Reaction::animation` request looks up an optional expression and voice. The standing condition can take precedence over the expression. Callers request sound effects separately.
+
+Examples from VI and OpenMM, by inspection
+
+- **Monster attack.** In `actors/damage.rs`, newly applied insanity requests animation 29 and sound 224 through `Effect::feedback`. An unblocked repeat can play the effect and flash the portrait again without repeating the voice. The cobra regression exercises this distinction for poison.
+- **Sleep deprivation.** At 0x488398–0x4883B3 the reference executable records new insanity without a direct reaction or sound call. In `events/rest/fatigue.rs` the 03:00 check updates conditions and reports changes in the footer. Wait Until Dawn crosses this check on the way to 05:00.
+- **Weakness.** Haste expiry in `events/casting.rs` sets weakness without a reaction request. The revival and Cure Insanity paths separately check whether to request cue 25. Verify expiry against VI before treating silence as a defect.
+- **Other writers.** Check trap paralysis, scripted condition writes, camp sleep and waking, cures and temple healing. Account for spell sounds and explicit script reactions before adding any cue. Loading an existing condition should restore the portrait without replaying its onset.
+
+For L8, record the member, cause, old and new conditions, and outcome for each application or removal. Check the standing portrait, temporary expression, overlay, voice and effect sound independently, including intentional silence. Compare first application, repeat, blocked attempt, cure and reload. A shared gameplay entry point could report these outcomes to presentation while keeping audio out of save code. A mask comparison alone misses repeat hits and cannot distinguish combat from fatigue.
+
 ## Direct requests
 
 Unless specified, each path requests one cue on the named member when the outcome occurs. Random choice of a recording and expression happens later in `events/reactions.rs`. Paths are relative to `openmm/src/mm6/game` unless noted.
