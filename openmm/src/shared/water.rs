@@ -124,6 +124,11 @@ pub(crate) struct ReflectiveWater {
     pub depth: Option<Handle<Image>>,
     #[uniform(10)]
     pub map_span: f32,
+    #[texture(11)]
+    #[sampler(12)]
+    pub stone: Option<Handle<Image>>,
+    #[uniform(13)]
+    pub stone_visibility: f32,
 }
 
 impl Material for ReflectiveWater {

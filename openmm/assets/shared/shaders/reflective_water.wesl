@@ -22,6 +22,9 @@ import bevy_pbr::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(8) var depth_map: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(9) var depth_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(10) var<uniform> map_span: f32;
+@group(constants::MATERIAL_BIND_GROUP) @binding(11) var stone: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(12) var stone_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(13) var<uniform> stone_visibility: f32;
 
 // Superimpose long swells and short crosswind ripples in world space.
 // Fade the smallest waves first to avoid shimmering at the horizon.
@@ -161,6 +164,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let bands = sin(drift.x + 0.7 * globals.time) + cos(drift.y - 0.9 * globals.time);
         let light = 0.91 + 0.54 * exp(-12.0 * bands * bands);
         body = mix(body, mix(ground, ground.rrr, 0.24) * tint * light, 0.68 * clarity * (1.0 - smoothstep(0.12, 0.95, depth)));
+    }
+    // Fountain and well models have no floor below the water face.
+    // Refract their own stonework at a fixed shallow depth.
+    if stone_visibility > 0.0 && distance_to_eye < 1200.0 {
+        let through = refract(-eye, n, 0.75);
+        let bottom = p.xz + through.xz * (28.0 / max(-through.y, 0.25));
+        let lod = max(0.0, log2(max(distance_to_eye, 1.0) / 650.0));
+        let rock = textureSampleLevel(stone, stone_sampler, bottom / 128.0, lod).rgb;
+        let clarity = smoothstep(0.04, 0.40, eye.y) * (1.0 - smoothstep(450.0, 1200.0, distance_to_eye));
+        let tint = vec3(0.40, 0.88, 1.0) * mix(0.07, 1.0, daylight);
+        body = mix(body, rock * tint, stone_visibility * clarity);
     }
     // Fade reflections at the bank without changing the shallows' blue tint.
     let reflection = mix(0.13 + 0.19 * hit_weight, 1.0, fresnel);

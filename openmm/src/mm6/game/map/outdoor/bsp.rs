@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::mm6::game::map::coords::mm6_fixed_normal_to_bevy;
 use crate::mm6::prepare::loading::PreparedWorld;
 
-use super::bsp_water::{BspWaterExtension, BspWaterMaterial, is_bsp_water_texture};
+use super::bsp_water::{BasinStone, BspWaterExtension, BspWaterMaterial, is_bsp_water_texture};
 use super::texture_swap::BspSubMesh;
 
 /// Spawn BSP buildings as children of the terrain entity.
@@ -40,6 +40,13 @@ pub fn spawn_bsp_models(
                 Visibility::default(),
             ));
 
+            // These basins end at the water plane. Reuse their cobbles as a virtual floor.
+            let stone = model
+                .sub_meshes
+                .iter()
+                .find(|sub| sub.texture_name.eq_ignore_ascii_case("RblBW"))
+                .and_then(|sub| sub.texture.as_ref())
+                .cloned();
             model_entity.with_children(|model_parent| {
                 for sub in model.sub_meshes {
                     let mut mat = sub.material;
@@ -76,7 +83,10 @@ pub fn spawn_bsp_models(
                             base: mat,
                             extension: BspWaterExtension::default(),
                         });
-                        model_parent.spawn((Mesh3d(mesh_handle), MeshMaterial3d(water_mat), sub_marker));
+                        let mut pool = model_parent.spawn((Mesh3d(mesh_handle), MeshMaterial3d(water_mat), sub_marker));
+                        if let Some(tex) = &stone {
+                            pool.insert(BasinStone(textures.get(images, "RblBW", tex, cfg, false)));
+                        }
                     } else {
                         model_parent.spawn((Mesh3d(mesh_handle), MeshMaterial3d(materials.add(mat)), sub_marker));
                     }

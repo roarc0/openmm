@@ -26,6 +26,10 @@ use bevy::{
     shader::ShaderRef,
 };
 
+/// Stone shared with the rim or walls of a fountain or well.
+#[derive(Component)]
+pub(crate) struct BasinStone(pub Handle<Image>);
+
 /// Full BSP water material: plain `StandardMaterial` (with the water texture
 /// bound as its `base_color_texture`) plus a time-driven UV distortion
 /// fragment shader.

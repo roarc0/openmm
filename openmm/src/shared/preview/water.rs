@@ -179,6 +179,8 @@ pub fn reflective(
     });
     Mode::Reflective(ReflectiveWater {
         mask: None,
+        stone: None,
+        stone_visibility: 0.,
         sky,
         sky_projection: SKY_PROJECTION,
         bed_layer: if bed.is_some() { 0 } else { -1 },

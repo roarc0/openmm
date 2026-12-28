@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::mm6::game::map::collision::WaterMap;
+use crate::mm6::game::map::outdoor::bsp_water::BasinStone;
 use crate::mm6::game::map::outdoor::{BspWaterMaterial, TerrainMaterial};
 use crate::mm6::game::player::PlayerCamera;
 use crate::shared::{
@@ -77,7 +78,7 @@ fn attach_water(
     map: Option<Res<WaterMap>>,
     mut images: ResMut<Assets<Image>>,
     prepared: Option<Res<crate::mm6::prepare::loading::PreparedWorld>>,
-    pools: Query<(Entity, &MeshMaterial3d<BspWaterMaterial>)>,
+    pools: Query<(Entity, &MeshMaterial3d<BspWaterMaterial>, Option<&BasinStone>)>,
     cameras: Query<Entity, (With<PlayerCamera>, Without<ScreenSpaceTransmission>)>,
     mut terrain_materials: ResMut<Assets<TerrainMaterial>>,
     sky: Query<&MeshMaterial3d<SkyMaterial>>,
@@ -98,6 +99,8 @@ fn attach_water(
     }
     let water = ReflectiveWater {
         mask: None,
+        stone: None,
+        stone_visibility: 0.,
         bed: None,
         bed_layer: -1,
         depth: None,
@@ -135,8 +138,15 @@ fn attach_water(
         commands.entity(entity).insert(Overlay(overlay));
     }
     if !pools.is_empty() {
-        let surface = materials.add(water);
-        for (entity, original) in &pools {
+        let mut surfaces = bevy::platform::collections::HashMap::new();
+        for (entity, original, stone) in &pools {
+            let surface = surfaces.entry(stone.map(|s| s.0.id())).or_insert_with(|| {
+                materials.add(ReflectiveWater {
+                    stone: stone.map(|s| s.0.clone()),
+                    stone_visibility: if stone.is_some() { 0.24 } else { 0. },
+                    ..water.clone()
+                })
+            });
             commands
                 .entity(entity)
                 .remove::<MeshMaterial3d<BspWaterMaterial>>()
@@ -197,7 +207,11 @@ mod tests {
             },
         });
         let terrain = world.spawn((Mesh3d::default(), MeshMaterial3d(mat))).id();
-        let pool = world.spawn(MeshMaterial3d::<BspWaterMaterial>::default()).id();
+        let stone = images.add(Image::default());
+        let pool = world
+            .spawn((MeshMaterial3d::<BspWaterMaterial>::default(), BasinStone(stone.clone())))
+            .id();
+        let plain = world.spawn(MeshMaterial3d::<BspWaterMaterial>::default()).id();
         let camera = world.spawn(PlayerCamera).id();
         app.update();
         assert!(app.world().get::<Children>(terrain).is_none());
@@ -226,11 +240,15 @@ mod tests {
         };
         assert_eq!(water(surface).mask.as_ref(), Some(&mask));
         assert_eq!(water(surface).bed.as_ref(), Some(&base.extension.terrain_mips));
+        assert_eq!(water(pool).stone.as_ref(), Some(&stone));
+        assert!(water(pool).stone_visibility > 0.);
+        assert_eq!(water(plain).stone_visibility, 0.);
+        assert_eq!(water(surface).stone_visibility, 0.);
         assert!(water(pool).bed.is_none());
         assert_eq!(water(pool).bed_layer, -1);
         assert!(water(pool).mask.is_none());
         assert!(world.get::<MeshMaterial3d<BspWaterMaterial>>(pool).is_none());
-        assert_eq!(world.resource::<Assets<ReflectiveWater>>().len(), 2);
+        assert_eq!(world.resource::<Assets<ReflectiveWater>>().len(), 3);
         assert!(water(surface).reads_view_transmission_texture());
         assert!(world.get::<ScreenSpaceTransmission>(camera).is_some());
         assert!(world.get::<DepthPrepass>(camera).is_some());
