@@ -290,12 +290,13 @@ pub fn camera_ssao(cfg: &GameConfig) -> Option<bevy::pbr::ScreenSpaceAmbientOccl
 }
 
 /// Returns an optional MotionBlur component.
+/// Bevy's default (half a frame, one sample) smears turning views and grains edges.
+/// A quarter frame with four samples per side keeps camera turns readable.
 pub fn camera_motion_blur(cfg: &GameConfig) -> Option<bevy::post_process::motion_blur::MotionBlur> {
-    if cfg.motion_blur {
-        Some(bevy::post_process::motion_blur::MotionBlur::default())
-    } else {
-        None
-    }
+    cfg.motion_blur.then_some(bevy::post_process::motion_blur::MotionBlur {
+        shutter_angle: 0.25,
+        samples: 4,
+    })
 }
 
 /// Bevy's DoF is physically based: focal length is derived from `sensor_height`
@@ -304,18 +305,29 @@ pub fn camera_motion_blur(cfg: &GameConfig) -> Option<bevy::post_process::motion
 /// visible blur at MM6 scale. Not user-tunable — this is a unit-system constant.
 const DOF_SENSOR_HEIGHT: f32 = 10.0;
 
+/// Focus closer than a few steps blurs the whole playfield. Farther than the
+/// fog has no visible effect. Values outside the range come from old settings
+/// files or the console.
+pub const DOF_DISTANCE: std::ops::RangeInclusive<f32> = 300.0..=20000.0;
+pub const DOF_APERTURE: std::ops::RangeInclusive<f32> = 1.4..=22.0;
+
+/// Bevy allows 64 px of blur, which smears the whole view at a short focus.
+/// Keep it as a soft backdrop.
+const DOF_MAX_BLUR_PIXELS: f32 = 8.0;
+
 /// Returns an optional DepthOfField component tuned for MM6's world unit scale.
 pub fn camera_dof(cfg: &GameConfig) -> Option<bevy::post_process::dof::DepthOfField> {
-    if cfg.depth_of_field {
-        Some(bevy::post_process::dof::DepthOfField {
-            focal_distance: cfg.depth_of_field_distance,
-            aperture_f_stops: cfg.depth_of_field_aperture,
-            sensor_height: DOF_SENSOR_HEIGHT,
-            ..default()
-        })
-    } else {
-        None
-    }
+    cfg.depth_of_field.then(|| bevy::post_process::dof::DepthOfField {
+        focal_distance: cfg
+            .depth_of_field_distance
+            .clamp(*DOF_DISTANCE.start(), *DOF_DISTANCE.end()),
+        aperture_f_stops: cfg
+            .depth_of_field_aperture
+            .clamp(*DOF_APERTURE.start(), *DOF_APERTURE.end()),
+        sensor_height: DOF_SENSOR_HEIGHT,
+        max_circle_of_confusion_diameter: DOF_MAX_BLUR_PIXELS,
+        ..default()
+    })
 }
 
 /// Returns an Exposure component.
@@ -325,6 +337,28 @@ pub fn camera_exposure(cfg: &GameConfig) -> bevy::camera::Exposure {
     bevy::camera::Exposure {
         ev100: 9.7 + cfg.exposure,
     }
+}
+
+#[test]
+fn depth_of_field_clamps_old_settings_and_caps_blur() {
+    let mut cfg = GameConfig {
+        depth_of_field: true,
+        depth_of_field_distance: 30.,
+        depth_of_field_aperture: 0.1,
+        ..default()
+    };
+    let dof = camera_dof(&cfg).unwrap();
+    assert_eq!((dof.focal_distance, dof.aperture_f_stops), (300., 1.4));
+    assert_eq!(dof.max_circle_of_confusion_diameter, 8.);
+    cfg.depth_of_field_distance = 1e6;
+    cfg.depth_of_field_aperture = 128.;
+    let dof = camera_dof(&cfg).unwrap();
+    assert_eq!((dof.focal_distance, dof.aperture_f_stops), (20000., 22.));
+    let defaults = GameConfig::default();
+    assert!(DOF_DISTANCE.contains(&defaults.depth_of_field_distance));
+    assert!(DOF_APERTURE.contains(&defaults.depth_of_field_aperture));
+    cfg.depth_of_field = false;
+    assert!(camera_dof(&cfg).is_none());
 }
 
 #[test]
