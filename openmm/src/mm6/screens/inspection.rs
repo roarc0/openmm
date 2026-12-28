@@ -11,7 +11,7 @@ use super::{REF_H, REF_W, fonts::GameFonts, runtime::ScreenLayers};
 use crate::mm6::{
     assets::GameAssets,
     game::{
-        actors::Actor,
+        actors::{Actor, projectile::DropItem},
         events::{GENERATED_NPC_ID_BASE, MapEvents},
         interaction::{NpcInteractable, facing_rotation, raycast::billboard_hit_test},
         map::indoor::OccluderFaces,
@@ -29,6 +29,7 @@ use openmm_data::save::inventory::equipment::InspectedItem;
 #[derive(Clone, PartialEq)]
 pub(super) enum Subject {
     Item(InspectedItem),
+    GroundItem(u16),
     Help(String, Vec<String>),
     Shop(InspectedItem, String),
     Member {
@@ -121,6 +122,7 @@ pub(super) fn inspect_actor(
     pads: Query<&Gamepad>,
     view: InspectionView,
     actors: Query<(&Actor, &GlobalTransform, &SpriteSheet, Option<&NpcInteractable>)>,
+    drops: Query<(&DropItem, &GlobalTransform)>,
     mut walls: Option<ResMut<OccluderFaces>>,
     mut inspect: MessageWriter<Inspect>,
 ) {
@@ -184,7 +186,9 @@ pub(super) fn inspect_actor(
             nearest = Some((actor, npc, sprite));
         }
     }
-    if let Some((actor, npc, sprite)) = nearest {
+    if let Some(id) = crate::mm6::game::interaction::nearest_drop(&drops, origin, dir, limit) {
+        inspect.write(Inspect(Subject::GroundItem(id), anchor));
+    } else if let Some((actor, npc, sprite)) = nearest {
         let frames = sprite
             .states
             .first()
@@ -425,8 +429,30 @@ mod tests {
                 ..
             })
         ));
+        let pickup = app
+            .world_mut()
+            .spawn((
+                DropItem {
+                    item: 463,
+                    slot: Some(0),
+                    radius: 8.,
+                },
+                GlobalTransform::from_xyz(0., 0., -300.),
+            ))
+            .id();
+        assert!(matches!(pick(&mut app), Some(Subject::Actor { hp: 0, .. })));
         app.world_mut().despawn(corpse);
+        assert!(matches!(pick(&mut app), Some(Subject::GroundItem(463))));
+        app.world_mut().despawn(pickup);
         assert!(matches!(pick(&mut app), Some(Subject::Actor { hp: 9, .. })));
+        app.world_mut().spawn((
+            DropItem {
+                item: 463,
+                slot: None,
+                radius: 8.,
+            },
+            GlobalTransform::from_xyz(0., 0., -505.),
+        ));
         app.insert_resource(OccluderFaces::new(vec![OccluderFaceInfo {
             normal: Vec3::Z,
             plane_dist: -500.,
