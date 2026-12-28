@@ -1,6 +1,10 @@
 //! House sounds follow a visit, including any nested resident dialogue.
 use super::{Cue, Feedback, FeedbackSound, GameAssets, HouseProfile, Party, Reaction, UiMode, UiState, WorldState};
-use crate::mm6::game::{player::party::creation::SplitMix64, save::ActiveSave};
+use crate::mm6::game::{
+    player::party::creation::SplitMix64,
+    save::ActiveSave,
+    sound::effects::{Speaker, Speech},
+};
 use bevy::prelude::*;
 
 #[derive(Resource, Default)]
@@ -14,12 +18,13 @@ pub(crate) fn reset(mut visit: ResMut<Visit>) {
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
-pub(crate) struct VisitContext<'w> {
+pub(crate) struct VisitContext<'w, 's> {
     ui: Res<'w, UiState>,
     party: Res<'w, Party>,
     state: Res<'w, WorldState>,
     save: Res<'w, ActiveSave>,
     house: Option<Res<'w, HouseProfile>>,
+    speech: Query<'w, 's, &'static Speech>,
 }
 
 pub(crate) fn update(
@@ -36,6 +41,7 @@ pub(crate) fn update(
         state,
         save,
         house,
+        speech,
     } = context;
     let now = time.elapsed_secs_f64();
     let movie = |id| {
@@ -68,7 +74,7 @@ pub(crate) fn update(
                 .as_ref()
                 .and_then(|db| db.services.guild_award(id))
                 .is_some_and(|award| !save.party.characters[party.active].has_guild_award(award));
-            sounds.play_id(if denied { m.guild_refusal() } else { m.enter_sound() });
+            sounds.say(Speaker::Owner, if denied { m.guild_refusal() } else { m.enter_sound() });
         }
         if (204..=550).contains(&id) && party.capable(party.active) {
             reactions.write(Reaction::house(party.active, Cue::HelloHouse));
@@ -79,9 +85,10 @@ pub(crate) fn update(
             let (line, rude) = movie(id)
                 .map(|m| m.farewell(traded, state.game_vars.gold))
                 .unwrap_or_default();
-            sounds.play_id(line);
+            let said = sounds.say(Speaker::Owner, line);
             sounds.play(FeedbackSound::HouseExited); // 0x42bd03, wooddrclose
-            if rude {
+            // 0x496395 schedules the reply even for a silent owner. Answer only an audible line.
+            if rude && said {
                 let ready: Vec<_> = (0..party.members.len()).filter(|&i| party.capable(i)).collect();
                 if !ready.is_empty() {
                     // 0x4963f0 schedules reaction 80 after 384 ticks at 128 Hz.
@@ -90,8 +97,10 @@ pub(crate) fn update(
                 }
             }
         }
+        // Wait for the owner to finish, so the reply never talks over the line.
         if let Some((member, due)) = visit.reply
             && now >= due
+            && !speech.iter().any(|s| s.speaker == Speaker::Owner)
         {
             visit.reply = None;
             if party.capable(member) {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::mm6::game::sound::effects::{PlayUiSoundEvent, test_hud};
+use crate::mm6::game::sound::effects::{PlaySpeechEvent, PlayUiSoundEvent, Speaker, Speech, test_hud};
 
 fn service_app() -> App {
     let data = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
@@ -17,6 +17,7 @@ fn service_app() -> App {
         .init_resource::<UiState>()
         .add_message::<HouseAction>()
         .add_message::<Reaction>()
+        .add_message::<PlaySpeechEvent>()
         .add_systems(Update, handle);
     app
 }
@@ -245,11 +246,22 @@ fn browsing_keeps_purchases_sold_until_the_first_minute_past_refill() {
     );
 }
 
+/// Effects first, then spoken lines in request order.
 fn sounds(app: &mut App) -> Vec<u32> {
-    app.world_mut()
+    let mut ids: Vec<_> = app
+        .world_mut()
         .resource_mut::<Messages<PlayUiSoundEvent>>()
         .drain()
         .map(|m| m.sound_id)
+        .collect();
+    ids.extend(speakers(app).into_iter().map(|(_, id)| id));
+    ids
+}
+fn speakers(app: &mut App) -> Vec<(Speaker, u32)> {
+    app.world_mut()
+        .resource_mut::<Messages<PlaySpeechEvent>>()
+        .drain()
+        .map(|m| (m.speaker, m.sound_id))
         .collect()
 }
 
@@ -311,7 +323,7 @@ fn house_audio_buy_and_leave() {
     app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
     app.world_mut().remove_resource::<HouseProfile>();
     app.update();
-    assert_eq!(sounds(&mut app), [greet + 3, 7]);
+    assert_eq!(sounds(&mut app), [7, greet + 3]);
     app.update();
     assert!(sounds(&mut app).is_empty());
 }
@@ -353,17 +365,30 @@ fn house_audio_rude_reply_and_resident_greeting() {
     }
     app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
     app.update();
-    assert_eq!(sounds(&mut app), [33303, 7]);
-    for seconds in [2, 1, 1] {
+    assert_eq!(sounds(&mut app), [7, 33303]);
+    // The owner is still talking at the 384-tick mark, so the reply waits for the line to end.
+    let line = app
+        .world_mut()
+        .spawn(Speech {
+            speaker: Speaker::Owner,
+            sound_id: 33303,
+        })
+        .id();
+    for seconds in [2, 1, 1, 1] {
         app.world_mut()
             .resource_mut::<Time>()
             .advance_by(std::time::Duration::from_secs(seconds));
+        if app.world().resource::<Time>().elapsed_secs() == 5. {
+            app.world_mut().despawn(line);
+        }
         app.update();
-        let ids = sounds(&mut app);
-        if app.world().resource::<Time>().elapsed_secs() == 3. {
-            spoken(&mut app, &mut clips, &ids);
+        let said = speakers(&mut app);
+        if app.world().resource::<Time>().elapsed_secs() == 5. {
+            assert_eq!(said.len(), 1);
+            assert_eq!(said[0].0, Speaker::Member(0));
+            spoken(&mut app, &mut clips, &[said[0].1]);
         } else {
-            assert!(ids.is_empty());
+            assert!(said.is_empty(), "{said:?}");
         }
     }
     enter(&mut app, 204, "building");
@@ -566,7 +591,7 @@ fn house_audio_follows_service_result_and_active_portrait() {
         assert!(reaction(&mut app).is_empty());
         app.world_mut().resource_mut::<WorldState>().game_vars.gold = 1000;
         click(&mut app, 0);
-        assert_eq!(sounds(&mut app), [line(&app, house, 2), 200]);
+        assert_eq!(sounds(&mut app), [200, line(&app, house, 2)]);
         assert_eq!(reaction(&mut app), [(2, cue)]);
         let delay = if house == 48 { 1500 } else { 2500 };
         app.world_mut()

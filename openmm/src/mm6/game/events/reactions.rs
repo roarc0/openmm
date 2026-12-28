@@ -7,7 +7,10 @@ use crate::mm6::{
             creation::SplitMix64,
             portrait::{PortraitFrame, PortraitId, VoiceLine},
         },
-        sound::{SoundManager, effects::PlayUiSoundEvent},
+        sound::{
+            SoundManager,
+            effects::{PlaySpeechEvent, Speaker},
+        },
     },
 };
 use bevy::prelude::*;
@@ -143,7 +146,7 @@ pub(crate) fn update(
     mut playback: Local<Playback>,
     assets: Res<GameAssets>,
     manager: Option<Res<SoundManager>>,
-    mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
+    mut sounds: Option<MessageWriter<PlaySpeechEvent>>,
     mut party: ResMut<Party>,
     time: Res<Time>,
 ) {
@@ -168,7 +171,10 @@ pub(crate) fn update(
             event.member, event.kind, speech, sound, group
         );
         if let (Some(sound_id), Some(writer)) = (sound, sounds.as_mut()) {
-            writer.write(PlayUiSoundEvent { sound_id });
+            writer.write(PlaySpeechEvent {
+                speaker: Speaker::Member(event.member),
+                sound_id,
+            });
         }
         if let Some(id) = group
             && table.frame(id, 0).is_some()
@@ -266,17 +272,17 @@ fn speech_and_face_share_the_target_and_reset() {
         .insert_resource(manager)
         .insert_resource(Time::<()>::default())
         .add_message::<Reaction>()
-        .add_message::<PlayUiSoundEvent>()
+        .add_message::<PlaySpeechEvent>()
         .add_systems(Update, update);
     app.world_mut().write_message(Reaction::house(2, Cue::Closed));
     app.update();
     let w = app.world_mut();
     let ids = w
-        .resource_mut::<Messages<PlayUiSoundEvent>>()
+        .resource_mut::<Messages<PlaySpeechEvent>>()
         .drain()
-        .map(|m| m.sound_id)
+        .map(|m| (m.speaker, m.sound_id))
         .collect::<Vec<_>>();
-    assert_eq!(ids, [5818]);
+    assert_eq!(ids, [(Speaker::Member(2), 5818)]);
     assert_eq!(
         w.resource::<Party>().members.each_ref().map(|m| m.expression.index()),
         [1, 1, 25, 1]

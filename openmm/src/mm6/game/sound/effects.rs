@@ -13,6 +13,7 @@ pub(crate) struct Feedback<'w> {
     layers: Option<Res<'w, ScreenLayers>>,
     assets: Res<'w, GameAssets>,
     events: Option<MessageWriter<'w, PlayUiSoundEvent>>,
+    speech: Option<MessageWriter<'w, PlaySpeechEvent>>,
 }
 
 impl Feedback<'_> {
@@ -55,6 +56,18 @@ impl Feedback<'_> {
             writer.write(PlayUiSoundEvent { sound_id });
         }
     }
+
+    /// Owner lines share one channel, so a new line replaces the previous one.
+    pub fn say(&mut self, speaker: Speaker, id: Option<u32>) -> bool {
+        let Some(sound_id) = id.filter(|&id| self.assets.dsounds().is_some_and(|t| t.get_by_id(id).is_some())) else {
+            return false;
+        };
+        let Some(writer) = self.speech.as_mut() else {
+            return false;
+        };
+        writer.write(PlaySpeechEvent { speaker, sound_id });
+        true
+    }
 }
 
 #[cfg(test)]
@@ -93,6 +106,29 @@ pub struct PlayUiSoundEvent {
     pub sound_id: u32,
 }
 
+/// A voice channel. VI 0x48EDB2 stops a playing sample with the same object ID
+/// unless it is the same sound. Members use 0x138 + 8 × index | 4 (0x488D87),
+/// house owners 0x326 (0x496385).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Speaker {
+    Member(usize),
+    Owner,
+}
+
+/// Message to say a line on a speaker's channel.
+#[derive(Message)]
+pub struct PlaySpeechEvent {
+    pub speaker: Speaker,
+    pub sound_id: u32,
+}
+
+/// The line a speaker is saying. Despawns when it finishes.
+#[derive(Component)]
+pub(crate) struct Speech {
+    pub speaker: Speaker,
+    pub sound_id: u32,
+}
+
 /// Message to play a one-shot spatial sound (plays once then despawns).
 #[derive(Message)]
 pub struct PlayOnceSoundEvent {
@@ -108,9 +144,15 @@ impl Plugin for EffectsPlugin {
         app.add_message::<PlaySoundEvent>()
             .add_message::<PlayUiSoundEvent>()
             .add_message::<PlayOnceSoundEvent>()
+            .add_message::<PlaySpeechEvent>()
             .add_systems(
                 Update,
-                (handle_play_sound, handle_play_ui_sound, handle_play_once_sound),
+                (
+                    handle_play_sound,
+                    handle_play_ui_sound,
+                    handle_play_speech,
+                    handle_play_once_sound,
+                ),
             )
             .add_systems(
                 PostUpdate,
@@ -200,11 +242,7 @@ fn handle_play_ui_sound(
     };
 
     for ev in events.read() {
-        let volume = if openmm_data::assets::portraits::is_character_voice(ev.sound_id) {
-            controls.as_ref().map_or(1., |c| c.voice_volume)
-        } else {
-            cfg.sfx_volume
-        };
+        let volume = ui_volume(ev.sound_id, &cfg, controls.as_deref());
         if volume <= 0. {
             continue;
         }
@@ -223,6 +261,82 @@ fn handle_play_ui_sound(
             InGame,
         ));
     }
+}
+
+fn ui_volume(
+    sound_id: u32,
+    cfg: &crate::system::config::GameConfig,
+    controls: Option<&crate::mm6::game::controls::ControlSettings>,
+) -> f32 {
+    if openmm_data::assets::portraits::is_character_voice(sound_id) {
+        controls.map_or(1., |c| c.voice_volume)
+    } else {
+        cfg.sfx_volume
+    }
+}
+
+fn handle_play_speech(
+    mut commands: Commands,
+    mut sound_manager: Option<ResMut<SoundManager>>,
+    mut audio_sources: ResMut<Assets<AudioSource>>,
+    mut events: MessageReader<PlaySpeechEvent>,
+    playing: Query<(Entity, &Speech)>,
+    cfg: Res<crate::system::config::GameConfig>,
+    controls: Option<Res<crate::mm6::game::controls::ControlSettings>>,
+) {
+    let Some(ref mut sound_manager) = sound_manager else {
+        events.clear();
+        return;
+    };
+    let mut channels: std::collections::HashMap<_, _> =
+        playing.iter().map(|(e, s)| (s.speaker, (e, s.sound_id))).collect();
+    for ev in events.read() {
+        let volume = ui_volume(ev.sound_id, &cfg, controls.as_deref());
+        say(&mut commands, &mut channels, ev, volume, |id| {
+            sound_manager.load_sound(id, &mut audio_sources)
+        });
+    }
+}
+
+/// Requests in one frame are resolved in order, so only the last one is heard.
+fn say(
+    commands: &mut Commands,
+    channels: &mut std::collections::HashMap<Speaker, (Entity, u32)>,
+    ev: &PlaySpeechEvent,
+    volume: f32,
+    load: impl FnOnce(u32) -> Option<Handle<AudioSource>>,
+) {
+    match channels.get(&ev.speaker) {
+        Some(&(_, id)) if id == ev.sound_id => return,
+        Some(&(old, _)) => {
+            commands.entity(old).try_despawn();
+            channels.remove(&ev.speaker);
+        }
+        None => {}
+    }
+    if volume <= 0. {
+        return;
+    }
+    let Some(handle) = load(ev.sound_id) else {
+        debug!("Speech sound id {} not found", ev.sound_id);
+        return;
+    };
+    let entity = commands
+        .spawn((
+            AudioPlayer(handle),
+            PlaybackSettings {
+                mode: bevy::audio::PlaybackMode::Despawn,
+                volume: bevy::audio::Volume::Linear(volume),
+                ..default()
+            },
+            Speech {
+                speaker: ev.speaker,
+                sound_id: ev.sound_id,
+            },
+            InGame,
+        ))
+        .id();
+    channels.insert(ev.speaker, (entity, ev.sound_id));
 }
 
 fn voice_speed(effects: &openmm_data::assets::ddm::effects::ActorEffects, ticks: u64) -> f32 {
@@ -305,6 +419,49 @@ fn ambient_audio_only_queues_nearby_sources_and_recovers_after_mute() {
             assert_eq!(settings.volume, bevy::audio::Volume::Linear(volume));
         }
     }
+}
+
+#[test]
+fn a_new_line_replaces_only_the_same_speakers_line() {
+    let mut app = App::new();
+    app.add_message::<PlaySpeechEvent>().add_systems(
+        Update,
+        |mut commands: Commands, mut events: MessageReader<PlaySpeechEvent>, playing: Query<(Entity, &Speech)>| {
+            let mut channels = playing.iter().map(|(e, s)| (s.speaker, (e, s.sound_id))).collect();
+            for ev in events.read() {
+                say(&mut commands, &mut channels, ev, 1., |_| Some(Handle::default()));
+            }
+        },
+    );
+    let mut lines = |requests: &[(Speaker, u32)]| {
+        for &(speaker, sound_id) in requests {
+            app.world_mut().write_message(PlaySpeechEvent { speaker, sound_id });
+        }
+        app.update();
+        let mut heard: Vec<_> = app
+            .world_mut()
+            .query::<&Speech>()
+            .iter(app.world())
+            .map(|s| (s.speaker, s.sound_id))
+            .collect();
+        heard.sort_by_key(|&(_, id)| id);
+        heard
+    };
+    use Speaker::*;
+    // Two requests for one member in one frame: only the last is heard.
+    assert_eq!(
+        lines(&[(Member(0), 5840), (Member(0), 5820), (Owner, 30101)]),
+        [(Member(0), 5820), (Owner, 30101)]
+    );
+    // Repeating the line keeps it. Another member and the owner overlap.
+    assert_eq!(
+        lines(&[(Member(0), 5820), (Member(1), 5920)]),
+        [(Member(0), 5820), (Member(1), 5920), (Owner, 30101)]
+    );
+    assert_eq!(
+        lines(&[(Owner, 30103)]),
+        [(Member(0), 5820), (Member(1), 5920), (Owner, 30103)]
+    );
 }
 
 #[test]

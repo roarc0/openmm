@@ -88,7 +88,13 @@ face | 4646D7 | 46 | Code | Indoor fall, each member | player/fall.rs, no speech
 delay | 41E948 | 5 | Test | Failed chest disarm, opener after 256 ticks | saved_blast_resumes_and_hits_only_once
 delay | 4321CA | 44 | Gap | Party projectile source after party damage, 256 ticks if slot empty | Trace friendly fire, compare a monster projectile
 delay | 45583B | 46 | Gap | Indoor load with nonzero loader flag, random capable member after 256 ticks | Compare new, respawned and revisited interiors
-delay | 496404 | 80 | Code | Rude shop exit, capable member after 384 ticks | houses/audio.rs
+delay | 496404 | 80 | Test | Rude shop exit, random capable member after 384 ticks (0x49640D). The original schedules it even for a silent owner. OpenMM answers only an audible owner line, after the line ends | house_audio_rude_reply_and_resident_greeting
+
+## Voice channels
+
+The sound routine at 0x48EB40 checks a nonzero object ID against every playing sample. If one matches, it keeps the same sound or stops a different one (0x48EDB2–0x48EE0B). Members speak as 0x138 + 8 × index | 4 (0x488D87) and house owners as 0x326 (0x496385). One member therefore says one line at a time, while other members and the owner can overlap. `sound/effects.rs` gives each `Speaker` a channel with the same rule. Its test is `a_new_line_replaces_only_the_same_speakers_line`.
+
+A house with one resident opens the dialogue at once. Reaction 84 and the EVT SpeakNPC greeting (0x43CB3E calls 0x43BE50) then target the same active member, and the later greeting replaces the earlier line.
 
 ## Script coverage and live comparison
 

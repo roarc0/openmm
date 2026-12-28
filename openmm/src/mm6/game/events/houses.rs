@@ -5,7 +5,7 @@ use super::reactions::{Cue, Reaction};
 use crate::mm6::game::{
     events::EventQueue,
     player::party::{Party, member::PartyMember},
-    sound::effects::Feedback,
+    sound::effects::{Feedback, Speaker},
     state::GameTime,
 };
 use crate::mm6::{
@@ -269,7 +269,9 @@ pub(crate) fn handle(
             continue;
         }
         let movie = db.movies.get(&entry.picture_id);
-        let play = |cue, sfx: &mut Feedback| sfx.play_id(movie.and_then(|m| m.cue(cue)));
+        let play = |cue, sfx: &mut Feedback| {
+            sfx.say(Speaker::Owner, movie.and_then(|m| m.cue(cue)));
+        };
         let label = |key| assets.data().text.get(key).unwrap_or_default();
         let mut status = |text: &str| ui.footer.set_status(text, 3., time.elapsed_secs_f64());
         let house_id = house.id;
@@ -357,7 +359,7 @@ pub(crate) fn handle(
                         }
                         let price = entry.study_price(super::shop::merchant(&save, member));
                         if state.game_vars.gold < price {
-                            sfx.play_id(movie.and_then(|m| m.shop_refusal()));
+                            sfx.say(Speaker::Owner, movie.and_then(|m| m.shop_refusal()));
                             status(label(Label::Insufficient));
                             continue;
                         }
@@ -733,7 +735,7 @@ pub(crate) fn handle(
                     Transaction::Inspect(message) => status(&message),
                     Transaction::Insufficient => {
                         status(label(Label::Insufficient));
-                        sfx.play_id(movie.and_then(|m| m.shop_refusal()));
+                        sfx.say(Speaker::Owner, movie.and_then(|m| m.shop_refusal()));
                     }
                     Transaction::WrongShop => {
                         sfx.play(FeedbackSound::ShopRejected);
@@ -781,7 +783,7 @@ pub(crate) fn handle(
                     continue;
                 }
                 if state.game_vars.gold < price {
-                    sfx.play_id(movie.and_then(|m| m.shop_refusal()));
+                    sfx.say(Speaker::Owner, movie.and_then(|m| m.shop_refusal()));
                     status(label(Label::Insufficient));
                     continue;
                 }

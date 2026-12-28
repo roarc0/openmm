@@ -8,6 +8,12 @@ Edit this file directly. `CLAUDE.md` is a relative symlink.
 
 - Work on a dedicated branch. Never commit or push directly to `main`.
 - Create worktrees under `../openmm_dev/worktrees/` relative to the main checkout. Once a branch is done, preserve local data and remove its clean worktree with `git worktree remove`.
+- Share the main checkout's build cache. Right after `git worktree add`, run
+  `ln -s "$(git rev-parse --path-format=absolute --git-common-dir)/../target" target` in the
+  worktree, before any cargo or `just` command.
+  The link is ignored by `/target`. Never let a worktree build its own `target/`.
+  `git worktree remove` deletes only the link.
+- When you find a faster way to build, test or iterate, record it in this file.
 - Never commit, attach or ship original files, extracts, saves, captures, dumps or disassembly.
   Keep personal paths and private material out of logs, fixtures and CI artifacts.
 - Treat installations and original saves as read-only. Compare on disposable copies.
