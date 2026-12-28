@@ -57,7 +57,9 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     cfg.open_world = true;
     cfg.modern_hud = true;
     cfg.mouse_look = true;
-    cfg.always_run = false;
+    cfg.always_run = true;
+    cfg.movement_speed = 4;
+    let original = serde_json::to_value(&cfg).unwrap();
     let mut party = Party::default();
     for m in &mut party.members {
         m.hp = 0;
@@ -77,6 +79,8 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
         .insert_resource(party)
         .insert_resource(ActiveSave::from_file(new_game_template()).unwrap())
         .add_systems(PostUpdate, check);
+    app.world_mut().resource_mut::<WorldState>().player.is_running = false;
+    app.world_mut().resource_mut::<GameTime>().set_paused(true);
     app.update();
     assert_eq!(app.world().resource::<Party>().members[1].conditions, ASLEEP);
     let mut modal = Screen::new("turnbattle");
@@ -85,6 +89,8 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     layers.screens.insert("turnbattle".into(), modal);
     layers.order.push("turnbattle".into());
     app.world_mut().resource_mut::<UiState>().mode = UiMode::TurnBattle;
+    app.world_mut().resource_mut::<WorldState>().player.is_running = false;
+    app.world_mut().resource_mut::<GameTime>().set_paused(true);
     app.update();
     assert_eq!(app.world().resource::<Party>().members[1].conditions, 0);
     app.world_mut().resource_mut::<Party>().members[1].hp = 0;
@@ -106,10 +112,44 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     );
     assert!(queue.pop().is_none());
 
-    // A defeat in New Sorpigal returns directly without a second map load.
+    // Simulate the arrival hook after loading the destination map.
     app.insert_resource(GameAssets::new(openmm_data::get_data_path().into()).unwrap())
         .init_resource::<Time>()
         .add_message::<Reaction>();
+    let window = app
+        .world_mut()
+        .spawn((
+            bevy::window::PrimaryWindow,
+            bevy::window::CursorOptions {
+                visible: false,
+                grab_mode: bevy::window::CursorGrabMode::Confined,
+                ..default()
+            },
+        ))
+        .id();
+    use bevy::ecs::system::RunSystemOnce;
+    app.world_mut().run_system_once(arrival).unwrap();
+    assert!(!app.world().resource::<WorldState>().player.is_running);
+    assert!(!app.world().resource::<MouseLookEnabled>().0);
+    let cursor = app.world().get::<bevy::window::CursorOptions>(window).unwrap();
+    assert!(cursor.visible);
+    assert_eq!(cursor.grab_mode, bevy::window::CursorGrabMode::None);
+    assert!(app.world().resource::<GameTime>().is_paused());
+    assert_eq!(
+        serde_json::to_value(app.world().resource::<GameConfig>()).unwrap(),
+        original
+    );
+
+    // In New Sorpigal the same player survives the teleport. Reverse both toggles.
+    let mut cfg = app.world_mut().resource_mut::<GameConfig>();
+    cfg.always_run = false;
+    cfg.mouse_look = false;
+    let original = serde_json::to_value(&*cfg).unwrap();
+    app.world_mut().resource_mut::<WorldState>().player.is_running = true;
+    app.world_mut().resource_mut::<MouseLookEnabled>().0 = true;
+    app.world_mut().resource_mut::<WorldState>().player.fly_mode = true;
+    app.world_mut().resource_mut::<WorldState>().game_vars.flying = true;
+    app.init_resource::<crate::mm6::game::player::air::AirMagic>();
     app.world_mut().resource_mut::<WorldState>().map.name = openmm_data::utils::MapName::try_from("oute3.odm").unwrap();
     let player = app
         .world_mut()
@@ -122,9 +162,12 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
             },
         ))
         .id();
-    let window = app
+    let camera = app
         .world_mut()
-        .spawn((bevy::window::PrimaryWindow, bevy::window::CursorOptions::default()))
+        .spawn((
+            crate::mm6::game::player::PlayerCamera,
+            Transform::from_rotation(Quat::from_rotation_x(0.5)),
+        ))
         .id();
     app.insert_resource(Phase::Movie);
     app.update();
@@ -134,7 +177,10 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     assert!(cfg.streaming() && cfg.use_modern_hud());
     assert!(app.world().resource::<MouseLookEnabled>().0);
     assert!(!app.world().get::<bevy::window::CursorOptions>(window).unwrap().visible);
-    assert!(!app.world().resource::<WorldState>().player.is_running);
+    assert!(app.world().resource::<WorldState>().player.is_running);
+    assert!(!app.world().resource::<WorldState>().player.fly_mode);
+    assert_eq!(serde_json::to_value(cfg).unwrap(), original);
+    assert_eq!(app.world().get::<Transform>(camera).unwrap().rotation, Quat::IDENTITY);
     let tf = app.world().get::<Transform>(player).unwrap();
     let eye = app.world().resource::<PlayerSettings>().eye_height;
     assert_eq!(tf.translation, Vec3::new(-9728., 160. + eye, 11319.));
@@ -209,6 +255,8 @@ fn check(
                 transform.translation = save.spawn_position + Vec3::Y * settings.eye_height;
                 transform.rotation = Quat::from_rotation_y(save.spawn_yaw);
                 *physics = default();
+                // No map entry here to clear airborne state or spawn a level camera.
+                commands.run_system_cached(crate::mm6::game::player::reset_after_defeat);
                 commands.run_system_cached(arrival);
             } else {
                 queue.push_without_autosave(travel);
@@ -224,19 +272,14 @@ fn arrival(
     assets: Res<GameAssets>,
     time: Res<Time>,
     mut reactions: MessageWriter<Reaction>,
-    cfg: Res<crate::system::config::GameConfig>,
-    mut world: ResMut<WorldState>,
-    mouse: Option<ResMut<MouseLookEnabled>>,
+    mouse: Option<Res<MouseLookEnabled>>,
     mut cursor: Query<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
 ) {
     if *phase == Phase::Returning {
-        // Both the local teleport and the full map load end here. Restore
-        // saved controls after the movie, leaving ordinary map travel alone.
-        world.player.is_running = cfg.always_run;
-        if let Some(mut mode) = mouse {
-            mode.0 = cfg.mouse_look;
+        // The movie releases the cursor. Keep the session's F3 and Caps Lock choices.
+        if let Some(mode) = mouse {
+            crate::mm6::game::ui::grab_cursor(&mut cursor, mode.0);
         }
-        crate::mm6::game::ui::grab_cursor(&mut cursor, cfg.mouse_look);
         if let Some(text) = assets.data().text.get(Label::CheatedDeath) {
             ui.footer.set_status(text, 2., time.elapsed_secs_f64());
         }
