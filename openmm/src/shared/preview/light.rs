@@ -11,6 +11,7 @@ use openmm_data::utils::time::{MINS_PER_DAY, TICKS_PER_MINUTE, TICKS_PER_REAL_SE
 #[derive(Resource)]
 pub(super) struct Clock {
     pub enhanced: bool,
+    pub smooth_textures: bool,
     pub tint: Vec<Handle<StandardMaterial>>,
     pub water: Vec<Handle<Surface>>,
     pub sky: Option<Handle<SkyMaterial>>,
@@ -23,7 +24,7 @@ pub(super) struct Clock {
 
 impl Clock {
     pub fn new(cfg: &GameConfig, commands: &mut Commands) -> Self {
-        let enhanced = cfg.lighting == "enhanced";
+        let enhanced = cfg.dynamic_lighting();
         if enhanced {
             commands.spawn((
                 DirectionalLight::default(),
@@ -40,6 +41,7 @@ impl Clock {
         }
         Self {
             enhanced,
+            smooth_textures: cfg.smooth_textures(),
             tint: Vec::new(),
             water: Vec::new(),
             sky: None,

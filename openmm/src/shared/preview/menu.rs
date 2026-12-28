@@ -254,9 +254,13 @@ fn draw(
                             if ui.button("Settings").clicked() {
                                 *panel = Some(Panel::Settings);
                             }
-                            if cfg.profile != Profile::Classic {
-                                ui.checkbox(&mut cfg.reflective_water, "Reflections")
-                                    .on_hover_text("Ripples, shoreline depth and screen-space reflections");
+                            if cfg.profile != Profile::Classic
+                                && ui
+                                    .checkbox(&mut cfg.reflective_water, "Reflections")
+                                    .on_hover_text("Ripples, shoreline depth and screen-space reflections")
+                                    .changed()
+                            {
+                                cfg.profile = Profile::Custom;
                             }
                         });
                     });
@@ -271,13 +275,15 @@ fn draw(
 fn settings(ui: &mut egui::Ui, cfg: &mut GameConfig) {
     ui.label("Changes apply to this session.");
     ui.separator();
-    let mut enhanced = cfg.lighting == "enhanced";
-    let mut changed = ui.checkbox(&mut enhanced, "Dynamic lighting").changed();
-    if changed {
-        cfg.lighting = if enhanced { "enhanced" } else { "classic" }.into();
-    }
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Lighting");
+        for &mode in GameConfig::LIGHTING_MODES {
+            changed |= ui.selectable_value(&mut cfg.lighting, mode.to_string(), mode).changed();
+        }
+    });
     changed |= ui.checkbox(&mut cfg.fixed_sun, "Keep the sun at noon").changed();
-    ui.add_enabled_ui(enhanced, |ui| {
+    ui.add_enabled_ui(cfg.dynamic_lighting(), |ui| {
         changed |= ui.checkbox(&mut cfg.visible_sun, "Show sun").changed();
         changed |= ui.checkbox(&mut cfg.shadows, "Sun shadows").changed();
         changed |= ui.checkbox(&mut cfg.flicker, "Flickering lights").changed();
@@ -294,8 +300,8 @@ fn settings(ui: &mut egui::Ui, cfg: &mut GameConfig) {
     ui.separator();
     if cfg.profile == Profile::Classic {
         ui.label("Classic uses animated water. Select Modern to enable reflections.");
-    } else {
-        ui.checkbox(&mut cfg.reflective_water, "Reflective water");
+    } else if ui.checkbox(&mut cfg.reflective_water, "Reflective water").changed() {
+        cfg.profile = Profile::Custom;
     }
 }
 

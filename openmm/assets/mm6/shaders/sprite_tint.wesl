@@ -24,7 +24,7 @@ import bevy_pbr::render::pbr_functions::main_pass_post_lighting_processing;
 struct SpriteGlobals {
     regular: vec4<f32>,
     selflit: vec4<f32>,
-    smooth_edges: u32,
+    distance_filter: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
@@ -49,7 +49,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     var smooth_edges = false;
     var distant = 0.0;
 @if(SPRITE_COVERAGE) {
-    smooth_edges = sprite_globals.smooth_edges != 0u;
+    smooth_edges = sprite_globals.distance_filter > 0.0;
     if smooth_edges {
         // Average four quadrants of a screen pixel only when the sprite shrinks.
         // Match the standard material and shadow pass for trimmed frames.
@@ -57,7 +57,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
         let dx = dpdx(uv);
         let dy = dpdy(uv);
         let size = vec2<f32>(textureDimensions(base_color_texture));
-        distant = smoothstep(1.0, 2.0, max(length(dx * size), length(dy * size)));
+        distant = sprite_globals.distance_filter * smoothstep(1.0, 2.0, max(length(dx * size), length(dy * size)));
         if distant > 0.0 {
             let a = (dx + dy) * 0.25;
             let b = (dx - dy) * 0.25;

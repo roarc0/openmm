@@ -339,7 +339,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  sharpening|vignette|chromatic_aberration [0-1] - 0 = off",
     "  fog <start> <end> - Set fog range",
     "  dd <distance>    - Set draw distance",
-    "  lighting <mode>  - classic or enhanced",
+    "  lighting <mode>  - basic, classic or modern",
     "  filtering <mode> - nearest or linear (all) *",
     "  tf/mf/hf <mode>  - terrain/models/hud filter *",
     "  exposure <N>     - Set exposure (-4 to 4)",

@@ -248,26 +248,35 @@ pub fn camera_taa(cfg: &GameConfig) -> Option<bevy::anti_alias::taa::TemporalAnt
 
 /// Returns an optional Bloom component.
 pub fn camera_bloom(cfg: &GameConfig) -> Option<bevy::post_process::bloom::Bloom> {
-    if cfg.bloom {
-        Some(bevy::post_process::bloom::Bloom {
-            intensity: cfg.bloom_intensity,
-            ..Default::default()
-        })
-    } else {
-        None
-    }
+    use bevy::post_process::bloom::Bloom;
+    // Add only bright highlights in Modern. Unthresholded bloom softens the
+    // entire palette, particularly on the shaded side of buildings.
+    cfg.bloom.then(|| Bloom {
+        intensity: cfg.bloom_intensity,
+        ..if cfg.lighting == "modern" {
+            Bloom::OLD_SCHOOL
+        } else {
+            Bloom::NATURAL
+        }
+    })
 }
 
 /// Returns the Tonemapping component from config.
 pub fn camera_tonemapping(cfg: &GameConfig) -> bevy::core_pipeline::tonemapping::Tonemapping {
     use bevy::core_pipeline::tonemapping::Tonemapping;
-    // Classic's flat materials and sky already supply display colors.
+    // The Classic preset keeps linear output with its balanced lighting.
     if cfg.profile == crate::system::config::Profile::Classic {
         return Tonemapping::Linear;
     }
     match cfg.tonemapping.as_str() {
         "none" if cfg.bloom => Tonemapping::AgX,
+        // The linear pass applies exposure without adding a filmic curve.
+        "none" if cfg.auto_exposure => Tonemapping::Linear,
         "none" => Tonemapping::None,
+        "linear" => Tonemapping::Linear,
+        "reinhard_luminance" => Tonemapping::ReinhardLuminance,
+        "somewhat_boring" => Tonemapping::SomewhatBoringDisplayTransform,
+        "pbr_neutral" => Tonemapping::KhronosPbrNeutral,
         "reinhard" => Tonemapping::Reinhard,
         "aces" => Tonemapping::AcesFitted,
         "blender_filmic" => Tonemapping::BlenderFilmic,
@@ -341,15 +350,6 @@ pub fn camera_fringes(cfg: &GameConfig) -> Option<bevy::post_process::effect_sta
         intensity: 0.02 * cfg.chromatic_aberration.min(1.),
         ..default()
     })
-}
-
-/// Returns optional exposure adaptation. Two stops either way keep night dark.
-pub fn camera_auto_exposure(cfg: &GameConfig) -> Option<bevy::post_process::auto_exposure::AutoExposure> {
-    cfg.auto_exposure
-        .then(|| bevy::post_process::auto_exposure::AutoExposure {
-            range: -2.0..=2.0,
-            ..default()
-        })
 }
 
 /// Returns an optional sharpening pass.

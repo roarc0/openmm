@@ -244,7 +244,7 @@ pub(super) fn player_movement(
     }
 
     let running = world_state.player.is_running ^ keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let scale = speed_mul.0 * f32::from(cfg.movement_speed);
+    let scale = speed_mul.0 * cfg.movement_speed;
     let fly_speed = if running { settings.fly_speed } else { settings.speed } * scale;
 
     // turn_speed from config (degrees/sec → radians/sec)
@@ -865,10 +865,10 @@ mod tests {
         assert_eq!(side.rotation, Quat::IDENTITY);
         let diagonal = frame(&mut app, &[ControlLeft, ArrowLeft, ArrowUp]);
         assert_eq!(diagonal.translation, Vec3::new(-19.2, 0., -76.8));
-        for factor in [2, 4, 8, 1] {
+        for factor in [1.25, 2., 4., 8., 1.] {
             app.world_mut().resource_mut::<GameConfig>().movement_speed = factor;
             let z = frame(&mut app, &[ArrowUp]).translation.z;
-            assert!((z + 76.8 * f32::from(factor)).abs() < 0.001);
+            assert!((z + 76.8 * factor).abs() < 0.001);
         }
         app.world_mut().resource_mut::<UiState>().mode = UiMode::TurnBattle;
         let turn = frame(&mut app, &[ArrowRight, ArrowUp]);

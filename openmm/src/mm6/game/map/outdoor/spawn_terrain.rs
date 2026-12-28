@@ -25,6 +25,8 @@ pub struct WaterExtension {
     /// The reflective pass supplies water color when attached.
     #[uniform(104)]
     pub reflective_overlay: u32,
+    #[uniform(107)]
+    pub distance_filter: f32,
     #[texture(105, dimension = "2d_array")]
     #[sampler(106)]
     pub terrain_mips: Handle<Image>,
@@ -137,6 +139,7 @@ pub(super) fn prepare_terrain_textures(
             water_texture: water_tex_handle,
             water_mask: water_mask_handle,
             reflective_overlay: 0,
+            distance_filter: cfg.distance_filter(),
             terrain_mips,
         },
     )

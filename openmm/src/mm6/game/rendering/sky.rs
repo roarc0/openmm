@@ -141,7 +141,7 @@ fn update_sky_color(
 ) {
     let tod = super::lighting::outdoor_lighting_time(&game_time, &cfg);
     let (cloud, haze) = cfg.weather_cover(game_time.total_minutes());
-    let moon = if cfg.lighting == "enhanced" && openmm_data::utils::time::daylight(tod) < 1. && cloud < 1. {
+    let moon = if cfg.dynamic_lighting() && openmm_data::utils::time::daylight(tod) < 1. && cloud < 1. {
         moon_sample(game_time.total_minutes())
     } else {
         Vec4::ZERO
@@ -172,7 +172,7 @@ fn update_sky_color(
         })
     {
         for (_, sky) in materials.iter_mut() {
-            let stars = if cfg.lighting == "enhanced" {
+            let stars = if cfg.dynamic_lighting() {
                 (1. - day_amount) * (1. - cloud)
             } else {
                 0.

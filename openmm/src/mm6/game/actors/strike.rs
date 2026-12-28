@@ -363,7 +363,7 @@ fn movement_preset_does_not_accelerate_real_time_melee() {
     use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
     let mut w = super::encounter_tests::setup();
     w.init_resource::<crate::mm6::game::state::WorldState>();
-    for (profile, speed) in [(Profile::Classic, 1), (Profile::Modern, 2), (Profile::Modern, 8)] {
+    for (profile, speed) in [(Profile::Classic, 1.), (Profile::Modern, 1.25), (Profile::Modern, 8.)] {
         let mut cfg = w.resource_mut::<GameConfig>();
         cfg.apply_profile(profile);
         cfg.movement_speed = speed;

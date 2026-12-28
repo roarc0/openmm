@@ -213,7 +213,7 @@ Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validate
 - Editor key binding UI accepts canonical keys up to `F11` (not `F12`).
 - Command history: up/down arrow keys navigate; `saved_input` preserves the draft while browsing.
 - Max output lines: `MAX_OUTPUT_LINES = 50`. Beyond this, oldest lines are removed.
-- Available commands include: `load <map>`, `msaa <0/1/2/4>`, `fullscreen`, `borderless`, `windowed`, `exit`, `lighting <enhanced|flat>`, `fog <start> <end>`, `music <vol>`, `sfx <vol>`, `render_scale <0.25–1.0>` (alias `rs`), and others. Type `help` in-game for the current list.
+- Available commands include: `load <map>`, `msaa <0/1/2/4>`, `fullscreen`, `borderless`, `windowed`, `exit`, `lighting <basic|classic|modern>`, `fog <start> <end>`, `music <vol>`, `sfx <vol>`, `render_scale <0.25–1.0>` (alias `rs`), and others. Type `help` in-game for the current list.
 
 ### openmm-data crate structure
 

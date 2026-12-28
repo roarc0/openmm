@@ -2,9 +2,11 @@
 //! choose defaults and any combination can be tried live.
 use bevy::{
     core_pipeline::prepass::DepthPrepass,
+    curve::cubic_splines::LinearSpline,
     light::{FogVolume, VolumetricLight},
+    post_process::auto_exposure::{AutoExposure, AutoExposureCompensationCurve},
     prelude::*,
-    render::occlusion_culling::OcclusionCulling,
+    render::{camera::MipBias, occlusion_culling::OcclusionCulling},
 };
 
 use crate::mm6::{
@@ -38,22 +40,50 @@ fn set<T: Component>(entity: &mut EntityCommands, effect: Option<T>) {
     }
 }
 
+// Bevy subtracts the measured log luminance from the curve value.
+// Leave ordinary daylight near its authored brightness and allow at most
+// half a stop of adaptation in dark interiors or bright reflections.
+fn exposure_curve() -> AutoExposureCompensationCurve {
+    AutoExposureCompensationCurve::from_curve(LinearSpline::new([
+        Vec2::new(-7., -6.5),
+        Vec2::new(-4., -4.),
+        Vec2::new(-3., -3.),
+        Vec2::new(1., 0.5),
+    ]))
+    .expect("increasing exposure control points")
+}
+
 fn sync_camera(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     map: Res<CurrentMap>,
     cameras: Query<(Entity, Ref<PlayerCamera>)>,
+    mut curves: ResMut<Assets<AutoExposureCompensationCurve>>,
+    mut curve: Local<Option<Handle<AutoExposureCompensationCurve>>>,
 ) {
     for (id, camera) in &cameras {
         if !cfg.is_changed() && !camera.is_added() {
             continue;
         }
         let mut entity = commands.entity(id);
+        // Keep masonry legible while still filtering distant roofs. TAA owns its bias.
+        let bias = match (cfg.antialiasing.as_str(), cfg.lighting.as_str()) {
+            ("taa", _) => Some(MipBias::default()),
+            (_, "classic") => Some(MipBias(-1.5)),
+            (_, "modern") => Some(MipBias(-0.75)),
+            _ => None,
+        };
+        set(&mut entity, bias);
         set(&mut entity, engine::camera_sharpening(&cfg));
         set(&mut entity, engine::camera_vignette(&cfg));
         set(&mut entity, engine::camera_fringes(&cfg));
         // Requires HDR. The bloom setting shares and releases it.
-        set(&mut entity, engine::camera_auto_exposure(&cfg));
+        let exposure = cfg.auto_exposure.then(|| AutoExposure {
+            range: -7.0..=1.0,
+            compensation_curve: curve.get_or_insert_with(|| curves.add(exposure_curve())).clone(),
+            ..default()
+        });
+        set(&mut entity, exposure);
         set(&mut entity, cfg.occlusion_culling.then_some(OcclusionCulling));
         // Only the sun casts these. Dungeons would pay for nothing.
         let outdoor = !map.is_indoor();
@@ -143,6 +173,7 @@ fn effects_follow_their_settings_and_share_the_depth_prepass() {
     };
     let mut app = App::new();
     app.init_resource::<GameConfig>()
+        .init_resource::<Assets<AutoExposureCompensationCurve>>()
         .insert_resource(CurrentMap(openmm_data::utils::MapName::Outdoor(Default::default())))
         .add_systems(Update, (sync_camera, sync_sun));
     let camera = app.world_mut().spawn(PlayerCamera).id();
@@ -152,25 +183,42 @@ fn effects_follow_their_settings_and_share_the_depth_prepass() {
     assert!(!cam.contains::<ContactShadows>() && !cam.contains::<DepthPrepass>());
 
     let mut cfg = app.world_mut().resource_mut::<GameConfig>();
+    cfg.auto_exposure = true;
     cfg.contact_shadows = true;
     cfg.light_shafts = true;
     cfg.sharpening = 0.4;
+    cfg.lighting = "classic".into();
     app.update();
     let cam = app.world().entity(camera);
     assert!(cam.contains::<ContactShadows>() && cam.contains::<DepthPrepass>());
     assert!(cam.contains::<VolumetricFog>());
+    assert_eq!(cam.get::<MipBias>().unwrap().0, -1.5);
     assert_eq!(
         cam.get::<ContrastAdaptiveSharpening>().unwrap().sharpening_strength,
         0.4
+    );
+    let exposure = cam.get::<AutoExposure>().unwrap();
+    assert_eq!(exposure.range, -7.0..=1.0);
+    assert!(
+        app.world()
+            .resource::<Assets<AutoExposureCompensationCurve>>()
+            .contains(&exposure.compensation_curve)
     );
     let light = app.world().entity(sun);
     assert!(light.contains::<VolumetricLight>());
     assert!(light.get::<DirectionalLight>().unwrap().contact_shadows_enabled);
 
     // Shafts read the sun's shadow map, so they end with it.
+    app.world_mut().resource_mut::<GameConfig>().auto_exposure = false;
     app.world_mut().resource_mut::<GameConfig>().shadows = false;
+    app.world_mut().resource_mut::<GameConfig>().lighting = "modern".into();
     app.update();
     assert!(!app.world().entity(camera).contains::<VolumetricFog>());
+    assert_eq!(app.world().entity(camera).get::<MipBias>().unwrap().0, -0.75);
+    app.world_mut().resource_mut::<GameConfig>().lighting = "basic".into();
+    app.update();
+    assert!(!app.world().entity(camera).contains::<MipBias>());
+    assert!(!app.world().entity(camera).contains::<AutoExposure>());
     assert!(!app.world().entity(sun).contains::<VolumetricLight>());
 }
 

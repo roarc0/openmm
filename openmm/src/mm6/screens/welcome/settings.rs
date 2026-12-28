@@ -68,16 +68,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(mouse_sensitivity_y, "Sensitivity Y", Number(-20., 20., 0.1)),
             field!(turn_speed, "Turn speed", Number(1., 2000., 5.)),
             field!(crosshair, "Crosshair", Toggle),
-            Field {
-                key: "movement_speed",
-                label: "Movement speed",
-                kind: Select(&["1x", "2x", "4x", "8x"]),
-                get: |c| format!("{}x", c.movement_speed),
-                set: |c, s| {
-                    c.movement_speed = s.strip_suffix('x')?.parse().ok()?;
-                    Some(())
-                },
-            },
+            field!(movement_speed, "Movement speed (×)", Number(0.1, 8., 0.05)),
             field!(always_run, "Always run", Toggle),
             field!(always_strafe, "Always strafe", Toggle),
             field!(capslock_toggle_mouse_look, "F3 toggles mouse look", Toggle),
@@ -112,25 +103,21 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     (
         "Lighting",
         &[
-            field!(lighting, "Lighting", Select(&["classic", "enhanced"])),
+            field!(lighting, "Lighting", Select(GameConfig::LIGHTING_MODES)),
             field!(visible_sun, "Visible sun", Toggle),
             field!(flicker, "Torch flicker", Toggle),
             field!(shadows, "Sun shadows", Toggle),
             field!(actor_shadows, "Actor shadows", Toggle),
             field!(billboard_shadows, "Sprite shadows", Toggle),
             field!(exposure, "Exposure", Number(-20., 20., 0.1)),
-            field!(
-                tonemapping,
-                "Tone mapping",
-                Select(&["none", "reinhard", "aces", "blender_filmic", "agx", "tony_mc_mapface"])
-            ),
+            field!(tonemapping, "Tone mapping", Select(GameConfig::TONE_MAPPERS)),
         ],
     ),
     (
         "Effects",
         &[
             field!(bloom, "Bloom", Toggle),
-            field!(bloom_intensity, "Bloom intensity", UNIT),
+            field!(bloom_intensity, "Bloom intensity", Number(0., 1., 0.01)),
             field!(ssao, "Ambient occlusion", Toggle),
             field!(ssao_radius, "Occlusion radius", Number(0.1, 1024., 2.)),
             field!(contact_shadows, "Contact shadows (experimental)", Toggle),
@@ -216,18 +203,7 @@ impl Field {
     }
 
     pub fn edit(&self, cfg: &mut GameConfig, typed: Option<&str>, step: i32) -> Option<()> {
-        // Editing a Classic-only-off option leaves Classic. The others stay off as they were.
-        if cfg.profile == Profile::Classic
-            && (OFF_IN_CLASSIC.contains(&self.key) || (self.key == "movement_speed" && step != 0))
-        {
-            for key in OFF_IN_CLASSIC {
-                if let Some(field) = fields().find(|f| f.key == *key) {
-                    (field.set)(cfg, "false")?;
-                }
-            }
-            cfg.profile = Profile::Custom;
-        }
-        let old = (self.get)(cfg);
+        let old = self.shown(cfg);
         let value = match self.kind {
             Toggle => (old != "true").to_string(),
             Select(options) => {
@@ -248,6 +224,17 @@ impl Field {
             // Keep partial edits. The sheet applies them once paths and ratio validate.
             Text => typed?.to_string(),
         };
+        // Editing a Classic-only-off option leaves Classic. The others stay off as they were.
+        if cfg.profile == Profile::Classic
+            && (OFF_IN_CLASSIC.contains(&self.key) || (self.key == "movement_speed" && old != value))
+        {
+            for key in OFF_IN_CLASSIC {
+                if let Some(field) = fields().find(|f| f.key == *key) {
+                    (field.set)(cfg, "false")?;
+                }
+            }
+            cfg.profile = Profile::Custom;
+        }
         (self.set)(cfg, &value)?;
         if old != value && GameConfig::controlled_by_profile(self.key) {
             cfg.profile = Profile::Custom;
@@ -383,18 +370,23 @@ fn movement_preset_keeps_combat_and_clock_independent() {
     let mut cfg = GameConfig::default();
     let clocks = (cfg.time_scale, cfg.game_tick_rate);
     cfg.apply_profile(Profile::Modern);
-    assert_eq!(field.shown(&cfg), "2x");
-    for expected in ["4x", "8x", "1x"] {
-        field.edit(&mut cfg, None, 1).unwrap();
-        assert_eq!(field.shown(&cfg), expected);
+    assert_eq!(cfg.movement_speed, 1.25);
+    field.edit(&mut cfg, None, 1).unwrap();
+    assert_eq!(cfg.movement_speed, 1.30);
+    for value in ["0.1", "1.37", "8"] {
+        field.edit(&mut cfg, Some(value), 0).unwrap();
+        assert_eq!(field.shown(&cfg), value);
         assert_eq!(cfg.profile, Profile::Modern);
     }
-    field.edit(&mut cfg, None, 1).unwrap();
     cfg.apply_profile(Profile::Classic);
-    assert_eq!(field.shown(&cfg), "1x");
-    field.edit(&mut cfg, None, 1).unwrap();
+    for invalid in ["0", "8.01", "NaN"] {
+        assert!(field.edit(&mut cfg, Some(invalid), 0).is_none());
+        assert_eq!(cfg.profile, Profile::Classic);
+        assert_eq!(cfg.movement_speed, 1.);
+    }
+    field.edit(&mut cfg, Some("1.37"), 0).unwrap();
     assert_eq!(cfg.profile, Profile::Custom);
-    assert_eq!(field.shown(&cfg), "2x");
+    assert_eq!(cfg.movement_speed, 1.37);
     assert_eq!((cfg.time_scale, cfg.game_tick_rate), clocks);
 }
 
@@ -419,6 +411,11 @@ fn clock_speed_steps_from_normal_to_a_day_per_minute_and_reset_restores_it() {
 fn optional_effects_belong_to_presets_except_culling() {
     let mut cfg = GameConfig::default();
     for (key, managed) in [
+        ("antialiasing", true),
+        ("ssao", true),
+        ("bloom_intensity", true),
+        ("depth_of_field", true),
+        ("motion_blur", true),
         ("light_shafts", true),
         ("scorch_marks", true),
         ("contact_shadows", true),
@@ -470,6 +467,20 @@ fn tuning_modern_keeps_world_options_editable() {
     toggle(&mut cfg, "open_world").unwrap();
     assert_eq!(cfg.profile, Profile::Custom);
     assert!(cfg.streaming());
+}
+
+#[test]
+fn disabling_modern_reflections_selects_custom() {
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Modern);
+    assert!(cfg.uses_reflective_water());
+    fields()
+        .find(|f| f.key == "reflective_water")
+        .unwrap()
+        .edit(&mut cfg, None, 1)
+        .unwrap();
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert!(!cfg.uses_reflective_water());
 }
 
 #[test]

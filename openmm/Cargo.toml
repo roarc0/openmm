@@ -24,7 +24,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # Platform (Linux — no Android, no WebGL2)
     "std", "bevy_gilrs", "bevy_winit", "default_font", "multi_threaded",
     "x11", "wayland",
-    "bevy_camera", "bevy_color", "bevy_gizmos", "bevy_image", "bevy_mesh",
+    "bevy_camera", "bevy_color", "bevy_curve", "bevy_gizmos", "bevy_image", "bevy_mesh",
     "bevy_shader", "bevy_text", "hdr", "png",
     # 3D (3d_api minus morph_animation which requires bevy_animation)
     "bevy_light", "bevy_mikktspace", "ktx2", "morph",
