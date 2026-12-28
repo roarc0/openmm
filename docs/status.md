@@ -16,9 +16,9 @@ See the [MM6 compatibility map](mm6/coverage.md) for separate implementation and
 
 ## Gameplay priorities
 
-1. **PARTY + SAVE** — Continue from the [custom town save](mm6/checks.md#custom-party-restart) with live controls and all enemy packs active. [Both rewards and the return to the nest](mm6/checks.md#custom-party-through-both-dungeons) have scripted coverage. Repeat the [replacement check](mm6/checks.md#interrupted-replacement) under storage errors.
+1. **PARTY + SAVE** — Resume the [live C8 run](mm6/checks.md#live-goblinwatch-cover) from Janice’s paid save. Train and equip before the Temple switchbacks. [Both rewards and the return to the nest](mm6/checks.md#custom-party-through-both-dungeons) have scripted coverage. Repeat the [replacement check](mm6/checks.md#interrupted-replacement) under storage errors.
 2. **QUEST + NPC** — Start fresh, withhold item 505, then present it to NPC 1. Compare message, gold, Q81/Q82 and replacement topic G2. Repeat after rest and restart. Exercise G9 separately with NPC 4 and compare item removal, award 58, XP and gold. See [dialogue data](mm6/global-events.md) and the [letter run sheet](mm6/checks.md#c07).
-3. **WORLD + FIGHT** — Enter Goblinwatch, use a door, take damage, loot, leave a wounded enemy and a corpse, save and quit. Reload, exit and return. Compare objects, timers, enemy state and rewards with an uninterrupted run and the original.
+3. **WORLD + FIGHT** — Goblinwatch pursuit, corpse and wounded-enemy restarts passed separately. Exit alive, return and compare a single checkpoint with both a corpse and a wounded enemy. Compare objects, timers, enemy state and rewards with an uninterrupted run and the original.
 4. **Campaign** — Replace staged carrier loot and scripted travel in the [victory run](mm6/checks.md#council-through-hive-regression) with ordinary play. Include side quests and alternative orders. Use the [campaign](mm6/campaign.md), [quest index](mm6/quest-index.md) and [release criteria](mm6/release.md).
 
 ## VI tracker

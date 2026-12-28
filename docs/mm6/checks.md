@@ -1133,6 +1133,22 @@ On the successful run a member was unconscious after Goblinwatch. The rest handl
 
 A fresh process reopened the paid checkpoint and revisited the nest. The Queen stayed removed and Buford offered no further payment. The installed [Quick Start regression](#abandoned-temple-route) now branches from its own paid checkpoint for that return trip, leaving the onward campaign clock unchanged. The custom run used temporary instrumentation. **Still open** is a continuous run with live controls, random D02 packs and active enemies during travel.
 
+## Live Goblinwatch cover
+
+**C8 · Windows VI, Classic, base 12d1da2.** A disposable copy of the fountain save loaded 206 outdoor actors. Keyboard and mouse input drove the client with temporary read-only position and combat logging. No enemies were filtered. After waiting for Town Hall and taking Janice’s quest the party entered D01 with 211 actors. A Common Rat followed the retreat through door 2. Separate process restarts resumed its pursuit and then its corpse. Rest was refused with nearby enemies, consistent with MM6R’s 2,560-unit indoor check in `World::hostileNear`. Searching the body removed it. The party crossed door 2 again.
+
+At the foot of the ramp facing east, three Blood Suckers attacked through a solid wall and wiped the party. From the party side the wall blocked the ray. From the attacker side OpenMM skipped the back of the polygon. MM6R `590da7fb` checks the segment from monster middle to party eye in `world.cpp` (2418). Its `Collider::clear` uses `rayPolygon` with either sign of the ray’s dot product with the normal. This is a source comparison. No original combat replay was performed.
+
+Run `single_wall_blocks_cover_from_both_sides_without_changing_picking` and the installed `goblinwatch_wall_blocks_attacks_from_the_bend`. The latter failed before the fix. All three sampled paths now block both ways and the clear hallway still passes. Replaying from the corpse checkpoint reached door 3 with HP unchanged at 22/8/20/20. A bat subsequently closed to 117 units. Opening door 3 admitted the guards. A new process restored goblin 3 at 11/13 HP, the first two portraits unconscious and 210 actors after the rat search.
+
+A separate attempt from before opening door 3 reached door 9 and chest 1. Independent save readback found item 543 on portrait two and 329 gold, up from 200. The party fell on the return through the occupied aisle. Restarting at the chest and fighting back out also ended in defeat. After the movie the party returned to New Sorpigal at 1 HP each with no gold. Janice still accepted the proof. Save readback showed one death, 2,000 gold, 2,000 more XP each, award 53, Q83 clear and item 543 still in the second pack.
+
+Rest outside Town Hall restored 25/25/20/20 HP and consumed two food. Buford refused payment on the repeat topic without the heart. Q130 was set and gold remained 2,000. The client restarted at his door.
+
+**D02 · active packs.** After crossing the bridge the party entered with 21/25/12/10 HP. All 214 actors were present. Four Bats and a Vampire Bat pursued on the first flight. On the switchbacks Quick Reference showed disease and unconsciousness. A save readback and fresh process agreed on HP 13/5/2/−6, disease slots 7 and 9 on portrait two and unconsciousness on portrait four. The slots match MM6R’s monster special rules. Bat 4 remained at 6/9 HP. Farther down the stairs rest was refused with a second group closing. The last conscious member fell near (18048, 8539) in horizontal engine coordinates.
+
+**Still open.** Leave Goblinwatch alive, exercise the keypad under pressure, revisit and compare with uninterrupted play. For the Temple resume from the paid town checkpoint, equip the party and train before the bridge. Check disease treatment, the cave bend, Queen, hand-in and return with the same active packs. The defeat branch does not close C8.
+
 ## Abandoned Temple route
 
 Run `goblinwatch_through_abandoned_temple` with installed MM6 data or use `just gameplay goblinwatch`. The expanded Quick Start to victory test also uses this detour. The shorter Goblinwatch comparison retains its original six stops.
