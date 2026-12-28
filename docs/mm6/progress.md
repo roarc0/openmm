@@ -53,6 +53,7 @@ LOOT-03 | Tested | Write dynamic CD2 drops to native DLV and verify collection i
 LOOT-04 | Open | Compare corpse eligibility, drops and reload for an air elemental and a goblin | [Reproduction](../todo.md#combat-comparisons) | -
 LOOT-05 | Tested | Search a fallen Goblin once with Space while respecting cover | [Search](checks.md#combat-keys-and-space-search) | space_searches_opaque_corpse_pixels_once
 LOOT-06 | Tested | Search the same fallen Goblin with controller West while respecting cover | [Controller search](checks.md#combat-keys-and-space-search) | gamepad_searches_opaque_corpse_pixels_once
+LOOT-07 | Open | Compare Space and direct targeting between adjacent Control Center chests from matched poses | [Chest selection](checks.md#campaign-pickups) | -
 WORLD-01 | Tested | Move door collision for both movement and rays | [Door checks](checks.md#weapon-and-cover-checks) | door_events_move_the_same_barrier_for_bodies_and_rays
 WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](checks.md#temple-floor-boundary) | temple_shortcut_cannot_walk_out_of_the_dungeon
 WORLD-03 | Open | Follow Sunday route 3 to the Arena, exercise NPC 307 and verify reward and return | [Arena](world-runs.md#optional-activities) | -
@@ -92,4 +93,4 @@ UI-06 | Tested | Select a load slot beyond the end of a short name across all se
 GPU-01 | Difference | Match Goblinwatch wall edges at fixed effective pose, then measure wall brightness with identical Torch Light state | [Frames](checks.md#classic-frame-review) | -
 GPU-02 | Difference | Match D02 corridor lighting and revealed minimap at the entrance | [Temple readback](checks.md#temple-readback) | -
 MEDIA-01 | Tested | Trigger hurt speech on landing after a long fall | [Feedback](checks.md#ground-pickups-and-portrait-feedback) | a_long_fall_plays_the_hurt_voice_only_on_landing
-END-01 | Staged | Remove late scripted travel and staged carriers from the victory proof | [Victory](checks.md#council-through-hive-regression) | quick_start_to_victory
+END-01 | Staged | Walk between objectives, fight carriers with retaliation and cross the full Hive | [Pickup tracker](campaign-runs.md#campaign-pickup-tracker) | quick_start_to_victory

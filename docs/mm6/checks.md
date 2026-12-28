@@ -500,6 +500,7 @@ MM6.exe 0x462D0B dispatches ordinary, fire and line trails by DOBJLIST flags. Th
 The installed MM6 manual describes context help and inventory actions on pages 20, 23–24, 32–35 and 56. Static checks against the local MM6 executable and tables give the following rules.
 
 - The handler at 0x4113C0 pauses the game timer at 0x411468. Release at 0x42FAC0 guards the resume. OpenMM preserves a pre-existing virtual pause.
+- **Corpse inspection (LOOT-04).** At 0x411657–0x411683 the right-click handler passes an actor pixel to the monster panel without checking HP or Perception. Left-click on a dead actor in reach calls the search routine at 0x420B20. The headless test `inspection_picks_a_visible_corpse_until_removed_then_the_nearest_civilian` checks that the body takes priority until removal. A live comparison with the original is still pending.
 - The monster panel at 0x41CE20 draws the actor, name, health bar and effects. At 0x41D271 it searches four inventories of 138 records for 0x1B3, the Horn of Ros. The numeric HP line at 0x41D2A3 depends on that check. The actor path accepts friendly and hostile actors. The 256×256 panel starts at y=40, 30 pixels beside the pointer. The bar at 0x417AB0 uses maximum HP clamped to 25–200 for width and changes color near 34% and 67%. OpenMM shows only current HP with the Horn.
 - The item path at 0x41C440 starts at y=40 with a 384-pixel frame. The party summary at 0x41A560 uses a 400-pixel frame. Compare the Fancy Hat, Serena and Kayleen captures with the installed-data inspection tests and a Classic session. A private New Sorpigal run confirmed the named civilian panel on Marsha the Teacher, dismissal off the sprite, party details and an inventory item. A second test save confirmed inspection of a hostile goblin during combat. Exact sprite timing and long descriptions still need paired capture.
 - Item inspection at 0x41C556 checks Identify and Repair against the item difficulty. Multiply the low six skill bits by one, two or three according to mastery. The profession lookup at 0x467F30 supplies specialist overrides.
@@ -799,6 +800,22 @@ For the custom comparison choose the bottom-right and top-left electives for eac
 **A8 · live OpenMM, Linux Classic at 640 × 480, 28 December 2026.** On the branch based on `b3fe68a`, selected New and Create Party, changed all four faces, typed four names, selected eight skills and spent 50 points. Saved at the starting position through the menu. After restarting, loaded that slot, walked through the south gate to the fountain, selected portrait three and saved to another named slot. Restarted again and selected the town slot at (289, 285). The fountain view, four portraits, active third member, 200 gold and seven food returned. The native position changed from (−9728, −11319, 160) to (−9728, −7627, 160). The two saves matched on character identity, attributes, skills and all member fields in the [independent reader](save-runs.md#what-the-probe-can-see). The scorecard still needs a single automated menu run. Reuse this observation for the live opening route.
 
 **UI-06 · wrong slot on load.** With Autosave selected and a five-letter name on row two, clicking (145, 285) left Autosave selected. Confirm opened the wrong party. Clicking the letters at (118, 285) worked. The text node shrank to its rendered width. Windows VI b804fda03f56 selects the title origin at 0x4509BC and 0x44E3F4, then creates seven 191 × 18 buttons at 0x44E640–0x44E76C. The first starts at (103, 258) with 20 pixels between rows. `load_rows_select_beyond_the_end_of_a_short_name` checks the seven rectangles and bindings. After the fix, clicks at (145, 285) and (289, 285) selected the intended slot. Row one at (288, 265) still selected Autosave. This is a static executable comparison and a live OpenMM check.
+
+## Campaign pickups
+
+**END-01, H7 and H8.** On the [examined MM6 edition](evidence.md), the installed headless run based on 902ab3a reached victory with all four members standing after 82 checkpoint reloads. The party equipped four rifles. Training and combat outcomes can vary. See the [pickup tracker](campaign-runs.md#campaign-pickup-tracker) for each remaining shortcut.
+
+Run `just mm6-preflight --campaign` with the stock fixture. Then run the focused checks from the workspace root.
+
+```sh
+cargo test --locked -p openmm --lib -- --ignored quick_start_to_victory six_council_objectives_share_one_party longfang_proof queen_spider_carries_proof --nocapture
+```
+
+The previous run called corpse search directly and fired crystal and chest scripts by ID. The [pickup tests](../../openmm/src/mm6/game/save/campaign_tests/pickups.rs) now use the spatial index, current sprite masks, indoor occlusion and keyboard interaction. The Spider Queen search uses the walker's position. The Outpost, T7 and Longfang checks restore unsearched bodies, reject Space beyond reach, collect each fixed item once and verify removal and inventory on reload. These fights still start in melee range without retaliation.
+
+Only the target crystal decoration is spawned in each prepared dungeon. Space must grant its item before reload. The repeat check calls the script directly. Indoor chests use E from a floor-supported view of a visible face. The harness selects the expected cell and uses the chest handler. Nearby camera placement omits the walk, party clearance and surrounding encounters. No live Classic, Modern or original-game playthrough is implied.
+
+**LOOT-07.** During the Control Center check, Space selected chest 13 when the harness aimed near a face of chest 12. E also missed chest 8 from an unverified angle. Aiming along a ray whose first visible face belongs to the intended event and pressing E opened the selected caches. Compare the same player position and direction with MM6, first using Space and then a direct click. Record both targets, whether each was in reach and whether a second chest was closer in the search strip. This is an open targeting question. The tested route can proceed.
 
 ## Council through Hive regression
 

@@ -498,6 +498,10 @@ pub(super) fn take_from_chest(w: &mut World, event: u16, chest_id: u8, expected:
     if !w.contains_resource::<chest::Open>() {
         local(w, event);
     }
+    take_open_item(w, chest_id, expected);
+}
+
+pub(super) fn take_open_item(w: &mut World, chest_id: u8, expected: u16) {
     let open = w.resource::<chest::Open>();
     assert_eq!(open.id, chest_id);
     let (cell, item) = w

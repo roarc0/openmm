@@ -11,7 +11,7 @@ use crate::mm6::screens::runtime::ScreenActions;
 pub mod clickable;
 mod hint;
 pub mod raycast;
-mod world_interact;
+pub(super) mod world_interact;
 
 use hint::hover_hint_system;
 use world_interact::{decoration_proximity_system, world_interact_system};

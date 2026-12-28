@@ -98,7 +98,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### VI investigation procedures
 
-- [Custom party, live Goblinwatch checkpoints, Hive and promotions](mm6/campaign-runs.md)
+- [Campaign pickup tracker](mm6/campaign-runs.md#campaign-pickup-tracker) · [Custom party, live Goblinwatch checkpoints, Hive and promotions](mm6/campaign-runs.md)
 - [Fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md) · [Charged attacks and weapon powers](mm6/combat.md#charged-attacks-and-weapon-powers)
 - [Classic frames, controls, audio, map loading, streaming and frame times](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)
