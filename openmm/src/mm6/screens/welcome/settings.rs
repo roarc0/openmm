@@ -200,7 +200,7 @@ impl Field {
                 }
                 n.to_string()
             }
-            // Keep partial edits until Save validates the completed paths and ratio.
+            // Keep partial edits. The sheet applies them once paths and ratio validate.
             Text => typed?.to_string(),
         };
         (self.set)(cfg, &value)?;
@@ -211,14 +211,35 @@ impl Field {
     }
 }
 
+/// Game folders identify the installation, so Reset keeps them.
+const KEPT_ON_RESET: &[&str] = &["path_mm6", "path_mm7", "path_mm8"];
+
+fn fields() -> impl Iterator<Item = &'static Field> {
+    SECTIONS.iter().flat_map(|(_, fields)| *fields)
+}
+
+/// True when the profile and every option shown on the sheet match.
+pub(super) fn same(a: &GameConfig, b: &GameConfig) -> bool {
+    a.profile == b.profile && a.custom_profile == b.custom_profile && fields().all(|f| (f.get)(a) == (f.get)(b))
+}
+
+/// Restore the defaults for every option on the sheet except the game folders.
+pub(super) fn reset(cfg: &mut GameConfig) {
+    let defaults = GameConfig::default();
+    cfg.profile = defaults.profile;
+    for field in fields().filter(|f| !KEPT_ON_RESET.contains(&f.key)) {
+        (field.set)(cfg, &(field.get)(&defaults));
+    }
+}
+
 /// Console commands apply immediately. Carry their changes into the draft so
-/// saving another setting cannot revert them or persist unrelated live overrides.
+/// applying another setting cannot revert them or persist unrelated live overrides.
 pub(super) fn sync_command(draft: &mut GameConfig, before: &GameConfig, live: &GameConfig) {
     draft.weather_override = live.weather_override;
     if before.profile != live.profile {
         draft.profile = live.profile;
     }
-    for field in SECTIONS.iter().flat_map(|(_, fields)| *fields) {
+    for field in fields() {
         let value = (field.get)(live);
         if (field.get)(before) != value {
             (field.set)(draft, &value);
@@ -326,4 +347,27 @@ fn tuning_modern_keeps_world_options_editable() {
     for key in ["modern_hud", "open_world", "reflective_water"] {
         assert!(toggle(&mut cfg, key).is_none());
     }
+}
+
+#[test]
+fn reset_restores_defaults_except_game_folders() {
+    let defaults = GameConfig::default();
+    let mut cfg = defaults.clone();
+    cfg.apply_profile(Profile::Classic);
+    cfg.fps_cap = 144;
+    cfg.actor_shadows = !defaults.actor_shadows;
+    cfg.map = Some("d01".into());
+    cfg.path_mm6 = "/games/mm6".into();
+    cfg.path_mm7 = "/games/mm7".into();
+    reset(&mut cfg);
+    assert_eq!(cfg.profile, defaults.profile);
+    assert_eq!(cfg.path_mm6, "/games/mm6");
+    assert_eq!(cfg.path_mm7, "/games/mm7");
+    for field in fields().filter(|f| !KEPT_ON_RESET.contains(&f.key)) {
+        assert_eq!((field.get)(&cfg), (field.get)(&defaults), "{}", field.key);
+    }
+    cfg.path_mm6 = defaults.path_mm6.clone();
+    cfg.path_mm7 = defaults.path_mm7.clone();
+    cfg.custom_profile = None;
+    assert!(same(&cfg, &defaults));
 }

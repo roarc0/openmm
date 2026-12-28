@@ -28,16 +28,16 @@ OpenMM/
 
 ### First launch
 
-**Advanced** has three tabs. Click a tab, press Tab, or use left and right on the D-pad. Save applies all three tabs together.
+**Advanced** has three tabs. Click a tab, press Tab, or use left and right on the D-pad. Each change applies at once and is saved to your configuration file shortly afterwards. **Reset** restores the defaults for every option on the sheet except the game folders.
 
 - **World** offers Classic with original lighting, animated water and a free pointer. Modern enables mouse look, the crosshair and dynamic lighting. Both default to running and smooth turning. Custom restores your last saved combination or starts from the current settings on first use.
-  **Open world** is optional in Modern and Custom. Save and reload the map to rebuild the connected terrain. Leave it off for the normal border prompt, travel time and food cost. Enable it for seamless outdoor crossings. You can also use `--profile modern --open-world`, YAML `open_world: true` or TOML `open_world = true`. [Loading and memory use](loading-pipeline.md#experimental-connected-outdoors)
+  **Open world** is optional in Modern and Custom. Reload the map to rebuild the connected terrain. Leave it off for the normal border prompt, travel time and food cost. Enable it for seamless outdoor crossings. You can also use `--profile modern --open-world`, YAML `open_world: true` or TOML `open_world = true`. [Loading and memory use](loading-pipeline.md#experimental-connected-outdoors)
 - **Controls** lets you mix those choices. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
 - **Developer** controls the F1 console, debug HUD and outdoor map boundaries independently. Boundary lines default to off even when the HUD is enabled.
 
-Click **Save** or press **Enter**. After the intro, choose **New** to create a party. **Esc** skips setup without saving changes. Once you reach the main menu, setup stays out of the way.
+Click **Done** or press **Enter** or **Esc**. After the intro, choose **New** to create a party. The suggested preset shown on first launch is kept like any other change. Once you reach the main menu, setup stays out of the way.
 
-To reopen it, choose **Advanced** below **Exit** on the main menu or press **A**. The previous **S** shortcut still works. On a controller, move with the D-pad, select with **A** and cancel with **B**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
+To reopen it, choose **Advanced** below **Exit** on the main menu or press **A**. The previous **S** shortcut still works. On a controller, move with the D-pad, select with **A** and close with **B**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
 
 During play, **F1** opens the Console tab in Advanced. **Options → Advanced** also works with the console disabled. [See all world settings](#world-settings) · [Controls](#controls)
 
@@ -141,8 +141,10 @@ use `just extract 7` or `just extract all`. Extraction is optional.
 Open **Options → Advanced** or select a category from the F1 panel. Type
 `settings` in the console to switch to Controls. These use the same searchable
 Advanced panel as the title screen.
-**Save** applies the draft and writes your edits to the active configuration.
-**Cancel** or Escape discards the draft. Either returns to the previous screen.
+Edits apply as you make them and are written to the active configuration after
+a short pause or when the panel closes. **Reset** restores defaults for the
+options on the sheet but keeps the game folders. **Done** or Escape returns to
+the previous screen.
 Console commands still work for temporary adjustments.
 Both presets follow the original day/night schedule. Dawn starts at 05:00,
 daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
@@ -176,7 +178,7 @@ ssao: false
 ssao_radius: 32.0
 ```
 
-In **Advanced**, change **Torch flicker** or **Ambient occlusion** and save. SSAO adds contact
+In **Advanced**, change **Torch flicker** or **Ambient occlusion**. SSAO adds contact
 shading and can cost substantial frame time. It starts off and stays independent
 of the profile. Try `ssao 32` in the console and compare with `ssao off`.
 

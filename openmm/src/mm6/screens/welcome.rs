@@ -12,9 +12,18 @@ mod panel;
 mod settings;
 pub(super) use art::menu_button;
 
+/// Quiet period before an edit is written to the configuration file, so dragging
+/// a value or typing a path does not rewrite the file every frame.
+const PERSIST_DELAY: f64 = 0.75;
+const SAVE_ERROR: &str = "Could not save. Check the configuration file.";
+
 #[derive(Resource)]
 pub(super) struct Advanced {
     draft: GameConfig,
+    /// Preferences as last written. Only differences from it reach the file.
+    saved: GameConfig,
+    /// Real time of the last unsaved edit.
+    changed_at: Option<f64>,
     section: usize,
     search: String,
     focus: Option<usize>,
@@ -28,6 +37,8 @@ impl Advanced {
     pub(super) fn new(cfg: &GameConfig) -> Self {
         Self {
             draft: cfg.clone(),
+            saved: cfg.clone(),
+            changed_at: None,
             section: 1,
             search: String::new(),
             focus: None,
@@ -56,6 +67,61 @@ impl Advanced {
 
     pub(super) fn sync_command(&mut self, before: &GameConfig, live: &GameConfig) {
         settings::sync_command(&mut self.draft, before, live);
+        settings::sync_command(&mut self.saved, before, live);
+    }
+
+    /// Copy a valid draft into the live configuration. Returns the previous
+    /// configuration when something changed so runtime toggles can follow.
+    fn apply(&mut self, live: &mut GameConfig, now: f64) -> Option<GameConfig> {
+        if settings::same(&self.draft, live) {
+            // Reverting an invalid entry clears its message. A failed write stays visible.
+            if self.error.as_deref() != Some(SAVE_ERROR) {
+                self.error = None;
+            }
+            return None;
+        }
+        let aspect = self.draft.aspect_ratio.trim();
+        if !aspect.is_empty()
+            && !crate::mm6::game::rendering::viewport::parse_aspect_ratio(aspect)
+                .is_some_and(|ratio| ratio.is_finite() && ratio > 0.)
+        {
+            self.error = Some("Enter a valid aspect ratio, e.g. 16:9.".into());
+            return None;
+        }
+        if self.draft.path_mm6.trim().is_empty() {
+            self.error = Some("The MM6 folder cannot be empty.".into());
+            return None;
+        }
+        self.error = None;
+        self.changed_at = Some(now);
+        Some(std::mem::replace(live, self.draft.clone()))
+    }
+
+    /// Write applied edits once they have settled, or right away with `force`.
+    fn persist(&mut self, live: &mut GameConfig, now: f64, force: bool) {
+        let Some(at) = self.changed_at else { return };
+        if !force && now - at < PERSIST_DELAY {
+            return;
+        }
+        self.changed_at = None;
+        // Applied edits only. An invalid draft waits until it validates.
+        let mut applied = live.clone();
+        match self.saved.save_choices(&mut applied) {
+            Ok(()) => {
+                live.custom_profile = applied.custom_profile.clone();
+                self.draft.custom_profile = applied.custom_profile.clone();
+                self.saved = applied;
+            }
+            Err(e) => {
+                warn!("Could not save Advanced preferences: {e}");
+                self.error = Some(SAVE_ERROR.into());
+            }
+        }
+    }
+
+    /// Restore defaults for the options on this sheet. The next apply writes them.
+    fn reset(&mut self) {
+        settings::reset(&mut self.draft);
     }
 
     fn preset(&mut self, profile: Profile) {
@@ -91,8 +157,16 @@ pub(super) fn register(app: &mut App) {
         .add_systems(EguiPrimaryContextPass, show.run_if(is_open));
 }
 
+/// Write any applied edit still waiting for its quiet period, then close.
 pub(super) fn close(commands: &mut Commands) {
-    commands.remove_resource::<Advanced>();
+    commands.run_system_cached(
+        |mut commands: Commands, advanced: Option<ResMut<Advanced>>, cfg: Option<ResMut<GameConfig>>| {
+            if let (Some(mut advanced), Some(mut cfg)) = (advanced, cfg) {
+                advanced.persist(&mut cfg, 0., true);
+            }
+            commands.remove_resource::<Advanced>();
+        },
+    );
 }
 
 pub(super) fn open(commands: &mut Commands) {
@@ -134,7 +208,7 @@ fn show(
     mut cfg: ResMut<GameConfig>,
     mut commands: Commands,
     (state, mut next): (Res<State<GameState>>, ResMut<NextState<GameState>>),
-    pads: Query<&Gamepad>,
+    (pads, time): (Query<&Gamepad>, Res<Time<Real>>),
     (mut console, diagnostics): (
         ResMut<super::debug::console::ConsoleState>,
         Res<bevy::diagnostic::DiagnosticsStore>,
@@ -151,32 +225,19 @@ fn show(
         vec![]
     };
     let terminal = (*state.get() == GameState::Game && cfg.console).then(|| (&mut *console, &*diagnostics));
-    match panel::draw(ctx, &mut advanced, &pads, terminal) {
-        panel::Outcome::Continue => return,
-        panel::Outcome::Cancel => {}
-        panel::Outcome::Save => {
-            let aspect = advanced.draft.aspect_ratio.trim();
-            if !aspect.is_empty()
-                && !crate::mm6::game::rendering::viewport::parse_aspect_ratio(aspect)
-                    .is_some_and(|ratio| ratio.is_finite() && ratio > 0.)
-            {
-                advanced.error = Some("Enter a valid aspect ratio, e.g. 16:9.".into());
-                return;
-            }
-            if advanced.draft.path_mm6.trim().is_empty() {
-                advanced.error = Some("The MM6 folder cannot be empty.".into());
-                return;
-            }
-            if let Err(e) = cfg.save_choices(&mut advanced.draft) {
-                warn!("Could not save Advanced preferences: {e}");
-                advanced.error = Some("Could not save. Check the configuration file.".into());
-                return;
-            }
-            let previous = std::mem::replace(&mut *cfg, advanced.draft.clone());
-            if *state.get() == GameState::Game {
-                commands.run_system_cached_with(super::debug::console::apply_preferences, previous);
-            }
+    let outcome = panel::draw(ctx, &mut advanced, &pads, terminal);
+    // Apply every edit at once. Only a real change marks the configuration as
+    // changed, so scene sync does not rerun on idle frames.
+    let now = time.elapsed_secs_f64();
+    if let Some(previous) = advanced.apply(cfg.bypass_change_detection(), now) {
+        cfg.set_changed();
+        if *state.get() == GameState::Game {
+            commands.run_system_cached_with(super::debug::console::apply_preferences, previous);
         }
+    }
+    advanced.persist(cfg.bypass_change_detection(), now, false);
+    if matches!(outcome, panel::Outcome::Continue) {
+        return;
     }
     close(&mut commands);
     if *state.get() == GameState::Welcome {
@@ -202,7 +263,7 @@ fn advanced_keeps_the_existing_menu_camera() {
 }
 
 #[test]
-fn presets_leave_independent_settings_and_cancel_leaves_original() {
+fn presets_leave_independent_settings_and_draft_leaves_original() {
     let mut cfg = GameConfig::default();
     cfg.apply_profile(Profile::Classic);
     cfg.mouse_look = false;
@@ -217,4 +278,111 @@ fn presets_leave_independent_settings_and_cancel_leaves_original() {
     assert!(editor.draft.mouse_look && editor.draft.shadows);
     assert!(!cfg.mouse_look && !cfg.shadows);
     assert!(editor.draft.debug && !cfg.debug);
+}
+
+#[cfg(test)]
+fn temp_config(name: &str, input: &str) -> GameConfig {
+    let path = std::env::temp_dir().join(format!("openmm-{name}-{}.toml", std::process::id()));
+    std::fs::write(&path, input).unwrap();
+    GameConfig {
+        config_path: path,
+        ..default()
+    }
+}
+
+#[test]
+fn edits_apply_at_once_and_persist_after_a_quiet_period() {
+    let mut live = temp_config("autosave", "fps_cap = 60\n");
+    let path = live.config_path.clone();
+    let mut sheet = Advanced::new(&live);
+    // Negative control: nothing changed, nothing applied or written.
+    assert!(sheet.apply(&mut live, 0.).is_none());
+    sheet.persist(&mut live, 10., false);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "fps_cap = 60\n");
+
+    sheet.draft.fps_cap = 144;
+    let previous = sheet.apply(&mut live, 1.).expect("edit applies without a Save step");
+    assert_eq!((previous.fps_cap, live.fps_cap), (60, 144));
+    sheet.persist(&mut live, 1.2, false);
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("144"), "debounced");
+    sheet.persist(&mut live, 1. + PERSIST_DELAY, false);
+    assert!(std::fs::read_to_string(&path).unwrap().contains("fps_cap = 144"));
+
+    // An invalid draft stays out of the live config and the file.
+    sheet.draft.aspect_ratio = "16:".into();
+    assert!(sheet.apply(&mut live, 2.).is_none());
+    assert!(sheet.error.is_some() && live.aspect_ratio.is_empty());
+    sheet.draft.aspect_ratio = "16:9".into();
+    sheet.draft.crosshair = !live.crosshair;
+    assert!(sheet.apply(&mut live, 3.).is_some() && sheet.error.is_none());
+    assert_eq!(live.aspect_ratio, "16:9");
+    // Closing writes an edit that is still inside its quiet period.
+    sheet.persist(&mut live, 3., true);
+    let file = std::fs::read_to_string(&path).unwrap();
+    assert!(file.contains("aspect_ratio = \"16:9\"") && file.contains("crosshair"));
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn reset_applies_and_persists_defaults_but_keeps_the_game_folder() {
+    let mut live = temp_config(
+        "reset",
+        "fps_cap = 144\nactor_shadows = true\npath_mm6 = '/games/mm6'\n",
+    );
+    let path = live.config_path.clone();
+    live.fps_cap = 144;
+    live.actor_shadows = true;
+    live.path_mm6 = "/games/mm6".into();
+    let mut sheet = Advanced::new(&live);
+    sheet.reset();
+    assert!(sheet.apply(&mut live, 0.).is_some());
+    let defaults = GameConfig::default();
+    assert_eq!(live.fps_cap, defaults.fps_cap);
+    assert_eq!(live.actor_shadows, defaults.actor_shadows);
+    assert_eq!(live.path_mm6, "/games/mm6");
+    sheet.persist(&mut live, PERSIST_DELAY, false);
+    let file = std::fs::read_to_string(&path).unwrap();
+    assert!(file.contains(&format!("fps_cap = {}", defaults.fps_cap)), "{file}");
+    assert!(
+        file.contains("actor_shadows = false") && file.contains("/games/mm6"),
+        "{file}"
+    );
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn sheet_offers_reset_and_done_but_no_save() {
+    fn texts(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| texts(s, out)),
+            _ => {}
+        }
+    }
+    let ctx = egui::Context::default();
+    let mut sheet = Advanced::new(&GameConfig::default());
+    sheet.textures = Some(panel::Textures::empty());
+    for size in [egui::vec2(640., 480.), egui::vec2(1920., 1080.)] {
+        let mut labels = vec![];
+        // The first passes size the area before it paints.
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..default()
+            };
+            let mut output = ctx.run_ui(input, |_| {
+                panel::draw(&ctx, &mut sheet, &[], None);
+            });
+            output.textures_delta.clear();
+            labels.clear();
+            for clipped in &output.shapes {
+                texts(&clipped.shape, &mut labels);
+            }
+        }
+        assert!(
+            labels.iter().any(|t| t == "Reset") && labels.iter().any(|t| t == "Done"),
+            "{labels:?}"
+        );
+        assert!(!labels.iter().any(|t| t == "Save" || t == "Cancel"), "{labels:?}");
+    }
 }

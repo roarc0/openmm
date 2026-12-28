@@ -1,5 +1,8 @@
 //! Console tab. Command execution stays in the game update schedule.
-use super::{BRASS, Color, GOLD, INK, Outcome, Rect, RichText, Stroke, Ui, UiBuilder, button, egui, pos2, vec2};
+use super::{
+    BRASS, Color, FOOTER, FOOTER_BUTTON, GOLD, INK, Outcome, Rect, RichText, Stroke, Ui, UiBuilder, button, egui, pos2,
+    vec2,
+};
 use crate::mm6::screens::debug::console::ConsoleState;
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use egui::{Align2, FontId, Key, Modifiers};
@@ -98,21 +101,21 @@ pub(super) fn draw(
         ui.memory_mut(|m| m.request_focus(id));
     }
     let bottom = inner.bottom();
-    p.hline(inner.x_range(), bottom - 38., Stroke::new(1., BRASS));
+    p.hline(inner.x_range(), bottom - FOOTER, Stroke::new(1., BRASS));
     p.text(
-        pos2(inner.left(), bottom - 14.),
+        pos2(inner.left(), bottom - FOOTER_BUTTON.y / 2.),
         Align2::LEFT_CENTER,
         "Enter  Run     Up / Down  History     F1  Close",
         FontId::proportional(13.),
         INK,
     );
-    let close = Rect::from_min_size(pos2(inner.right() - 99., bottom - 27.), vec2(99., 27.));
-    if button(ui, close.translate(vec2(-106., 0.)), "Clear", false) {
+    let close = Rect::from_min_size(inner.right_bottom() - FOOTER_BUTTON, FOOTER_BUTTON);
+    if button(ui, close.translate(vec2(-FOOTER_BUTTON.x - 8., 0.)), "Clear", false) {
         state.output.clear();
         *focus_prompt = true;
     }
     if button(ui, close, "Close", true) {
-        Outcome::Cancel
+        Outcome::Close
     } else {
         Outcome::Continue
     }

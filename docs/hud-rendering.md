@@ -45,7 +45,7 @@ At reduced render scales, the camera reuses its GPU image across frames. A repla
 
 The small lower-left button and the A and S shortcuts in `menu.ron` open
 Advanced on the title camera. The existing background, music and window
-geometry stay in place. The normal screen handlers pause while the draft is
+geometry stay in place. The normal screen handlers pause while the sheet is
 open. First launch uses the same panel before starting the normal sequence.
 
 The egui panel uses the installed calendar texture and Book font. The normal
@@ -55,18 +55,28 @@ The player camera remains separate.
 
 During play, F1 opens Advanced on the Console tab. Options → Advanced opens
 Controls. The Console tab appears only during gameplay with the console
-enabled. The panel grows to 780 × 510 logical pixels when space permits.
-The command prompt keeps its input and history across tab changes. Game
-Update runs each queued command once, even when egui repeats a layout pass.
-Live command changes update the corresponding draft fields. Cancel leaves
-those commands in effect. Saving updates runtime mouse look, running and
-wireframe modes only if those preferences changed. Temporary gameplay
-toggles survive unrelated edits.
+enabled. The panel grows to 1040 × 720 logical pixels and keeps a 16-pixel
+margin on smaller windows. Rows are 32 pixels high with a 15-point font.
+Long labels are clipped before the control, and the list scrolls when a page
+does not fit. The command prompt keeps its input and history across tab
+changes. Game Update runs each queued command once, even when egui repeats a
+layout pass. Live command changes update the corresponding draft fields
+without being written to the file.
+
+There is no Save step. Each frame, a changed and valid draft replaces the
+live `GameConfig`, so scene sync applies it at once. During play, runtime mouse
+look, running and wireframe modes update only if those preferences changed.
+Temporary gameplay toggles survive unrelated edits. An invalid aspect ratio
+or empty MM6 folder shows an error and stays out of the live configuration.
+Applied edits reach the configuration file after 0.75 seconds without
+another change, or immediately when the sheet closes. **Reset** restores
+`GameConfig::default()` for every listed option and the profile, but keeps
+the three game folders.
 
 Search by label or configuration key. Turn pages with the category buttons or
 controller bumpers. Scroll with the wheel or move through rows with the D-pad.
 Left and right adjust values. A toggles or steps a value, X cycles profiles,
-Start saves and B discards. Click a number to type or drag to adjust it.
+Start or B closes the sheet. Click a number to type or drag to adjust it.
 Keyboard entry is needed for paths and other text.
 
 `welcome/settings.rs` lists the editable fields. The three profile buttons
@@ -74,7 +84,7 @@ share one draft with the list. Editing a preset-controlled visual option
 switches to Custom. Selecting Custom restores the last saved combination of
 world, display, controls and sound settings. Until the first Custom save,
 it keeps the current draft. Paths and debug options stay shared. After defeat,
-mouse look and running return to the saved preferences. Save writes the differences to the current TOML or YAML
+mouse look and running return to the saved preferences. Autosave writes only the differences to the current TOML or YAML
 file. Clearing the start map removes its key. Window and startup settings may
 need a restart. The two flight preferences are stored but currently unused by
 movement. The legacy `capslock_toggle_mouse_look` key controls F3.
@@ -86,7 +96,7 @@ movement. The legacy `capslock_toggle_mouse_look` key controls F3.
 The experimental HUD is off by default, including in Modern. To enable it,
 choose Modern or Custom and select **Advanced → World → Compact HUD (experimental)**, or start with
 `--profile modern --modern-hud`. The saved key is `modern_hud`.
-Saving in Advanced switches the HUD in place. Turn the option off to
+Changing it in Advanced switches the HUD in place. Turn the option off to
 restore the original layout without changing lighting or leaving Modern.
 Switching from Classic or Custom to Modern starts with the original layout.
 An explicit Modern opt-in survives a restart. Switching back to Custom

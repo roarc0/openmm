@@ -13,6 +13,18 @@ const GOLD: Color = Color::from_rgb(255, 226, 149);
 const BRASS: Color = Color::from_rgb(175, 122, 53);
 const PAPER: Color = Color::from_rgb(227, 204, 157);
 
+/// Largest sheet. Smaller windows keep `MARGIN` clear on every side.
+const MAX_SIZE: egui::Vec2 = vec2(1040., 720.);
+const MARGIN: f32 = 16.;
+/// Title band height and the gap between the frame and the content.
+const BANNER: f32 = 44.;
+const INSET: f32 = 20.;
+const ROW: f32 = 32.;
+const FONT: f32 = 15.;
+/// Height of the footer, measured from the content bottom to its rule.
+const FOOTER: f32 = 46.;
+const FOOTER_BUTTON: egui::Vec2 = vec2(112., 32.);
+
 pub(super) struct Textures {
     paper: Option<egui::TextureHandle>,
     title: Option<egui::TextureHandle>,
@@ -37,12 +49,21 @@ impl Textures {
             }),
         }
     }
+
+    /// Tests draw the sheet without installed art.
+    #[cfg(test)]
+    pub fn empty() -> Self {
+        Self {
+            paper: None,
+            title: None,
+        }
+    }
 }
 
+/// Edits apply as they happen, so the sheet only reports when to close.
 pub(super) enum Outcome {
     Continue,
-    Save,
-    Cancel,
+    Close,
 }
 
 fn button(ui: &mut Ui, rect: Rect, label: &str, active: bool) -> bool {
@@ -79,10 +100,11 @@ fn style(ui: &mut Ui) {
     s.visuals.widgets.active.weak_bg_fill = BRASS;
     s.visuals.widgets.open.weak_bg_fill = GOLD;
     s.spacing.scroll = egui::style::ScrollStyle::solid();
-    s.spacing.scroll.bar_width = 7.;
-    s.spacing.interact_size.y = 21.;
-    s.spacing.item_spacing = vec2(4., 3.);
-    s.override_font_id = Some(egui::FontId::proportional(14.));
+    s.spacing.scroll.bar_width = 9.;
+    s.spacing.interact_size.y = 26.;
+    s.spacing.item_spacing = vec2(6., 4.);
+    s.spacing.button_padding = vec2(8., 4.);
+    s.override_font_id = Some(egui::FontId::proportional(FONT));
 }
 
 fn control(ui: &mut Ui, rect: Rect, field: &Field, cfg: &mut GameConfig) {
@@ -91,7 +113,7 @@ fn control(ui: &mut Ui, rect: Rect, field: &Field, cfg: &mut GameConfig) {
             rect.right_center(),
             egui::Align2::RIGHT_CENTER,
             reason,
-            egui::FontId::proportional(12.),
+            egui::FontId::proportional(13.),
             WINE,
         );
         return;
@@ -102,7 +124,7 @@ fn control(ui: &mut Ui, rect: Rect, field: &Field, cfg: &mut GameConfig) {
             let on = current == "true";
             if button(
                 ui,
-                Rect::from_min_max(pos2(rect.right() - 62., rect.top()), rect.max),
+                Rect::from_min_max(pos2(rect.right() - 72., rect.top()), rect.max),
                 if on { "On" } else { "Off" },
                 on,
             ) {
@@ -113,9 +135,10 @@ fn control(ui: &mut Ui, rect: Rect, field: &Field, cfg: &mut GameConfig) {
             let mut n = current.parse::<f64>().unwrap_or_default();
             let integer = matches!(field.key, "width" | "height" | "fps_cap");
             let decimals = if integer { 0 } else { 4 };
-            let gap = 27.;
-            let minus = Rect::from_min_size(rect.min, vec2(23., rect.height()));
-            let plus = minus.translate(vec2(rect.width() - 23., 0.));
+            let side = 28.;
+            let gap = side + 5.;
+            let minus = Rect::from_min_size(rect.min, vec2(side, rect.height()));
+            let plus = minus.translate(vec2(rect.width() - side, 0.));
             if button(ui, minus, "−", false) {
                 field.edit(cfg, None, -1);
             }
@@ -183,7 +206,7 @@ fn background(ui: &mut Ui, r: Rect, art: &Textures) {
             Color::from_white_alpha(150),
         );
     }
-    let top = Rect::from_min_size(body.min, vec2(body.width(), 37.));
+    let top = Rect::from_min_size(body.min, vec2(body.width(), BANNER));
     p.rect_filled(top, 0., WINE);
     for (inset, c) in [(1., BRASS), (2., GOLD), (4., BRASS), (7., BRASS)] {
         p.rect_stroke(r.shrink(inset), 2., Stroke::new(1., c), egui::StrokeKind::Inside);
@@ -191,14 +214,14 @@ fn background(ui: &mut Ui, r: Rect, art: &Textures) {
     if let Some(texture) = &art.title {
         p.image(
             texture.id(),
-            Rect::from_center_size(top.center(), texture.size_vec2() * 1.25),
+            Rect::from_center_size(top.center(), texture.size_vec2() * 1.4),
             Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
             Color::WHITE,
         );
     }
     for side in [-1., 1.] {
         let y = top.center().y;
-        let x = top.center().x + side * 87.;
+        let x = top.center().x + side * 98.;
         p.line_segment(
             [pos2(x, y), pos2(top.center().x + side * (top.width() / 2. - 22.), y)],
             Stroke::new(1., BRASS),
@@ -224,18 +247,18 @@ pub(super) fn draw(
     let pressed = |button| pads.iter().any(|pad| pad.just_pressed(button));
     let pages = SECTIONS.len() + usize::from(console.is_some());
     let screen = ctx.content_rect();
-    let size = vec2((screen.width() - 18.).min(780.), (screen.height() - 18.).min(510.));
+    let size = (screen.size() - egui::Vec2::splat(2. * MARGIN)).min(MAX_SIZE);
     let rect = Rect::from_center_size(screen.center(), size);
     let text_focus = ctx.memory(|m| m.focused().is_some());
     let popup = ctx.any_popup_open();
     let mut outcome = Outcome::Continue;
     if pressed(East) || (!popup && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
-        return Outcome::Cancel;
+        return Outcome::Close;
     }
     if !a.console_selected()
         && (pressed(Start) || (!popup && !text_focus && ctx.input(|i| i.key_pressed(egui::Key::Enter))))
     {
-        outcome = Outcome::Save;
+        outcome = Outcome::Close;
     }
     if pressed(LeftTrigger) || pressed(RightTrigger) {
         let n = pages;
@@ -268,14 +291,14 @@ pub(super) fn draw(
             style(ui);
             let r = Rect::from_min_size(ui.min_rect().min, size);
             background(ui, r, a.textures.as_ref().unwrap());
-            let inner = r.shrink(17.);
+            let inner = r.shrink(INSET);
             let left = inner.left();
-            let top = r.top() + 51.;
+            let top = r.top() + 5. + BANNER + 14.;
             let right = inner.right();
             let bottom = inner.bottom();
-            let sidebar = inner.width() * 0.235;
-            let split = left + sidebar + 14.;
-            let search = Rect::from_min_size(pos2(left, top), vec2(sidebar, 26.));
+            let sidebar = (inner.width() * 0.23).clamp(130., 220.);
+            let split = left + sidebar + 18.;
+            let search = Rect::from_min_size(pos2(left, top), vec2(sidebar, 30.));
             let finding = ui.put(
                 search,
                 egui::TextEdit::singleline(&mut a.search).hint_text("Find a setting"),
@@ -284,9 +307,10 @@ pub(super) fn draw(
                 a.section = 1;
                 a.focus_prompt = false;
             }
-            let step = ((inner.height() - 119.) / pages as f32).min(39.);
+            let tabs = top + 40.;
+            let step = ((bottom - FOOTER - 8. - tabs) / pages as f32).min(44.);
             for (i, (name, _)) in SECTIONS.iter().enumerate() {
-                let slot = Rect::from_min_size(pos2(left, top + 36. + step * i as f32), vec2(sidebar, step - 4.));
+                let slot = Rect::from_min_size(pos2(left, tabs + step * i as f32), vec2(sidebar, step - 5.));
                 if button(ui, slot, name, a.section == i && a.search.is_empty()) {
                     a.section = i;
                     a.search.clear();
@@ -295,19 +319,19 @@ pub(super) fn draw(
             }
             if let Some((state, diagnostics)) = console.as_mut() {
                 let slot = Rect::from_min_size(
-                    pos2(left, top + 36. + step * SECTIONS.len() as f32),
-                    vec2(sidebar, step - 4.),
+                    pos2(left, tabs + step * SECTIONS.len() as f32),
+                    vec2(sidebar, step - 5.),
                 );
                 if button(ui, slot, "Console", a.console_selected()) {
                     a.select_console();
                 }
                 if a.console_selected() {
-                    let body = Rect::from_min_max(pos2(split, top), pos2(right, bottom - 46.));
+                    let body = Rect::from_min_max(pos2(split, top), pos2(right, bottom - FOOTER - 8.));
                     outcome = terminal::draw(ui, body, inner, state, diagnostics, &mut a.focus_prompt);
                     return;
                 }
             }
-            let w = (right - split - 10.) / 3.;
+            let w = (right - split - 16.) / 3.;
             for (i, (label, preset)) in [
                 ("Classic", Profile::Classic),
                 ("Modern", Profile::Modern),
@@ -318,7 +342,7 @@ pub(super) fn draw(
             {
                 if button(
                     ui,
-                    Rect::from_min_size(pos2(split + i as f32 * (w + 5.), top), vec2(w, 26.)),
+                    Rect::from_min_size(pos2(split + i as f32 * (w + 8.), top), vec2(w, 30.)),
                     label,
                     a.draft.profile == preset,
                 ) {
@@ -354,7 +378,7 @@ pub(super) fn draw(
                     fields[index].edit(&mut a.draft, None, if pressed(DPadLeft) { -1 } else { 1 });
                 }
             }
-            let list = Rect::from_min_max(pos2(split, top + 34.), pos2(right, bottom - 45.));
+            let list = Rect::from_min_max(pos2(split, top + 40.), pos2(right, bottom - FOOTER - 6.));
             let mut child = ui.new_child(UiBuilder::new().max_rect(list));
             egui::ScrollArea::vertical()
                 .id_salt(("options", a.section, &query))
@@ -366,7 +390,7 @@ pub(super) fn draw(
                     for (i, field) in fields.iter().enumerate() {
                         ui.push_id(field.key, |ui| {
                             let (row, response) =
-                                ui.allocate_exact_size(vec2(ui.available_width(), 25.), egui::Sense::hover());
+                                ui.allocate_exact_size(vec2(ui.available_width(), ROW), egui::Sense::hover());
                             let focused = a.focus == Some(i);
                             if focused && moved {
                                 response.scroll_to_me(None);
@@ -379,23 +403,27 @@ pub(super) fn draw(
                                 row.bottom(),
                                 Stroke::new(1., Color::from_black_alpha(36)),
                             );
-                            let label = ui.painter().text(
-                                row.left_center() + vec2(5., 0.),
-                                egui::Align2::LEFT_CENTER,
-                                field.label,
-                                egui::FontId::proportional(14.),
-                                INK,
+                            let bounds = Rect::from_min_max(
+                                pos2(row.right() - (row.width() * 0.46).min(260.), row.top() + 3.),
+                                row.max - vec2(12., 3.),
                             );
+                            // Keep long labels clear of the control on narrow windows.
+                            let label = ui
+                                .painter()
+                                .with_clip_rect(Rect::from_min_max(row.min, pos2(bounds.left() - 8., row.bottom())))
+                                .text(
+                                    row.left_center() + vec2(8., 0.),
+                                    egui::Align2::LEFT_CENTER,
+                                    field.label,
+                                    egui::FontId::proportional(FONT),
+                                    INK,
+                                );
                             ui.interact(label, ui.id().with("hint"), egui::Sense::hover())
                                 .on_hover_text(field.key);
-                            let bounds = Rect::from_min_max(
-                                pos2(row.right() - (row.width() * 0.46).min(202.), row.top() + 2.),
-                                row.max - vec2(3., 2.),
-                            );
-                            if field.key == "mouse_sensitivity_y" && bounds.left() - label.right() > 69. {
+                            if field.key == "mouse_sensitivity_y" && bounds.left() - label.right() > 80. {
                                 let invert = Rect::from_min_size(
-                                    pos2(bounds.left() - 65., bounds.top()),
-                                    vec2(60., bounds.height()),
+                                    pos2(bounds.left() - 74., bounds.top()),
+                                    vec2(68., bounds.height()),
                                 );
                                 if button(ui, invert, "Invert", a.draft.mouse_sensitivity_y.is_sign_negative()) {
                                     a.draft.mouse_sensitivity_y = -a.draft.mouse_sensitivity_y;
@@ -406,27 +434,33 @@ pub(super) fn draw(
                     }
                 });
             ui.painter()
-                .hline(inner.x_range(), bottom - 38., Stroke::new(1., BRASS));
+                .hline(inner.x_range(), bottom - FOOTER, Stroke::new(1., BRASS));
             let hint = if a.pad {
-                "LB/RB  Page    X  Profile    Start  Save    B  Back"
+                "LB/RB  Page    X  Profile    Start / B  Done"
             } else if a.section == 2 {
-                "Open world skips travel costs. Reload to rebuild the map."
+                "Changes apply at once. Open world needs a map reload."
             } else {
-                "Some settings take effect after restart."
+                "Changes apply and save at once. Some need a restart."
             };
-            ui.painter().text(
-                pos2(left, bottom - 14.),
-                egui::Align2::LEFT_CENTER,
-                a.error.as_deref().unwrap_or(hint),
-                egui::FontId::proportional(12.),
-                if a.error.is_some() { WINE } else { INK },
-            );
-            let save = Rect::from_min_size(pos2(right - 99., bottom - 27.), vec2(99., 27.));
-            if button(ui, save.translate(vec2(-106., 0.)), "Cancel", false) {
-                outcome = Outcome::Cancel;
+            let done = Rect::from_min_size(inner.right_bottom() - FOOTER_BUTTON, FOOTER_BUTTON);
+            let reset = done.translate(vec2(-FOOTER_BUTTON.x - 8., 0.));
+            ui.painter()
+                .with_clip_rect(Rect::from_min_max(
+                    pos2(left, bottom - FOOTER),
+                    pos2(reset.left() - 10., bottom),
+                ))
+                .text(
+                    pos2(left, done.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    a.error.as_deref().unwrap_or(hint),
+                    egui::FontId::proportional(13.),
+                    if a.error.is_some() { WINE } else { INK },
+                );
+            if button(ui, reset, "Reset", false) {
+                a.reset();
             }
-            if button(ui, save, "Save", true) {
-                outcome = Outcome::Save;
+            if button(ui, done, "Done", true) {
+                outcome = Outcome::Close;
             }
         });
     outcome
@@ -439,10 +473,7 @@ fn opening_console_accepts_typing_without_a_click() {
     let cfg = GameConfig::default();
     let mut sheet = Advanced::new(&cfg);
     sheet.select_console();
-    sheet.textures = Some(Textures {
-        paper: None,
-        title: None,
-    });
+    sheet.textures = Some(Textures::empty());
     let mut console = ConsoleState::default();
     let diagnostics = bevy::diagnostic::DiagnosticsStore::default();
     for events in [vec![], vec![], vec![egui::Event::Text("pos".into())]] {
