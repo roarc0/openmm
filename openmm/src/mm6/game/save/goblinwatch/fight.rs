@@ -280,8 +280,18 @@ pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
         if let Some((distance, pos)) = target {
             w.get_mut::<Transform>(player).unwrap().look_at(pos, Vec3::Y);
             if wounded && distance > 180. * 180. {
-                // Chase a retreating goblin using the normal collision schedule.
+                // Run after fleeing guards. Restore the walking controls
+                // before following the next waypoint through the doorway.
+                let walking = w.resource::<ButtonInput<KeyCode>>().clone();
+                let running = w.resource::<WorldState>().player.is_running;
+                let mut keys = w.resource_mut::<ButtonInput<KeyCode>>();
+                if running {
+                    keys.release(KeyCode::ShiftLeft);
+                } else {
+                    keys.press(KeyCode::ShiftLeft);
+                }
                 walker.advance(w);
+                w.insert_resource(walking);
                 moved = true;
             }
             // A fleeing goblin can stay beyond 180 units for the whole
