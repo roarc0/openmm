@@ -84,6 +84,21 @@ pub fn patrol(kind: &str) -> f32 {
     }
 }
 
+/// MM6.exe 0x4608F9 indoors and 0x4616DB outdoors. Walking actors
+/// in pursuit or flight double the integer speed after Slow is applied.
+pub fn realtime_speed(speed: u16, slow: bool, running: bool) -> u16 {
+    let walk = if slow { speed / 2 } else { speed };
+    walk.saturating_mul(if running { 2 } else { 1 }).min(1000)
+}
+
+#[test]
+fn realtime_stride_applies_slow_before_running_and_capping() {
+    assert_eq!(realtime_speed(161, false, false), 161);
+    assert_eq!(realtime_speed(161, true, true), 160);
+    assert_eq!(realtime_speed(600, false, true), 1000);
+    assert_eq!(realtime_speed(600, true, true), 600);
+}
+
 pub fn recovery(ticks: u16, turns: bool, slow: bool) -> f32 {
     let base = f64::from(ticks) * if slow { 2. } else { 1. };
     let scaled = if turns { base } else { (base * (128. / 60.)).trunc() };

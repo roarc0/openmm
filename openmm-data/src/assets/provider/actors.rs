@@ -270,7 +270,7 @@ impl Actors {
                 move_speed: m.move_speed,
                 hp: m.hp,
                 max_hp: m.hp,
-                tether_distance: m.radius.saturating_mul(2),
+                tether_distance: m.radius,
                 npc_id: 0,
                 monlist_id: 0, // not strictly needed for spawn-point conversion
                 is_peasant: false,
@@ -303,11 +303,6 @@ impl Actors {
                 actor.saved_action = SavedAction::read(row);
             }
         }
-    }
-
-    /// Generated packs follow the fixed DLV slots. Removed actors leave holes.
-    pub fn retain_fixed_slots(&mut self, count: usize) {
-        self.actors.retain(|a| a.source_index < count);
     }
 
     pub fn get_actors(&self) -> &[Actor] {

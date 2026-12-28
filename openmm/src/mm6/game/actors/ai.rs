@@ -95,8 +95,8 @@ pub(super) fn monster_ai_system(
     let turn_movement = matches!(timing.phase(), Step::Move(_));
     let first_move = timing.first_movement_frame();
     let mut searches = route::SEARCHES_PER_TICK;
-    let pack = if !turn_movement && navigation.outdoors() {
-        contact::Pack::nearby(&query, player_pos)
+    let pack = if !turn_movement {
+        contact::Pack::nearby(&query, player_pos, timing.ticks())
     } else {
         contact::Pack::default()
     };
@@ -123,11 +123,12 @@ pub(super) fn monster_ai_system(
         }
         let my_pos = transform.translation;
         let slow = actor.effects.slowed(timing.ticks());
-        let dt = elapsed.seconds * if slow { 0.5 } else { 1. };
+        let dt = elapsed.seconds;
         let travel = steering::Travel {
             seconds: dt,
+            slow,
             turn: match timing.phase() {
-                Step::Move(ticks) => Some((ticks, slow)),
+                Step::Move(ticks) => Some(ticks),
                 _ => None,
             },
         };
@@ -249,14 +250,14 @@ pub(super) fn monster_ai_system(
                         id.index().index() % 2 != 0
                     };
                     actor.route.turn_goal(my_pos, goal, orbit, odd, elapsed.seconds)
-                } else if !actor.missile_user && !actor.sight_blocked && navigation.outdoors() && distance < PURSUIT {
+                } else if !actor.missile_user && !actor.sight_blocked && distance < PURSUIT {
                     let mut roll = || {
                         random
                             .get_or_insert_with(crate::mm6::game::player::party::creation::SplitMix64::seeded)
                             .next_u64()
                     };
                     if !actor.route.separating()
-                        && let Some(delta) = pack.blocker(id, my_pos, &actor, goal)
+                        && let Some(delta) = pack.blocker(id, my_pos, &actor, goal, travel.distance(&actor, true))
                     {
                         let (heading, seconds) = contact::break_away(delta, goal - my_pos, actor.move_speed, roll());
                         actor.route.separate(heading, seconds);

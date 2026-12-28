@@ -13,7 +13,6 @@ use crate::mm6::game::map::collision::{
 };
 use crate::mm6::game::player::Player;
 use crate::mm6::game::state::tick::{GameTickConfig, GameTickSet, actor_steps, position_phase};
-use crate::system::config::GameConfig;
 
 /// Gravity acceleration for actors (world units/sec²). Matches player gravity.
 pub const ACTOR_GRAVITY: f32 = 9800.0;
@@ -90,7 +89,6 @@ pub fn is_passable(actor: &Actor, from_y: f32, dest: Vec3, dest_y: f32, wm: Opti
 fn actor_gravity_system(
     time: Res<Time>,
     tick_cfg: Res<GameTickConfig>,
-    cfg: Res<GameConfig>,
     height_map: Option<Res<TerrainHeightMap>>,
     colliders: Option<Res<BuildingColliders>>,
     player: Query<&Transform, With<Player>>,
@@ -108,7 +106,7 @@ fn actor_gravity_system(
     let tick = tick_cfg.tick;
     let close_sq = tick_cfg.close_range_sq;
     let medium_sq = tick_cfg.medium_range_sq;
-    let draw_dist_sq = cfg.draw_distance * cfg.draw_distance;
+    let active_range_sq = super::timing::ACTIVE_RANGE_SQ;
 
     for (mut transform, mut actor) in query.iter_mut() {
         if actor.can_fly && actor.hp > 0 {
@@ -118,7 +116,7 @@ fn actor_gravity_system(
         // Distance-tiered ticking.
         let dist_sq = transform.translation.distance_squared(player_pos);
         let phase = position_phase(actor.initial_position.x, actor.initial_position.z);
-        let Some(steps) = actor_steps(tick, phase, dist_sq, close_sq, medium_sq, draw_dist_sq) else {
+        let Some(steps) = actor_steps(tick, phase, dist_sq, close_sq, medium_sq, active_range_sq) else {
             continue;
         };
         let dt = dt * steps as f32;

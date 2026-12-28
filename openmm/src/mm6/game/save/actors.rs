@@ -56,7 +56,7 @@ pub(super) struct Refill {
 }
 
 impl Refill {
-    // Native indoor deltas store the last population day after the refill count.
+    // Native DDM and DLV deltas store the last population day after the refill count.
     // Older OpenMM imports tracked first entry instead. Prefer the native day
     // until we have actually replaced that roster.
     pub(super) fn import_day(&mut self, delta: &[u8]) {
@@ -73,14 +73,11 @@ impl Refill {
 }
 
 impl ActiveSave {
-    pub(crate) fn rebuilt_indoor(&self, map: &MapName) -> bool {
-        !self.session.fresh_maps
-            && map.is_indoor()
-            && self
-                .session
-                .refills
-                .get(&map.filename())
-                .is_some_and(|r| r.generation != 0)
+    pub(crate) fn rebuilt_roster(&self, map: &MapName) -> bool {
+        self.session
+            .refills
+            .get(&map.filename())
+            .is_some_and(|r| r.generation != 0)
     }
 
     pub(crate) fn spawn_plan(&self, map: &MapName, placed: usize) -> openmm_data::provider::monster::SpawnPlan {
@@ -121,13 +118,13 @@ impl ActiveSave {
         }
         let day = minutes / 1440 + 1;
         let refill = self.session.refills.entry(key.clone()).or_default();
-        let imported = !self.session.fresh_maps && map.is_indoor();
+        let imported = !self.session.fresh_maps;
         if refill.day == 0 && !imported {
             refill.complete_packs = !self.session.actors.has_generated(&key);
             refill.day = day;
             return false;
         }
-        if !crossing || (!self.session.fresh_maps && !imported) || !refill.due(day, interval) {
+        if !refill.due(day, interval) {
             return false;
         }
         refill.day = day;
@@ -138,8 +135,11 @@ impl ActiveSave {
         }
         refill.complete_packs = true;
         refill.generation = refill.generation.wrapping_add(1);
-        // Keep placed quest actors, EVT summons, doors and quest progress.
-        if let Some(rows) = self.session.actors.0.get_mut(&key) {
+        // 0x48BF45 reloads the installation DLV, including its fixed actors.
+        // Old imported slots may also contain the previous generated packs.
+        if map.is_indoor() || imported {
+            self.session.actors.0.remove(&key);
+        } else if let Some(rows) = self.session.actors.0.get_mut(&key) {
             rows.retain(|origin, _| !matches!(origin, Origin::Generated(_) | Origin::Ambush(..)));
         }
         true
@@ -163,6 +163,9 @@ impl ActiveSave {
         map: &MapName,
         ws: &crate::mm6::game::state::WorldState,
     ) -> Option<openmm_data::assets::provider::actors::MapStateSnapshot> {
+        if (map.is_indoor() || self.use_saved_actors()) && self.rebuilt_roster(map) {
+            return None;
+        }
         let rows = self.actors_on(map);
         let ids = ws.game_vars.dead_actor_ids.get(&map.to_string())?;
         Some(openmm_data::assets::provider::actors::MapStateSnapshot {

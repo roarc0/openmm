@@ -13,7 +13,8 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 
 pub(super) struct Travel {
     pub seconds: f32,
-    pub turn: Option<(u16, bool)>,
+    pub slow: bool,
+    pub turn: Option<u16>,
 }
 
 #[derive(SystemParam)]
@@ -24,11 +25,14 @@ pub(in crate::mm6::game::actors) struct Navigation<'w> {
     water: Option<Res<'w, WaterMap>>,
 }
 
-impl Navigation<'_> {
-    pub(super) fn outdoors(&self) -> bool {
-        self.terrain.is_some()
+impl Travel {
+    pub(super) fn distance(&self, actor: &Actor, running: bool) -> f32 {
+        let pace = openmm_data::assets::monsters::behavior::realtime_speed(actor.move_speed as u16, self.slow, running);
+        f32::from(pace) * self.seconds
     }
+}
 
+impl Navigation<'_> {
     pub(super) fn indoor_floors(&self, actor: &Actor) -> Option<&BuildingColliders> {
         self.buildings
             .as_deref()
@@ -66,13 +70,13 @@ impl Navigation<'_> {
         travel: Travel,
         running: bool,
     ) -> bool {
-        let mut budget = actor.move_speed * travel.seconds;
-        if let Some((ticks, slow)) = travel.turn {
+        let mut budget = travel.distance(actor, running);
+        if let Some(ticks) = travel.turn {
             let goal = actor.route.waypoint(*pos, target);
             let d = goal - *pos;
             let [x, y, z] = openmm_data::assets::monsters::behavior::turn_stride(
                 actor.move_speed as u16,
-                slow,
+                travel.slow,
                 running,
                 ticks,
                 [d.x, -d.z, if actor.can_fly { d.y } else { 0. }],

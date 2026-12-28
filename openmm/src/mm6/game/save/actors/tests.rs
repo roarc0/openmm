@@ -140,10 +140,9 @@ fn imported_dungeon_uses_native_day_until_refilled() {
     save.session = Default::default();
     let refill = save.session.refills.entry(map.filename()).or_default();
     refill.import_day(&header);
-    assert!(!save.enter_encounter_map(&map, 17 * 1440, 7, true));
-    assert!(!save.enter_encounter_map(&map, 18 * 1440, 7, false));
-    assert!(!save.rebuilt_indoor(&map));
-    assert!(save.enter_encounter_map(&map, 18 * 1440, 7, true));
+    assert!(!save.enter_encounter_map(&map, 17 * 1440, 7, false));
+    assert!(!save.rebuilt_roster(&map));
+    assert!(save.enter_encounter_map(&map, 18 * 1440, 7, false));
     let seed = save.spawn_seed(&map);
     save.session = ron::from_str(&ron::to_string(&save.session).unwrap()).unwrap();
     save.session
@@ -151,7 +150,7 @@ fn imported_dungeon_uses_native_day_until_refilled() {
         .get_mut(&map.filename())
         .unwrap()
         .import_day(&header);
-    assert!(save.rebuilt_indoor(&map));
+    assert!(save.rebuilt_roster(&map));
     assert!(!save.enter_encounter_map(&map, 19 * 1440, 7, true));
     assert_eq!(seed, save.spawn_seed(&map));
     assert!(save.enter_encounter_map(&map, 25 * 1440, 7, true));
@@ -187,7 +186,7 @@ fn encounter_refills_use_elapsed_days_and_preserve_quest_slots() {
     assert!(save.spawn_plan(&map, 0).legacy_slots);
     assert!(!save.enter_encounter_map(&map, deadline - 1, interval, true));
     save.session = ron::from_str(&ron::to_string(&save.session).unwrap()).unwrap();
-    assert!(!save.enter_encounter_map(&map, deadline, interval, false));
+    assert!(!save.enter_encounter_map(&map, deadline - 1, interval, false));
     assert_eq!(seed, save.spawn_seed(&map));
     let rows = save.ground_items(assets.assets(), &map);
     assert_eq!(rows.len(), 41);
@@ -343,4 +342,36 @@ fn pending_corpse_keeps_the_roll_and_reads_legacy_ids() {
         ron::from_str::<(LootItem, bool)>("(301,false)").unwrap(),
         (LootItem::Fixed(301), false)
     );
+}
+
+#[test]
+#[ignore = "installed MM6 campaign and map table"]
+fn dungeon_refill_replaces_fixed_and_generated_slots_on_load() {
+    let assets = crate::mm6::assets::GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    for name in ["d01", "d02"] {
+        let map = MapName::Indoor(name.into());
+        let interval = assets.data().mapstats.get(&map.filename()).unwrap().respawn_days;
+        assert_eq!(interval, 672);
+        assert!(!save.enter_encounter_map(&map, 540, interval, true));
+        let seed = save.spawn_seed(&map);
+        let mut row = Snapshot::capture(&monster(), Vec3::ZERO, MonsterAiMode::Wander);
+        row.removed = true;
+        save.session.actors.0.insert(
+            map.filename(),
+            [Origin::Generated(0), Origin::Placed(0)]
+                .into_iter()
+                .map(|id| (id, row.clone()))
+                .collect(),
+        );
+        save.session = ron::from_str(&ron::to_string(&save.session).unwrap()).unwrap();
+        let deadline = 1440 * u64::from(interval);
+        assert!(!save.enter_encounter_map(&map, deadline - 1, interval, true));
+        assert!(save.actors_on(&map).unwrap()[&Origin::Placed(0)].removed);
+        assert!(save.enter_encounter_map(&map, deadline, interval, false));
+        assert!(save.rebuilt_roster(&map));
+        assert!(save.actors_on(&map).is_none());
+        assert_ne!(seed, save.spawn_seed(&map));
+        assert!(!save.enter_encounter_map(&map, deadline + 1, interval, false));
+    }
 }

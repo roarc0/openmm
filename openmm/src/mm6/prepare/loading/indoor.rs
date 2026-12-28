@@ -33,12 +33,8 @@ pub(super) fn step_build_models_indoor(
     let dlv_result = openmm_data::dlv::Dlv::new(game_assets.assets(), &map_key, blv.door_count, blv.doors_data_size);
     // A native save contains both fixed actors and rolled encounters. The
     // installation DLV contains only the fixed slots alongside BLV encounters.
-    let mut saved = super::try_load_actors_from_save(active_save, &map_key, snapshot.as_ref(), game_assets);
-    let rebuild = active_save.rebuilt_indoor(&load_request.map_name) && dlv_result.is_ok();
-    if rebuild && let (Some(roster), Ok(base)) = (&mut saved, &dlv_result) {
-        roster.retain_fixed_slots(base.actors.len());
-    }
-    let encounters = if saved.is_none() || rebuild {
+    let saved = super::try_load_actors_from_save(active_save, &load_request.map_name, snapshot.as_ref(), game_assets);
+    let encounters = if saved.is_none() {
         openmm_data::assets::Monsters::load_for_blv_seeded(
             &blv.spawn_points,
             &map_key,
@@ -264,14 +260,7 @@ pub(super) fn step_build_models_indoor(
         collision_ceilings.clone(),
     );
     let resolved_actors = encounters.map(|mut roster| {
-        roster.validate_indoor_positions(|center, point| {
-            valid_spawn(
-                &colliders,
-                |face| blv.faces.get(face).map(|f| f.sector_id),
-                center,
-                point,
-            )
-        });
+        roster.validate_indoor_positions(|center, point| blv.spawn_floor(center, point));
         openmm_data::assets::Actors::from_monsters(&roster)
     });
     commands.insert_resource(colliders);
@@ -397,72 +386,14 @@ fn resolve_indoor_spawn(blv: &Blv, load_request: &LoadRequest, game_assets: &Gam
     }
 }
 
-// 0x455E1B..0x455E5F rejects a new sector, missing floor or a
-// vertical displacement greater than 1024. Use the same geometry as movement.
-pub(crate) fn valid_spawn(
-    scene: &crate::mm6::game::map::collision::BuildingColliders,
-    sector: impl Fn(usize) -> Option<u16>,
-    center: [i32; 3],
-    point: [i32; 3],
-) -> bool {
-    let support = |[x, y, z]: [i32; 3]| {
-        let (height, face) = scene.floor_contact(
-            x as f32,
-            -(y as f32),
-            z as f32,
-            crate::mm6::game::map::collision::MAX_STEP_UP,
-        )?;
-        Some((height, sector(face?)?))
-    };
-    let (Some((_, origin)), Some((floor, dest))) = (support(center), support(point)) else {
-        return false;
-    };
-    origin == dest && (floor - center[2] as f32).abs() <= 1024.
-}
-
-#[test]
-fn indoor_spawn_checks_sector_and_support() {
-    use crate::mm6::game::map::collision::{CollisionTriangle, build_indoor_colliders};
-    let patch = |x: f32, y: f32, id| {
-        let mut tri = CollisionTriangle::new(
-            Vec3::new(x - 24., y, -24.),
-            Vec3::new(x + 24., y, -24.),
-            Vec3::new(x, y, 24.),
-        );
-        tri.blv_face = Some(id);
-        tri
-    };
-    let scene = build_indoor_colliders(
-        vec![],
-        vec![
-            patch(0., 0., 0),
-            patch(64., 0., 1),
-            patch(128., -1024., 2),
-            patch(192., -1025., 3),
-        ],
-        vec![],
-    );
-    let valid = |x| valid_spawn(&scene, |face| Some(if face == 1 { 2 } else { 1 }), [0; 3], [x, 0, 0]);
-    assert!(valid(0));
-    assert!(!valid(64));
-    assert!(valid(128));
-    assert!(!valid(192));
-    assert!(!valid(320));
-}
-
 #[test]
 #[ignore = "uses the installed Goblinwatch geometry and encounter tables"]
 fn goblinwatch_seeded_offsets_stay_in_the_source_sector() {
-    use openmm_data::{assets::Monsters, blv::Blv, dlv::Dlv};
+    use openmm_data::{assets::Monsters, blv::Blv};
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let map = "d01.blv";
     let blv = Blv::load(assets.assets(), map).unwrap();
-    let mut dlv = Dlv::new(assets.assets(), map, blv.door_count, blv.doors_data_size).unwrap();
-    blv.initialize_doors(&mut dlv.doors);
-    let doors = Blv::door_face_set(&dlv.doors, &blv.faces);
-    let (walls, floors, ceilings) = extract_blv_collision(&blv, &doors);
-    let scene = crate::mm6::game::map::collision::build_indoor_colliders(walls, floors, ceilings);
-    let accepts = |center, point| valid_spawn(&scene, |face| blv.faces.get(face).map(|f| f.sector_id), center, point);
+    let accepts = |center, point| blv.spawn_floor(center, point);
     let mut offsets = 0;
     for seed in [1, 224, 12345] {
         let mut group =
@@ -471,8 +402,10 @@ fn goblinwatch_seeded_offsets_stay_in_the_source_sector() {
         assert!(!initial.is_empty());
         group.validate_indoor_positions(accepts);
         for (m, rolled) in group.iter().zip(initial) {
-            if accepts(m.spawn_position, rolled) {
-                assert_eq!(m.position(), rolled);
+            if m.group_index == 0 {
+                assert_eq!(m.position(), m.spawn_position);
+            } else if let Some(height) = accepts(m.spawn_position, rolled) {
+                assert_eq!(m.position(), [rolled[0], rolled[1], height]);
                 offsets += 1;
             } else {
                 assert_eq!(m.position(), m.spawn_position);

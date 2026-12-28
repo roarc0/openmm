@@ -69,7 +69,7 @@ FIGHT-03 | Difference | Match temple-exit movement, targets and damage across re
 FIGHT-04 | Tested | Distinguish adjacent goblin melee positions after integer rounding | [Melee](checks.md#monster-decisions-and-initiative) | goblin_melee_uses_native_diagonal_rounding
 FIGHT-05 | Tested | Promote an existing real-time pursuit when entering turn movement | [Detection](checks.md#monster-decisions-and-initiative) | turn_detection_promotes_visible_monsters_at_the_integer_radius
 FIGHT-06 | Tested | Include the casting animation in real-time monster recovery | [Timer](checks.md#temple-exit-combat) | mage_cast_includes_action_length_in_realtime_recovery
-FIGHT-07 | Tested | Separate overlapping outdoor pursuers on the same floor | [Contact](checks.md#temple-exit-combat) | pursuing_pack_separates_only_on_the_same_floor_and_in_front
+FIGHT-07 | Tested | Separate approaching melee pursuers on the same floor indoors and outdoors | [Contact](checks.md#temple-exit-combat) | pursuing_pack_separates_only_on_the_same_floor_and_in_front
 FIGHT-08 | Open | Distinguish center-ray selection of civilians from explicit clicks and projectile interception | [Reproduction](../todo.md#combat-comparisons) | -
 FIGHT-09 | Open | Compare arrow damage when Weakness is cured in flight | [Reproduction](../todo.md#combat-comparisons) | -
 FIGHT-10 | Tested | Draw again on queued melee impact without launching a projectile | [Queued melee](checks.md#queued-melee-and-saved-actions) | queued_melee_draws_again_without_launching_a_projectile

@@ -251,11 +251,18 @@ impl ActiveSave {
                     }
                 }
                 if let Some(stem) = lower.strip_suffix(".ddm")
-                    && !session.variables.exploration.contains_key(stem)
-                    && let Some(bytes) = save_file.get_file_ci(&file)
-                    && let Some(mask) = openmm_data::save::exploration::Exploration::from_delta(&bytes)
+                    && let Some(bytes) = save_file.chunk(&file)
                 {
-                    session.variables.exploration.insert(stem.to_owned(), mask);
+                    session
+                        .refills
+                        .entry(format!("{stem}.odm"))
+                        .or_default()
+                        .import_day(&bytes);
+                    if !session.variables.exploration.contains_key(stem)
+                        && let Some(mask) = openmm_data::save::exploration::Exploration::from_delta(&bytes)
+                    {
+                        session.variables.exploration.insert(stem.to_owned(), mask);
+                    }
                 }
             }
         }

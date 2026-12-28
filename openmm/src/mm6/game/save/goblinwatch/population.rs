@@ -1,9 +1,6 @@
 //! Give the native executable the same visited-map encounter rolls as OpenMM.
 use super::*;
-use crate::mm6::{
-    game::map::collision::{MAX_STEP_UP, build_indoor_colliders, build_outdoor_colliders, probe_ground_height},
-    prepare::{build_indoor::extract_blv_collision, loading::indoor::valid_spawn},
-};
+use crate::mm6::game::map::collision::{build_outdoor_colliders, probe_ground_height};
 use openmm_data::{
     assets::Monsters,
     blv::Blv,
@@ -89,20 +86,15 @@ fn build(
             roster
                 .iter()
                 .map(|m| {
-                    let [x, y, _] = m.position();
+                    let [x, y, height] = m.position();
                     let z = probe_ground_height(&odm.height_map, Some(&walls), x as f32, -(y as f32));
-                    (m, [x, y, z.round() as i32], 0)
+                    (m, [x, y, height.max(z.round() as i32)], 0)
                 })
                 .collect(),
         )
     } else {
         let blv = Blv::load(a.assets(), &key)?;
-        let mut dlv = Dlv::new(a.assets(), &key, blv.door_count, blv.doors_data_size)?;
-        blv.initialize_doors(&mut dlv.doors);
-        let doors = Blv::door_face_set(&dlv.doors, &blv.faces);
-        let (walls, floors, ceilings) = extract_blv_collision(&blv, &doors);
-        let scene = build_indoor_colliders(walls, floors, ceilings);
-        let sector = |face: usize| blv.faces.get(face).map(|f| f.sector_id);
+        let dlv = Dlv::new(a.assets(), &key, blv.door_count, blv.doors_data_size)?;
         let mut roster = Monsters::load_for_blv_seeded(
             &blv.spawn_points,
             &key,
@@ -110,17 +102,14 @@ fn build(
             a.assets(),
             save.spawn_plan(map, dlv.actors.len()),
         )?;
-        roster.validate_indoor_positions(|center, point| valid_spawn(&scene, sector, center, point));
+        roster.validate_indoor_positions(|center, point| blv.spawn_floor(center, point));
         publish(
             &dlv.actors,
             roster
                 .iter()
                 .map(|m| {
                     let [x, y, z] = m.position();
-                    let room = scene
-                        .floor_contact(x as f32, -(y as f32), z as f32, MAX_STEP_UP)
-                        .and_then(|(_, face)| sector(face?))
-                        .unwrap_or(0);
+                    let room = blv.spawn_sector(m.spawn_position).unwrap_or(0);
                     (m, [x, y, z], room as i16)
                 })
                 .collect(),
@@ -144,7 +133,9 @@ fn route_population_replaces_stale_roll_and_retains_map_tail() {
     let actors = Ddm::parse_from_data(&native).unwrap();
     let old_count = Ddm::parse_from_data(&original).unwrap().len();
     assert_eq!(actors.len(), 207);
-    assert_eq!(actors[69].position, [-21331, -657, 160]);
+    // Slot 69 leads its group. Its XY must match the marker.
+    assert_eq!(actors[69].position, [-21344, -784, 160]);
+    assert_eq!(actors[69].tether_distance, 256);
     // The decoder exposes zero-based dmonlist indices. MM6 stores one-based IDs.
     assert_eq!((actors[69].monlist_id, native[1948 + 69 * 548 + 52]), (75, 76));
     assert_eq!((actors[111].monlist_id, native[1948 + 111 * 548 + 52]), (135, 136));

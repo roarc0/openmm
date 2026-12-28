@@ -127,7 +127,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 ### VI mechanics
 
 - [Quest state, campaign and endings](mm6/campaign.md) · [Native services and story triggers](mm6/campaign.md#native-services-and-story-triggers)
-- [Combat, monster AI and spellcasting](mm6/combat.md) · [Imported dungeon encounters](mm6/checks.md#imported-dungeon-encounters)
+- [Combat, monster AI and spellcasting](mm6/combat.md) · [Group placement](mm6/checks.md#group-placement-in-four-opening-maps) · [Imported dungeon encounters](mm6/checks.md#imported-dungeon-encounters)
 - [Items, containers, towns and NPCs](mm6/economy.md) · [Identify and repair](mm6/economy.md#identify-and-repair) · [Portrait items](mm6/economy.md#portrait-items)
 - [Event execution and compatibility defects](mm6/events.md)
 - [Party, chest inspection, character development and training](mm6/party.md) · [Worn effects and Wizard Eye](mm6/party.md#worn-effects-and-wizard-eye) · [New Game and party controls](mm6/checks.md#new-game-and-party-controls)
