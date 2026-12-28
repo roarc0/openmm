@@ -111,7 +111,7 @@ fn a_long_fall_plays_the_hurt_voice_only_on_landing() {
         assets::GameAssets,
         game::{
             events::reactions,
-            sound::{SoundManager, effects::PlayUiSoundEvent},
+            sound::{SoundManager, effects::PlaySpeechEvent},
         },
     };
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
@@ -134,7 +134,7 @@ fn a_long_fall_plays_the_hurt_voice_only_on_landing() {
         .init_resource::<PlayerSettings>()
         .init_resource::<AirMagic>()
         .add_message::<Reaction>()
-        .add_message::<PlayUiSoundEvent>()
+        .add_message::<PlaySpeechEvent>()
         .add_systems(Update, (react, reactions::update).chain());
     let id = app
         .world_mut()
@@ -150,7 +150,7 @@ fn a_long_fall_plays_the_hurt_voice_only_on_landing() {
     ));
     app.update();
     assert_eq!(app.world().resource::<Party>().members[0].expression.index(), 5);
-    assert!(app.world().resource::<Messages<PlayUiSoundEvent>>().is_empty());
+    assert!(app.world().resource::<Messages<PlaySpeechEvent>>().is_empty());
     app.world_mut().entity_mut(id).insert((
         Transform::from_xyz(0., 100., 0.),
         PlayerPhysics {
@@ -161,5 +161,5 @@ fn a_long_fall_plays_the_hurt_voice_only_on_landing() {
     app.update();
     assert_eq!(app.world().resource::<Party>().members[0].hp, 28);
     assert_eq!(app.world().resource::<ActiveSave>().party.characters[0].hp, 28);
-    assert_eq!(app.world().resource::<Messages<PlayUiSoundEvent>>().len(), 4);
+    assert_eq!(app.world().resource::<Messages<PlaySpeechEvent>>().len(), 4);
 }
