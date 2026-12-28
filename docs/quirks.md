@@ -10,6 +10,5 @@ Various entries in the `dsounds.bin` data table (found in `icons.lod`) resolve t
 
 - **Peasant Fidget Sounds**: Every peasant variant in the game (F1–F4, M1–M4) is assigned a "fidget" sound ID that points to an entry with an empty name.
   - **IDs**: 1403, 1413, 1423, 1433, 1443, 1453, 1463, 1473.
-- **Engine Behavior**: The `monster_ai_system` attempts to play these sounds periodically when a monster is in `Wander` mode.
-- **Logging**: The OpenMM engine logs a `WARN` when these IDs are encountered to assist in identifying missing assets or data bugs.
+- The AI can request a fidget sound when a monster pauses. The sound manager skips missing samples and caches the result.
 - **Discovery**: This was identified while debugging why `sound_id 1453` (used by `PeasantM2`) was failing to load.

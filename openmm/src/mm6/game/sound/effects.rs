@@ -343,10 +343,17 @@ fn voice_speed(effects: &openmm_data::assets::ddm::effects::ActorEffects, ticks:
     1. + 0.5 * f32::from(effects.shrink(ticks) - 1)
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+struct ActorVoices<'w, 's> {
+    actors: Query<'w, 's, &'static crate::mm6::game::actors::Actor>,
+    listener: Query<'w, 's, &'static Transform, With<Player>>,
+    settings: Option<Res<'w, crate::mm6::game::player::PlayerSettings>>,
+    clock: Option<Res<'w, crate::mm6::game::state::GameTime>>,
+}
+
 fn handle_play_once_sound(
     mut commands: Commands,
-    actors: Query<&crate::mm6::game::actors::Actor>,
-    clock: Option<Res<crate::mm6::game::state::GameTime>>,
+    voices: ActorVoices,
     mut sound_manager: Option<ResMut<SoundManager>>,
     mut audio_sources: ResMut<Assets<AudioSource>>,
     mut events: MessageReader<PlayOnceSoundEvent>,
@@ -362,14 +369,19 @@ fn handle_play_once_sound(
         return;
     }
 
+    let party = voices.listener.single().ok().zip(voices.settings.as_deref());
     for ev in events.read() {
+        let actor = ev.actor.and_then(|id| voices.actors.get(id).ok());
+        if let (Some(actor), Some((player, settings))) = (actor, party)
+            && !actor_audible(actor.integer_delta(ev.position, player.translation, settings.eye_height))
+        {
+            continue;
+        }
         let Some(handle) = sound_manager.load_sound(ev.sound_id, &mut audio_sources) else {
             continue;
         };
-        let speed = ev
-            .actor
-            .and_then(|id| actors.get(id).ok())
-            .zip(clock.as_ref())
+        let speed = actor
+            .zip(voices.clock.as_ref())
             .map_or(1., |(actor, time)| voice_speed(&actor.effects, time.ticks()));
         commands.spawn((
             AudioPlayer(handle),
@@ -473,4 +485,17 @@ fn shrinking_ray_speeds_up_actor_sounds_only_while_active() {
         assert_eq!(voice_speed(&effects, 100), speed);
         assert_eq!(voice_speed(&effects, 100 + 5 * TICKS_PER_MINUTE), 1.);
     }
+}
+
+// MM6.exe 0x48ECE4 calls 0x445360 on absolute foot-coordinate deltas.
+fn actor_audible(delta: [u32; 3]) -> bool {
+    openmm_data::utils::approximate_distance(delta) <= 4096
+}
+
+#[test]
+fn actor_hearing_includes_the_native_boundary() {
+    assert!(actor_audible([4096, 0, 0]));
+    assert!(!actor_audible([0, 4097, 0]));
+    assert!(actor_audible([32, 4085, 0]));
+    assert!(!actor_audible([4085, 32, 4]));
 }

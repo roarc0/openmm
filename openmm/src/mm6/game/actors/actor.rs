@@ -44,8 +44,6 @@ pub struct Actor {
     pub hostile: bool,
     /// Sound IDs: [attack, die, got_hit, fidget]. Use `ActorSoundSlot` for indexing.
     pub sound_ids: [u16; 4],
-    /// Seconds until next fidget sound attempt.
-    pub fidget_timer: f32,
     /// Melee attack reach in Bevy world units. 0 = no melee attack.
     pub attack_range: f32,
     /// Seconds until this actor's next attack attempt.
@@ -143,7 +141,7 @@ impl Actor {
         ) as f32
     }
 
-    pub(super) fn integer_delta(&self, pos: Vec3, player: Vec3, eye: f32) -> [u32; 3] {
+    pub(crate) fn integer_delta(&self, pos: Vec3, player: Vec3, eye: f32) -> [u32; 3] {
         let actor_feet = (pos - Vec3::Y * self.sprite_half_height).as_ivec3();
         let party_feet = (player - Vec3::Y * eye).as_ivec3();
         (actor_feet - party_feet).abs().as_uvec3().to_array()
@@ -164,7 +162,7 @@ impl Actor {
     }
 
     /// Construct an [`Actor`] from [`ActorParams`].
-    /// Timer fields (wander_timer, fidget_timer) are deterministically
+    /// The wander timer is deterministically
     /// seeded from the spawn position so nearby actors don't synchronise their behaviour.
     pub fn new(p: ActorParams) -> Self {
         let pos = p.position;
@@ -191,7 +189,6 @@ impl Actor {
             facing_yaw: 0.0,
             hostile: p.hostile,
             sound_ids: p.sound_ids,
-            fidget_timer: (pos.x * 0.013 + pos.z * 0.019).abs().fract() * 15.0 + 5.0,
             attack_range: p.attack_range,
             attack_timer: 0.,
             hit_remaining: 0.,

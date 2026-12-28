@@ -4,20 +4,18 @@
 //! When the player enters `actor.aggro_range`, they switch to `Aggro` and
 //! chase the player using probe-based steering to navigate around walls.
 //!
-use bevy::{ecs::message::MessageWriter, prelude::*};
+use bevy::prelude::*;
 
 use super::timing::ActorClock;
 use crate::mm6::GameState;
 use crate::mm6::game::actors::Actor;
 use crate::mm6::game::actors::combat::{ActorDead, DyingTimer};
-use crate::mm6::game::optional::OptionalWrite;
 use crate::mm6::game::player::party::turns::Step;
 use crate::mm6::game::player::{Player, PlayerSettings};
-use crate::mm6::game::sound::effects::PlayOnceSoundEvent;
+use crate::mm6::game::sound::actor_sounds::{Action, MovementSounds};
 use crate::mm6::game::sprites::{AnimationState, WorldEntity};
 use crate::mm6::game::state::tick::GameTickSet;
 
-use openmm_data::ActorSoundSlot;
 use openmm_data::assets::monsters::behavior::{MELEE, MISSILE_HOLD, PURSUIT};
 
 mod contact;
@@ -75,7 +73,7 @@ pub(super) fn monster_ai_system(
     player: (Query<&Transform, With<Player>>, Res<PlayerSettings>),
     mut query: Movers,
     mut random: Local<Option<crate::mm6::game::player::party::creation::SplitMix64>>,
-    mut sounds: Option<MessageWriter<PlayOnceSoundEvent>>,
+    mut sounds: MovementSounds,
     #[cfg(feature = "perf_log")] mut perf: ResMut<crate::mm6::screens::debug::perf_log::PerfCounters>,
 ) {
     #[cfg(feature = "perf_log")]
@@ -156,23 +154,7 @@ pub(super) fn monster_ai_system(
             ai_count += 1;
         }
 
-        // Fidget sound: play slot [Fidget] periodically while wandering.
-        let fidget_sound = actor.sound_ids[ActorSoundSlot::Fidget as usize];
-        if *ai_mode == MonsterAiMode::Wander && fidget_sound > 0 {
-            actor.fidget_timer -= dt;
-            if actor.fidget_timer <= 0.0 {
-                let seed = (transform.translation.x * 0.031 + transform.translation.z * 0.017)
-                    .abs()
-                    .fract();
-                actor.fidget_timer = 10.0 + seed * 15.0;
-                sounds.try_write(PlayOnceSoundEvent {
-                    actor: Some(id),
-                    sound_id: fidget_sound as u32,
-                    position: transform.translation,
-                });
-            }
-        }
-
+        let pursuing = *ai_mode == MonsterAiMode::Aggro && *anim_state == AnimationState::Walking;
         // ── Aggro state transitions ──────────────────────────────────────────
         if actor.hostile && !charmed && actor.aggro_range > 0.0 {
             // Sample sight on acquisition. Recheck live cover at attack start and release.
@@ -190,14 +172,6 @@ pub(super) fn monster_ai_system(
                         *ai_mode = MonsterAiMode::Aggro;
                         *anim_state = AnimationState::Walking;
                         debug!("Monster '{}' aggros player", actor.name);
-                        let alert_sound = actor.sound_ids[ActorSoundSlot::GotHit as usize];
-                        if alert_sound > 0 {
-                            sounds.try_write(PlayOnceSoundEvent {
-                                actor: Some(id),
-                                sound_id: alert_sound as u32,
-                                position: my_pos,
-                            });
-                        }
                     }
                 }
                 // Switching to turns while already pursuing still runs
@@ -255,6 +229,9 @@ pub(super) fn monster_ai_system(
                 actor.facing_yaw = facing.x.atan2(facing.z);
                 if *anim_state == AnimationState::Walking {
                     *anim_state = AnimationState::Idle;
+                    if pursuing {
+                        sounds.begin(Action::Stand, id, &actor, my_pos);
+                    }
                 }
             } else {
                 *anim_state = AnimationState::Walking;
@@ -293,6 +270,8 @@ pub(super) fn monster_ai_system(
                 };
                 if !navigation.pursue(&mut actor, &mut transform.translation, goal, travel, &mut searches) {
                     *anim_state = AnimationState::Idle;
+                } else if !pursuing && !actor.fleeing {
+                    sounds.begin(Action::Pursue, id, &actor, my_pos);
                 }
             }
             continue;
@@ -300,6 +279,7 @@ pub(super) fn monster_ai_system(
 
         // ── Wander: patrol near guard position ──────────────────────────────
         actor.route.clear();
+        let walking = *anim_state == AnimationState::Walking;
         actor.wander_timer -= dt;
 
         if actor.wander_timer <= 0.0 {
@@ -336,6 +316,9 @@ pub(super) fn monster_ai_system(
                 *anim_state = AnimationState::Idle;
                 actor.wander_timer = 2.0;
             }
+        }
+        if walking && *anim_state == AnimationState::Idle && !afraid {
+            sounds.rest(id, &actor, transform.translation);
         }
     }
 

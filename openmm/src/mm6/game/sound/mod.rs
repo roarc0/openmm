@@ -183,7 +183,6 @@ impl Plugin for SoundPlugin {
             music::MusicPlugin,
             effects::EffectsPlugin,
             footsteps::FootstepsPlugin,
-            actor_sounds::ActorSoundsPlugin,
             decoration_sounds::DecorationSoundsPlugin,
         ))
         .insert_resource(bevy::audio::DefaultSpatialScale(bevy::audio::SpatialScale::new(
@@ -232,4 +231,37 @@ fn unavailable_samples_stay_silent() {
     }
     assert!(audio.is_empty());
     assert!(manager.load_sound(227, &mut audio).is_some());
+}
+
+#[test]
+#[ignore = "installed MM6 monster sound descriptors and Audio.snd"]
+fn monster_voices_decode_when_the_sample_exists() {
+    use bevy::audio::Decodable;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut manager = SoundManager::from_game_assets(&assets).unwrap();
+    let mut audio = Assets::<AudioSource>::default();
+    let mut checked = HashSet::new();
+    for monster in &assets.data().monlist.monsters {
+        for id in monster.sound_ids.map(u32::from) {
+            if id == 0 || !checked.insert(id) {
+                continue;
+            }
+            let available = manager
+                .dsounds
+                .get_by_id(id)
+                .and_then(|row| row.name())
+                .is_some_and(|name| !name.is_empty() && manager.snd_archive.contains(&name));
+            let handle = manager.load_sound(id, &mut audio);
+            assert_eq!(handle.is_some(), available, "sample {id}");
+            if let Some(handle) = handle {
+                assert!(audio.get(&handle).unwrap().decoder().next().is_some(), "sample {id}");
+            }
+        }
+    }
+    assert!(!audio.is_empty());
+    for bat in &assets.data().monlist.monsters[6..=8] {
+        for id in bat.sound_ids.map(u32::from) {
+            assert!(manager.cache.contains_key(&id), "missing bat sample {id}");
+        }
+    }
 }

@@ -29,7 +29,6 @@ pub(super) struct Victims<'w, 's> {
 #[derive(SystemParam)]
 pub(crate) struct Impact<'w, 's> {
     pub(super) targets: ParamSet<'w, 's, (CombatTargets<'w, 's>, Victims<'w, 's>)>,
-    sounds: Option<MessageWriter<'w, crate::mm6::game::sound::effects::PlayOnceSoundEvent>>,
     pub(super) commands: Commands<'w, 's>,
     settings: Option<Res<'w, PlayerSettings>>,
     terrain: Option<Res<'w, TerrainHeightMap>>,
@@ -229,18 +228,9 @@ impl Impact<'_, '_> {
                     || rng.next_u64(),
                 )
             });
-            let reacted = actor.take_party_hit(entity, damage, enemy, &mut self.commands);
+            actor.take_party_hit(entity, damage, enemy, &mut self.commands);
             if actor.hp == 0 {
                 self.kills.write(KillActorEvent(entity));
-            } else if reacted && let Some(out) = self.sounds.as_mut() {
-                let id = actor.sound_ids[openmm_data::ActorSoundSlot::GotHit as usize];
-                if id > 0 {
-                    out.write(crate::mm6::game::sound::effects::PlayOnceSoundEvent {
-                        actor: Some(entity),
-                        sound_id: u32::from(id),
-                        position: tf.translation(),
-                    });
-                }
             }
             if Some(entity) == target {
                 report = data

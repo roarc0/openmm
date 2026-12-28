@@ -14,7 +14,7 @@ use crate::mm6::{
             },
         },
         save::{ActiveSave, slots::new_game_template},
-        sound::effects::PlayUiSoundEvent,
+        sound::effects::{PlayOnceSoundEvent, PlayUiSoundEvent},
         sprites::{AnimationState, WorldEntity},
         state::{
             GameTime,
@@ -60,6 +60,7 @@ fn setup_app(interactions: bool) -> World {
         .add_message::<turns::Command>()
         .add_message::<Reaction>()
         .add_message::<PlayUiSoundEvent>()
+        .add_message::<PlayOnceSoundEvent>()
         .insert_resource(save)
         .insert_resource(party)
         .insert_resource(GameAssets::new(openmm_data::get_data_path().into()).unwrap())
@@ -598,6 +599,7 @@ fn recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup() {
     use bevy::ecs::system::RunSystemOnce;
     let mut w = setup();
     let id = add(&mut w, "Goblin", 700.);
+    w.get_mut::<Actor>(id).unwrap().sound_ids = [0, 0, 77, 0];
     let hit = |w: &mut World| {
         w.run_system_once(
             move |mut commands: Commands, mut actors: Query<(&mut Actor, &damage::CombatProfile)>| {
@@ -613,6 +615,12 @@ fn recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup() {
     assert_eq!(w.get::<AnimationState>(id), Some(&AnimationState::Hit));
     w.run_schedule(FixedUpdate);
     assert!(!hit(&mut w));
+    let cues: Vec<_> = w
+        .resource_mut::<Messages<PlayOnceSoundEvent>>()
+        .drain()
+        .map(|cue| (cue.actor, cue.sound_id))
+        .collect();
+    assert_eq!(cues, [(Some(id), 77)]);
     assert!(w.get::<Actor>(id).unwrap().hit_remaining < duration);
     assert_eq!(w.get::<Transform>(id).unwrap().translation.x, 700.);
     for _ in 0..(duration * 32.).ceil() as usize + 2 {
@@ -1054,4 +1062,41 @@ fn final_tick_party_tie_precedes_enemy_and_clock_rollover() {
     assert_eq!(w.resource::<GameTime>().ticks(), start);
     w.run_schedule(FixedUpdate);
     assert_eq!(w.resource::<GameTime>().ticks(), start + 426);
+}
+
+#[test]
+#[ignore = "installed MM6 attack profiles and monster voices"]
+fn monster_voices_start_once_per_attack_and_death() {
+    let mut w = setup();
+    let mut voices = Vec::new();
+    for (name, x) in [("Bat", 120.), ("Archer", 800.)] {
+        let id = add(&mut w, name, x);
+        let profile = w.get::<damage::CombatProfile>(id).unwrap().0;
+        let slots = w
+            .resource::<GameAssets>()
+            .data()
+            .monlist
+            .get(profile.monster_id as usize - 1)
+            .unwrap()
+            .sound_ids;
+        w.get_mut::<Actor>(id).unwrap().sound_ids = slots;
+        voices.push((id, slots));
+    }
+    for tick in 1..=8 {
+        w.resource_mut::<GameTickConfig>().tick = tick;
+        w.run_schedule(FixedUpdate);
+    }
+    for &(id, _) in &voices {
+        w.write_message(KillActorEvent(id));
+    }
+    w.run_schedule(PostUpdate);
+    let events: Vec<_> = w.resource_mut::<Messages<PlayOnceSoundEvent>>().drain().collect();
+    for (id, slots) in voices {
+        let heard: Vec<_> = events
+            .iter()
+            .filter(|e| e.actor == Some(id))
+            .map(|e| e.sound_id)
+            .collect();
+        assert_eq!(heard, [u32::from(slots[0]), u32::from(slots[1])]);
+    }
 }

@@ -50,6 +50,7 @@ impl Plugin for ActorCombatPlugin {
             app.add_systems(Last, super::trace::sample.run_if(in_state(GameState::Game)));
         }
         app.add_observer(super::damage::penalize_aggression)
+            .add_observer(crate::mm6::game::sound::actor_sounds::flinch)
             .add_observer(super::aggression::rally)
             .add_message::<KillActorEvent>()
             .add_systems(
@@ -364,15 +365,6 @@ pub(crate) fn monster_die_system(
         actor.credited = true;
         info!("Actor '{}' (ddm_id={}) killed (hp→0)", actor.name, actor.ddm_id);
         *anim_state = AnimationState::Dying;
-        // Play got_hit immediately (impact grunt), then die as the animation starts.
-        let hit_sound = actor.sound_ids[ActorSoundSlot::GotHit as usize];
-        if hit_sound > 0 {
-            sounds.try_write(PlayOnceSoundEvent {
-                actor: Some(*entity),
-                sound_id: hit_sound as u32,
-                position: transform.translation,
-            });
-        }
         let die_sound = actor.sound_ids[ActorSoundSlot::Die as usize];
         if die_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {

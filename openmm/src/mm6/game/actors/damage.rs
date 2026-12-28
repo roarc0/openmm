@@ -64,6 +64,7 @@ impl super::Actor {
         if self.hp == 0 || self.winding.is_some() || self.attack_anim_remaining > 0. || self.hit_remaining > 0. {
             return false;
         }
+        commands.trigger(crate::mm6::game::sound::actor_sounds::Flinch(victim));
         if let Some(profile) = profile {
             self.hit_remaining =
                 f32::from(profile.0.animation_ticks[3]) / openmm_data::save::character::RECOVERY_PER_SECOND;

@@ -146,5 +146,5 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Full openmm-data crate module listing](openmm-data-crate.md)
 - [PlayerSettings, camera, movement defaults, input, gravity, collision, slopes, doors, drowning](player-physics.md)
 - [Engine quirks and workarounds](quirks.md)
-- [SoundManager, events, live menu and map music volume, caching, footsteps, spatial audio](sound-system.md)
+- [SoundManager, events, live menu and map music volume, caching, monster voices, footsteps, spatial audio](sound-system.md)
 - [Tile table format, tileset enums, atlas generation](terrain-tileset.md)

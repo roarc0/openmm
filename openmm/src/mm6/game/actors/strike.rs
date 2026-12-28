@@ -11,13 +11,12 @@ use crate::mm6::{
             party::{Party, creation::SplitMix64, turns::Command},
         },
         save::ActiveSave,
-        sound::effects::{PlayOnceSoundEvent, PlayUiSoundEvent},
+        sound::effects::PlayUiSoundEvent,
         ui::{UiMode, UiState},
     },
     screens::runtime::ScreenLayers,
 };
 use bevy::prelude::*;
-use openmm_data::ActorSoundSlot;
 use openmm_data::assets::global_text::Label;
 use openmm_data::assets::monsters::{
     combat::{attack_cue, attack_range},
@@ -52,7 +51,6 @@ pub(super) struct Strikes<'w, 's> {
     commands: Commands<'w, 's>,
     kill: MessageWriter<'w, KillActorEvent>,
     reactions: MessageWriter<'w, Reaction>,
-    sounds: Option<MessageWriter<'w, PlayOnceSoundEvent>>,
     random: Local<'s, Option<SplitMix64>>,
     controls: Option<Res<'w, crate::mm6::game::controls::ControlSettings>>,
 }
@@ -275,7 +273,6 @@ impl Strikes<'_, '_> {
             clock,
             kill,
             reactions,
-            sounds,
             random,
             controls,
             commands,
@@ -312,7 +309,7 @@ impl Strikes<'_, '_> {
         if physical == 0 {
             actor.hp = actor.hp.saturating_sub(extra).max(0);
         }
-        let reacted = actor.take_party_hit(target, if physical > 0 { damage } else { 0 }, enemy, commands);
+        actor.take_party_hit(target, if physical > 0 { damage } else { 0 }, enemy, commands);
         if actor.hp > 0 && physical > 0 {
             let drain = weapon.drain(physical, actor.hp);
             if drain > 0 {
@@ -337,17 +334,6 @@ impl Strikes<'_, '_> {
         }
         if actor.hp == 0 {
             kill.write(KillActorEvent(target));
-        } else if reacted {
-            let sound_id = actor.sound_ids[ActorSoundSlot::GotHit as usize];
-            if sound_id != 0
-                && let Some(sounds) = sounds
-            {
-                sounds.write(PlayOnceSoundEvent {
-                    actor: Some(target),
-                    sound_id: sound_id.into(),
-                    position: tf.translation(),
-                });
-            }
         }
         if !show_damage {
             return;

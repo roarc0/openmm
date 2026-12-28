@@ -298,6 +298,7 @@ pub(crate) struct Snapshot {
     group: i32,
     aggro: bool,
     wander: f32,
+    // Preserve the old timer field for save compatibility.
     fidget: f32,
     attack: f32,
     animation: f32,
@@ -344,7 +345,7 @@ impl Snapshot {
             group: actor.group_id,
             aggro: mode == MonsterAiMode::Aggro,
             wander: actor.wander_timer,
-            fidget: actor.fidget_timer,
+            fidget: 0.,
             attack: actor.attack_timer,
             animation: actor.attack_anim_remaining,
             hit_remaining: actor.hit_remaining,
@@ -376,7 +377,7 @@ impl Snapshot {
             group,
             aggro,
             wander,
-            fidget,
+            fidget: _,
             attack,
             animation,
             hit_remaining,
@@ -426,7 +427,6 @@ impl Snapshot {
             MonsterAiMode::Wander
         };
         actor.wander_timer = *wander;
-        actor.fidget_timer = *fidget;
         actor.attack_timer = *attack;
         actor.attack_anim_remaining = *animation;
         actor.hit_remaining = *hit_remaining;
