@@ -6,7 +6,7 @@ Press **F1** during play to focus the Console tab (requires `console = true`).
 Press Enter or click Run to submit. Up and Down recall commands and restore
 unfinished input. Scroll the log to see earlier output. Commands take effect
 immediately. Switch tabs to edit settings without losing your command line.
-F1 on the Console tab or Escape closes Advanced and discards unsaved settings.
+F1 on the Console tab or Escape closes Advanced. Settings edits are already applied and are written before it closes.
 
 **World settings**
 
