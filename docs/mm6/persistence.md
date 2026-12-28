@@ -4,6 +4,8 @@
 
 OpenMM checkpoints write the same tick count into header.bin and party.bin. Fixed-size updates preserve any extra member bytes. Resizing keeps unindexed gaps and the archive trailer. After publication, a successful screenshot updates image.pcx in the new slot through a verified temporary archive. The preview uses 150 × 112 RGB pixels in three RLE planes. Older local PNG previews still load. The checkpoint regression reopens the slot and verifies pixels, time, session state and the unchanged source. Original-engine readback remains a separate check.
 
+[Automatic saves](save-runs.md#automatic-saves) use the same validated staging and replacement path as named checkpoints. The writer freezes the party, map and clock before travel mutates them, then records live actors, doors and drops before teardown. Failure to publish logs an error and leaves the previous slot intact. Preview capture runs separately.
+
 ## Data ownership
 
 Layer | Contents and policy

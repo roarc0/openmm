@@ -762,7 +762,7 @@ pub(crate) fn handle_creation_actions(
                     cs.message = reason;
                     continue;
                 }
-                save.enter(&mut commands);
+                save.start_campaign(&mut commands);
             }
         }
     }

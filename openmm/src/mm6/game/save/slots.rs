@@ -75,7 +75,10 @@ impl SaveManager {
             let orig_saves = list_saves(orig);
             // Append original saves, but avoid duplicates if slot name is same
             for s in orig_saves {
-                if !all_saves.iter().any(|existing| existing.slot == s.slot) {
+                if !all_saves
+                    .iter()
+                    .any(|existing| existing.slot.eq_ignore_ascii_case(&s.slot))
+                {
                     all_saves.push(s);
                 }
             }

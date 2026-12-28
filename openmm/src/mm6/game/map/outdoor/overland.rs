@@ -120,6 +120,14 @@ pub(super) fn confirm(
         return;
     }
     let trip = panel.journey.take().unwrap();
+    crate::mm6::game::save::write::autosave::departing(
+        &mut commands,
+        &save,
+        &world,
+        &party,
+        &clock,
+        &MapName::Outdoor(trip.target.clone()),
+    );
     let cost = i32::from(trip.days);
     let supplied = world.game_vars.food >= cost;
     world.game_vars.food = (world.game_vars.food.saturating_sub(cost)).max(0);
@@ -170,6 +178,8 @@ fn overland_cancel_confirm_and_shortage() {
         let mut cfg = GameConfig::default();
         cfg.apply_profile(profile);
         w.insert_resource(cfg);
+        w.init_resource::<crate::mm6::game::player::PlayerSettings>();
+        let slot = crate::mm6::game::save::write::autosave::Probe::install(&mut w);
         let source = MapName::Outdoor(OdmName::default());
         let target = MapName::Outdoor("oute2".parse().unwrap());
         w.resource_mut::<ActiveSave>().update_map(&source);
@@ -200,6 +210,7 @@ fn overland_cancel_confirm_and_shortage() {
             w.remove_resource::<HouseProfile>();
             w.resource_mut::<UiState>().mode = UiMode::World;
             if !accept {
+                assert!(!slot.0.exists());
                 assert_eq!(w.resource::<GameTime>().total_minutes(), before);
                 assert_eq!(w.resource::<Party>().members[0].hp, 1);
                 assert_eq!(w.resource::<WorldState>().game_vars.food, food);
@@ -208,6 +219,11 @@ fn overland_cancel_confirm_and_shortage() {
                 assert!(!w.contains_resource::<HouseProfile>());
             }
         }
+        let saved = slot.read();
+        assert_eq!(saved.map_name, source);
+        assert_eq!(saved.party.food, food);
+        assert_eq!(saved.party.characters[0].hp, 1);
+        assert_eq!(saved.party.ticks() / 256, before);
         assert_eq!(w.remove_resource::<LoadRequest>().unwrap().map_name, target);
         assert_eq!(w.resource::<WorldState>().game_vars.food, (food - 5).max(0));
         assert_eq!(w.resource::<GameTime>().total_minutes(), before + 5 * MINS_PER_DAY);

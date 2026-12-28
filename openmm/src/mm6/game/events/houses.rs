@@ -164,7 +164,7 @@ pub(crate) fn handle(
         commands.clear();
         if time.elapsed() >= departure.ready_at {
             queue.clear();
-            queue.push_single(house.departure.take().unwrap().event);
+            queue.push_without_autosave(house.departure.take().unwrap().event);
             close_house(&mut ui, &mut teardown);
         }
         return;
@@ -618,9 +618,10 @@ pub(crate) fn handle(
                         let Some(destination) = db.services.routes(house_id).get(route) else {
                             continue;
                         };
-                        if !destination.offered(clock.day_of_week(), |bit| state.game_vars.has_qbit(bit))
-                            || openmm_data::utils::MapName::try_from(destination.map.as_str()).is_err()
-                        {
+                        let Ok(target) = openmm_data::utils::MapName::try_from(destination.map.as_str()) else {
+                            continue;
+                        };
+                        if !destination.offered(clock.day_of_week(), |bit| state.game_vars.has_qbit(bit)) {
                             continue;
                         }
                         if state.game_vars.gold < price {
@@ -629,6 +630,14 @@ pub(crate) fn handle(
                             continue;
                         }
                         state.game_vars.gold -= price;
+                        crate::mm6::game::save::write::autosave::departing(
+                            &mut teardown,
+                            &save,
+                            &state,
+                            &party,
+                            &clock,
+                            &target,
+                        );
                         play(HouseCue::Departure, &mut sfx);
                         let days = save.party.transport_days(&save.npcs, house_id, destination.days);
                         let minutes = u32::from(days) * 24 * 60;

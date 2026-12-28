@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use super::overland::Crossing;
+use crate::mm6::game::{player::party::Party, state::GameTime};
 
 /// Half-size of the playable area in world units.
 const PLAY_BOUNDARY: f32 = openmm_data::odm::ODM_TILE_SCALE * openmm_data::odm::ODM_PLAY_SIZE as f32 / 2.0;
@@ -20,6 +21,7 @@ pub(super) struct Prompt<'w, 's> {
 pub(super) fn check_map_boundary(
     mut commands: Commands,
     grid: Option<Res<super::Continent>>,
+    (party, clock): (Res<Party>, Res<GameTime>),
     cfg: Res<crate::system::config::GameConfig>,
     Crossing {
         world: mut world_state,
@@ -76,6 +78,16 @@ pub(super) fn check_map_boundary(
 
     info!("Map transition: {} → {}", world_state.map.name, new_odm);
 
+    if cfg.streaming() {
+        crate::mm6::game::save::write::autosave::departing(
+            &mut commands,
+            &active_save,
+            &world_state,
+            &party,
+            &clock,
+            &openmm_data::utils::MapName::Outdoor(new_odm.clone()),
+        );
+    }
     if cfg.streaming() && grid.is_some_and(|grid| grid.contains(&new_odm)) {
         let next = Vec3::new(new_x, pos.y, new_z);
         commands.queue(move |world: &mut World| super::Continent::cross(world, new_odm, next, yaw));

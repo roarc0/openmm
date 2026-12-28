@@ -108,7 +108,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 - [Map exercises and staged visits](mm6/map-coverage.md)
 - [Journal objective regressions](mm6/quest-coverage.md)
-- [Combat and shop scenarios](mm6/checks.md#combat-and-shop-scenarios) · [Automatic save investigation](mm6/save-runs.md#automatic-saves)
+- [Combat and shop scenarios](mm6/checks.md#combat-and-shop-scenarios) · [Campaign and departure autosaves](mm6/save-runs.md#automatic-saves)
 - [Recovery timing and enchanted equipment after an MM6 re-save](mm6/checks.md#recovery-and-equipment-readback)
 - [Static Charge cost and Lloyd’s Beacon expiry](mm6/checks.md#spell-costs-and-beacon-expiry)
 - [Effect assertions for all 99 spells](mm6/spell-coverage.md) and [impact and portrait checks](mm6/checks.md#spell-impacts-and-portrait-effects)

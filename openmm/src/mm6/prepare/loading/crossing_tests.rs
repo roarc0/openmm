@@ -143,7 +143,13 @@ fn round_trip(home: OdmName, profile: Profile) {
         points
     };
     let before = scenery(w);
+    w.init_resource::<crate::mm6::game::player::party::Party>();
+    w.init_resource::<crate::mm6::game::player::PlayerSettings>();
+    let slot = crate::mm6::game::save::write::autosave::Probe::install(w);
     terrain::cross_for_test(w);
+    let saved = slot.read();
+    assert_eq!(saved.map_name, MapName::Outdoor(home.clone()));
+    assert_eq!(saved.party.position[1], lim as i32 - 1);
     assert_eq!(w.resource::<CurrentMap>().0, MapName::Outdoor(north));
     assert_ne!(event_count(w), events);
     let after = scenery(w);

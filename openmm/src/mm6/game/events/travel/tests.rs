@@ -216,3 +216,35 @@ fn beacon_rechecks_expiry_before_spending_mana_or_queueing_travel() {
         assert!(queue.pop().is_none());
     }
 }
+
+#[test]
+#[ignore = "installed MM6 portal and beacon destinations"]
+fn autosave_cross_map_spells_keep_the_source_and_same_map_recall_skips_writing() {
+    use crate::mm6::game::{save::write::autosave::Probe, state::WorldState};
+    let mut app = campaign();
+    app.init_resource::<crate::system::config::GameConfig>();
+    let w = app.world_mut();
+    let slot = Probe::install(w);
+    w.resource_mut::<UiState>().mode = UiMode::World;
+    let eye = w.resource::<PlayerSettings>().eye_height;
+    w.spawn((
+        Player,
+        PlayerPhysics::default(),
+        Transform::from_xyz(11., eye + 18., -42.),
+    ));
+    w.spawn((PlayerCamera, Transform::default()));
+    cast(&mut app, SET, 0);
+    cast(&mut app, RECALL, 0);
+    app.update();
+    assert!(!slot.0.exists());
+    cast(&mut app, TOWN, 1);
+    app.update();
+    let saved = slot.read();
+    assert_eq!(saved.map_name.filename(), "oute3.odm");
+    assert_eq!(saved.party.position, [11, 42, 18]);
+    assert_eq!(app.world().resource::<WorldState>().map.name.filename(), "oute2.odm");
+    cast(&mut app, RECALL, 0);
+    app.update();
+    assert_eq!(slot.read().map_name.filename(), "oute2.odm");
+    assert_eq!(app.world().resource::<WorldState>().map.name.filename(), "oute3.odm");
+}

@@ -99,8 +99,10 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     assert_eq!(app.world().resource::<GameTime>().total_minutes(), start + 7 * 24 * 60);
     assert!(app.world().resource::<Party>().members.iter().all(|m| m.hp > 0));
     let mut queue = app.world_mut().resource_mut::<EventQueue>();
+    let recovery = queue.pop().unwrap();
+    assert!(recovery.skip_autosave);
     assert!(
-        matches!(&queue.pop().unwrap().steps[0].event,GameEvent::MoveToMap{map_name,x:-9728,y:-11319,z:160,direction:512,..} if map_name=="oute3.odm")
+        matches!(&recovery.steps[0].event,GameEvent::MoveToMap{map_name,x:-9728,y:-11319,z:160,direction:512,..} if map_name=="oute3.odm")
     );
     assert!(queue.pop().is_none());
 
@@ -209,7 +211,7 @@ fn check(
                 *physics = default();
                 commands.run_system_cached(arrival);
             } else {
-                queue.push_single(travel);
+                queue.push_without_autosave(travel);
             }
         }
         _ => {}
