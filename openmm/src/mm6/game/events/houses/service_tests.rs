@@ -328,6 +328,71 @@ fn house_audio_buy_and_leave() {
     assert!(sounds(&mut app).is_empty());
 }
 
+fn greeting_app() -> App {
+    use crate::mm6::game::{
+        events::{reactions, scripting::dispatch::process_events},
+        save::campaign_tests::campaign,
+        sound::SoundManager,
+    };
+    let mut app = campaign();
+    let manager = SoundManager::from_game_assets(app.world().resource::<GameAssets>()).unwrap();
+    app.insert_resource(manager)
+        .insert_resource(test_hud())
+        .add_message::<PlayUiSoundEvent>()
+        .add_message::<PlaySpeechEvent>()
+        .init_resource::<audio::Visit>()
+        .add_systems(Update, (audio::update, reactions::update).chain().after(process_events));
+    app.world_mut().resource_mut::<Party>().active = 2;
+    app
+}
+
+#[test]
+#[ignore = "installed MM6 voices and street residents"]
+fn outdoor_greeting_plays_once_for_the_selected_member() {
+    use crate::mm6::game::events::{GENERATED_NPC_ID_BASE, MapEvents};
+    let mut app = greeting_app();
+    let npc = openmm_data::GeneratedNpc::for_actor(app.world().resource::<GameAssets>().data(), "oute3", 0, false);
+    let npc_id = GENERATED_NPC_ID_BASE;
+    app.world_mut()
+        .resource_mut::<MapEvents>()
+        .generated_npcs
+        .insert(npc_id, npc);
+    app.world_mut()
+        .resource_mut::<EventQueue>()
+        .push_single(GameEvent::SpeakNPC { npc_id });
+    app.update();
+    assert_eq!(app.world().resource::<UiState>().mode, UiMode::NpcDialogue);
+    let lines = speakers(&mut app);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].0, Speaker::Member(2));
+    app.update();
+    assert!(sounds(&mut app).is_empty());
+}
+
+#[test]
+#[ignore = "installed MM6 houses"]
+fn house_audio_leaves_direct_greetings_to_speak_npc() {
+    for count in [1, 2] {
+        let mut app = greeting_app();
+        enter(&mut app, 204, "building");
+        app.world_mut().resource_mut::<HouseProfile>().residents =
+            (2..2 + count).map(|id| (id, format!("Resident {id}"))).collect();
+        app.update();
+        let mut lines = speakers(&mut app);
+        assert_eq!(sounds(&mut app), [6]);
+        if let Some(id) = app.world().resource::<HouseProfile>().sole_resident() {
+            // The overlay can queue the conversation a frame after the door opens.
+            assert!(lines.is_empty(), "premature greeting: {lines:?}");
+            app.world_mut().resource_mut::<EventQueue>().speak_to(id);
+            app.update();
+            assert_eq!(app.world().resource::<UiState>().mode, UiMode::NpcDialogue);
+            lines = speakers(&mut app);
+        }
+        assert_eq!(lines.len(), 1, "{count} residents: {lines:?}");
+        assert_eq!(lines[0].0, Speaker::Member(2));
+    }
+}
+
 #[test]
 #[ignore = "installed MM6 voices and shops"]
 fn house_audio_rude_reply_and_resident_greeting() {
