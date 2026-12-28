@@ -314,11 +314,13 @@ shadows, bloom, reflections and tone mapping.
 | Mode | World lighting | Texture detail |
 | --- | --- | --- |
 | `classic` | Flat outdoors with a day/night tint | Native model and terrain sampling, masked sprites |
-| `classic+` | Dynamic sun, shadows when enabled, Enhanced night and indoor fill | Classic sampling with a lighter environmental tint on daytime sprites |
+| `classic+` | Dynamic sun, shadows when enabled, Enhanced night and indoor fill | Finer model detail, partial distance filtering and a lighter environmental tint on daytime sprites |
 | `enhanced` | Dynamic light and full environmental tint | Filtered model and terrain mipmaps, smoothed masked sprites with compatible MSAA |
 
-Classic+ uses the configured model and terrain samplers and skips extra distance
-filtering. Fine details may shimmer in motion. Outdoor surfaces use separate
+In VI, Classic+ retains the configured magnification filter. It delays the
+transition to coarse model mipmaps by 1.5 levels unless TAA controls the bias.
+Terrain and eligible MSAA sprites use 40% of Enhanced’s distance blend.
+Fine details may still shimmer in motion. Outdoor surfaces use separate
 brightness gains for walls, pools and ground. Self-lit sprites retain their
 reduced tint. Both dynamic modes support local actor lighting. Switching modes
 updates the active materials without a reload.

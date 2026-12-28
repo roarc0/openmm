@@ -38,6 +38,15 @@ impl GameConfig {
         matches!(self.lighting.as_str(), "classic+" | "enhanced")
     }
 
+    /// Strength of the extra distance filter for terrain and masked sprites.
+    pub(crate) fn distance_filter(&self) -> f32 {
+        match self.lighting.as_str() {
+            "classic+" => 0.4,
+            "enhanced" => 1.,
+            _ => 0.,
+        }
+    }
+
     pub(crate) fn smooth_textures(&self) -> bool {
         self.lighting == "enhanced"
     }

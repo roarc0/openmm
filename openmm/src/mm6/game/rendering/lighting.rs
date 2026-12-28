@@ -295,7 +295,7 @@ fn animate_day_cycle(
         tint_buffers.set_if_neq(SpriteTintBuffers {
             regular,
             selflit,
-            smooth_edges: cfg.smooth_textures(),
+            distance_filter: cfg.distance_filter(),
         });
         lighting_state.last_lighting_time = Some(tod);
     } else if !is_indoor {
@@ -379,7 +379,7 @@ fn apply_lighting_mode_switch(
             for (_, mat) in tm.iter_mut() {
                 mat.base.unlit = unlit;
                 mat.base.base_color = surface(Surface::Terrain);
-                mat.extension.smooth_textures = u32::from(cfg.smooth_textures());
+                mat.extension.distance_filter = cfg.distance_filter();
             }
         }
     }
@@ -683,7 +683,7 @@ mod tests {
                 water_mask: default(),
                 reflective_overlay: 1,
                 terrain_mips: default(),
-                smooth_textures: 0,
+                distance_filter: 0.,
             },
         });
         let mut pools = Assets::default();
@@ -692,12 +692,7 @@ mod tests {
             extension: BspWaterExtension::default(),
         });
         app.insert_resource(terrain).insert_resource(pools);
-        for (lighting, smooth) in [
-            ("classic", false),
-            ("enhanced", true),
-            ("classic+", false),
-            ("classic", false),
-        ] {
+        for (lighting, smooth) in [("classic", 0.), ("enhanced", 1.), ("classic+", 0.4), ("classic", 0.)] {
             app.world_mut().resource_mut::<GameConfig>().lighting = lighting.into();
             app.update();
             let world = app.world();
@@ -707,9 +702,9 @@ mod tests {
             for surface in [wall, &terrain.base, &pool.base] {
                 assert_eq!(surface.unlit, lighting == "classic");
             }
-            assert_eq!(terrain.extension.smooth_textures, u32::from(smooth));
+            assert_eq!(terrain.extension.distance_filter, smooth);
             assert_eq!(terrain.extension.reflective_overlay, 1);
-            assert_eq!(world.resource::<SpriteTintBuffers>().smooth_edges, smooth);
+            assert_eq!(world.resource::<SpriteTintBuffers>().distance_filter, smooth);
             assert_eq!(
                 sun_illuminance(world.resource::<GameConfig>(), 100.) > 0.,
                 lighting != "classic"

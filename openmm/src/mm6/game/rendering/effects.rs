@@ -4,7 +4,7 @@ use bevy::{
     core_pipeline::prepass::DepthPrepass,
     light::{FogVolume, VolumetricLight},
     prelude::*,
-    render::occlusion_culling::OcclusionCulling,
+    render::{camera::MipBias, occlusion_culling::OcclusionCulling},
 };
 
 use crate::mm6::{
@@ -49,6 +49,13 @@ fn sync_camera(
             continue;
         }
         let mut entity = commands.entity(id);
+        // Classic+ delays the transition to coarse mip levels, retaining detail
+        // on nearby masonry while still filtering distant roofs. TAA owns its bias.
+        if cfg.antialiasing == "taa" {
+            entity.insert(MipBias::default());
+        } else {
+            set(&mut entity, (cfg.lighting == "classic+").then_some(MipBias(-1.5)));
+        }
         set(&mut entity, engine::camera_sharpening(&cfg));
         set(&mut entity, engine::camera_vignette(&cfg));
         set(&mut entity, engine::camera_fringes(&cfg));
@@ -155,10 +162,12 @@ fn effects_follow_their_settings_and_share_the_depth_prepass() {
     cfg.contact_shadows = true;
     cfg.light_shafts = true;
     cfg.sharpening = 0.4;
+    cfg.lighting = "classic+".into();
     app.update();
     let cam = app.world().entity(camera);
     assert!(cam.contains::<ContactShadows>() && cam.contains::<DepthPrepass>());
     assert!(cam.contains::<VolumetricFog>());
+    assert_eq!(cam.get::<MipBias>().unwrap().0, -1.5);
     assert_eq!(
         cam.get::<ContrastAdaptiveSharpening>().unwrap().sharpening_strength,
         0.4
@@ -169,8 +178,10 @@ fn effects_follow_their_settings_and_share_the_depth_prepass() {
 
     // Shafts read the sun's shadow map, so they end with it.
     app.world_mut().resource_mut::<GameConfig>().shadows = false;
+    app.world_mut().resource_mut::<GameConfig>().lighting = "enhanced".into();
     app.update();
     assert!(!app.world().entity(camera).contains::<VolumetricFog>());
+    assert!(!app.world().entity(camera).contains::<MipBias>());
     assert!(!app.world().entity(sun).contains::<VolumetricLight>());
 }
 
