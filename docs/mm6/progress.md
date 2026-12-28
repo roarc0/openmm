@@ -28,6 +28,8 @@ SAVE-05 | Tested | Ignore a stale session when MM6 advances all three native clo
 SAVE-06 | Tested | Export fresh encounter slots to native map deltas for the paired route | [Readback](checks.md#matched-encounter-exports) | route_population_replaces_stale_roll_and_retains_map_tail
 SAVE-07 | Tested | Resume a native cast for the remaining ticks and release once | [Queued melee](checks.md#queued-melee-and-saved-actions) | native_spell_resumes_remaining_windup_and_releases_once
 SAVE-08 | Tested | Write the remaining native action and clear it after release | [Queued melee](checks.md#queued-melee-and-saved-actions) | native_cast_round_trip_counts_down_and_clears_after_release
+SAVE-09 | Tested | Reload the previous slot after process exit before rename and retry | [J7](checks.md#interrupted-replacement) | interrupted_replacement_reloads_the_last_complete_slot
+SAVE-10 | Tested | Clear the previous scene before capture and tolerate an abandoned preview file | [Previews](checks.md#checkpoint-previews) | interrupted_preview_never_shows_the_previous_checkpoint
 TIME-01 | Tested | Preserve fractional time across calendar jumps | [Clock](checks.md#real-time-clock) | native_real_time_preserves_half_minutes_and_calendar_jumps
 QUEST-01 | Tested | Withhold the letter and block both rewards | [C07](checks.md#c07) | missing_letter_blocks_both_rewards
 QUEST-02 | Tested | Retain letter quest state through two reloads | [C07](checks.md#c07) | letter_quest_survives_two_checkpoint_loads
@@ -37,8 +39,11 @@ QUEST-05 | Tested | Walk D02 after Janice, fight the queen and return to Buford 
 QUEST-06 | Tested | Set Longfang proof flag on pickup and clear after delivery | [Proof](checks.md#proof-pickup-flags) | longfang_proof_marks_the_quest_until_humphrey_receives_it
 QUEST-07 | Open | Complete the temple with random packs active throughout travel and revisit with the same party | [Temple](checks.md#abandoned-temple-route) | -
 NPC-01 | Tested | Restore a recruited NPC after movement and reload | [NPCs](checks.md#npc-dialogue-layout) | recruited_npc_remembers_move_and_returns_after_reload
+NPC-02 | Tested | Recover one missing item and renew pilgrimage flags once a month | [Seer](checks.md#town-services-and-arena) | native_topics_recover_only_missing_items_and_renew_once_per_month
 ECON-01 | Tested | Preserve sold stock up to the refill boundary | [Services](checks.md#c20) | browsing_keeps_purchases_sold_until_the_first_minute_past_refill
 ECON-02 | Open | Compare Circus admission, token consumption across portraits and repeat prizes | [Circus](world-runs.md#optional-activities) | -
+ECON-03 | Tested | Pay one bounty after staged kill credit at house 89 | [Bounty](checks.md#town-services-and-arena) | native_topics_bounty_kill_credit_pays_only_once
+ECON-04 | Tested | Repair and identify through a covered pack cell once per quote | [Weapon shop](checks.md#town-services-and-arena) | shop_repairs_then_identifies_loot_once_per_quote
 PARTY-01 | Tested | Rest removes temporary conditions and applies illness penalties | [Rest](checks.md#rest-and-illness) | rest_removes_only_temporary_conditions_and_penalizes_illness
 LOOT-01 | Tested | Prevent duplicate stable pickups on map staging | [Pickups](checks.md#ground-pickups-and-portrait-feedback) | staging_does_not_duplicate_stable_pickups
 LOOT-02 | Tested | Save and restore CD2 drops across OpenMM checkpoints and map visits | [Drops](checks.md#discovery-and-dropped-items) | darkmoor_drops_survive_checkpoint_and_leave_without_replaying_pickups
@@ -51,6 +56,8 @@ WORLD-02 | Tested | Reject unsupported steps at the D02 cave bend | [Floor](chec
 WORLD-03 | Open | Follow Sunday route 3 to the Arena, exercise NPC 307 and verify reward and return | [Arena](world-runs.md#optional-activities) | -
 WORLD-04 | Tested | Launch a grounded X jump on short and long frames and land | [Jump](checks.md#combat-keys-and-space-search) | free_cursor_allows_jump_takeoff_and_landing
 WORLD-05 | Tested | Restore Classic map fog after a temporary clear override | [Weather](checks.md#classic-weather) | classic_weather_restores_map_fog_after_console_override
+WORLD-06 | Tested | Reject early and repeated Arena claims with staged arrival and victory | [Arena](checks.md#town-services-and-arena) | native_topics_arena_declines_early_claim_and_prevents_double_payment
+WORLD-07 | Tested | Refill an imported dungeon once at its deadline and retain the new seed | [Refills](checks.md#encounter-refills) | imported_dungeon_uses_native_day_until_refilled
 AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
 AI-02 | Open | Check whether draw distance changes enemy recovery and Moon Ray targets at a fixed pose | [Reproduction](../todo.md#combat-comparisons) | -
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery

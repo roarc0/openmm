@@ -67,7 +67,7 @@ The [queued melee comparisons](checks.md#queued-melee-and-saved-actions) separat
 | --- | --- | --- |
 | Flame Arrow and Fireball | Count launches, direct contacts, blast victims and SP debits from a learned book. | Aim into space, move a bystander into the lane and add cover. A dungeon trap has no player cost. |
 | Haste and Hour of Power | Record each recipient, actual attack delay and expiry before and after rest. | Include a weak member, recast with a different duration and reload near expiry. |
-| Static Charge, MAGIC-03 | Read Expert SP immediately before and after casting. [The table conflict](spells.md#air) predicts different results at one SP. | Use one and two SP with the same modifiers. Record displayed cost, refusal, actual debit and release. |
+| Static Charge, MAGIC-03 | [Verified Expert debit](checks.md#spell-costs-and-beacon-expiry) on Windows VI b804fda03f56. One SP stayed at one, two dropped to zero and seven dropped to five. | Compare the displayed cost and projectile impact separately. Repeat the debit check for other editions. |
 | Destroy Undead, MAGIC-04 | Place an eligible enemy on a clear sight line with a closer living hostile. Swap distances. | Compare with each alone. Inspect target selection before charging. |
 | Cure, control and resurrection | Test a condition just inside the age limit or an eligible corpse. Inspect actual restored state. | Cross the exact limit, resist, cancel and repeat after reload. Check for duplicate XP or loot. |
 

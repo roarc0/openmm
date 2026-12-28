@@ -5,7 +5,8 @@ use crate::mm6::game::{
     state::{GameTime, WorldState},
     ui::UiState,
 };
-use bevy::prelude::*;
+use crate::mm6::screens::ui_assets::UiAssets;
+use bevy::{prelude::*, render::view::screenshot::ScreenshotCaptured};
 use openmm_data::save::file::SaveFile;
 use std::{
     fs,
@@ -131,6 +132,9 @@ fn checkpoint_reloads_live_values_without_overwriting_source() {
 }
 
 #[cfg(test)]
+mod interruption;
+
+#[cfg(test)]
 pub(crate) fn write_checkpoint(
     dir: &Path,
     active: &ActiveSave,
@@ -208,6 +212,13 @@ fn publish(
     }
     let source = SaveFile::open(&snapshot.path)?;
     let mut chunks = source.native_chunks(&snapshot.header, data)?;
+    // A resumed archive can carry a picture of a different map. Keep a valid
+    // native PCX if readback never finishes, without inheriting that scene.
+    if source.archive().member("image.pcx").is_some() {
+        let blank = openmm_data::assets::pcx::encode_preview(&image::RgbImage::new(150, 112))
+            .ok_or("invalid preview dimensions")?;
+        chunks.push(("image.pcx", blank));
+    }
     let mut session = super::Session {
         separate_indoor_rosters: true,
         active: party.active,
@@ -277,6 +288,8 @@ fn publish(
                 return Err("refusing to overwrite a linked save".into());
             }
             SaveFile::open(&file)?;
+            #[cfg(test)]
+            interruption::stop_before_replace(dir);
             fs::rename(&pending, &file)?;
         } else {
             fs::hard_link(&pending, &file)?;
@@ -315,7 +328,12 @@ fn embed_preview(path: &Path, expected: Revision, preview: &image::RgbImage) -> 
         return Ok(());
     }
     let bytes = openmm_data::assets::pcx::encode_preview(preview).ok_or("invalid preview dimensions")?;
-    let pending = path.with_extension("preview.tmp");
+    // An interrupted capture must not reserve this slot's staging name forever.
+    let pending = path.with_extension(format!(
+        "preview-{}-{}.tmp",
+        std::process::id(),
+        chrono::Utc::now().timestamp_micros()
+    ));
     SaveFile::write_patched(path, &pending, &[("image.pcx", bytes)])?;
     let result = revision(path).and_then(|current| {
         if current == expected {
@@ -329,9 +347,9 @@ fn embed_preview(path: &Path, expected: Revision, preview: &image::RgbImage) -> 
 
 /// Capture only the world rectangle, excluding the party HUD and controls.
 /// Publishing the archive independently keeps the save usable without GPU readback.
-fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::ScreenshotCaptured>) {
+fn thumbnail(path: PathBuf) -> impl FnMut(On<ScreenshotCaptured>, ResMut<UiAssets>) {
     let mut expected = revision(&path).ok();
-    move |captured| {
+    move |captured, mut assets| {
         let Some(expected) = expected.take() else {
             return;
         };
@@ -343,6 +361,8 @@ fn thumbnail(path: PathBuf) -> impl FnMut(On<bevy::render::view::screenshot::Scr
         let preview = view.resize_exact(150, 112, image::imageops::FilterType::Triangle);
         if let Err(err) = embed_preview(&path, expected, &preview.to_rgb8()) {
             warn!("Could not encode save preview: {err}");
+        } else if let Some(slot) = path.file_stem().and_then(|name| name.to_str()) {
+            assets.invalidate_save_preview(slot);
         }
     }
 }

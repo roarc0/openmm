@@ -16,7 +16,7 @@ just mm6-preflight --campaign
 cargo test --locked --workspace --lib --no-fail-fast -- --include-ignored
 ```
 
-At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 named regressions below. The goblin spawn test now uses explicit input states. These totals count Rust tests, including installed-data fixtures. They do not measure campaign coverage.
+On 28 December 2026, the [J7 change](#interrupted-replacement) based on `938ba9e` passed 625 game, 17 archive and 446 data library tests on Linux with the VI installation above. `just mm6-progress --log PATH` found all 180 linked regressions passing. The [scorecard](acceptance.md) counts 95 of 128 player checks, including zero of 16 integrated runs.
 
 ## MM6 sprite loading
 
@@ -83,6 +83,14 @@ At `2be71d6` the parser dropped 565 records. See the [corrected layouts](events.
 The checkpoint test advances 137 minutes, verifies header and party ticks, reopens a 150 × 112 RGB preview and checks store 47’s separate deadline. `resizing_keeps_unindexed_trailer_outside_the_directory` exercises trailer preservation.
 
 The menu writer stages, verifies and publishes a separate `openmm-*.mm6` checkpoint. A successful local restore leaves [native interchange](persistence.md) open. Back up originals, compare hashes and use only disposable copies for that test.
+
+## Interrupted replacement
+
+**J7 · synthetic VI archive.** `interrupted_replacement_reloads_the_last_complete_slot` starts a second process and exits it after validation and sync, immediately before rename. The pending archive holds 200 gold and 8 HP. The parent compares the previous slot byte for byte, reopens it with 100 gold and 5 HP, checks that the pending archive stays out of the save list and retries with 300 gold. The source must remain unchanged. This tests process interruption on the local filesystem. Power loss and simulated storage errors remain separate checks.
+
+## Checkpoint previews
+
+**J7 · synthetic VI archive.** At `938ba9e`, resuming a pictured slot and saving on a different map retained the earlier scene until capture finished. `interrupted_preview_never_shows_the_previous_checkpoint` reopens the replacement before capture, checks the new map and 200 gold instead of 100, and expects a blank native PCX. A later capture must succeed with an abandoned staging file present and leave the original archive unchanged. [C06](#c06) also rejects a delayed capture from an earlier save. These checks simulate the interruption in one process. See the [remaining failure cases](save-runs.md#j7--interrupt-publication).
 
 ## C07
 
@@ -335,6 +343,15 @@ Run `cargo test --locked -p openmm --lib hive -- --include-ignored`. The two cam
 
 These tests do not establish matched random draws or a live original-engine playthrough.
 
+## Town services and Arena
+
+The [installed service tests](../../openmm/src/mm6/game/events/houses/service_tests.rs) drive topic and shop actions with staged inputs. See [the Windows VI observations](campaign.md#native-services-and-story-triggers).
+
+- `native_topics_recover_only_missing_items_and_renew_once_per_month` requests recovery twice and checks that one item remains. A second pilgrimage request in the same month leaves the flags set. Advancing the month allows renewal.
+- `native_topics_bounty_kill_credit_pays_only_once` supplies kill credit at house 89. Two claims pay 100 gold per monster level in total.
+- `native_topics_arena_declines_early_claim_and_prevents_double_payment` starts in ZARENA, checks four choices and spawns 20 hostile opponents. An early claim pays nothing. Setting all opponents to zero HP allows one 5,000 gold payment. [WORLD-03](world-runs.md#optional-activities) still requires Sunday travel, combat and return.
+- `shop_repairs_then_identifies_loot_once_per_quote` selects a covered backpack cell at the weapon shop. Inspection is free and repeating a completed service leaves gold unchanged.
+
 ## NPC dialogue layout
 
 MM6.exe 0x497A2C–0x497B11 measures the reply in Arrus with a 458-pixel frame and 13-pixel inset. It adds seven pixels to the measured height and switches to Create when the top would pass y=8. Leather ends at y=352. The line advance is the font height minus three at 0x442EB8. The name uses Create at 0x49744E. The right-hand choices use Arrus in a 148-pixel column starting at x=483. The two paths at 0x4977DF and 0x43B9B2 divide the spare space in 174 pixels between visible choices and cap spacing at 32.
@@ -350,6 +367,8 @@ Run `cargo test --workspace --lib npc_reply -- --include-ignored` with MM6 insta
 MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x48BEBE and 0x46DAC1 elapsed days equal to the interval trigger regeneration. OpenMM rerolls random encounters on return to a map in fresh campaigns. It preserves placed NPCs, quest summons, doors and quest state. The New Sorpigal test checks day 168, including serialization, early returns and same-map reload. All eight schedule records on each of the 342 installed actors are zero. No daily route is inferred from those records.
 
 Run `map_refill_retires_the_ambush_without_resetting_letter_progress` for a fresh party with an injected ambush. It drives dialogue events, simulates travel via Goblinwatch, advances the clock to the refill deadline and reopens checkpoints. It checks that the encounter seed changes, the old ambush expires and delivery still awards all four party members.
+
+`imported_dungeon_uses_native_day_until_refilled` supplies a native day in the dungeon header. The first due return rebuilds the encounter. Reloading the session and reading the old header again preserves the new seed until the next deadline.
 
 ## Overland travel
 
@@ -635,7 +654,7 @@ weather writeback and paired visibility captures remain open.
 
 ## Advanced preferences
 
-Advanced is an OpenMM addition. The menu uses the installed calendar art and Book font in an egui overlay. `advanced_keeps_the_existing_menu_camera` checks the open action, `catalog_matches_serialized_settings` compares the catalog with persisted configuration keys and `welcome_saves_only_chosen_preferences_in_both_formats` checks partial TOML and YAML writes. `edits_apply_at_once_and_persist_after_a_quiet_period` checks live application, the write delay, invalid drafts and the write on close. `reset_applies_and_persists_defaults_but_keeps_the_game_folder` and `reset_restores_defaults_except_game_folders` cover Reset. `sheet_offers_reset_and_done_but_no_save` draws the sheet at 640×480 and 1920×1080. For a live check, open Advanced at 1024×768 and 1920×1080, search for a key, change a value, confirm it takes effect and appears in the configuration file, then try Reset. Verify the title and window stay in place. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover saving, independent map boundaries and preservation of unrelated settings.
+Advanced is an OpenMM addition. The menu uses the installed calendar art and Book font in an egui overlay. `advanced_keeps_the_existing_menu_camera` checks the open action, `catalog_matches_serialized_settings` compares the catalog with persisted configuration keys and `welcome_saves_only_chosen_preferences_in_both_formats` checks partial TOML and YAML writes. `edits_apply_at_once_and_persist_after_a_quiet_period` checks live application, the write delay, invalid drafts and the write on close. `reset_applies_and_persists_defaults_but_keeps_the_game_folder` and `reset_restores_classic_defaults_except_game_folders` cover Reset to Classic. `presets_and_reset_wait_for_confirmation` covers cancellation. `presets_choose_their_tone_mapping_and_editing_it_leaves_the_preset` and `editing_an_option_classic_ignores_switches_to_custom` cover the switch to Custom. `sheet_offers_reset_and_done_but_no_save` draws the sheet at 640×480 and 1920×1080. For a live check, open Advanced at 1024×768 and 1920×1080, search for a key, change a value, confirm it takes effect and appears in the configuration file, then try Reset. Verify the title and window stay in place. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover saving, independent map boundaries and preservation of unrelated settings.
 
 Classic defaults to running with a free pointer and smooth turning. These are OpenMM preferences. On 6ceb914 the preset disabled running and selected 16 steps. `presets_leave_independent_settings_and_draft_leaves_original` checks the pace and pointer defaults. `classic_defaults_to_smooth_turning_and_allows_stepped_turns` checks the selected overlay and switching between all three turn modes.
 

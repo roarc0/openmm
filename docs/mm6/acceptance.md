@@ -149,7 +149,7 @@ J3 | Preserve native actor HP and removed slots | saved_actor_preserves_full_hp_
 J4 | Merge imported actor and chest changes in one map | imported_chest_and_actor_share_one_native_delta
 J5 | Write only the selected native pickup slot | imported_checkpoint_writes_only_the_native_placed_slot
 J6 | Reject bad chest links on native write | native_chest_writes_only_selected_record_and_rejects_bad_links
-J7 | Interrupt a save and reload the last good slot without partial writes | -
+J7 | Interrupt a save and reload the last good slot without partial writes | interrupted_replacement_reloads_the_last_complete_slot
 J8 | Re-save enchanted equipment, charged wands, hirelings and map changes through both engines | -
 
 ## K · Combat and AI

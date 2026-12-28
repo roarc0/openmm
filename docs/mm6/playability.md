@@ -16,21 +16,21 @@
 
 ## Where the evidence is weakest
 
-Snapshot at `1e684b5` with the spell inventory refreshed separately. Refresh with `just mm6-progress --gaps`. These counts describe links in the repository. No new installed-data run is implied.
+Link counts after the [J7 interruption check](checks.md#interrupted-replacement). Refresh with `just mm6-progress --gaps`. The [installed suite](checks.md#reproduce) passed all 180 linked regressions on the J7 branch.
 
 | Surface | Evidence at review | What remains uncertain |
 | --- | --- | --- |
-| [Playability v1](acceptance.md) | 94 of 128 linked. The 34 gaps consist of 18 focused checks and all 16 integrated runs. | Can a player connect the proven actions without supplying state, including failure and restart? |
+| [Playability v1](acceptance.md) | 95 of 128 linked. The 33 gaps consist of 17 focused checks and all 16 integrated runs. | Can a player connect the proven actions without supplying state, including failure and restart? |
 | [Journal](quest-coverage.md) | 37 of 52 objectives linked | Fifteen have no dedicated regression. Rescue, timed or multi-location objectives expose dependencies that single hand-ins miss. |
 | [Spells](spell-coverage.md) | 99 of 99 effects linked | Some checks cover only formulas. L7 and L8 still require failure cases, all masteries and the full UI through rest and reload. |
 | [Maps](map-coverage.md) | 26 of 67 records linked | Forty-one lack a linked exercise. Some records may be unused. Classify their entrances before estimating work. A map load leaves exit, revisit and refill untested. |
 | [Victory](checks.md#council-through-hive-regression) | The staged party reaches results and the movie decoder runs. | Late travel, close-range carriers, the Reactor approach and reinforcements leave gaps in the route a player must survive. |
-| [Save exchange](checks.md#paired-route-comparison) | Re-saves exercise native records, including item locations. | The historical sample contained no charged or enchanted examples. Dynamic CD2 drops still need native export. |
+| [Save exchange](checks.md#paired-route-comparison) | A [staged re-save](checks.md#recovery-and-equipment-readback) covers charged and enchanted gear. [CD2 drops](checks.md#darkmoor-native-drops) survive native export and pickup. | Reverse the equipment exchange, fire the wand and transfer gear between portraits. |
 | [Delivery](../production.md) | Cross-platform packaging and local test commands exist. | Publication can proceed independently of the test jobs. An archive needs a clean-machine trial without a source tree. |
 
 ## Order of work
 
-1. **Protect the player’s progress.** J7, A7 and A8. Verify overwrite cancellation, interrupted writes and a cold restart. Stop on any source mutation or silent fallback to another slot.
+1. **Protect the player’s progress.** A7 and A8. Take a custom party through a cold restart. Repeat [J7](save-runs.md#j7--interrupt-publication) under simulated storage errors. Stop on any source mutation or silent fallback to another slot.
 2. **Prove the opening loop.** B7, B8, C8 and K8. Complete the letter and dungeon routes separately. Keep fights active. Verify a second hand-in after reload. Investigate the earliest difference before changing balance.
 3. **Prove sustained play.** D through G and L through N. Train and promote the same characters, buy and use equipment, travel, endure conditions, rest, recover from defeat and return to persistent maps. Run J8 with items that actually exercise the fields being compared.
 4. **Remove late shortcuts one at a time.** H7, H8, I7 and I8. Replace each supplied transition or proof with its actual trigger. Retain the short staged test for diagnosis. Restart before the last irreversible choice.
