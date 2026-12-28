@@ -56,4 +56,5 @@ pub trait Archive {
 pub mod lod;
 pub mod smk;
 pub mod snd;
+pub mod usage;
 pub mod zlib;

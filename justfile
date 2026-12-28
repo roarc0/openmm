@@ -159,3 +159,23 @@ dev-check: repo-check
 # Compare two native saves without requiring a complete route or installed game.
 mm6-save-diff *args:
     python3 -B scripts/route_state.py "$@"
+
+# Compare the installed VI inventory with one or more local resource traces.
+mm6-resources +traces:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export LC_ALL=C
+    dir=target/mm6-resources
+    mkdir -p "$dir"
+    unset OPENMM_RESOURCE_TRACE
+    cargo run -q -p openmm-data --example resource_audit -- "$@" > "$dir/inventory.tsv"
+    cargo run -q -p openmm-data --example resource_audit -- --loot > "$dir/loot.tsv"
+    awk -F '\t' 'NR==1 || ($5=="unseen" && $9!="")' "$dir/inventory.tsv" > "$dir/unseen-loot.tsv"
+    awk -F '\t' 'NR>1 && ($5=="read" || $5=="unseen") {print $1 FS $2 FS $4 FS $3}' "$dir/inventory.tsv" | sort | uniq > "$dir/all.tsv"
+    awk -F '\t' '$5=="read" {print $1 FS $2 FS $4 FS $3}' "$dir/inventory.tsv" | sort | uniq > "$dir/used.tsv"
+    awk -F '\t' 'NR==1 || ($5!="debug" && $5!="template" && $7!="" && ($8=="" || $5=="unseen"))' "$dir/inventory.tsv" > "$dir/event-gaps.tsv"
+    awk -F '\t' '$1=="dispatch" {print $2}' "$@" | sort | uniq > "$dir/dispatches.txt"
+    cd "$dir"
+    comm -23 all.tsv used.tsv > unseen.tsv
+    diff -u all.tsv used.tsv > resources.diff || test "$?" -eq 1
+    wc -l all.tsv used.tsv unseen.tsv

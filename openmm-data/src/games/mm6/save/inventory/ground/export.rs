@@ -1,5 +1,6 @@
 //! MM6.exe 0x44FA7E writes a count and 100 bytes per live sprite object.
 //! Preserve existing slot numbers and replace only our appended suffix.
+use super::super::rewards::LootItem;
 use super::{SaveFile, objects};
 use std::ops::Range;
 
@@ -9,7 +10,7 @@ const LIMIT: usize = 1000; // 0x42A75F
 pub struct DropRecord {
     pub sprite: i16,
     pub descriptor: u16,
-    pub item: u16,
+    pub item: LootItem,
     pub position: [i32; 3],
     pub velocity: [i16; 3],
 }
@@ -26,7 +27,10 @@ impl DropRecord {
             dst.copy_from_slice(&n.to_le_bytes());
         }
         row[34..36].copy_from_slice(&1u16.to_le_bytes());
-        row[36..40].copy_from_slice(&u32::from(self.item).to_le_bytes());
+        match self.item {
+            LootItem::Fixed(id) => row[36..40].copy_from_slice(&u32::from(id).to_le_bytes()),
+            LootItem::Generated(record) => row[36..36 + record.len()].copy_from_slice(&record),
+        }
         row
     }
 }
@@ -116,7 +120,7 @@ fn replacing_drop_suffix_preserves_native_slots_and_chest_tail() {
         rows: vec![DropRecord {
             sprite: 12,
             descriptor: 5,
-            item: 1,
+            item: LootItem::Fixed(1),
             position: [-23, 42, 123],
             velocity: [0, -4, 10],
         }],

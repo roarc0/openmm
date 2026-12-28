@@ -433,7 +433,7 @@ mod tests {
             .world_mut()
             .spawn((
                 DropItem {
-                    item: 463,
+                    item: openmm_data::save::inventory::rewards::LootItem::Fixed(463),
                     slot: Some(0),
                     radius: 8.,
                 },
@@ -447,7 +447,7 @@ mod tests {
         assert!(matches!(pick(&mut app), Some(Subject::Actor { hp: 9, .. })));
         app.world_mut().spawn((
             DropItem {
-                item: 463,
+                item: openmm_data::save::inventory::rewards::LootItem::Fixed(463),
                 slot: None,
                 radius: 8.,
             },

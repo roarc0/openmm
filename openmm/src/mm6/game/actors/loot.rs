@@ -50,10 +50,11 @@ impl Corpses<'_, '_> {
         let mut lines = Vec::new();
         if actor.pending_loot.is_none() {
             let rng = self.rng.get_or_insert_with(SplitMix64::seeded);
-            let result = enemy
-                .0
-                .treasure
-                .search(assets.assets(), &mut save.party, |n| rng.index(n));
+            let mut treasure = enemy.0.treasure;
+            if actor.reanimated {
+                treasure = treasure.without_random_loot();
+            }
+            let result = treasure.search(assets.assets(), &mut save.party, |n| rng.index(n));
             actor.pending_loot = result.item.map(|item| (item, result.remains));
             if result.gold > 0 {
                 let (total, fee) = data

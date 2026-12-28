@@ -791,3 +791,18 @@ fn dungeon_traps_read_packed_bytes_before_signed_coordinates() {
         .collect();
     assert_eq!(targets, [0, 1, 2, 3]);
 }
+
+impl GameEvent {
+    /// Direct resource operands, shared by the inventory and runtime dispatch trace.
+    pub fn resource_key(&self) -> Option<String> {
+        use GameEvent::*;
+        let (kind, name) = match self {
+            PlaySound { sound_id } | PlaySoundAt { sound_id, .. } => return Some(format!("sound/{sound_id}")),
+            SetSprite { sprite_name, .. } if sprite_name != "0" => ("sprite", sprite_name),
+            SetTexture { texture_name, .. } | SetTextureOutdoors { texture_name, .. } => ("texture", texture_name),
+            PlayVideo { name, .. } => ("video", name),
+            _ => return None,
+        };
+        Some(format!("{kind}/{}", name.to_lowercase().escape_default()))
+    }
+}

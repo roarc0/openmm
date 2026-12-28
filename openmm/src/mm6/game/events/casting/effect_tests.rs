@@ -245,3 +245,61 @@ fn static_charge_debits_the_executable_cost_at_each_mastery() {
         );
     }
 }
+
+#[test]
+#[ignore = "installed MM6 spellbooks and monster tables"]
+fn reanimate_prevents_another_gold_roll() {
+    use crate::mm6::game::{actors::loot::Corpses, save::actors::Origin, state::WorldState};
+    use bevy::ecs::system::RunSystemOnce;
+    for raised in [false, true] {
+        let mut app = learned(89);
+        app.init_resource::<WorldState>();
+        let entity = victim(&mut app);
+        let combat = app
+            .world()
+            .resource::<GameAssets>()
+            .data()
+            .monsters
+            .get("Goblin", 1)
+            .unwrap()
+            .combat();
+        app.world_mut().entity_mut(entity).insert((
+            ActorDead,
+            AnimationState::Dead,
+            Origin::Placed(0),
+            Transform::default(),
+            CombatProfile(combat),
+        ));
+        app.world_mut().get_mut::<Actor>(entity).unwrap().hp = 0;
+        if raised {
+            cast(&mut app, 89, None);
+            assert!(app.world().get::<ActorDead>(entity).is_none());
+            app.world_mut().get_mut::<Actor>(entity).unwrap().hp = 0;
+            app.world_mut()
+                .entity_mut(entity)
+                .insert((ActorDead, AnimationState::Dead));
+        }
+        let world = app.world_mut();
+        let before = world.resource::<WorldState>().game_vars.gold;
+        world
+            .run_system_once(
+                move |mut bodies: Corpses,
+                      mut commands: Commands,
+                      assets: Res<GameAssets>,
+                      mut save: ResMut<ActiveSave>,
+                      mut state: ResMut<WorldState>,
+                      party: Res<Party>| {
+                    bodies
+                        .search(entity, &mut commands, &assets, &mut save, &mut state, &party)
+                        .unwrap();
+                },
+            )
+            .unwrap();
+        let gold = world.resource::<WorldState>().game_vars.gold - before;
+        if raised {
+            assert_eq!(gold, 0);
+        } else {
+            assert!((4..=16).contains(&gold));
+        }
+    }
+}

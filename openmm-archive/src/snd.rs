@@ -20,6 +20,7 @@ pub fn try_read_string(data: &[u8]) -> Option<String> {
 
 #[derive(Clone, Debug)]
 pub struct SndArchive {
+    source: crate::usage::Source,
     entries: Vec<ArchiveEntry>,
     lookup: HashMap<String, usize>,
     data: std::sync::Arc<Vec<u8>>,
@@ -28,7 +29,7 @@ pub struct SndArchive {
 
 impl SndArchive {
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, Box<dyn Error>> {
-        let data = fs::read(path)?;
+        let data = fs::read(&path)?;
         let mut cursor = Cursor::new(&data);
         let entry_count = cursor.read_u32::<LittleEndian>()?;
 
@@ -87,6 +88,7 @@ impl SndArchive {
         );
 
         let archive = Self {
+            source: crate::usage::Source::new(path.as_ref()),
             entries,
             lookup,
             data: data.into(),
@@ -182,6 +184,7 @@ impl Archive for SndArchive {
         let size = self.entries[*idx].size;
 
         if start + size <= self.data.len() {
+            self.source.read(*idx, &self.entries[*idx]);
             Some(self.data[start..start + size].to_vec())
         } else {
             log::error!(

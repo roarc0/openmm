@@ -358,6 +358,9 @@ pub(crate) fn process_events(
             }
             continue;
         }
+        openmm_data::assets::provider::archive::usage::record(|| {
+            event.resource_key().map(|key| format!("dispatch\t{key}"))
+        });
         match event {
             // ── UI / feedback ────────────────────────────────────────
             // Map hints describe the target. Only synthesized screen hints

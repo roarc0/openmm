@@ -206,7 +206,11 @@ fn hover_names_the_nearest_reachable_drop() {
     let mut drop_at = |item, slot, x, z| {
         app.world_mut()
             .spawn((
-                DropItem { item, slot, radius: 8. },
+                DropItem {
+                    item: openmm_data::save::inventory::rewards::LootItem::Fixed(item),
+                    slot,
+                    radius: 8.,
+                },
                 GlobalTransform::from_translation(Vec3::new(x, 0., z)),
             ))
             .id()

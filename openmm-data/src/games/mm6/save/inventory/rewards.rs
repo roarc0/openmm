@@ -153,7 +153,7 @@ impl super::SaveParty {
     }
 }
 /// Jump table 0x44882b switches between equipment class and skill group.
-fn accepts(info: &ItemInfo, kind: u8) -> bool {
+pub fn accepts(info: &ItemInfo, kind: u8) -> bool {
     let matches = |s| info.equip_stat.eq_ignore_ascii_case(s);
     match kind {
         0 => true,
@@ -188,14 +188,31 @@ pub fn treasure(a: &Assets, level: u8, kind: u8, mut roll: impl FnMut(usize) -> 
         .into_iter()
         .filter(|(id, _)| db.get(*id).is_some_and(|info| accepts(info, kind)));
     let total = candidates.clone().map(|(_, w)| usize::from(w)).sum::<usize>();
-    if total == 0 {
+    if total == 0 && kind == 0 {
         return None;
     }
-    // Category selection at 0x448A58 accepts the first cumulative weight
-    // greater than or equal to rand() % total (including the zero draw).
-    let mut selected = roll(total);
+    // 0x448A2B skips the RNG for an empty category. A zero draw takes
+    // the first eligible item even when RNDITEMS gives it zero weight.
+    let selected = if total == 0 { 0 } else { roll(total) };
+    if selected == 0 {
+        return if kind == 0 {
+            Some(1)
+        } else {
+            db.items
+                .iter()
+                .filter(|i| i.id < 400 && accepts(i, kind))
+                .map(|i| i.id)
+                .min()
+        };
+    }
+    select_weighted(candidates, selected)
+}
+
+/// Positive draws stop at the inclusive boundary for both category
+/// (0x448A58) and unrestricted (0x448B2F) rolls.
+pub fn select_weighted(candidates: impl IntoIterator<Item = (u16, u16)>, mut selected: usize) -> Option<u16> {
     for (id, w) in candidates {
-        if selected < usize::from(w) || (kind != 0 && selected == usize::from(w)) {
+        if selected <= usize::from(w) {
             return Some(id);
         }
         selected -= usize::from(w);
@@ -272,5 +289,60 @@ fn every_weighted_equipment_type_survives_bonus_rolls() {
                 assert_eq!(super::number(&record), Some(id));
             }
         }
+    }
+}
+
+#[test]
+#[ignore = "installed VI random reward tables"]
+fn treasure_keeps_native_zero_draw_and_exact_boundary() {
+    let a = crate::test_lod().expect("installed MM6 archives");
+    assert_eq!(
+        treasure(&a, 1, 41, |_| panic!("empty category should consume no draw")),
+        Some(130)
+    );
+    assert_eq!(treasure(&a, 6, 0, |_| 0), Some(1));
+    let (first, weight) = a.lod().item_weights(6).unwrap()[0];
+    assert_eq!(treasure(&a, 6, 0, |_| usize::from(weight)), Some(first));
+    assert_ne!(treasure(&a, 6, 0, |_| usize::from(weight) + 1), Some(first));
+}
+
+#[test]
+#[ignore = "installed VI ring, standard and special enchantment tables"]
+fn ring_outcomes_keep_their_roll_through_wear_and_reload() {
+    use super::equipment::{Location, Slot};
+    let a = crate::test_lod().expect("installed MM6 archives");
+    let db = a.data().items_table.as_ref().unwrap();
+    let mut cases = std::collections::BTreeMap::new();
+    for level in 1..=6 {
+        let id = treasure(&a, level, 40, |_| 0).unwrap();
+        for draw in 0..100 {
+            let mut first = Some(draw);
+            let record = generate(&a, id, level, &mut |n| first.take().unwrap_or(0) % n).unwrap();
+            let kind = (record[4] != 0, record[12] != 0);
+            assert_ne!(kind, (true, true));
+            cases.entry(kind).or_insert(record);
+        }
+    }
+    assert_eq!(cases.len(), 3);
+    for ((standard, special), record) in cases {
+        let mut party = super::SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+        let c = &mut party.characters[0];
+        let before = c.gear_bonuses();
+        assert!(c.receive_loot(&a, LootItem::Generated(record)));
+        let item = c.inspect_item(Location::Pack(0)).unwrap();
+        assert_eq!(item.enchantment(&a).is_some(), standard || special);
+        let slot = c.equip(c.pack_item(0).unwrap(), db, Some(Slot::Ring2)).unwrap();
+        let worn = c.inspect_item(Location::Worn(slot)).unwrap();
+        let bonuses = c.gear_bonuses();
+        if standard {
+            assert_ne!(bonuses, before);
+        }
+        let mut saved = super::SaveParty::parse(&party.to_bytes());
+        let c = &mut saved.characters[0];
+        assert_eq!(c.inspect_item(Location::Worn(slot)), Some(worn));
+        assert_eq!(c.gear_bonuses(), bonuses);
+        assert!(c.place(Location::Worn(slot), 0, (1, 1)));
+        assert_eq!(c.gear_bonuses(), before);
+        assert_eq!(c.inspect_item(Location::Pack(0)), Some(item));
     }
 }

@@ -274,6 +274,15 @@ impl Assets {
         self.palettes_cache.as_ref().ok_or_else(|| "palettes not loaded".into())
     }
 
+    /// Installed directory entries by archive filename, preserving duplicate ordinals.
+    pub fn directories(&self) -> impl Iterator<Item = (String, &[ArchiveEntry])> {
+        self.lods
+            .iter()
+            .map(|(k, a)| (format!("{k}.lod"), a.list_files()))
+            .chain(self.snds.iter().map(|(k, a)| (format!("{k}.snd"), a.list_files())))
+            .chain(self.smks.iter().map(|(k, a)| (format!("{k}.vid"), a.list_files())))
+    }
+
     pub fn archives(&self) -> Vec<String> {
         let mut names: Vec<_> = self.lods.keys().cloned().collect();
         names.extend(self.snds.keys().cloned());

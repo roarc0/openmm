@@ -150,6 +150,16 @@ impl Chest {
     ) -> Option<Self> {
         let data = delta(a, save, map)?;
         let row = record(&data, map.is_outdoor(), id)?;
+        Self::from_row(a, party, map, row, &mut roll)
+    }
+
+    fn from_row(
+        a: &Assets,
+        party: &mut SaveParty,
+        map: &MapName,
+        row: &[u8],
+        mut roll: impl FnMut(usize) -> usize,
+    ) -> Option<Self> {
         let picture = u16::from_le_bytes(row[..2].try_into().ok()?);
         if picture > 7 {
             return None;
@@ -336,8 +346,30 @@ fn region(start: usize, w: usize, h: usize) -> impl Iterator<Item = usize> {
     (y..(y + h).min(SIDE)).flat_map(move |row| (x..(x + w).min(SIDE)).map(move |col| row * SIDE + col))
 }
 
+/// Nonempty authored slots before any random rolls or grid placement.
+pub fn authored_slots(data: &[u8], outdoors: bool, id: u8) -> Option<impl Iterator<Item = i32> + '_> {
+    let row = record(data, outdoors, id)?;
+    Some(
+        row[4..GRID]
+            .as_chunks::<ITEM_SIZE>()
+            .0
+            .iter()
+            .map(|item| i32::from_le_bytes(item[..4].try_into().unwrap()))
+            .filter(|&n| n != 0),
+    )
+}
+
 // MM6 0x456353 expands negative item numbers, mapping the marker and
 // MAPSTATS treasure level through the inclusive range table at 0x4c03a8.
+pub fn treasure_tiers(marker: i32, map_level: u8) -> Option<std::ops::RangeInclusive<u8>> {
+    if !(-6..=-1).contains(&marker) {
+        return None;
+    }
+    let level = -marker as u8;
+    let sum = level + map_level.min(6);
+    Some((sum / 2).clamp(1, level)..=sum.div_ceil(2).min(level))
+}
+
 fn generate(
     a: &Assets,
     party: &mut SaveParty,
@@ -348,15 +380,11 @@ fn generate(
     let mut choice = roll(100);
     for slot in 0..records.len() {
         let marker = i32::from_le_bytes(records[slot][..4].try_into().unwrap());
-        if !(-6..=-1).contains(&marker) {
+        let Some(tiers) = treasure_tiers(marker, map_level) else {
             continue;
-        }
+        };
         let count = 1 + roll(5);
-        let level = -marker;
-        let low = (level + i32::from(map_level.min(6))) / 2;
-        let low = low.clamp(1, level);
-        let high = ((level + 1 + i32::from(map_level.min(6))) / 2).min(level);
-        let tier = low as usize + roll((high - low + 1) as usize);
+        let tier = usize::from(*tiers.start()) + roll(tiers.count());
         records[slot] = [0; ITEM_SIZE];
         for attempt in 0..count {
             let index = if attempt == 0 {
@@ -442,7 +470,7 @@ fn generated_chest_equipment_keeps_bonus_across_failed_pickup_and_save() {
         })
         .unwrap();
     let choice = weights[..ring].iter().map(|(_, w)| usize::from(*w)).sum::<usize>();
-    let mut rolls = [60, 0, 0, 0, 5, choice].into_iter();
+    let mut rolls = [60, 0, 0, 0, 5, choice + 1].into_iter();
     let mut records = [[0; ITEM_SIZE]; 2];
     records[0][..4].copy_from_slice(&(-6i32).to_le_bytes());
     records[1][0] = 2;
@@ -474,7 +502,11 @@ fn generated_chest_equipment_keeps_bonus_across_failed_pickup_and_save() {
     data[891] = 1;
     chest.patch_native(&mut data, false, 0).unwrap();
     assert_eq!(&record(&data, false, 0).unwrap()[4..4 + ITEM_SIZE], &item);
+    let map = MapName::try_from("d01.blv").unwrap();
+    let mut chest = Chest::from_row(&a, &mut party, &map, record(&data, false, 0).unwrap(), |n| n - 1).unwrap();
+    assert_eq!(chest.inspect(0).unwrap().bytes, item);
     assert!(chest.take(&a, 0, &mut party.characters[0]).is_some());
+    assert!(chest.take(&a, 0, &mut party.characters[0]).is_none());
     let saved = SaveParty::parse(&party.to_bytes());
     assert_eq!(
         saved.characters[0]
@@ -514,4 +546,67 @@ fn chest_appraisal_uses_selected_member_and_preserves_record() {
         assert_eq!(item.bytes, record);
         assert_eq!(chest.inspect(5), Some(item));
     }
+}
+
+#[test]
+fn authored_tiers_respect_marker_cap_and_map_level() {
+    assert_eq!(treasure_tiers(12, 4), None);
+    assert_eq!(treasure_tiers(-1, 6), Some(1..=1));
+    assert_eq!(treasure_tiers(-5, 2), Some(3..=4));
+    assert_eq!(treasure_tiers(-6, 6), Some(6..=6));
+    assert_eq!(treasure_tiers(-7, 6), None);
+}
+
+#[test]
+#[ignore = "installed VI map scripts and native chest tables"]
+fn every_scripted_chest_preserves_generated_records_on_native_reload() {
+    use crate::{EvtFile, evt::GameEvent};
+    let a = crate::test_lod().expect("installed MM6 archives");
+    let mut total = 0;
+    let contents = |chest: &Chest| {
+        let mut records: Vec<_> = chest
+            .entries
+            .iter()
+            .map(|e| e.record)
+            .chain(chest.pending.iter().copied())
+            .collect();
+        records.sort_unstable();
+        records
+    };
+    for name in a.files_in("games").unwrap() {
+        let file = name.to_lowercase();
+        let Some((stem, "odm" | "blv")) = file.rsplit_once('.') else {
+            continue;
+        };
+        let map = MapName::try_from(file.as_str()).unwrap();
+        let outdoor = map.is_outdoor();
+        let mut data = delta(&a, None, &map).unwrap();
+        let evt = EvtFile::parse(&a, stem).unwrap();
+        let ids: std::collections::BTreeSet<_> = evt
+            .events
+            .values()
+            .flatten()
+            .filter_map(|s| match s.event {
+                GameEvent::OpenChest { id } => Some(id),
+                _ => None,
+            })
+            .collect();
+        for id in ids {
+            let original = record(&data, outdoor, id).unwrap().to_vec();
+            for draw in [19, 20, 60] {
+                let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+                let chest =
+                    Chest::from_row(&a, &mut party, &map, &original, |n| if n == 100 { draw } else { n / 2 }).unwrap();
+                chest.patch_native(&mut data, outdoor, id).unwrap();
+                let saved = record(&data, outdoor, id).unwrap();
+                let loaded = Chest::from_row(&a, &mut party, &map, saved, |n| n - 1).unwrap();
+                assert_eq!(contents(&chest), contents(&loaded), "{stem} chest {id} draw {draw}");
+                for entry in &chest.entries {
+                    assert_eq!(loaded.inspect(entry.cell).unwrap().bytes, entry.record);
+                }
+            }
+            total += 1;
+        }
+    }
+    assert_eq!(total, 355);
 }

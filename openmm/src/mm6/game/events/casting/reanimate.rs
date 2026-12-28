@@ -67,6 +67,7 @@ impl Reanimate<'_, '_> {
             return false;
         }
         actor.hp = actor.max_hp;
+        actor.reanimated = true;
 
         actor.effects = default();
         actor.attack_timer = 0.;

@@ -665,12 +665,16 @@ fn telekinesis_collects_only_the_nearest_visible_drop() {
     let mut app = learned_spell(17, 365, 66, 50);
     app.init_resource::<WorldState>();
     let camera = app.world_mut().spawn((PlayerCamera, GlobalTransform::IDENTITY)).id();
+    let mut ring = [0u8; 28];
+    ring[0] = 120;
+    ring[4] = 1;
+    ring[8] = 3;
     let mut drop_at = |distance: f32| {
         app.world_mut()
             .spawn((
                 DropItem {
                     slot: Some(38),
-                    item: 301,
+                    item: openmm_data::save::inventory::rewards::LootItem::Generated(ring),
                     radius: 16.,
                 },
                 GlobalTransform::from_translation(Vec3::NEG_Z * distance),
@@ -710,10 +714,17 @@ fn telekinesis_collects_only_the_nearest_visible_drop() {
     assert!(w.get::<DropItem>(near).is_none());
     assert!(w.get::<DropItem>(far).is_some());
     assert_eq!(w.resource::<Party>().members[0].sp, 20);
-    assert_eq!(w.resource::<WorldState>().game_vars.item_count(301), 1);
-    assert_eq!(
-        w.resource::<ActiveSave>().party.characters[0].pack_item(0).unwrap().id,
-        301
+    assert_eq!(w.resource::<WorldState>().game_vars.item_count(120), 1);
+    let found = w.resource::<ActiveSave>().party.characters[0]
+        .inspect_item(openmm_data::save::inventory::equipment::Location::Pack(0))
+        .unwrap();
+    assert_eq!(found.id, 120);
+    assert!(!found.identified());
+    assert!(
+        found
+            .enchantment(w.resource::<GameAssets>().assets())
+            .unwrap()
+            .starts_with("+3 ")
     );
 }
 

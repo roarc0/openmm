@@ -71,6 +71,7 @@ fn key(name: &str) -> Cow<'_, str> {
 
 /// Immutable input buffer and validated index. Names resolve to the first occurrence.
 pub struct LodArchive {
+    source: crate::usage::Source,
     data: Vec<u8>,
     pub version: Version,
     layout: Layout,
@@ -82,7 +83,9 @@ pub struct LodArchive {
 
 impl LodArchive {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, Box<dyn Error>> {
-        Self::from_bytes(std::fs::read(path)?)
+        let mut archive = Self::from_bytes(std::fs::read(&path)?)?;
+        archive.source = crate::usage::Source::new(path.as_ref());
+        Ok(archive)
     }
 
     /// Take ownership of an archive without an extra copy or filesystem round trip.
@@ -133,6 +136,7 @@ impl LodArchive {
             lookup.entry(name.to_lowercase()).or_insert(i);
         }
         Ok(Self {
+            source: Default::default(),
             data,
             version,
             layout,
@@ -156,6 +160,7 @@ impl LodArchive {
     /// Access duplicate names by their directory ordinal.
     pub fn member_at(&self, index: usize) -> Option<&[u8]> {
         let start = *self.offsets.get(index)?;
+        self.source.read(index, &self.entries[index]);
         Some(&self.data[start..start + self.entries[index].size])
     }
 

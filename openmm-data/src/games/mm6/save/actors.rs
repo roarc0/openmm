@@ -68,6 +68,7 @@ pub struct ActorUpdate {
     pub position: [i16; 3],
     pub alerted: bool,
     pub removed: bool,
+    pub reanimated: bool,
     pub action: ActionUpdate,
 }
 
@@ -170,6 +171,10 @@ fn apply_updates(records: &mut [u8], updates: &[ActorUpdate]) -> Option<()> {
         for (field, coord) in row[0x7e..0x84].as_chunks_mut::<2>().0.iter_mut().zip(update.position) {
             field.copy_from_slice(&coord.to_le_bytes());
         }
+        if update.reanimated {
+            // Spell 89 clears the five treasure fields, leaving level and flight alone.
+            row[0x36..0x3b].fill(0);
+        }
         if update.alerted {
             row[0x3e] = 4;
         }
@@ -201,9 +206,12 @@ fn indoor_slot_update_rejects_truncation_and_preserves_tail() {
         hp: 0,
         position: [1, -2, 3],
         removed: true,
+        reanimated: false,
         action: ActionUpdate::default(),
         alerted: false,
     };
+    let treasure = count + 4 + 0x35;
+    bytes[treasure..treasure + 7].fill(1);
     let changes = std::slice::from_ref(&update);
     assert!(patch(&bytes[..bytes.len() - 1], true, changes, &[], None, None).is_none());
     bytes.extend([0xaa, 0xbb]);
@@ -211,6 +219,16 @@ fn indoor_slot_update_rejects_truncation_and_preserves_tail() {
     mask.reveal(13);
     let changed = patch(&bytes, true, changes, &[], Some(&mask), None).unwrap();
     assert_eq!(changed[9], 4);
+    assert_eq!(&changed[treasure..treasure + 7], &[1; 7]);
+    let raised = ActorUpdate {
+        reanimated: true,
+        hp: 10,
+        removed: false,
+        action: ActionUpdate::default(),
+        ..update
+    };
+    let raised = patch(&bytes, true, &[raised], &[], None, None).unwrap();
+    assert_eq!(&raised[treasure..treasure + 7], &[1, 0, 0, 0, 0, 0, 1]);
     assert!(changed.ends_with(&[0xaa, 0xbb]));
     assert_eq!(
         Dlv::parse_actors(&changed).unwrap()[0].ai_state,
