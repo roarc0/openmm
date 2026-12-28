@@ -396,7 +396,9 @@ fn a_long_chase_step_cannot_skip_a_thin_door() {
     use crate::mm6::game::map::{collision::CollisionWall, indoor::DoorColliders};
     let mut w = setup();
     let id = add(&mut w, "Goblin", 600.);
-    w.get_mut::<Actor>(id).unwrap().move_speed = 24000.;
+    w.get_mut::<Actor>(id).unwrap().move_speed = 500.;
+    w.resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(750));
     *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
     let wall = CollisionWall::new(
         Vec3::X,
@@ -445,7 +447,9 @@ fn pursuit_waits_for_head_clearance_under_lifting_doors() {
         let mut w = setup();
         let id = add(&mut w, "Goblin", 600.);
         let height = w.get::<Actor>(id).unwrap().sprite_half_height;
-        w.get_mut::<Actor>(id).unwrap().move_speed = 24000.;
+        w.get_mut::<Actor>(id).unwrap().move_speed = 500.;
+        w.resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(750));
         *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
         w.insert_resource(gate(height - 1., underside));
         w.run_schedule(FixedUpdate);
@@ -731,7 +735,7 @@ fn flying_pursuit_changes_height_over_water_and_respects_ceilings() {
     let height = {
         let mut actor = w.get_mut::<Actor>(id).unwrap();
         actor.can_fly = true;
-        actor.move_speed = 320.;
+        actor.move_speed = 160.;
         actor.sprite_half_height
     };
     *w.get_mut::<MonsterAiMode>(id).unwrap() = MonsterAiMode::Aggro;
@@ -1099,4 +1103,57 @@ fn monster_voices_start_once_per_attack_and_death() {
             .collect();
         assert_eq!(heard, [u32::from(slots[0]), u32::from(slots[1])]);
     }
+}
+
+#[test]
+#[ignore = "installed MM6 goblin profile"]
+fn realtime_pursuit_uses_double_walk_speed_up_to_native_cap() {
+    for (walk, expected) in [(160., 10.), (800., 31.25)] {
+        let mut w = setup();
+        let id = add(&mut w, "Goblin", 800.);
+        w.get_mut::<Actor>(id).unwrap().move_speed = walk;
+        w.run_schedule(FixedUpdate);
+        assert_eq!(w.get::<Transform>(id).unwrap().translation.x, 800. - expected);
+    }
+}
+
+#[test]
+#[ignore = "installed MM6 goblin profile"]
+fn dungeon_pack_responds_to_contact_before_passing_through_a_neighbor() {
+    let mut w = setup();
+    let front = add(&mut w, "Goblin", 700.);
+    let back = add(&mut w, "Goblin", 775.);
+    w.get_mut::<Actor>(back).unwrap().move_speed = 160.;
+    w.run_schedule(FixedUpdate);
+    assert!(w.get::<Transform>(front).unwrap().translation.x < 700.);
+    assert!(w.get::<Actor>(back).unwrap().decision_delay > 0.);
+    assert!(w.get::<Transform>(back).unwrap().translation.x >= 775.);
+}
+
+#[test]
+#[ignore = "installed MM6 goblin profile"]
+fn short_draw_distance_does_not_freeze_a_nearby_enemy() {
+    let mut w = setup();
+    w.resource_mut::<GameConfig>().draw_distance = 100.;
+    let id = add(&mut w, "Goblin", 700.);
+    w.get_mut::<Actor>(id).unwrap().attack_timer = 1.;
+    w.run_schedule(FixedUpdate);
+    assert_eq!(*w.get::<MonsterAiMode>(id).unwrap(), MonsterAiMode::Aggro);
+    assert!(w.get::<Actor>(id).unwrap().attack_timer < 1.);
+    assert!(w.get::<Transform>(id).unwrap().translation.x < 700.);
+}
+
+#[test]
+#[ignore = "installed MM6 archer profile"]
+fn distant_enemy_recovers_without_pursuing_or_attacking() {
+    let mut w = setup();
+    let id = add(&mut w, "Archer", 12000.);
+    w.get_mut::<Actor>(id).unwrap().attack_timer = 0.25;
+    for _ in 0..10 {
+        w.run_schedule(FixedUpdate);
+    }
+    let actor = w.get::<Actor>(id).unwrap();
+    assert_eq!(actor.attack_timer, 0.);
+    assert!(actor.winding.is_none());
+    assert_eq!(w.get::<Transform>(id).unwrap().translation.x, 12000.);
 }

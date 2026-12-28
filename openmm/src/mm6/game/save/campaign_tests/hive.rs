@@ -297,14 +297,18 @@ pub(super) fn battle(app: App) -> App {
             }
             tick += 1;
             enemy_frame(w, tick);
-            // Run across the Queen's approach corridor to evade aimed shots.
+            // Strafe across each approach to evade aimed shots.
             // Re-aim after the movement step, including while draining flights.
             let mut keys = w.resource_mut::<ButtonInput<KeyCode>>();
             keys.reset_all();
-            if boss == Boss::Queen {
+            {
                 let x = w.get::<Transform>(player).unwrap().translation.x;
-                if x < 2980. || x > 3650. {
-                    right = x < 2980.;
+                let (left, end) = match boss {
+                    Boss::Reactor => (4110., 4722.),
+                    Boss::Queen => (2980., 3650.),
+                };
+                if x < left || x > end {
+                    right = x < left;
                 }
                 let running = w.resource::<WorldState>().player.is_running;
                 let mut keys = w.resource_mut::<ButtonInput<KeyCode>>();

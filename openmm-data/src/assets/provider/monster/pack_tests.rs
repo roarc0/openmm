@@ -103,6 +103,8 @@ fn native_pack_maps_resolve_every_tier() {
                 (usize::from(lo)..=usize::from(hi)).contains(&group.len()),
                 "{map} {family}"
             );
+            assert_eq!(group[0].position(), group[0].spawn_position, "{map}");
+            assert!(group[1..].iter().all(|m| m.spawn_angle.is_some()));
             for m in group {
                 assert!(forced == 0 || forced == m.variant);
                 let desc = &data.monlist.monsters[usize::from(m.combat.monster_id - 1)];
@@ -166,12 +168,12 @@ fn native_pack_capacity_rejects_whole_group_before_rolling_members() {
     };
     let group = Monsters::from_spawn_points(&points, "oute3.odm", a.data(), &a, plan).unwrap();
     assert_eq!(group.len(), 1);
-    let mut draws = rolls::Rolls(224);
-    assert_eq!(draws.count(3, 5), 5);
-    assert_eq!(
-        (group.entries()[0].variant, group.entries()[0].spawn_angle),
-        (3, Some(draws.angle()))
-    );
+    let mut member = group.entries()[0].clone();
+    member.spawn_radius = 128;
+    member.spawn_angle = Some(1280);
+    assert_eq!(member.position(), [-90, -90, 1]);
+    assert_eq!(group.entries()[0].variant, 3);
+    assert_eq!(group.entries()[0].position(), point(10).position);
     let group =
         Monsters::from_spawn_points(&points, "oute3.odm", a.data(), &a, SpawnPlan { placed: 494, ..plan }).unwrap();
     assert_eq!(group.len(), 5);
@@ -218,4 +220,43 @@ fn native_pack_legacy_earth_slots_keep_following_draws() {
             .iter()
             .all(|m| (52..=54).contains(&m.combat.monster_id))
     );
+}
+
+#[test]
+#[ignore = "installed MM6 maps and monster tables"]
+fn native_pack_population_sample() {
+    let a = test_lod().expect("installed MM6 archives");
+    // Include fixed slots and bystanders, just like the native DDM/DLV count.
+    for (map, expected) in [
+        ("oute3.odm", [198, 215, 229]),
+        ("outd3.odm", [379, 399, 419]),
+        ("d01.blv", [194, 206, 220]),
+        ("d02.blv", [205, 220, 234]),
+    ] {
+        let indoor = map.ends_with(".blv").then(|| crate::blv::Blv::load(&a, map).unwrap());
+        let placed = match &indoor {
+            Some(b) => crate::dlv::Dlv::new(&a, map, b.door_count, b.doors_data_size)
+                .unwrap()
+                .actors
+                .len(),
+            None => crate::ddm::Ddm::load(&a, map).unwrap().actors.len(),
+        };
+        let mut totals = Vec::new();
+        for seed in 0..128u32 {
+            let plan = SpawnPlan {
+                seed: Some(seed.wrapping_mul(2654435761)),
+                placed,
+                ..Default::default()
+            };
+            let roster = match &indoor {
+                Some(b) => Monsters::load_for_blv_seeded(&b.spawn_points, map, a.data(), &a, plan),
+                None => Monsters::load_seeded(&a, map, a.data(), plan),
+            }
+            .unwrap();
+            assert!(roster.iter().all(|actor| actor.hostile), "{map}");
+            totals.push(placed + roster.len());
+        }
+        totals.sort_unstable();
+        assert_eq!([totals[0], totals[64], totals[127]], expected, "{map}");
+    }
 }

@@ -615,15 +615,15 @@ fn step_preload_sprites(
 /// contains a DDM for this map (i.e. the map was previously visited and saved), `None` otherwise.
 pub(super) fn try_load_actors_from_save(
     active_save: &crate::mm6::game::save::ActiveSave,
-    map_name: &str,
+    map_name: &MapName,
     state: Option<&openmm_data::assets::provider::actors::MapStateSnapshot>,
     game_assets: &GameAssets,
 ) -> Option<openmm_data::assets::Actors> {
-    if !active_save.use_saved_actors() {
+    if !active_save.use_saved_actors() || active_save.rebuilt_roster(map_name) {
         return None;
     }
     let save_file = openmm_data::save::SaveFile::open(&active_save.path).ok()?;
-    save_file.actors(map_name, game_assets.assets(), state, game_assets.data())
+    save_file.actors(&map_name.filename(), game_assets.assets(), state, game_assets.data())
 }
 
 /// First-frame initialization for PreloadSprites: resolve actors and monsters,
@@ -643,7 +643,7 @@ fn build_preload_queue(
     // Try loading DDM/DLV from save file first (preserves killed monster state),
     // fall back to LOD archives for maps not yet visited.
     let mut loaded_from_save = false;
-    let lod_actors = try_load_actors_from_save(active_save, &map_key, snapshot.as_ref(), game_assets)
+    let lod_actors = try_load_actors_from_save(active_save, &load_request.map_name, snapshot.as_ref(), game_assets)
         .inspect(|actors| {
             loaded_from_save = true;
             let dead = actors.get_actors().iter().filter(|a| a.hp <= 0).count();
@@ -777,5 +777,45 @@ mod timeline_tests {
         assert!(!timeline.advance(1.0, 0.0));
         assert!(timeline.advance(1.0, 1.0));
         assert_eq!(LoadingTimeline::new(4).tick, 0);
+    }
+}
+
+#[test]
+#[ignore = "installed MM6 campaign and outdoor rosters"]
+fn imported_outdoor_refill_replaces_the_native_population_at_expiry() {
+    use crate::mm6::game::save::{ActiveSave, slots};
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    for (name, fixed) in [("oute3", 38), ("outd3", 33)] {
+        let path = slots::new_game_template();
+        let file = openmm_data::save::SaveFile::open(&path).unwrap();
+        let delta = file.chunk(&format!("{name}.ddm")).unwrap();
+        let day = u32::from_le_bytes(delta[4..8].try_into().unwrap());
+        assert!(day > 0);
+        let mut save = ActiveSave::from_file(path).unwrap();
+        let map = MapName::try_from(format!("{name}.odm").as_str()).unwrap();
+        let interval = assets.data().mapstats.get(&map.filename()).unwrap().respawn_days;
+        let deadline = (u64::from(day) - 1 + u64::from(interval)) * 1440;
+        let request = LoadRequest {
+            map_name: map.clone(),
+            spawn_position: None,
+            spawn_yaw: None,
+        };
+        let load = |save: &ActiveSave| {
+            let mut progress = LoadingProgress::default();
+            build_preload_queue(&mut progress, &assets, &request, None, save);
+            progress
+        };
+        assert!(!save.enter_encounter_map(&map, deadline - 1, interval, false));
+        let before = load(&save);
+        assert!(before.resolved_monsters.is_none());
+        assert!(before.resolved_actors.unwrap().get_actors().len() > fixed);
+        assert!(save.enter_encounter_map(&map, deadline, interval, false));
+        assert!(save.actors_on(&map).is_none());
+        let after = load(&save);
+        assert_eq!(after.resolved_actors.unwrap().get_actors().len(), fixed);
+        let pack = after.resolved_monsters.unwrap();
+        assert!(pack.len() > 100 && pack.iter().all(|actor| actor.hp > 0));
+        assert!(!save.enter_encounter_map(&map, deadline + 1, interval, true));
+        assert_eq!(load(&save).resolved_monsters.unwrap().len(), pack.len());
     }
 }

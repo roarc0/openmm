@@ -283,7 +283,10 @@ pub(super) fn guard_room(w: &mut World, walker: &mut super::walk::Walker) {
                 // Chase a retreating goblin using the normal collision schedule.
                 walker.advance(w);
                 moved = true;
-            } else if wounded {
+            }
+            // A fleeing goblin can stay beyond 180 units for the whole
+            // chase. Keep attacking while moving when in ordinary reach.
+            if wounded && distance <= 407. * 407. {
                 w.write_message(attack);
             }
         } else if recovery(w)[active] == 0 {

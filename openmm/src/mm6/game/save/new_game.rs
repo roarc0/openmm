@@ -28,7 +28,7 @@ impl ActiveSave {
     pub(crate) fn spawn_seed(&self, map: &MapName) -> Option<u32> {
         self.session
             .spawn_seed
-            .or_else(|| self.rebuilt_indoor(map).then_some(0))
+            .or_else(|| self.rebuilt_roster(map).then_some(0))
             .map(|seed| {
                 let generation = self.session.refills.get(&map.filename()).map_or(0, |r| r.generation);
                 map.filename().bytes().fold(seed.wrapping_add(generation), |state, b| {

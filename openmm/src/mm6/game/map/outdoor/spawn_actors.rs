@@ -150,10 +150,10 @@ pub(super) fn spawn_odm_monsters(
             None => continue,
         };
 
-        let [x, y, _] = mon.position();
+        let [x, y, height] = mon.position();
         let (wx, wz) = (x as f32, -(y as f32));
         let ground_y = probe_ground_height(&prepared.map.height_map[..], colliders, wx, wz);
-        let ground_pos = Vec3::new(wx, ground_y, wz);
+        let ground_pos = Vec3::new(wx, ground_y.max(height as f32), wz);
 
         let params = ActorSpawnParams {
             kind: ActorKind::Monster(mon.combat),
@@ -168,7 +168,7 @@ pub(super) fn spawn_odm_monsters(
             hp: mon.hp,
             move_speed: mon.move_speed as f32,
             sound_ids: mon.sound_ids,
-            tether_distance: mon.radius as f32 * 2.0,
+            tether_distance: mon.radius as f32,
             attack_range: mon.body_radius as f32,
             aggro_range: mon.aggro_range,
             recovery_secs: mon.recovery_secs,

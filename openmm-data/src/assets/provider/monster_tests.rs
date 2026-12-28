@@ -260,12 +260,13 @@ fn oute3_goblin_spawn_near_player_position() {
     let group = roll(224);
     assert_eq!(group.iter().map(|m| m.variant).collect::<Vec<_>>(), [3, 1, 1, 1, 1]);
     assert_eq!(
-        group.iter().map(|m| m.spawn_angle.unwrap()).collect::<Vec<_>>(),
-        [540, 983, 1042, 118, 1394]
+        group.iter().map(|m| m.spawn_angle).collect::<Vec<_>>(),
+        [None, Some(540), Some(983), Some(1042), Some(118)]
     );
     assert_eq!(roll(2).len(), 3);
     assert_eq!(roll(3).iter().map(|m| m.variant).collect::<Vec<_>>(), [2, 2, 1]);
-    assert!(group.iter().all(|m| m.spawn_radius == 128));
+    assert_eq!(group.entries()[0].position(), sp.position);
+    assert!(group.iter().skip(1).all(|m| m.spawn_radius == 128));
 }
 
 /// Forced-variant spawn points (monster_index 4-12) always produce exactly 1 monster.

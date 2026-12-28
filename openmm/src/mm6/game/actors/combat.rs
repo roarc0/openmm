@@ -127,7 +127,6 @@ type Candidates<'w, 's> = Query<
 pub(crate) struct EnemyTurns<'w, 's> {
     candidates: Candidates<'w, 's>,
     player: Query<'w, 's, &'static Transform, With<Player>>,
-    config: Res<'w, crate::mm6::system::config::GameConfig>,
 }
 
 impl EnemyTurns<'_, '_> {
@@ -139,13 +138,13 @@ impl EnemyTurns<'_, '_> {
             actor.winding.is_some()
                 && *mode == MonsterAiMode::Aggro
                 && can_fight(actor, now)
-                && tf.translation.distance_squared(player.translation) <= self.config.draw_distance.powi(2)
+                && tf.translation.distance_squared(player.translation) <= super::timing::ACTIVE_RANGE_SQ
         })
     }
 
     pub(crate) fn next(&self, now: u64) -> Option<u16> {
         let player = self.player.single().ok()?.translation;
-        let limit = self.config.draw_distance.powi(2);
+        let limit = super::timing::ACTIVE_RANGE_SQ;
         self.candidates
             .iter()
             .filter_map(|(_, actor, tf, mode)| {
@@ -198,7 +197,15 @@ fn monster_attack_system(
         if matches!(timing.phase(), Step::Enemy(_)) && actor.winding.is_none() {
             continue;
         }
-        let Some(elapsed) = timing.elapsed(&actor, transform.translation.distance_squared(player_pos)) else {
+        let distance_sq = transform.translation.distance_squared(player_pos);
+        // 0x401B5D advances recovery even for actors outside the active list.
+        if !turn_based && distance_sq > super::timing::ACTIVE_RANGE_SQ {
+            let dt = timing.frame_seconds();
+            actor.attack_timer = (actor.attack_timer - dt).max(0.);
+            actor.decision_delay = (actor.decision_delay - dt).max(0.);
+            continue;
+        }
+        let Some(elapsed) = timing.elapsed(&actor, distance_sq) else {
             continue;
         };
         let dt = elapsed.seconds;

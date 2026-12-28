@@ -60,6 +60,7 @@ pub struct BlvVertex {
 ///   0x40: bounding box (i16x6) -- 12 bytes
 ///   0x4C: polygon_type(u8), num_vertices(u8), padding(i16)
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Default))]
 pub struct BlvFace {
     /// Fixed-point normal (i32x3, 16.16 format) and distance.
     pub normal_fixed: [i32; 4],
@@ -87,6 +88,9 @@ pub struct BlvFace {
     // Data from the face data blob (assigned after initial parse):
     /// Vertex indices into the vertex array.
     pub vertex_ids: Vec<u16>,
+    /// Per-vertex offsets used by the indoor floor query.
+    #[serde(default)]
+    pub floor_offsets: Vec<[i16; 2]>,
     /// Texture U/V delta from face extras (applied as offset to UVs).
     pub texture_delta_u: i16,
     pub texture_delta_v: i16,

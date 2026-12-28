@@ -13,6 +13,7 @@ pub use super::blv_types::*;
 
 /// Parsed BLV indoor map.
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Default))]
 pub struct Blv {
     /// Map display name from the BLV header (offset 0x04, 60 bytes).
     pub header_name: String,
@@ -53,6 +54,8 @@ fn repair_gog_trailer(raw: &mut [u8]) {
         raw[footer..footer + 4].copy_from_slice(&adler.to_be_bytes());
     }
 }
+
+mod spawn;
 
 impl Blv {
     /// Parse a BLV file from a LOD archive.
@@ -302,16 +305,13 @@ impl Blv {
         let bitmap_id = cursor.read_u16::<LittleEndian>()?;
         let sector_id = cursor.read_u16::<LittleEndian>()?;
         let back_sector_id = cursor.read_i16::<LittleEndian>()?;
-        let bbox_min = [
-            cursor.read_i16::<LittleEndian>()?,
-            cursor.read_i16::<LittleEndian>()?,
-            cursor.read_i16::<LittleEndian>()?,
-        ];
-        let bbox_max = [
-            cursor.read_i16::<LittleEndian>()?,
-            cursor.read_i16::<LittleEndian>()?,
-            cursor.read_i16::<LittleEndian>()?,
-        ];
+        // A face uses the same interleaved axis bounds as a sector.
+        let mut bbox_min = [0; 3];
+        let mut bbox_max = [0; 3];
+        for i in 0..3 {
+            bbox_min[i] = cursor.read_i16::<LittleEndian>()?;
+            bbox_max[i] = cursor.read_i16::<LittleEndian>()?;
+        }
         let polygon_type = cursor.read_u8()?;
         let num_vertices = cursor.read_u8()?;
         let _padding = cursor.read_i16::<LittleEndian>()?;
@@ -331,6 +331,7 @@ impl Blv {
             texture_delta_u: 0,
             texture_delta_v: 0,
             vertex_ids: Vec::new(),
+            floor_offsets: Vec::new(),
             texture_us: Vec::new(),
             texture_vs: Vec::new(),
             event_id: 0,
@@ -353,6 +354,11 @@ impl Blv {
                 break;
             }
             face.vertex_ids = blob[offset..offset + n].iter().map(|&v| v as u16).collect();
+            if matches!(face.polygon_type, 3 | 4) {
+                face.floor_offsets = (0..n)
+                    .map(|i| [blob[offset + stride + i], blob[offset + 2 * stride + i]])
+                    .collect();
+            }
             let us_start = offset + 4 * stride;
             face.texture_us = blob[us_start..us_start + n].to_vec();
             let vs_start = offset + 5 * stride;

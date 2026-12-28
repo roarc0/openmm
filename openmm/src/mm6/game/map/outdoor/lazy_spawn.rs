@@ -211,7 +211,8 @@ pub(super) fn lazy_spawn(
     }
 }
 
-/// Only generated slots are replaced when the encounter calendar rolls over.
+/// Imported DDM slots mix placed NPCs and rolled monsters. Replace the
+/// entire parked roster on expiry so dead and living copies cannot stack.
 pub(super) fn refill(
     mut commands: Commands,
     save: Res<crate::mm6::game::save::ActiveSave>,
@@ -223,7 +224,19 @@ pub(super) fn refill(
     mut progress: ResMut<SpawnProgress>,
 ) {
     use crate::mm6::game::save::actors::Origin;
-    let placed = actors.iter().filter(|(_, o)| matches!(o, Origin::Placed(_))).count();
+    let fixed = if save.use_saved_actors() {
+        let Ok(roster) = openmm_data::assets::Actors::new(game.assets(), &current.0.filename(), None, game.data())
+        else {
+            return;
+        };
+        Some(roster)
+    } else {
+        None
+    };
+    let placed = fixed.as_ref().map_or_else(
+        || actors.iter().filter(|(_, o)| matches!(o, Origin::Placed(_))).count(),
+        |a| a.get_actors().len(),
+    );
     let Ok(monsters) = openmm_data::assets::Monsters::load_seeded(
         game.assets(),
         &current.0.to_string(),
@@ -233,22 +246,23 @@ pub(super) fn refill(
         return;
     };
     for (id, origin) in &actors {
-        if matches!(origin, Origin::Generated(_)) {
+        if matches!(origin, Origin::Generated(_)) || (fixed.is_some() && matches!(origin, Origin::Placed(_))) {
             commands.entity(id).despawn();
         }
     }
     progress.done = 0;
-    progress.total = monsters.entries().len();
+    let count = fixed.as_ref().map_or(0, |a| a.get_actors().len());
+    progress.total = count + monsters.entries().len();
     commands.insert_resource(PendingSpawns {
         billboard_order: Vec::new(),
-        actor_order: Vec::new(),
+        actor_order: (0..count).collect(),
         idx: 0,
         frames_elapsed: 0,
         sprite_cache: prepared.sprite_cache.clone(),
         dec_sprite_cache: default(),
         decorations: openmm_data::assets::Decorations::empty(),
-        actors: None,
-        monster_order: (0..progress.total).collect(),
+        actors: fixed,
+        monster_order: (0..monsters.entries().len()).collect(),
         monsters: Some(monsters),
         terrain_entity: root.0,
     });

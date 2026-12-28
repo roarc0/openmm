@@ -20,6 +20,7 @@ pub struct Monster {
     /// Radius from center for position spreading.
     pub spawn_radius: u16,
     pub spawn_angle: Option<u16>,
+    spawn_floor: Option<i32>,
     /// Index within the group (0..group_size). Used by caller to compute spread angle.
     pub group_index: usize,
     /// DSFT-resolved standing sprite root (e.g. "gobl").
@@ -66,9 +67,19 @@ impl Monster {
     /// 0x455B76 selects 128 outdoors and 64 indoors. Old campaigns and
     /// scripted groups retain their original golden-angle placement.
     pub fn position(&self) -> [i32; 3] {
-        let angle = self.spawn_angle.map_or(self.group_index as f32 * 2.399_f32, |yaw| {
-            f32::from(yaw) * std::f32::consts::TAU / 2048.
-        });
+        // 0x455D9D and 0x455DED use signed 16.16 products. Negative
+        // offsets round down, including positions just west of the center.
+        if let Some(yaw) = self.spawn_angle {
+            let angle = f64::from(yaw) * std::f64::consts::TAU / 2048.;
+            let offset = |v: f64| (((v * 65536.).round() as i64 * i64::from(self.spawn_radius)) >> 16) as i32;
+            let [x, y, z] = self.spawn_position;
+            return [
+                x + offset(angle.cos()),
+                y + offset(angle.sin()),
+                self.spawn_floor.unwrap_or(z),
+            ];
+        }
+        let angle = self.group_index as f32 * 2.399_f32;
         let [x, y, z] = self.spawn_position;
         let r = f32::from(self.spawn_radius);
         [x + (r * angle.cos()) as i32, y + (r * angle.sin()) as i32, z]
@@ -219,6 +230,7 @@ impl Monsters {
             if !plan.legacy_slots && !pack_fits(plan.placed.saturating_add(entries.len()), group_size) {
                 continue;
             }
+            let mut next_angle = None;
             for g in 0..group_size {
                 let variant = if forced_variant != 0 {
                     forced_variant
@@ -238,14 +250,31 @@ impl Monsters {
                 if plan.legacy_slots && mon_name.eq_ignore_ascii_case("ElemEarth") {
                     continue;
                 }
+                // 0x455B30 starts at the marker. 0x455CF6 writes this
+                // member before 0x455D40 draws the NEXT position, even
+                // for a singleton or the last member of the pack.
+                let spawn_angle = stream.as_mut().and_then(|rng| {
+                    let roll = rng.angle();
+                    if plan.legacy_slots {
+                        Some(roll)
+                    } else {
+                        next_angle.replace(roll)
+                    }
+                });
+                let spawn_radius = match (stream.is_some(), spawn_angle) {
+                    (false, _) => sp.radius,
+                    (true, None) => 0,
+                    (true, Some(_)) => radius,
+                };
                 let template = &mut templates[slot][usize::from(variant - 1)];
                 if let Some(i) = *template {
                     entries.push(Monster {
                         spawn_position: sp.position,
-                        spawn_radius: if stream.is_some() { radius } else { sp.radius },
-                        spawn_angle: stream.as_mut().map(rolls::Rolls::angle),
+                        spawn_radius,
+                        spawn_angle,
+                        spawn_floor: None,
                         group_index: g,
-                        radius: sp.radius.max(300),
+                        radius: if stream.is_some() { 256 } else { sp.radius.max(300) },
                         ..entries[i].clone()
                     });
                     continue;
@@ -265,8 +294,9 @@ impl Monsters {
                 entries.push(Monster {
                     name: display_name.to_string(),
                     spawn_position: sp.position,
-                    spawn_radius: if stream.is_some() { radius } else { sp.radius },
-                    spawn_angle: stream.as_mut().map(rolls::Rolls::angle),
+                    spawn_radius,
+                    spawn_angle,
+                    spawn_floor: None,
                     group_index: g,
                     standing_sprite: entry.standing_sprite,
                     walking_sprite: entry.walking_sprite,
@@ -278,7 +308,7 @@ impl Monsters {
                     move_speed: stats.map_or(desc.move_speed, |s| s.speed),
                     combat: entry.combat,
                     hostile: stats.is_some_and(|s| s.hostile_type != 0),
-                    radius: sp.radius.max(300),
+                    radius: if stream.is_some() { 256 } else { sp.radius.max(300) },
                     body_radius: desc.radius,
                     sound_ids: desc.sound_ids,
                     to_hit_radius: desc.to_hit_radius,
@@ -295,10 +325,13 @@ impl Monsters {
 
     /// Keep a generated monster at its original center when the BLV
     /// rejects the offset. This consumes no additional random draws.
-    pub fn validate_indoor_positions(&mut self, mut accepts: impl FnMut([i32; 3], [i32; 3]) -> bool) {
+    pub fn validate_indoor_positions(&mut self, mut floor: impl FnMut([i32; 3], [i32; 3]) -> Option<i32>) {
         for monster in &mut self.entries {
-            if monster.spawn_angle.is_some() && !accepts(monster.spawn_position, monster.position()) {
-                monster.spawn_radius = 0;
+            if monster.spawn_angle.is_some() {
+                monster.spawn_floor = floor(monster.spawn_position, monster.position());
+                if monster.spawn_floor.is_none() {
+                    monster.spawn_radius = 0;
+                }
             }
         }
     }
