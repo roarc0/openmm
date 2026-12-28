@@ -248,6 +248,10 @@ struct Cli {
     #[arg(long)]
     save: Option<String>,
 
+    /// Multiply the game clock speed. 24 runs a full day in 2 real minutes, 48 in 1.
+    #[arg(long, value_name = "FACTOR")]
+    time_scale: Option<f32>,
+
     /// Launch the screen editor instead of the game
     #[arg(long)]
     editor: bool,
@@ -455,6 +459,9 @@ pub struct GameConfig {
     /// Save file to load (name without .mm6), e.g. "autosave1"
     #[serde(skip)]
     pub save: Option<String>,
+    /// Game clock speed multiplier from `--time-scale` (runtime-only, not saved).
+    #[serde(skip)]
+    pub time_scale: f32,
     /// Log level: "error", "warn", "info", "debug", "trace"
     pub log_level: String,
     pub skip_intro: bool,
@@ -576,6 +583,7 @@ impl Default for GameConfig {
             game: Game::Mm6,
             map: None,
             save: None,
+            time_scale: 1.,
             log_level: "info".into(),
             skip_intro: false,
             skip_logo: false,
@@ -755,6 +763,7 @@ impl GameConfig {
                 cli.map
             },
             save: cli.save,
+            time_scale: cli.time_scale.filter(|s| s.is_finite() && *s >= 0.).unwrap_or(1.),
             log_level: resolve!(cli.log_level, file_cfg.log_level, d.log_level),
             skip_intro: resolve!(cli.skip_intro, file_cfg.skip_intro, d.skip_intro),
             skip_logo: resolve!(cli.skip_logo, file_cfg.skip_logo, d.skip_logo),

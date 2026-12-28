@@ -20,6 +20,13 @@ just test         # run tests
 OPENMM_LIGHTING_SWEEP=/tmp/sweep just run save=autosave --window-mode windowed --width 1280 --height 960
 ```
 
+`--time-scale <FACTOR>` speeds up the game clock for one launch and is never saved.
+`24` runs a full day in 2 real minutes, `48` in 1 minute:
+
+```
+just run save=autosave --time-scale 48
+```
+
 For installed VI runs set `OPENMM_PATH_MM6` to the absolute installation root containing `MM6.exe` and `data/`. Run `just mm6-preflight` before using the installation. `just dev-check` exercises the Python tools and documentation without game data.
 
 Uses mold linker for fast linking (`.cargo/config.toml`). Install: `pacman -S mold` or `apt install mold`.
