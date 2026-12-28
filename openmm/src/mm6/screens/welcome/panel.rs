@@ -1,7 +1,7 @@
 //! Shared Advanced sheet for the title and in-game HUD.
 mod terminal;
 use super::{
-    Advanced, GameAssets, GameConfig, GameFonts, Profile, egui,
+    Advanced, Choice, GameAssets, GameConfig, GameFonts, Profile, egui,
     settings::{Field, Kind, SECTIONS},
 };
 use bevy::prelude::{Gamepad, GamepadButton};
@@ -108,17 +108,7 @@ fn style(ui: &mut Ui) {
 }
 
 fn control(ui: &mut Ui, rect: Rect, field: &Field, cfg: &mut GameConfig) {
-    if let Some(reason) = field.locked(cfg) {
-        ui.painter().text(
-            rect.right_center(),
-            egui::Align2::RIGHT_CENTER,
-            reason,
-            egui::FontId::proportional(13.),
-            WINE,
-        );
-        return;
-    }
-    let current = (field.get)(cfg);
+    let current = field.shown(cfg);
     match field.kind {
         Kind::Toggle => {
             let on = current == "true";
@@ -234,6 +224,50 @@ fn background(ui: &mut Ui, r: Rect, art: &Textures) {
     }
 }
 
+/// Presets and Reset replace many settings, so they wait for a second answer.
+fn confirm(ctx: &egui::Context, a: &mut Advanced, choice: Choice, yes: bool, no: bool) {
+    let question = match choice {
+        Choice::Preset(Profile::Classic) => "Switch to Classic? Graphics and controls return to the original game.",
+        Choice::Preset(Profile::Modern) => "Switch to Modern? Graphics and controls change to the enhanced set.",
+        Choice::Preset(Profile::Custom) => "Switch to Custom?",
+        Choice::Reset => "Reset every setting except the game folders to Classic?",
+    };
+    let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    let mut answer = (yes || enter).then_some(true).or((no || escape).then_some(false));
+    ctx.layer_painter(egui::LayerId::background())
+        .rect_filled(ctx.content_rect(), 0., Color::from_black_alpha(160));
+    egui::Area::new("advanced-confirm".into())
+        .anchor(egui::Align2::CENTER_CENTER, vec2(0., 0.))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            style(ui);
+            egui::Frame::new()
+                .fill(PAPER)
+                .stroke(Stroke::new(2., BRASS))
+                .inner_margin(INSET)
+                .show(ui, |ui| {
+                    ui.set_width(420.);
+                    ui.label(RichText::new(question).color(INK));
+                    ui.add_space(16.);
+                    let (row, _) = ui.allocate_exact_size(vec2(420., FOOTER_BUTTON.y), egui::Sense::hover());
+                    let ok = Rect::from_min_size(row.right_top() - vec2(FOOTER_BUTTON.x, 0.), FOOTER_BUTTON);
+                    let cancel = ok.translate(vec2(-FOOTER_BUTTON.x - 8., 0.));
+                    if button(ui, cancel, "Cancel", false) {
+                        answer = Some(false);
+                    }
+                    if button(ui, ok, "Apply", true) {
+                        answer = Some(true);
+                    }
+                });
+        });
+    match answer {
+        Some(true) => a.commit(choice),
+        Some(false) => a.confirming = None,
+        None => {}
+    }
+}
+
 pub(super) fn draw(
     ctx: &egui::Context,
     a: &mut Advanced,
@@ -252,6 +286,10 @@ pub(super) fn draw(
     let text_focus = ctx.memory(|m| m.focused().is_some());
     let popup = ctx.any_popup_open();
     let mut outcome = Outcome::Continue;
+    if let Some(choice) = a.confirming {
+        confirm(ctx, a, choice, pressed(South), pressed(East));
+        return outcome;
+    }
     if pressed(East) || (!popup && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
         return Outcome::Close;
     }
@@ -269,11 +307,11 @@ pub(super) fn draw(
         a.pad = true;
     }
     if !a.console_selected() && pressed(West) {
-        a.preset(match a.draft.profile {
+        a.choose(Choice::Preset(match a.draft.profile {
             Profile::Classic => Profile::Modern,
             Profile::Modern => Profile::Custom,
             Profile::Custom => Profile::Classic,
-        });
+        }));
         a.pad = true;
     }
     if ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO) {
@@ -346,7 +384,7 @@ pub(super) fn draw(
                     label,
                     a.draft.profile == preset,
                 ) {
-                    a.preset(preset);
+                    a.choose(Choice::Preset(preset));
                 }
             }
             let query = a.search.trim().to_lowercase();
@@ -457,7 +495,7 @@ pub(super) fn draw(
                     if a.error.is_some() { WINE } else { INK },
                 );
             if button(ui, reset, "Reset", false) {
-                a.reset();
+                a.choose(Choice::Reset);
             }
             if button(ui, done, "Done", true) {
                 outcome = Outcome::Close;
