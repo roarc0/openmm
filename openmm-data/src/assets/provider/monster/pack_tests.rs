@@ -39,7 +39,7 @@ fn native_pack_tiers_use_their_own_stats_and_art() {
 #[test]
 #[ignore = "installed MM6 maps and sprite archives"]
 fn native_pack_maps_resolve_every_tier() {
-    let Some(a) = test_lod() else { return };
+    let a = test_lod().expect("installed MM6 archives");
     let data = a.data();
     let mut maps = 0;
     let mut totals = [0; 3];
@@ -80,6 +80,16 @@ fn native_pack_maps_resolve_every_tier() {
         totals[0] += plan.placed;
         totals[1] += points.len();
         totals[2] += roster.len();
+        // A random point expands to a pack, a forced tier adds one member.
+        // Count fixed DLV slots separately (the queen in D02).
+        let random = points.iter().filter(|&&id| id <= 3).count();
+        let counts = (random, points.len() - random, plan.placed, roster.len());
+        match map.as_str() {
+            "d01.blv" => assert_eq!(counts, (47, 4, 0, 211)),
+            "d02.blv" => assert_eq!(counts, (57, 0, 1, 218)),
+            "t1.blv" => assert_eq!(counts, (49, 4, 0, 186)),
+            _ => {}
+        }
         let mut groups = roster.entries().chunk_by(|_, next| next.group_index != 0);
         for &index in &points {
             let group = groups.next().expect("missing rolled encounter");

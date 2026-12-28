@@ -274,7 +274,7 @@ New Sorpigal has 22 random goblin groups of 3–5 plus eight fixed Kings, or 74�
 
 The lookup at 0x455C47–0x455C84 uses the DMONLIST row. MONSTERS.TXT spells DragonCaveA as DragonCave A. Rows 31–33 give Fire, Lightning and Thunder Lizards 280, 400 and 540 HP. Earth elemental rows 52–54 use directional standing images ertST0 through ertST4. Older checkpoints retain their generated indices until refill. Living lizards with the former one-HP maximum regain their proper profile. Dead ones stay dead.
 
-Run both library suites with filter `native_pack` and `-- --include-ignored`. With synthetic state 224 restarted on each of 67 installed maps, 342 placed records and 2,615 monster points yield 8,391 generated actors including non-hostile groups. The audit checks group size, forced tiers, identity, stats, and standing sprite lookup. The renderer test compares all five directions against the archive palettes for nine variants. The totals describe this test stream. A matching live MM6 clock seed and global draw order have not been established.
+Run both library suites with filter `native_pack` and `-- --include-ignored`. With synthetic state 224 restarted on each of 67 installed maps, 342 placed records and 2,615 monster points yield 8,391 generated actors including non-hostile groups. For D01, 47 packs and four forced singletons yield 211 actors. D02 rolls 218 from 57 packs plus the separately placed queen. T1 rolls 186 from 49 packs and four singletons. The audit checks group size, forced tiers, identity, stats, and standing sprite lookup. The renderer test compares all five directions against the archive palettes for nine variants. The totals describe this test stream. A matching live MM6 clock seed and global draw order have not been established.
 
 ## Monster decisions and initiative
 
@@ -683,7 +683,7 @@ For fixed NPCs, regional_news_survives_a_checkpoint_without_replacing_quest_topi
 
 ## Combat keys and Space search
 
-The installed MM6.exe initializes twelve keys at 0x44C7DF–0x44C859. The dispatch loop at 0x42AE47 uses the table at 0x42F580. Arrows test GetAsyncKeyState with 0x8001. X, Enter, S, A, Space and B test the low bit for a new press. This path does not establish a native held-repeat rate. OpenMM repeats A and S in real time after 250 ms, then at 100 ms intervals. Character recovery still gates every attempt. Opening a menu or inspecting cancels repeat.
+The installed MM6.exe initializes twelve keys at 0x44C7DF–0x44C859. The dispatch loop at 0x42AE47 uses the table at 0x42F580. Arrows test GetAsyncKeyState with 0x8001. X, Enter, S, A, Space and B test the low bit for a new press. This path does not establish a native held-repeat rate. OpenMM accepts keyboard repeat events in real time for A and S, at most once per frame. MM6r uses its own held-key timers. Exact repeat cadence on the original OS remains unverified. Character recovery still gates every attempt. Opening a menu or inspecting cancels repeat.
 
 Key | Executable path | OpenMM behavior
 --- | --- | ---
@@ -1186,7 +1186,7 @@ Rest outside Town Hall restored 25/25/20/20 HP and consumed two food. Buford ref
 Run `goblinwatch_through_abandoned_temple` with installed MM6 data or use `just gameplay goblinwatch`. The expanded Quick Start to victory test also uses this detour. The shorter Goblinwatch comparison retains its original six stops.
 
 - The same party earns Janice's reward in D01 and reloads at Town Hall. Door 65 leads to Buford T. Allman (NPC 207, house 470). G308 gives message 321, Q130 and G309. Without proof G309 returns 322. The party crosses the bridge to event 102.
-- From the D02 entry (16406, −19669, 865) the party follows 45 waypoints using the movement schedule and collision. The sole placed DLV actor is slot 0, Queen Spider, at (−29280, −10240, −2201). The test aims the HUD attack, runs the fight and searches the corpse. MM6.exe 0x4216DB checks the quest item before 0x4217BD checks the carried item at +0xA4. This actor carries item 481.
+- From the D02 entry (16406, −19669, 865) the party follows 45 waypoints using the movement schedule and collision. The sole placed DLV actor is slot 0, Queen Spider, at (−29280, −10240, −2201). The test aims the HUD attack, backs away to stay near the edge of melee reach, then approaches and searches the corpse. MM6.exe 0x4216DB checks the quest item before 0x4217BD checks the carried item at +0xA4. This actor carries item 481.
 - The return uses the same cave bends and exit face 50. The outdoor walker checks support beneath the porch instead of selecting the roof. An OUTE3 reload checks the D02 removal and the heart before returning to Buford. GLOBAL.EVT 309 selects all four characters, checks and consumes 481, gives award 42 and 3000 XP, then selects the active character to grant 1000 gold once, clear Q130 and remove the topic. After restart the remaining topic is 381. The party keeps Janice's award 53 and continues by coach to T1.
 - The harness steers, selects topics, confirms transitions and spawns the placed boss for combat. It omits random D02 packs and continuous AI along the walk. It has no renderer or live mouse input. `queen_spider_carries_proof_once_across_reload` separately stages the approach and checks that spawning the roster after a save cannot resurrect the searched queen.
 

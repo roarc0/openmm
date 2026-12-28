@@ -101,7 +101,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 ### VI investigation procedures
 
 - [Campaign pickup tracker](mm6/campaign-runs.md#campaign-pickup-tracker) · [Custom party, live Goblinwatch checkpoints, Hive and promotions](mm6/campaign-runs.md)
-- [Fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md) · [Charged attacks and weapon powers](mm6/combat.md#charged-attacks-and-weapon-powers)
+- [Real-time party recovery, fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md) · [Charged attacks and weapon powers](mm6/combat.md#charged-attacks-and-weapon-powers)
 - [Classic frames, controls, audio, map loading, streaming and frame times](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)
 - [Services, hireling portraits, travel, timers and optional content](mm6/world-runs.md)
@@ -146,7 +146,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [HUD camera, compact layout, pointer input, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
 - [LoadRequest, pipeline steps, PreparedWorld, shared bitmaps, indoor meshes and background uploads](loading-pipeline.md)
 - [Full openmm-data crate module listing](openmm-data-crate.md)
-- [PlayerSettings, camera, movement defaults, input, gravity, collision, slopes, doors, drowning](player-physics.md)
+- [PlayerSettings, camera, Classic and Modern movement speeds, input, gravity, collision, slopes, doors, drowning](player-physics.md)
 - [Engine quirks and workarounds](quirks.md)
 - [SoundManager, events, live menu and map music volume, caching, monster voices, footsteps, spatial channels and temple traps](sound-system.md)
 - [Tile table format, tileset enums, atlas generation](terrain-tileset.md)

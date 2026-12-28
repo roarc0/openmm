@@ -459,7 +459,7 @@ pub(crate) fn handle(
         saved.recovery_delay = if mode == crate::mm6::game::ui::UiMode::TurnBattle {
             cast.recovery.max(30)
         } else {
-            cast.recovery
+            openmm_data::save::character::realtime_recovery(cast.recovery)
         };
         if !close.is_empty() {
             actions.write(ScreenActions { actions: close });
@@ -555,7 +555,7 @@ fn casting_validates_mana_recovery_and_target_before_charging() {
     let saved = &world.resource::<ActiveSave>().party;
     assert_eq!(saved.buff(PartyBuff::Torch, start + 179).unwrap().power, 2);
     assert!(saved.buff(PartyBuff::Torch, start + 180).is_none());
-    assert_eq!(world.resource::<ActiveSave>().party.characters[0].recovery_delay, 60);
+    assert_eq!(world.resource::<ActiveSave>().party.characters[0].recovery_delay, 128);
     assert_eq!(
         world
             .resource_mut::<Messages<PlayUiSoundEvent>>()
@@ -869,5 +869,5 @@ fn noon_waiver_precedes_the_mana_check_and_keeps_recovery() {
     let party = &app.world().resource::<ActiveSave>().party;
     assert_eq!(party.food, 1);
     assert_eq!(party.characters[0].sp, 0);
-    assert_eq!(party.characters[0].recovery_delay, 97);
+    assert_eq!(party.characters[0].recovery_delay, 206);
 }

@@ -20,10 +20,10 @@ Default values from `PlayerSettings`:
 
 | Field | Default | Notes |
 |-------|---------|-------|
-| `speed` | 640 | Outdoor walk speed |
-| `run_speed` | 960 | Outdoor run speed |
-| `fly_speed` | 1920 | Used in fly mode |
-| `eye_height` | 140 | Camera height above ground |
+| `speed` | 384 | Walk forward or backward, indoors and outdoors |
+| `run_speed` | 768 | Forward run |
+| `fly_speed` | 1536 | Forward and backward flight while running |
+| `eye_height` | 160 | Camera height above ground |
 | `gravity` | 9800 | Units/s² |
 | `jump_velocity` | 1300 | Initial upward velocity on jump |
 | `collision_radius` | 24 | Player capsule radius |
@@ -39,7 +39,9 @@ Default values from `PlayerSettings`:
 ## Input
 
 - `PlayerInputSet` system set label — all systems that read player position or react to player input must run `.after(PlayerInputSet)`
-- Classic and Modern start with `always_run` enabled. Disable it in Advanced to start walking. Caps Lock toggles it during play. Holding Shift temporarily reverses it. Indoors, movement speeds use a 0.6 multiplier.
+- Classic and Modern start with `always_run` enabled. Disable it in Advanced to start walking. Caps Lock toggles it during play. Holding Shift temporarily reverses it.
+- MM6.exe initializes the walking speed at `0x457FEE`. Both movement paths read it at `0x463D4E` and `0x465147`. Forward running doubles the pace. Strafing adds 192 units/s independently, including while moving forward. Backpedaling stays at walking speed. MM6r also uses 90 degrees/s for normal keyboard turning.
+- **Movement speed** scales walking, running and flight. Classic uses 1×. Modern starts at 2× and allows 1×, 2×, 4× and 8×. Turning, jumps, the clock and combat recovery are independent. Vertical flight remains time-based in OpenMM. The original applies vertical steps per frame.
 - Jump key default is `X` (not Space)
 - With Fly active, climb with Page Up, descend with Insert and land with Home. Ctrl+Home or gamepad Select toggles developer flight, stored in `WorldState.player.fly_mode`
 - `MouseLookEnabled` starts from `mouse_look` when entering the game. F3 toggles it when `capslock_toggle_mouse_look` is enabled. Both run and look toggles persist through map transitions.

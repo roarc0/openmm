@@ -16,7 +16,7 @@ fn surplus_food_spends_mana_and_recovery_with_failure_feedback() {
     let p = &w.resource::<ActiveSave>().party;
     assert_eq!(
         (p.food, p.characters[0].sp, p.characters[0].recovery_delay),
-        (8, 20, 97)
+        (8, 20, 206)
     );
     assert_eq!(w.resource::<WorldState>().game_vars.food, 8);
     assert_eq!(w.resource::<Party>().members[0].sp, 20);

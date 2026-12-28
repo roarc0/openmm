@@ -32,7 +32,7 @@ OpenMM/
 
 - **World** offers Classic with original lighting, animated water and a free pointer. Modern enables mouse look, the crosshair and dynamic lighting. Both default to running and smooth turning. Custom restores your last saved combination or starts from the current settings on first use.
   **Open world** is optional in Modern and Custom. Reload the map to rebuild the connected terrain. Leave it off for the normal border prompt, travel time and food cost. Enable it for seamless outdoor crossings. You can also use `--profile modern --open-world`, YAML `open_world: true` or TOML `open_world = true`. [Loading and memory use](loading-pipeline.md#experimental-connected-outdoors)
-- **Controls** lets you mix those choices. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
+- **Controls** lets you mix those choices. Choose **Movement speed** for 1×, 2×, 4× or 8× travel on foot and in flight. Classic uses 1× and switches to Custom if you change it. Modern starts at 2×. Combat and the game clock keep their usual pace. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
 - **Developer** controls the F1 console, debug HUD and outdoor map boundaries independently. Boundary lines default to off even when the HUD is enabled.
 
 Click **Done** or press **Enter** or **Esc**. After the intro, choose **New** to create a party. The suggested preset shown on first launch is kept like any other change. Once you reach the main menu, setup stays out of the way.
@@ -234,8 +234,8 @@ These bindings apply to VI. See [VII and VIII](#select-a-game) for preview contr
 |-------|--------|
 | **Up / Down Arrow** | Move forward / backward |
 | **Left / Right Arrow** | Turn. Hold Ctrl to sidestep in real time. Mouse look can default to strafing |
-| **A** | Attack or shoot. Hold to repeat in real time |
-| **S** | Cast the active member’s readied spell. Without a spell or enough SP, attack instead. Hold to repeat in real time |
+| **A** | Attack or shoot. Hold to repeat at your keyboard’s repeat rate in real time |
+| **S** | Cast the active member’s readied spell. Without a spell or enough SP, attack instead. Hold to repeat at your keyboard’s repeat rate in real time |
 | **Enter** | Enter or leave turn-based combat |
 | **B** | Pass in turn-based combat |
 | **Mouse** | Look around (when mouse look is active) |

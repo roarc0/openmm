@@ -2,6 +2,12 @@
 
 [Queue](investigations.md) · [Combat evidence](checks.md#monster-decisions-and-initiative) · [Comparison procedure](validation.md)
 
+## Party recovery in real time
+
+For FIGHT-02, the installed MM6.exe initializes the party recovery factor to one at `0x45808A`. Melee at `0x42A237` applies the 30-unit minimum first. The real-time paths at `0x42A254` and `0x425D15` multiply the cost by 128/60 and truncate before setting recovery. MM6r uses the same scale. Apply this conversion once when charging an action. Saved counters already use ticks. Turn-mode costs stay in initiative units.
+
+The installed Master Bow test charges 196 ticks once for a two-arrow volley with cost 92. One tick remains after 195 ticks. The spell tests cover costs 60 and 97, which become 128 and 206 ticks. These checks cover the counters. A paired live fight is still needed for the full input-to-impact timeline.
+
 ## Fight timeline
 
 **K8 and FIGHT-02.** Start with one visible D01 goblin, a ready party and a known door. Record the actor’s native slot, HP, feet, facing and attack state. Keep weapons, conditions, buffs, target and relative angle fixed. Use a disposable save for each branch. Repeat in real time and turn mode.
