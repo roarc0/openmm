@@ -168,19 +168,28 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     ),
 ];
 
+/// Classic ignores these options. They read as off until the profile changes.
+const OFF_IN_CLASSIC: &[&str] = &["open_world", "modern_hud", "reflective_water"];
+
 impl Field {
-    pub fn locked(&self, cfg: &GameConfig) -> Option<&'static str> {
-        match self.key {
-            "open_world" | "modern_hud" | "reflective_water" if cfg.profile == Profile::Classic => {
-                Some("Requires Modern or Custom")
-            }
-            _ => None,
+    /// The value in effect, which Classic forces off for some options.
+    pub fn shown(&self, cfg: &GameConfig) -> String {
+        if cfg.profile == Profile::Classic && OFF_IN_CLASSIC.contains(&self.key) {
+            "false".into()
+        } else {
+            (self.get)(cfg)
         }
     }
 
     pub fn edit(&self, cfg: &mut GameConfig, typed: Option<&str>, step: i32) -> Option<()> {
-        if self.locked(cfg).is_some() {
-            return None;
+        // Editing a Classic-only-off option leaves Classic. The others stay off as they were.
+        if cfg.profile == Profile::Classic && OFF_IN_CLASSIC.contains(&self.key) {
+            for key in OFF_IN_CLASSIC {
+                if let Some(field) = fields().find(|f| f.key == *key) {
+                    (field.set)(cfg, "false")?;
+                }
+            }
+            cfg.profile = Profile::Custom;
         }
         let old = (self.get)(cfg);
         let value = match self.kind {
@@ -223,13 +232,19 @@ pub(super) fn same(a: &GameConfig, b: &GameConfig) -> bool {
     a.profile == b.profile && a.custom_profile == b.custom_profile && fields().all(|f| (f.get)(a) == (f.get)(b))
 }
 
-/// Restore the defaults for every option on the sheet except the game folders.
+/// The Classic preset over the defaults, with the game folders kept.
 pub(super) fn reset(cfg: &mut GameConfig) {
-    let defaults = GameConfig::default();
+    let defaults = reset_defaults();
     cfg.profile = defaults.profile;
     for field in fields().filter(|f| !KEPT_ON_RESET.contains(&f.key)) {
         (field.set)(cfg, &(field.get)(&defaults));
     }
+}
+
+fn reset_defaults() -> GameConfig {
+    let mut defaults = GameConfig::default();
+    defaults.apply_profile(Profile::Classic);
+    defaults
 }
 
 /// Console commands apply immediately. Carry their changes into the draft so
@@ -344,23 +359,39 @@ fn tuning_modern_keeps_world_options_editable() {
     }
     assert!(!cfg.streaming() && !cfg.use_modern_hud());
     cfg.apply_profile(Profile::Classic);
-    for key in ["modern_hud", "open_world", "reflective_water"] {
-        assert!(toggle(&mut cfg, key).is_none());
-    }
+    toggle(&mut cfg, "open_world").unwrap();
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert!(cfg.streaming());
 }
 
 #[test]
-fn reset_restores_defaults_except_game_folders() {
-    let defaults = GameConfig::default();
-    let mut cfg = defaults.clone();
+fn editing_an_option_classic_ignores_switches_to_custom() {
+    let mut cfg = GameConfig::default();
     cfg.apply_profile(Profile::Classic);
+    cfg.modern_hud = true;
+    cfg.open_world = true;
+    let field = |key| fields().find(|f| f.key == key).unwrap();
+    assert_eq!(field("modern_hud").shown(&cfg), "false");
+    field("reflective_water").edit(&mut cfg, None, 1).unwrap();
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert!(cfg.uses_reflective_water());
+    // Hidden values stay off, as Classic showed them.
+    assert!(!cfg.use_modern_hud() && !cfg.streaming());
+    assert_eq!(field("modern_hud").shown(&cfg), "false");
+}
+
+#[test]
+fn reset_restores_classic_defaults_except_game_folders() {
+    let defaults = reset_defaults();
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Modern);
     cfg.fps_cap = 144;
     cfg.actor_shadows = !defaults.actor_shadows;
     cfg.map = Some("d01".into());
     cfg.path_mm6 = "/games/mm6".into();
     cfg.path_mm7 = "/games/mm7".into();
     reset(&mut cfg);
-    assert_eq!(cfg.profile, defaults.profile);
+    assert_eq!(cfg.profile, Profile::Classic);
     assert_eq!(cfg.path_mm6, "/games/mm6");
     assert_eq!(cfg.path_mm7, "/games/mm7");
     for field in fields().filter(|f| !KEPT_ON_RESET.contains(&f.key)) {

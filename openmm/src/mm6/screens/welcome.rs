@@ -31,6 +31,14 @@ pub(super) struct Advanced {
     error: Option<String>,
     pad: bool,
     focus_prompt: bool,
+    /// A preset or Reset waiting for confirmation.
+    confirming: Option<Choice>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Choice {
+    Preset(Profile),
+    Reset,
 }
 
 impl Advanced {
@@ -46,6 +54,7 @@ impl Advanced {
             error: None,
             pad: false,
             focus_prompt: false,
+            confirming: None,
         }
     }
     pub(super) fn console_selected(&self) -> bool {
@@ -122,6 +131,23 @@ impl Advanced {
     /// Restore defaults for the options on this sheet. The next apply writes them.
     fn reset(&mut self) {
         settings::reset(&mut self.draft);
+    }
+
+    /// Custom keeps every value, so only the presets and Reset ask first.
+    fn choose(&mut self, choice: Choice) {
+        if choice == Choice::Preset(Profile::Custom) {
+            self.commit(choice);
+        } else {
+            self.confirming = Some(choice);
+        }
+    }
+
+    fn commit(&mut self, choice: Choice) {
+        self.confirming = None;
+        match choice {
+            Choice::Preset(profile) => self.preset(profile),
+            Choice::Reset => self.reset(),
+        }
     }
 
     fn preset(&mut self, profile: Profile) {
@@ -260,6 +286,27 @@ fn advanced_keeps_the_existing_menu_camera() {
     assert!(is_open(app.world()));
     let w = app.world_mut();
     assert_eq!(w.query_filtered::<Entity, With<Camera2d>>().single(w).unwrap(), camera);
+}
+
+#[test]
+fn presets_and_reset_wait_for_confirmation() {
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Modern);
+    let mut editor = Advanced::new(&cfg);
+    for choice in [Choice::Preset(Profile::Classic), Choice::Reset] {
+        editor.choose(choice);
+        assert_eq!(
+            (editor.confirming, editor.draft.profile),
+            (Some(choice), Profile::Modern)
+        );
+        editor.confirming = None;
+    }
+    editor.choose(Choice::Reset);
+    editor.commit(Choice::Reset);
+    assert_eq!((editor.confirming, editor.draft.profile), (None, Profile::Classic));
+    // Custom keeps every value, so it applies at once.
+    editor.choose(Choice::Preset(Profile::Custom));
+    assert_eq!((editor.confirming, editor.draft.profile), (None, Profile::Custom));
 }
 
 #[test]
