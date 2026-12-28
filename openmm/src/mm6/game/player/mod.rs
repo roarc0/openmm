@@ -22,9 +22,10 @@ use input::{cursor_grab, player_look, player_movement, toggle_fly_mode, toggle_m
 
 // --- Constants ---
 
-const WALK_SPEED: f32 = 640.0;
-const RUN_SPEED: f32 = WALK_SPEED * 1.5;
-const FLY_SPEED: f32 = 1920.0;
+// MM6.exe 0x457fee initializes the shared indoor and outdoor pace.
+const WALK_SPEED: f32 = 384.0;
+const RUN_SPEED: f32 = WALK_SPEED * 2.;
+const FLY_SPEED: f32 = WALK_SPEED * 4.;
 const ROTATION_SPEED: f32 = 1.8;
 // MM6 party.bin starts with standing height, default height and two eye levels.
 pub(crate) const STANDING_HEIGHT: f32 = 192.;

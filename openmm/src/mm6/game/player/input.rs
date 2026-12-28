@@ -35,12 +35,6 @@ pub(super) struct MapColliders<'w> {
     water_walking: Option<Res<'w, WaterWalking>>,
 }
 
-// --- Constants ---
-
-/// Indoor maps are roughly half the scale of outdoor — reduce walk speed accordingly
-/// so the player feels similarly paced relative to the room sizes.
-const INDOOR_SPEED_SCALE: f32 = 0.6;
-
 // --- Gamepad helpers ---
 
 const STICK_DEADZONE: f32 = 0.15;
@@ -250,17 +244,8 @@ pub(super) fn player_movement(
     }
 
     let running = world_state.player.is_running ^ keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let mut base_speed = if world_state.player.fly_mode {
-        settings.fly_speed
-    } else if running {
-        settings.run_speed
-    } else {
-        settings.speed
-    };
-    if map.indoor_world.is_some() {
-        base_speed *= INDOOR_SPEED_SCALE;
-    }
-    base_speed *= speed_mul.0;
+    let scale = speed_mul.0 * f32::from(cfg.movement_speed);
+    let fly_speed = if running { settings.fly_speed } else { settings.speed } * scale;
 
     // turn_speed from config (degrees/sec → radians/sec)
     let turn_speed = cfg.turn_speed.to_radians();
@@ -299,37 +284,28 @@ pub(super) fn player_movement(
         let forward_flat = Vec3::new(forward.x, 0.0, forward.z).normalize_or_zero();
         let right_flat = Vec3::new(right.x, 0.0, right.z).normalize_or_zero();
 
-        let mut movement = Vec3::ZERO;
-        if keys.pressed(key_bindings.move_forward) {
-            movement += forward_flat;
-        }
-        if keys.pressed(key_bindings.move_backward) {
-            movement -= forward_flat;
-        }
-        // always_strafe: arrow keys also strafe
-        if strafe {
-            if keys.pressed(key_bindings.strafe_left) {
-                movement -= right_flat;
-            }
-            if keys.pressed(key_bindings.strafe_right) {
-                movement += right_flat;
-            }
-        }
-
-        // Gamepad left stick: Y forward/back, X strafe
-        if gp_left != Vec2::ZERO {
-            movement += forward_flat * gp_left.y;
-            movement += right_flat * gp_left.x;
-        }
+        // MM6 adds axes independently. Running only boosts forward ground travel.
+        let axis = |positive, negative| f32::from(keys.pressed(positive)) - f32::from(keys.pressed(negative));
+        let ahead = (gp_left.y + axis(key_bindings.move_forward, key_bindings.move_backward)).clamp(-1., 1.);
+        let side = (gp_left.x
+            + if strafe {
+                axis(key_bindings.strafe_right, key_bindings.strafe_left)
+            } else {
+                0.
+            })
+        .clamp(-1., 1.);
+        let forward_speed = if world_state.player.fly_mode {
+            fly_speed
+        } else if running && ahead > 0. {
+            settings.run_speed * scale
+        } else {
+            settings.speed * scale
+        };
+        let velocity = forward_flat * (ahead * forward_speed) + right_flat * (side * settings.speed * 0.5 * scale);
 
         let leap = air.as_ref().map_or(Vec3::ZERO, |a| a.leap);
-        if movement != Vec3::ZERO || leap != Vec3::ZERO {
-            movement = if leap != Vec3::ZERO {
-                leap
-            } else {
-                movement.normalize() * base_speed
-            } * time.delta_secs();
-
+        let movement = if leap != Vec3::ZERO { leap } else { velocity } * time.delta_secs();
+        if movement != Vec3::ZERO {
             if world_state.player.fly_mode {
                 let from = transform.translation;
                 let dest = from + movement;
@@ -445,10 +421,10 @@ pub(super) fn player_movement(
         if world_state.player.fly_mode {
             let mut dy = 0.0_f32;
             if keys.any_pressed(key_bindings.fly_up.iter().copied()) || gp_fly_up {
-                dy += base_speed * time.delta_secs();
+                dy += fly_speed * time.delta_secs();
             }
             if keys.any_pressed(key_bindings.fly_down.iter().copied()) || gp_fly_down {
-                dy -= base_speed * time.delta_secs();
+                dy -= fly_speed * time.delta_secs();
             }
             if dy.abs() > 0.0 {
                 let from = transform.translation;
@@ -881,9 +857,19 @@ mod tests {
             assert_eq!(normal > shifted, run);
             assert!(normal > 0. && shifted > 0.);
         }
+        assert_eq!(frame(&mut app, &[ArrowUp]).translation.z, -76.8);
+        assert_eq!(frame(&mut app, &[ArrowDown]).translation.z, 38.4);
+        assert_eq!(frame(&mut app, &[ArrowUp, ShiftLeft]).translation.z, -38.4);
         let side = frame(&mut app, &[ControlLeft, ArrowLeft]);
-        assert!(side.translation.x < 0.);
+        assert_eq!(side.translation.x, -19.2);
         assert_eq!(side.rotation, Quat::IDENTITY);
+        let diagonal = frame(&mut app, &[ControlLeft, ArrowLeft, ArrowUp]);
+        assert_eq!(diagonal.translation, Vec3::new(-19.2, 0., -76.8));
+        for factor in [2, 4, 8, 1] {
+            app.world_mut().resource_mut::<GameConfig>().movement_speed = factor;
+            let z = frame(&mut app, &[ArrowUp]).translation.z;
+            assert!((z + 76.8 * f32::from(factor)).abs() < 0.001);
+        }
         app.world_mut().resource_mut::<UiState>().mode = UiMode::TurnBattle;
         let turn = frame(&mut app, &[ArrowRight, ArrowUp]);
         assert_ne!(turn.rotation, Quat::IDENTITY);

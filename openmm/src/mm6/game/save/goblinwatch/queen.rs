@@ -71,8 +71,8 @@ pub(super) fn defeat(w: &mut World, walker: &mut walk::Walker) {
         *w.get_mut::<GlobalTransform>(target).unwrap() = tf.into();
         let eye = w.get::<Transform>(player).unwrap().translation;
         w.get_mut::<Transform>(player).unwrap().look_at(tf.translation, Vec3::Y);
-        if w.get::<ActorDead>(target).is_some() {
-            assert!(eye.distance(tf.translation) < 512.);
+        let alive = w.get::<Actor>(target).unwrap().hp > 0;
+        if w.get::<ActorDead>(target).is_some() && eye.distance(tf.translation) < 400. {
             assert!(!w.resource_mut::<indoor::OccluderFaces>().blocked(eye, tf.translation));
             assert!(
                 w.resource::<Party>()
@@ -93,14 +93,29 @@ pub(super) fn defeat(w: &mut World, walker: &mut walk::Walker) {
             assert!(w.get::<Actor>(target).is_none());
             return;
         }
-        if eye.distance(tf.translation) > 180. {
+        // Fight at the edge of melee reach. Standing still through the
+        // full real-time recovery lets the queen wipe a level-one party.
+        let distance = w.get::<Actor>(target).unwrap().party_distance(
+            tf.translation,
+            eye,
+            w.resource::<PlayerSettings>().eye_height,
+        );
+        if alive && distance < 365. {
+            let mut keys = w.resource_mut::<ButtonInput<KeyCode>>();
+            keys.release(KeyCode::ArrowUp);
+            keys.press(KeyCode::ArrowDown);
+            walker.advance(w);
+            let mut keys = w.resource_mut::<ButtonInput<KeyCode>>();
+            keys.release(KeyCode::ArrowDown);
+            keys.press(KeyCode::ArrowUp);
+        } else if distance > 395. || (!alive && eye.distance(tf.translation) >= 400.) {
             walker.advance(w);
         } else {
-            if w.get::<Actor>(target).unwrap().hp > 0 {
-                w.write_message(attack);
-            }
             w.run_system_once(crate::mm6::game::state::time::advance_game_time)
                 .unwrap();
+        }
+        if alive && distance <= 395. {
+            w.write_message(attack);
         }
         w.run_schedule(Update);
         w.run_schedule(PostUpdate);

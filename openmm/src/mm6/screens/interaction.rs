@@ -431,8 +431,8 @@ fn gamepad_shortcut(pad: &Gamepad, battle: bool, flying: bool) -> Option<&'stati
 
 /// Check keyboard shortcuts first, then controller actions on the active gameplay screen.
 pub(super) fn screen_keys(
-    time: Res<Time>,
-    mut repeat: Local<Option<(KeyCode, f64)>>,
+    mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
+    mut repeat: Local<Option<KeyCode>>,
     inspecting: Option<Res<super::inspection::Inspecting>>,
     creation: Option<Res<crate::mm6::game::ui::party_creation::PartyCreationState>>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -446,6 +446,12 @@ pub(super) fn screen_keys(
     // Arm only on a fresh gameplay press. A menu, inspection or console cancels
     // the hold so typing in another screen cannot attack on return.
     let held = repeat.take();
+    // MM6.exe 0x42ae5a tests presses for A/S. Consume even blocked events
+    // and coalesce a slow frame's keyboard repeats into at most one attempt.
+    let mut repeated = false;
+    for event in keyboard.read() {
+        repeated |= event.repeat && event.state.is_pressed() && Some(event.key_code) == held;
+    }
     if creation.is_some_and(|cs| cs.editing_name()) {
         return;
     }
@@ -472,7 +478,7 @@ pub(super) fn screen_keys(
                     && !layers.has_modal()
                     && matches!(code, KeyCode::KeyA | KeyCode::KeyS)
                 {
-                    *repeat = Some((code, time.elapsed_secs_f64() + 0.25));
+                    *repeat = Some(code);
                 }
                 info!("screen key [{}]: {}", screen.id, key_name);
                 actions.try_write(ScreenActions {
@@ -504,18 +510,15 @@ pub(super) fn screen_keys(
         });
         return;
     }
-    // Bound attempts independently of frame rate. Actual swings and spells
-    // still require an eligible character whose recovery has expired.
     if !battle
-        && let Some((code, due)) = held
+        && let Some(code) = held
         && keys.pressed(code)
         && let Some(bindings) = layers
             .input_screen(screen)
             .and_then(|s| s.keys.get(crate::mm6::game::controls::get_key_name(code)?))
     {
-        let now = time.elapsed_secs_f64();
-        *repeat = Some((code, if now >= due { now + 0.1 } else { due }));
-        if now >= due {
+        *repeat = Some(code);
+        if repeated {
             actions.try_write(ScreenActions {
                 actions: bindings.clone(),
             });

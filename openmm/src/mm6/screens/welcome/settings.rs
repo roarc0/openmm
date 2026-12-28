@@ -68,6 +68,16 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(mouse_sensitivity_y, "Sensitivity Y", Number(-20., 20., 0.1)),
             field!(turn_speed, "Turn speed", Number(1., 2000., 5.)),
             field!(crosshair, "Crosshair", Toggle),
+            Field {
+                key: "movement_speed",
+                label: "Movement speed",
+                kind: Select(&["1x", "2x", "4x", "8x"]),
+                get: |c| format!("{}x", c.movement_speed),
+                set: |c, s| {
+                    c.movement_speed = s.strip_suffix('x')?.parse().ok()?;
+                    Some(())
+                },
+            },
             field!(always_run, "Always run", Toggle),
             field!(always_strafe, "Always strafe", Toggle),
             field!(capslock_toggle_mouse_look, "F3 toggles mouse look", Toggle),
@@ -207,7 +217,9 @@ impl Field {
 
     pub fn edit(&self, cfg: &mut GameConfig, typed: Option<&str>, step: i32) -> Option<()> {
         // Editing a Classic-only-off option leaves Classic. The others stay off as they were.
-        if cfg.profile == Profile::Classic && OFF_IN_CLASSIC.contains(&self.key) {
+        if cfg.profile == Profile::Classic
+            && (OFF_IN_CLASSIC.contains(&self.key) || (self.key == "movement_speed" && step != 0))
+        {
             for key in OFF_IN_CLASSIC {
                 if let Some(field) = fields().find(|f| f.key == *key) {
                     (field.set)(cfg, "false")?;
@@ -363,6 +375,27 @@ fn typed_options_reject_bad_input_and_can_remove_start_map() {
     assert_eq!(draft.map.as_deref(), Some("d01"));
     find("map").edit(&mut draft, Some(""), 0).unwrap();
     assert_eq!(draft.map, None);
+}
+
+#[test]
+fn movement_preset_keeps_combat_and_clock_independent() {
+    let field = fields().find(|f| f.key == "movement_speed").unwrap();
+    let mut cfg = GameConfig::default();
+    let clocks = (cfg.time_scale, cfg.game_tick_rate);
+    cfg.apply_profile(Profile::Modern);
+    assert_eq!(field.shown(&cfg), "2x");
+    for expected in ["4x", "8x", "1x"] {
+        field.edit(&mut cfg, None, 1).unwrap();
+        assert_eq!(field.shown(&cfg), expected);
+        assert_eq!(cfg.profile, Profile::Modern);
+    }
+    field.edit(&mut cfg, None, 1).unwrap();
+    cfg.apply_profile(Profile::Classic);
+    assert_eq!(field.shown(&cfg), "1x");
+    field.edit(&mut cfg, None, 1).unwrap();
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert_eq!(field.shown(&cfg), "2x");
+    assert_eq!((cfg.time_scale, cfg.game_tick_rate), clocks);
 }
 
 #[test]

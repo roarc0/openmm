@@ -364,6 +364,7 @@ custom_preferences!(
     mouse_sensitivity_x,
     mouse_sensitivity_y,
     turn_speed,
+    movement_speed,
     mouse_look_fly,
     mouse_wheel_fly,
     capslock_toggle_mouse_look,
@@ -443,6 +444,7 @@ struct ConfigFile {
     mouse_sensitivity_y: Option<f32>,
     always_strafe: Option<bool>,
     turn_speed: Option<f32>,
+    movement_speed: Option<u8>,
     mouse_look_fly: Option<bool>,
     mouse_wheel_fly: Option<bool>,
     capslock_toggle_mouse_look: Option<bool>,
@@ -556,6 +558,8 @@ pub struct GameConfig {
     pub always_strafe: bool,
     /// Keyboard turn speed (MM6: TurnSpeedNormal)
     pub turn_speed: f32,
+    /// VI movement only. Does not scale simulation time.
+    pub movement_speed: u8,
     /// Mouse look controls vertical flight (MM6: MouseLookFly)
     pub mouse_look_fly: bool,
     /// Mouse wheel controls flight altitude (MM6: MouseWheelFly)
@@ -676,7 +680,8 @@ impl Default for GameConfig {
             mouse_sensitivity_x: 1.0,
             mouse_sensitivity_y: 1.0,
             always_strafe: false,
-            turn_speed: 100.0,
+            turn_speed: 90.0,
+            movement_speed: 1,
             mouse_look_fly: true,
             mouse_wheel_fly: true,
             capslock_toggle_mouse_look: true,
@@ -872,6 +877,10 @@ impl GameConfig {
                 d.mouse_sensitivity_y
             ),
             always_strafe: resolve!(cli.always_strafe, file_cfg.always_strafe, d.always_strafe),
+            movement_speed: file_cfg
+                .movement_speed
+                .filter(|v| matches!(v, 1 | 2 | 4 | 8))
+                .unwrap_or(if profile == Profile::Modern { 2 } else { 1 }),
             turn_speed: resolve!(cli.turn_speed, file_cfg.turn_speed, d.turn_speed),
             mouse_look_fly: resolve!(cli.mouse_look_fly, file_cfg.mouse_look_fly, d.mouse_look_fly),
             mouse_wheel_fly: resolve!(cli.mouse_wheel_fly, file_cfg.mouse_wheel_fly, d.mouse_wheel_fly),
@@ -1175,6 +1184,22 @@ fn profiles_round_trip_in_both_formats() {
     cfg.apply_profile(Profile::Classic);
     assert!(!cfg.bloom && !cfg.visible_sun && !cfg.shadows);
     assert_eq!(cfg.weather, WeatherStyle::Classic);
+}
+
+#[test]
+fn movement_preset_loads_old_configs_and_preserves_modern_choices() {
+    for (profile, speed, expected) in [
+        ("classic", "movement_speed = 8", 1),
+        ("modern", "", 2),
+        ("modern", "movement_speed = 1", 1),
+        ("modern", "movement_speed = 4", 4),
+        ("custom", "movement_speed = 8", 8),
+    ] {
+        let path = PathBuf::from("options.toml");
+        let file = GameConfig::decode(&path, &format!("profile = '{profile}'\n{speed}")).unwrap();
+        let cfg = GameConfig::resolve(Cli::try_parse_from(["openmm"]).unwrap(), file, path);
+        assert_eq!(cfg.movement_speed, expected);
+    }
 }
 
 #[test]

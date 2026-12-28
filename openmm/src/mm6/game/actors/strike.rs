@@ -168,10 +168,10 @@ pub(super) fn attack(
         return;
     };
     let recovery = attacker.attack_recovery(delay, minutes);
-    save.party.characters[i].recovery_delay = if fire && ui.mode != UiMode::TurnBattle {
-        recovery
-    } else {
+    save.party.characters[i].recovery_delay = if ui.mode == UiMode::TurnBattle {
         recovery.max(30)
+    } else {
+        openmm_data::save::character::realtime_recovery(if fire { recovery } else { recovery.max(30) })
     };
     if let Some(output) = swings.as_mut() {
         output.write(PlayUiSoundEvent {
@@ -353,6 +353,28 @@ impl Strikes<'_, '_> {
             .replacen("%s", &actor.name, 1)
             .replacen("%lu", &damage.to_string(), 1);
         ui.footer.set_status(&text, 2., now);
+    }
+}
+
+#[test]
+#[ignore = "uses installed MM6 character growth and weapon delays"]
+fn movement_preset_does_not_accelerate_real_time_melee() {
+    use crate::system::config::{GameConfig, Profile};
+    use openmm_data::save::character::{CHARACTER_SIZE, SaveCharacter};
+    let mut w = super::encounter_tests::setup();
+    w.init_resource::<crate::mm6::game::state::WorldState>();
+    for (profile, speed) in [(Profile::Classic, 1), (Profile::Modern, 2), (Profile::Modern, 8)] {
+        let mut cfg = w.resource_mut::<GameConfig>();
+        cfg.apply_profile(profile);
+        cfg.movement_speed = speed;
+        let mut member = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+        member.base_stats.fill(13);
+        w.resource_mut::<ActiveSave>().party.characters[0] = member;
+        w.resource_mut::<Party>().active = 0;
+        w.write_message(Command::Attack(None));
+        w.run_schedule(Update);
+        // Unarmed with neutral Speed costs 100 units, including a miss.
+        assert_eq!(w.resource::<ActiveSave>().party.characters[0].recovery_delay, 213);
     }
 }
 

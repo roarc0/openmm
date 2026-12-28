@@ -582,6 +582,7 @@ fn gamepad_uses_gameplay_actions_and_respects_flight_and_modals() {
         .init_resource::<WorldState>()
         .init_resource::<UiState>()
         .init_resource::<ConsoleState>()
+        .add_message::<bevy::input::keyboard::KeyboardInput>()
         .add_message::<ScreenActions>()
         .init_resource::<Time>()
         .add_systems(Update, screen_keys);
@@ -675,6 +676,7 @@ fn gamepad_selects_visible_npc_topics_and_b_closes_only_the_top_screen() {
         .init_resource::<Time>()
         .init_resource::<gamepad::Focus>()
         .init_resource::<ScreenLayers>()
+        .add_message::<bevy::input::keyboard::KeyboardInput>()
         .add_message::<ScreenActions>()
         .add_systems(
             Update,
@@ -751,6 +753,7 @@ fn held_combat_keys_repeat_only_in_uninterrupted_real_time() {
         .init_resource::<Time>()
         .init_resource::<UiState>()
         .init_resource::<ConsoleState>()
+        .add_message::<bevy::input::keyboard::KeyboardInput>()
         .add_message::<ScreenActions>()
         .add_systems(Update, screen_keys);
     let frame = |app: &mut App, ms| {
@@ -774,7 +777,24 @@ fn held_combat_keys_repeat_only_in_uninterrupted_real_time() {
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(code);
             assert_eq!(frame(&mut app, 1), [action]);
             assert!(frame(&mut app, 10).is_empty());
-            let repeated = frame(&mut app, 260);
+            assert!(
+                frame(&mut app, 260).is_empty(),
+                "elapsed time alone must not issue an attack"
+            );
+            let repeat = |app: &mut App| {
+                app.world_mut().write_message(bevy::input::keyboard::KeyboardInput {
+                    key_code: code,
+                    logical_key: bevy::input::keyboard::Key::Character("a".into()),
+                    state: bevy::input::ButtonState::Pressed,
+                    text: None,
+                    repeat: true,
+                    window: Entity::PLACEHOLDER,
+                });
+            };
+            repeat(&mut app);
+            repeat(&mut app);
+            let repeated = frame(&mut app, 250);
+            assert!(frame(&mut app, 1).is_empty());
             if screen == "playing" {
                 assert_eq!(repeated, [action]);
             } else {
@@ -783,6 +803,7 @@ fn held_combat_keys_repeat_only_in_uninterrupted_real_time() {
             app.world_mut().resource_mut::<ConsoleState>().open = true;
             assert!(frame(&mut app, 200).is_empty());
             app.world_mut().resource_mut::<ConsoleState>().open = false;
+            repeat(&mut app);
             assert!(frame(&mut app, 200).is_empty());
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
         }

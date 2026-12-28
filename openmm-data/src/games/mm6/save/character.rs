@@ -495,6 +495,17 @@ pub fn can_act(conditions: u32) -> bool {
     conditions & ((1 << 2) | (0b11111 << 12)) == 0
 }
 pub const RECOVERY_PER_SECOND: f32 = crate::utils::time::TICKS_PER_REAL_SECOND as f32;
+/// MM6.exe 0x42a254 (melee) and 0x425d15 (missiles and spells).
+/// Real-time costs use 60 units per second, saved counters use 128 ticks.
+pub fn realtime_recovery(cost: i16) -> i16 {
+    (i32::from(cost) * crate::utils::time::TICKS_PER_REAL_SECOND as i32 / 60).clamp(0, i32::from(i16::MAX)) as i16
+}
+
+#[test]
+fn realtime_cost_truncates_after_conversion() {
+    assert_eq!([0, 30, 60, 92, 100].map(realtime_recovery), [0, 64, 128, 196, 213]);
+}
+
 pub const PASS_RECOVERY: i16 = 100;
 
 #[test]
