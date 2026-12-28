@@ -150,7 +150,7 @@ Both presets follow the original day/night schedule. Dawn starts at 05:00,
 daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
 changes only the lighting. The game clock keeps its normal schedule.
 
-- **Classic** uses the original animated water, flat outdoor lighting and map-specific fog. It disables the sun disc, sun shadows, bloom and cinematic tone mapping.
+- **Classic** uses the original animated water, flat outdoor lighting and map-specific fog. It disables the sun disc, sun shadows, bloom and tone mapping. **Modern** uses Tony McMapface tone mapping, which keeps hue and saturation in bright light.
 - **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, smoother sprite edges with MSAA, and Enhanced weather.
 - **Custom** remembers your saved settings across preset changes. Existing configs without a profile keep their settings.
 

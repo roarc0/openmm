@@ -271,6 +271,7 @@ pub fn camera_tonemapping(cfg: &GameConfig) -> bevy::core_pipeline::tonemapping:
         "reinhard" => Tonemapping::Reinhard,
         "aces" => Tonemapping::AcesFitted,
         "blender_filmic" => Tonemapping::BlenderFilmic,
+        "tony_mc_mapface" => Tonemapping::TonyMcMapface,
         _ => Tonemapping::AgX,
     }
 }

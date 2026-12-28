@@ -103,7 +103,6 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
         &[
             field!(lighting, "Lighting", Select(&["classic", "enhanced"])),
             field!(visible_sun, "Visible sun", Toggle),
-            field!(fixed_sun, "Fixed sun", Toggle),
             field!(flicker, "Torch flicker", Toggle),
             field!(shadows, "Sun shadows", Toggle),
             field!(actor_shadows, "Actor shadows", Toggle),
@@ -112,7 +111,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(
                 tonemapping,
                 "Tone mapping",
-                Select(&["none", "reinhard", "aces", "blender_filmic", "agx"])
+                Select(&["none", "reinhard", "aces", "blender_filmic", "agx", "tony_mc_mapface"])
             ),
         ],
     ),
@@ -130,10 +129,15 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
         ],
     ),
     (
-        "Audio & startup",
+        "Audio",
         &[
             field!(music_volume, "Music volume", UNIT),
             field!(sfx_volume, "Effects volume", UNIT),
+        ],
+    ),
+    (
+        "Startup",
+        &[
             field!(skip_logo, "Skip logos", Toggle),
             field!(skip_intro, "Skip intro", Toggle),
             field!(path_mm6, "MM6 folder", Text),
@@ -301,6 +305,8 @@ fn catalog_matches_serialized_settings() {
     keys.insert("map".into(), "".into());
     keys.remove("profile");
     keys.remove("custom_profile");
+    // A comparison switch for openmm.toml and the console, not a player choice.
+    keys.remove("fixed_sun");
     for (_, fields) in SECTIONS {
         for f in *fields {
             assert!(keys.remove(f.key).is_some(), "{}", f.key);
@@ -401,4 +407,21 @@ fn reset_restores_classic_defaults_except_game_folders() {
     cfg.path_mm7 = defaults.path_mm7.clone();
     cfg.custom_profile = None;
     assert!(same(&cfg, &defaults));
+}
+
+#[test]
+fn presets_choose_their_tone_mapping_and_editing_it_leaves_the_preset() {
+    use bevy::core_pipeline::tonemapping::Tonemapping;
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Modern);
+    assert_eq!(
+        crate::shared::engine::camera_tonemapping(&cfg),
+        Tonemapping::TonyMcMapface
+    );
+    cfg.apply_profile(Profile::Classic);
+    assert_eq!(crate::shared::engine::camera_tonemapping(&cfg), Tonemapping::Linear);
+    let field = fields().find(|f| f.key == "tonemapping").unwrap();
+    field.edit(&mut cfg, None, 1).unwrap();
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert_eq!(crate::shared::engine::camera_tonemapping(&cfg), Tonemapping::Reinhard);
 }
