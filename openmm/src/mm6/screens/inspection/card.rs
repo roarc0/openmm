@@ -294,6 +294,8 @@ impl Subject {
     }
     pub(super) fn card(&self, assets: &GameAssets) -> Option<Card> {
         Some(match self {
+            // Loose pickups carry only an ID and enter the pack identified.
+            Self::GroundItem(id) => Card::item(assets.data().items_table.as_ref()?.get(*id)?, true, false, None),
             Self::Item(item) => Card::item(
                 assets.data().items_table.as_ref()?.get(item.id)?,
                 item.identified(),
@@ -395,7 +397,9 @@ mod tests {
         }
         assert_eq!(actor.card(&assets).unwrap().lines, ["Hit Points: 3"]);
         let db = assets.data().items_table.as_ref().unwrap();
-        let hat = Card::item(db.get(95).unwrap(), true, false, None)
+        let hat = Subject::GroundItem(95)
+            .card(&assets)
+            .unwrap()
             .paint(&assets, &fonts)
             .unwrap();
         assert_eq!(hat.dimensions(), (384, 144));

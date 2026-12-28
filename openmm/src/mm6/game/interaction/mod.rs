@@ -4,6 +4,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 
 use crate::mm6::GameState;
+use crate::mm6::game::actors::projectile::DropItem;
 use crate::mm6::game::sprites::loading::AlphaMask;
 use crate::mm6::game::ui::{UiMode, UiState};
 use crate::mm6::screens::runtime::ScreenActions;
@@ -19,6 +20,24 @@ use world_interact::{decoration_proximity_system, world_interact_system};
 /// Max ray distance for all outdoor interaction (billboards, decorations, BSP faces).
 /// One tile = 512 units — arm's reach, consistent with MM6 feel.
 const MAX_INTERACT_RANGE: f32 = 512.0;
+
+/// Hover and held inspection use the direct pickup ray, without Space's wider search.
+pub(crate) fn nearest_drop(
+    drops: &Query<(&DropItem, &GlobalTransform)>,
+    origin: Vec3,
+    dir: Vec3,
+    limit: f32,
+) -> Option<u16> {
+    let mut limit = limit.min(MAX_INTERACT_RANGE);
+    let mut nearest = None;
+    for (drop, tf) in drops {
+        if let Some(t) = drop.hit_distance(origin, dir, tf.translation(), limit) {
+            limit = t;
+            nearest = Some(drop.item);
+        }
+    }
+    nearest
+}
 
 // --- Components & Resources ---
 
