@@ -86,7 +86,7 @@ pub(super) fn spawn(
                             1.,
                         );
                         let mut image = rgba8_to_bevy_image(pixels);
-                        image.sampler = if clock.enhanced {
+                        image.sampler = if clock.smooth_textures {
                             bevy::image::ImageSampler::linear()
                         } else {
                             bevy::image::ImageSampler::nearest()

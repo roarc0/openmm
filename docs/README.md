@@ -27,7 +27,7 @@ The [runtime split](decisions.md#d09--keep-gameplay-in-each-games-module) follow
 
 The reference view is 4:3. Also test 16:9 at the same game state. Preserve the shape of artwork and the relationship between the world view, HUD and pointer. Document any extra visible world area and test edge picking. Verify text wrapping, minimap, portraits, inventory grid, book pages, menus and movies. Check 640×480, 1280×960, 1920×1080 and 3840×2160 where supported.
 
-Start with a classic capture. Compare enhanced lighting, shadows, filtering, render scale and reflective water one change at a time. Look for clipped highlights, unreadable nights, water seams, disappearing reflections and shadows that obscure doors or monsters. Replay the same route with effects disabled. Movement, event results, time, AI perception and saves should agree.
+Start with a classic capture. Compare Classic+ and Enhanced lighting, shadows, filtering, render scale and reflective water one change at a time. Look for clipped highlights, unreadable nights, water seams, disappearing reflections and shadows that obscure doors or monsters. Replay the same route with effects disabled. Movement, event results, time, AI perception and saves should agree.
 
 Keep the game clock and authoritative rules in simulation. Send compact inputs such as time of day, sun direction and camera position to the renderer. Use GPU work for shading, ripples, reflections and shadow sampling. Profile CPU simulation, render submission and GPU time before moving work. Record build, device, map, camera, entity count, resolution, settings, VSync and frame cap. Compare median and 95th percentile frame times after warm-up, plus the first traversal for loading stalls. An uncapped FPS number alone is insufficient.
 

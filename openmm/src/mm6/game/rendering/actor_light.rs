@@ -33,7 +33,7 @@ pub(super) fn illuminate(
     mut actors: Query<(&GlobalTransform, &ViewVisibility, &mut MeshTag), With<Actor>>,
     mut walls: Option<ResMut<OccluderFaces>>,
 ) {
-    if cfg.lighting != "enhanced" {
+    if !cfg.dynamic_lighting() {
         if last.take().is_some() {
             for (_, _, mut tag) in &mut actors {
                 if tag.value != 0 {
@@ -161,6 +161,7 @@ fn light_respects_walls_and_clears_on_a_live_switch_to_classic() {
     app.update();
     assert_eq!(value(&app), 0);
     app.world_mut().remove_resource::<OccluderFaces>();
+    app.world_mut().resource_mut::<GameConfig>().lighting = "classic+".into();
     app.world_mut().resource_mut::<GameTime>().advance_hours(1.);
     app.update();
     assert!(value(&app) > 0);

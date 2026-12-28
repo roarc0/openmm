@@ -30,6 +30,9 @@ var terrain_mips: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(106)
 var terrain_sampler: sampler;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(107)
+var<uniform> smooth_textures: u32;
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
     // Get standard PBR input (includes base_color from the atlas texture)
@@ -46,8 +49,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     let dx = dpdx(texel);
     let dy = dpdy(texel);
     let footprint = max(length(dx), length(dy));
-    let modern = (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) == 0u;
-    if modern && mask_val <= 0.5 && footprint > 1.0 {
+    if smooth_textures != 0u && mask_val <= 0.5 && footprint > 1.0 {
         let side = f32(textureDimensions(terrain_mips).x) * 2.0;
         let slot = side + 2.0;
         let tile = floor(texel / slot);
@@ -81,7 +83,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
         water_uv.y += cos(water_uv.x * 5.0 + t * 1.5) * 0.015;
 
         // Repeat in the sampler so derivatives stay continuous across tile edges.
-        if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) != 0u {
+        if smooth_textures == 0u {
             pbr_input.material.base_color = textureSampleLevel(water_texture, water_sampler, water_uv, 0.0) * material.base_color;
         } else {
             pbr_input.material.base_color = textureSampleBias(water_texture, water_sampler, water_uv, -1.0);

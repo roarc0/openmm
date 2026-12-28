@@ -271,13 +271,15 @@ fn draw(
 fn settings(ui: &mut egui::Ui, cfg: &mut GameConfig) {
     ui.label("Changes apply to this session.");
     ui.separator();
-    let mut enhanced = cfg.lighting == "enhanced";
-    let mut changed = ui.checkbox(&mut enhanced, "Dynamic lighting").changed();
-    if changed {
-        cfg.lighting = if enhanced { "enhanced" } else { "classic" }.into();
-    }
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Lighting");
+        for &mode in GameConfig::LIGHTING_MODES {
+            changed |= ui.selectable_value(&mut cfg.lighting, mode.to_string(), mode).changed();
+        }
+    });
     changed |= ui.checkbox(&mut cfg.fixed_sun, "Keep the sun at noon").changed();
-    ui.add_enabled_ui(enhanced, |ui| {
+    ui.add_enabled_ui(cfg.dynamic_lighting(), |ui| {
         changed |= ui.checkbox(&mut cfg.visible_sun, "Show sun").changed();
         changed |= ui.checkbox(&mut cfg.shadows, "Sun shadows").changed();
         changed |= ui.checkbox(&mut cfg.flicker, "Flickering lights").changed();

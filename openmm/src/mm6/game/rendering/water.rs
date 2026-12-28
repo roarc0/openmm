@@ -193,6 +193,7 @@ mod tests {
                 terrain_mips: default(),
                 water_mask: mask.clone(),
                 reflective_overlay: 0,
+                smooth_textures: 0,
                 water_texture: default(),
             },
         });

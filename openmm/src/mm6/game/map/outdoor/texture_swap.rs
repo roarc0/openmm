@@ -78,6 +78,13 @@ pub(super) fn apply_texture_outdoors(
             h
         };
 
+        // A cached replacement may have sat unused during a lighting change.
+        if let Some((unlit, color)) = materials.get(&mat_handle.0).map(|m| (m.unlit, m.base_color))
+            && let Some(mut replacement) = materials.get_mut(&handle)
+        {
+            replacement.unlit = unlit;
+            replacement.base_color = color;
+        }
         mat_handle.0 = handle;
         sub.texture_name = ev.texture_name.clone();
 

@@ -14,7 +14,7 @@ pub(crate) struct ModelTextures {
 impl ModelTextures {
     pub fn new(cfg: &GameConfig) -> Self {
         Self {
-            enhanced: cfg.lighting == "enhanced",
+            enhanced: cfg.smooth_textures(),
             ..default()
         }
     }
@@ -61,7 +61,7 @@ pub(crate) fn switch(
     mut textures: ResMut<ModelTextures>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let enhanced = cfg.lighting == "enhanced";
+    let enhanced = cfg.smooth_textures();
     if textures.enhanced == enhanced {
         return;
     }
@@ -120,6 +120,9 @@ fn repeated_faces_share_images_and_switch_back_to_the_native_handle() {
             .unwrap()
     };
     assert_ne!(texture(&app), native);
+    app.world_mut().resource_mut::<GameConfig>().lighting = "classic+".into();
+    app.update();
+    assert_eq!(texture(&app), native);
     app.world_mut().resource_mut::<GameConfig>().lighting = "classic".into();
     app.update();
     assert_eq!(texture(&app), native);

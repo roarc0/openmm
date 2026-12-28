@@ -43,6 +43,16 @@ pub fn spawn_bsp_models(
             model_entity.with_children(|model_parent| {
                 for sub in model.sub_meshes {
                     let mut mat = sub.material;
+                    // Streaming batches can arrive after the initial mode switch.
+                    if cfg.dynamic_lighting() {
+                        use crate::mm6::game::rendering::lighting::Surface;
+                        let surface = if is_bsp_water_texture(&sub.texture_name) {
+                            Surface::Pool
+                        } else {
+                            Surface::Model
+                        };
+                        mat.base_color = surface.color(cfg, 1.);
+                    }
                     if let Some(tex) = sub.texture {
                         mat.base_color_texture = Some(if is_bsp_water_texture(&sub.texture_name) {
                             let mut img = std::sync::Arc::unwrap_or_clone(tex);

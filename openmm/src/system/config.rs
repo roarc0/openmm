@@ -163,7 +163,7 @@ struct Cli {
     #[arg(long)]
     models_filtering: Option<String>,
 
-    /// Lighting mode: "classic" (MM6 flat) or "enhanced" (dynamic sun/shadows)
+    /// Lighting mode: "classic" (MM6 flat) or "classic+" (dynamic, native textures) or "enhanced" (dynamic, smoothed)
     #[arg(long)]
     lighting: Option<String>,
 
@@ -572,7 +572,7 @@ pub struct GameConfig {
     pub terrain_filtering: String,
     /// Building/model texture filtering: "nearest" or "linear"
     pub models_filtering: String,
-    /// Lighting mode: "classic" (flat, MM6-faithful) or "enhanced" (dynamic sun/shadows)
+    /// Lighting mode: "classic" (flat, MM6-faithful) or "classic+" (dynamic, native textures) or "enhanced" (dynamic, smoothed)
     pub lighting: String,
     /// Anti-aliasing: "msaa4", "msaa2", "msaa8", "taa" (default), "fxaa", "smaa", "off"
     pub antialiasing: String,
@@ -1113,7 +1113,7 @@ impl GameConfig {
         if !matches!(self.models_filtering.as_str(), "nearest" | "linear") {
             warn!("Unknown models_filtering '{}' — using 'linear'", self.models_filtering);
         }
-        if !matches!(self.lighting.as_str(), "classic" | "enhanced") {
+        if !Self::LIGHTING_MODES.contains(&self.lighting.as_str()) {
             warn!("Unknown lighting '{}' — using 'classic'", self.lighting);
         }
         if !matches!(

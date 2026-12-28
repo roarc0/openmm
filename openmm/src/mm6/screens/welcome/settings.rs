@@ -112,7 +112,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     (
         "Lighting",
         &[
-            field!(lighting, "Lighting", Select(&["classic", "enhanced"])),
+            field!(lighting, "Lighting", Select(GameConfig::LIGHTING_MODES)),
             field!(visible_sun, "Visible sun", Toggle),
             field!(flicker, "Torch flicker", Toggle),
             field!(shadows, "Sun shadows", Toggle),

@@ -306,11 +306,22 @@ The image sources `party.health` and `party.mana` take a zero-based `member` bin
 
 ### Lighting modes
 
-Controlled by `cfg.lighting`:
-- `"enhanced"` — full PBR with directional light; model `base_color = srgb(1.4, 1.4, 1.4)`
-- anything else — unlit mode; model `base_color = srgb(0.69, 0.69, 0.69)`
+Choose Lighting in Advanced settings or run `lighting classic+` in the console.
+Lighting is independent of the overall Classic and Modern presets. Changing a
+preset's lighting selects Custom and retains the other settings, including
+shadows, bloom, reflections and tone mapping.
 
-The mode toggle updates both `StandardMaterial` (models) and `TerrainMaterial` (terrain) in the same frame.
+| Mode | World lighting | Texture detail |
+| --- | --- | --- |
+| `classic` | Flat outdoors with a day/night tint | Native model and terrain sampling, masked sprites |
+| `classic+` | Dynamic sun, shadows when enabled, Enhanced night and indoor fill | Classic sampling with a lighter environmental tint on daytime sprites |
+| `enhanced` | Dynamic light and full environmental tint | Filtered model and terrain mipmaps, smoothed masked sprites with compatible MSAA |
+
+Classic+ uses the configured model and terrain samplers and skips extra distance
+filtering. Fine details may shimmer in motion. Outdoor surfaces use separate
+brightness gains for walls, pools and ground. Self-lit sprites retain their
+reduced tint. Both dynamic modes support local actor lighting. Switching modes
+updates the active materials without a reload.
 
 ## Sky
 

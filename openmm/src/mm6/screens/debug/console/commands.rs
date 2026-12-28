@@ -590,12 +590,12 @@ pub(super) fn cmd_lighting(state: &mut ConsoleState, cfg: &mut GameConfig, arg: 
         state.push_output(format!("Lighting: {}", cfg.lighting));
     } else {
         match arg {
-            "classic" | "enhanced" => {
+            mode if GameConfig::LIGHTING_MODES.contains(&mode) => {
                 cfg.profile = Profile::Custom;
                 cfg.lighting = arg.to_string();
                 state.push_output(format!("Lighting: {}", cfg.lighting));
             }
-            _ => state.push_output("Usage: lighting [classic|enhanced]".to_string()),
+            _ => state.push_output("Usage: lighting [classic|classic+|enhanced]".to_string()),
         }
     }
 }

@@ -89,7 +89,7 @@ impl Scene {
                 // Terrain UVs span exactly one tile. Model UVs can wrap, even
                 // for a bitmap that also appears on the ground.
                 let clamp = !models.contains(name) || edges.contains_key(name);
-                let image = texture(pixels, clamp, cfg.lighting == "enhanced");
+                let image = texture(pixels, clamp, cfg.smooth_textures());
                 textures.insert(name.to_string(), image);
             } else {
                 missing.push(name);
@@ -113,7 +113,7 @@ impl Scene {
         {
             Some(water::reflective(&map, sky, bitmap(&map.textures[1]), images))
         } else {
-            let animation = layout.prepare(bitmap, cfg.lighting == "enhanced", images);
+            let animation = layout.prepare(bitmap, cfg.smooth_textures(), images);
             if animation.is_none() {
                 warn!("Water frames missing or inconsistent, using static water");
             }
@@ -122,7 +122,7 @@ impl Scene {
         let water = water::Water::new(layout, masks, mode);
         let lava = lava_layout.map(|layout| {
             let mode = layout
-                .prepare(bitmap, cfg.lighting == "enhanced", images)
+                .prepare(bitmap, cfg.smooth_textures(), images)
                 .map(water::Mode::Animated);
             water::Water::new(layout, lava_masks, mode)
         });

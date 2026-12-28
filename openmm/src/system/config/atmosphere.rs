@@ -32,6 +32,16 @@ pub enum WeatherCondition {
 }
 
 impl GameConfig {
+    pub(crate) const LIGHTING_MODES: &'static [&'static str] = &["classic", "classic+", "enhanced"];
+
+    pub(crate) fn dynamic_lighting(&self) -> bool {
+        matches!(self.lighting.as_str(), "classic+" | "enhanced")
+    }
+
+    pub(crate) fn smooth_textures(&self) -> bool {
+        self.lighting == "enhanced"
+    }
+
     /// Keep the saved opt-in for Modern/Custom while Classic uses WtrTyl.
     pub fn uses_reflective_water(&self) -> bool {
         self.reflective_water && self.profile != Profile::Classic
