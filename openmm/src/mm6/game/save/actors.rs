@@ -234,6 +234,7 @@ impl History {
                     position: feet.map(|v| v.round() as i16),
                     alerted: row.alerted,
                     removed: row.removed,
+                    reanimated: row.reanimated,
                     action: row.action_update(),
                 })
             })
@@ -280,6 +281,8 @@ pub(crate) struct Snapshot {
     pub(crate) removed: bool,
     #[serde(default)]
     pending_loot: Option<(openmm_data::save::inventory::rewards::LootItem, bool)>,
+    #[serde(default)]
+    reanimated: bool,
     #[serde(default)]
     credited: bool,
     hp: i16,
@@ -332,6 +335,7 @@ impl Snapshot {
         Self {
             removed: false,
             pending_loot: actor.pending_loot,
+            reanimated: actor.reanimated,
             credited: actor.credited,
             hp: actor.hp.max(0),
             max_hp: actor.max_hp,
@@ -364,6 +368,7 @@ impl Snapshot {
         let Self {
             removed: _,
             pending_loot,
+            reanimated,
             credited,
             hp,
             max_hp,
@@ -407,6 +412,7 @@ impl Snapshot {
         }
         actor.hp = if missing_profile && *hp > 0 { actor.max_hp } else { *hp };
         actor.pending_loot = *pending_loot;
+        actor.reanimated = *reanimated;
         actor.credited = *credited || *hp == 0;
         actor.initial_position = Vec3::from_array(*home);
         actor.guarding_position = Vec3::from_array(*guard);

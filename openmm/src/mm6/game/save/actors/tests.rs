@@ -334,10 +334,14 @@ fn pending_corpse_keeps_the_roll_and_reads_legacy_ids() {
     record[0] = 50;
     record[4] = 2;
     record[8] = 7;
+    actor.reanimated = true;
     actor.pending_loot = Some((LootItem::Generated(record), true));
     let snapshot = Snapshot::capture(&actor, Vec3::ZERO, MonsterAiMode::Wander);
     let restored: Snapshot = ron::from_str(&ron::to_string(&snapshot).unwrap()).unwrap();
-    assert_eq!(restored.pending_loot, actor.pending_loot);
+    let mut loaded = monster();
+    restored.restore(&mut loaded, &mut Vec3::default(), &mut MonsterAiMode::Wander, 1);
+    assert!(loaded.reanimated);
+    assert_eq!(loaded.pending_loot, actor.pending_loot);
     assert_eq!(
         ron::from_str::<(LootItem, bool)>("(301,false)").unwrap(),
         (LootItem::Fixed(301), false)

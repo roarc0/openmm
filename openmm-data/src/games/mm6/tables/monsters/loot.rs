@@ -27,6 +27,14 @@ pub enum DropRule {
 }
 
 impl Treasure {
+    /// VI 0x42926F–0x429282 clears gold dice and random items, leaving fixed rewards intact.
+    pub fn without_random_loot(self) -> Self {
+        Self {
+            fixed: self.fixed,
+            ..Self::default()
+        }
+    }
+
     pub fn drop_rule(self) -> Option<DropRule> {
         if self.fixed != 0 {
             Some(DropRule::Fixed(self.fixed))
@@ -147,6 +155,15 @@ fn corpse_gold_fixed_items_and_repeat_boundary() {
         assert_eq!(r.remains, last == 90);
     }
     let fixed = Treasure { fixed: 543, ..archer };
+    assert_eq!(
+        archer.without_random_loot().search(&a, &mut party, |_| 0),
+        Search::default()
+    );
+    let raised = fixed
+        .without_random_loot()
+        .search(&a, &mut party, |_| panic!("fixed reward needs no roll"));
+    assert_eq!(raised.gold, 0);
+    assert_eq!(raised.item, Some(LootItem::Fixed(543)));
     assert_eq!(
         fixed.search(&a, &mut party, |_| 0),
         Search {
