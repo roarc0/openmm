@@ -3,6 +3,7 @@ use super::ActiveSave;
 use crate::mm6::{
     assets::GameAssets,
     game::{
+        interaction::clickable::Faces,
         map::{
             collision::BuildingColliders,
             indoor::{self, BlvDoors},
@@ -39,13 +40,98 @@ pub(super) fn prepare(w: &mut World) {
         w.get_resource::<WorldState>(),
     );
     queue.apply(w);
-    let doors = w.remove_resource::<BlvDoors>().unwrap();
+    let doors = w.remove_resource::<BlvDoors>().unwrap_or_else(|| {
+        let save = w.resource::<ActiveSave>();
+        let mut doors = indoor::build_blv_doors(&w.resource::<PreparedIndoorWorld>().doors);
+        save.restore_doors(&save.map_name, &mut doors);
+        doors
+    });
     indoor::install_geometry(
         &mut Commands::new(&mut queue, w),
         w.resource::<PreparedIndoorWorld>(),
         doors,
     );
     queue.apply(w);
+}
+
+pub(super) fn unload(w: &mut World) {
+    w.remove_resource::<PreparedIndoorWorld>();
+    w.remove_resource::<crate::mm6::game::map::collision::BuildingColliders>();
+    w.remove_resource::<indoor::DoorColliders>();
+    w.remove_resource::<indoor::OccluderFaces>();
+    w.remove_resource::<indoor::TouchTriggerFaces>();
+    w.remove_resource::<Faces>();
+}
+
+pub(super) fn pick(w: &mut World, origin: Vec3, ray: Vec3) -> Option<u16> {
+    let limit = w
+        .resource_mut::<indoor::OccluderFaces>()
+        .min_hit_t_max(origin, ray, 512.);
+    w.resource::<Faces>()
+        .faces
+        .iter()
+        .filter_map(|f| f.hit_distance(origin, ray, limit).map(|t| (t, f.event_id)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, event)| event)
+}
+
+/// Stage a floor-supported view of an installed target. This checks local
+/// sight and reach, not whether the party can walk here from the entrance.
+pub(super) fn nearby_view(w: &mut World, target: Vec3, face_event: Option<u16>) -> Option<Transform> {
+    let height = w.resource::<crate::mm6::game::player::PlayerSettings>().eye_height;
+    for offset in [Vec3::Z, Vec3::X, Vec3::NEG_Z, Vec3::NEG_X] {
+        let mut eye = target + offset * 240.;
+        let Some(floor) = w
+            .resource::<BuildingColliders>()
+            .floor_height_at(eye.x, eye.z, target.y, 0.)
+        else {
+            continue;
+        };
+        eye.y = floor + height;
+        if eye.distance(target) >= 512. {
+            continue;
+        }
+        let pose = Transform::from_translation(eye).looking_at(target, Vec3::Y);
+        let visible = match face_event {
+            Some(id) => pick(w, eye, *pose.forward()) == Some(id),
+            None => !w.resource_mut::<indoor::OccluderFaces>().blocked(eye, target),
+        };
+        if visible {
+            return Some(pose);
+        }
+    }
+    None
+}
+
+/// Use a staged camera pose but run the same visibility, sprite and interaction
+/// systems as a player. A transparent pixel or nearer wall can reject the hit.
+pub(super) fn interact(w: &mut World, pose: Transform, key: KeyCode) {
+    use crate::mm6::game::{
+        interaction::world_interact::world_interact_system,
+        map::spatial_index::{EntitySpatialIndex, rebuild_and_cull},
+        player::PlayerCamera,
+        sprites::loading::update_sprite_sheets,
+    };
+    use bevy::camera::CameraProjection;
+    w.init_resource::<crate::system::config::GameConfig>();
+    #[cfg(feature = "perf_log")]
+    w.init_resource::<crate::mm6::screens::debug::perf_log::PerfCounters>();
+    w.init_resource::<EntitySpatialIndex>();
+    w.init_resource::<ButtonInput<MouseButton>>();
+    w.init_resource::<ButtonInput<KeyCode>>();
+    let mut camera = Camera::default();
+    camera.computed.clip_from_view = PerspectiveProjection {
+        fov: 60_f32.to_radians(),
+        ..default()
+    }
+    .get_clip_from_view();
+    let view = w.spawn((PlayerCamera, camera, GlobalTransform::from(pose))).id();
+    w.resource_mut::<ButtonInput<KeyCode>>().press(key);
+    let mut frame = Schedule::default();
+    frame.add_systems((rebuild_and_cull, update_sprite_sheets, world_interact_system).chain());
+    frame.run(w);
+    w.resource_mut::<ButtonInput<KeyCode>>().reset(key);
+    w.despawn(view);
 }
 
 pub(super) struct Walker {

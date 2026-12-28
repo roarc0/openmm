@@ -1,107 +1,10 @@
 //! Keep one party from Quick Start through victory. Later map visits are
 //! scripted. The party fights the Hive bosses with earned gear and training.
-use super::super::{
-    actors::{LiveActors, Origin},
-    goblinwatch::take_from_chest,
-};
+use super::pickups::{recover_loot, search_chest, search_crystal};
 use super::*;
-use crate::mm6::game::{
-    actors::loot::Corpses,
-    events::chest,
-    map::indoor::{IndoorLight, monster_params},
-    spawn::{SpawnCtx, actor::spawn_actor},
-    ui::Ending,
-};
+use crate::mm6::game::{events::chest, map::indoor::IndoorLight, ui::Ending};
 use crate::mm6::screens::runtime::ScreenLayers;
 use bevy::ecs::system::RunSystemOnce;
-use openmm_data::{assets::Actors, blv::Blv, dlv::Dlv};
-
-/// Spawn the installed DLV actors before and after the checkpoint, retaining
-/// their original indices so the death and corpse-removal records match.
-fn spawn_carriers(w: &mut World, roster: &Actors) -> Vec<Entity> {
-    let mut queue = bevy::ecs::world::CommandQueue::default();
-    let mut commands = Commands::new(&mut queue, w);
-    let mut ctx = SpawnCtx {
-        actors: w
-            .resource::<ActiveSave>()
-            .actors_on(&w.resource::<WorldState>().map.name),
-        game_assets: w.resource(),
-        images: &mut default(),
-        meshes: &mut default(),
-        sprite_materials: &mut default(),
-        sprite_cache: &mut default(),
-        billboard_shadows: false,
-        actor_shadows: false,
-    };
-    let bodies = roster
-        .get_actors()
-        .iter()
-        .filter_map(|actor| {
-            let params = monster_params(actor, Origin::Placed(actor.source_index));
-            spawn_actor(&mut commands, &mut ctx, &params, None)
-        })
-        .collect();
-    queue.apply(w);
-    bodies
-}
-
-/// Fight the carriers, reload the unsearched corpses, then search them
-/// through the same inventory and map-removal path as world clicks.
-pub(super) fn recover_loot(app: &mut App, carriers: &[(usize, u16)]) {
-    let w = app.world_mut();
-    let game = w.resource::<GameAssets>();
-    let map = w.resource::<WorldState>().map.name.filename();
-    let blv = Blv::load(game.assets(), &map).unwrap();
-    let dlv = Dlv::new(game.assets(), &map, blv.door_count, blv.doors_data_size).unwrap();
-    assert_eq!(dlv.actors.len(), carriers.len());
-    for &(slot, item) in carriers {
-        assert_eq!(dlv.actors[slot].carried_item, item);
-        assert_eq!(w.resource::<WorldState>().game_vars.item_count(item.into()), 0);
-    }
-    let roster = Actors::from_raw_actors(game.assets(), &map, &dlv.actors, None, game.data()).unwrap();
-    let targets = spawn_carriers(w, &roster);
-    assert_eq!(targets.len(), carriers.len());
-    let member = w.resource::<Party>().active;
-    battle::fight_carriers(app, &targets);
-    let w = app.world_mut();
-    w.resource_mut::<Party>().active = member;
-    w.run_system_once(
-        |mut save: ResMut<ActiveSave>, world: Res<WorldState>, actors: LiveActors| {
-            save.session.actors.record(&world.map.name, &actors);
-        },
-    )
-    .unwrap();
-    for target in targets {
-        w.despawn(target);
-    }
-    reload(app);
-    let w = app.world_mut();
-    let bodies = spawn_carriers(w, &roster);
-    assert_eq!(bodies.len(), carriers.len());
-    w.run_system_once(
-        move |mut corpses: Corpses,
-              mut commands: Commands,
-              assets: Res<GameAssets>,
-              mut save: ResMut<ActiveSave>,
-              mut world: ResMut<WorldState>,
-              party: Res<Party>| {
-            for &body in &bodies {
-                corpses
-                    .search(body, &mut commands, &assets, &mut save, &mut world, &party)
-                    .unwrap();
-            }
-        },
-    )
-    .unwrap();
-    reload(app);
-    assert!(spawn_carriers(app.world_mut(), &roster).is_empty());
-    for &(_, item) in carriers {
-        assert_eq!(
-            app.world().resource::<WorldState>().game_vars.item_count(item.into()),
-            1
-        );
-    }
-}
 
 fn recover_evidence(app: &mut App) {
     visit(app, "outc2.odm");
@@ -124,7 +27,7 @@ fn recover_evidence(app: &mut App) {
     // Keep both keys together on the active member.
     app.world_mut().resource_mut::<Party>().active = 3;
     recover_loot(app, &[(0, 567), (1, 492)]);
-    take_from_chest(app.world_mut(), 40, 7, 502);
+    search_chest(app.world_mut(), 40, 7, 502);
     visit(app, "outd3.odm");
     let v = &app.world().resource::<WorldState>().game_vars;
     assert_eq!((v.item_count(567), v.item_count(492), v.item_count(502)), (0, 0, 1));
@@ -144,12 +47,19 @@ fn restore_oracle(app: &mut App) {
         .enumerate()
     {
         visit(app, map);
-        map_event(app, id);
+        let item = 550 + i as i32;
+        search_crystal(app, id, item);
         reload(app);
+        assert_eq!(
+            app.world().resource::<WorldState>().game_vars.item_count(item),
+            1,
+            "{map} after reload"
+        );
+        // Repeat the script directly to check the one-time award guard.
         map_event(app, id);
         let v = &app.world().resource::<WorldState>().game_vars;
         assert!(v.has_qbit(191 + i as i32), "{map}");
-        assert_eq!(v.item_count(550 + i as i32), 1, "{map}");
+        assert_eq!(v.item_count(item), 1, "{map}");
     }
     visit(app, "oracle.blv");
     for slot in 52..=66 {
@@ -174,7 +84,7 @@ fn restore_oracle(app: &mut App) {
     assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(195));
     // The pyramid's first two chests each hold the key to the next.
     for (event, chest, item) in [(45, 5, 576), (43, 3, 577), (41, 1, 456)] {
-        take_from_chest(app.world_mut(), event, chest, item);
+        search_chest(app.world_mut(), event, chest, item);
         reload(app);
     }
     let v = &app.world().resource::<WorldState>().game_vars;
@@ -372,7 +282,7 @@ fn ancient_weapons(app: &mut App) {
             .unwrap_or_else(|| panic!("no available blaster fits member {member}"));
         let (event, chest_id, id) = caches.remove(index);
         w.resource_mut::<Messages<chest::Take>>().clear();
-        take_from_chest(w, event, chest_id, id);
+        search_chest(w, event, chest_id, id);
         let item = packed(&w.resource::<ActiveSave>().party.characters[member], id)
             .unwrap_or_else(|| panic!("member {member} failed to take {id} from chest {chest_id}"));
         w.write_message(gear::Command {

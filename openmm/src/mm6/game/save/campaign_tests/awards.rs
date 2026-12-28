@@ -25,7 +25,7 @@ pub(super) fn earn(app: &mut App) {
     visit(app, "oute2.odm");
     topic(app, 5, 51, 61, 52);
     visit(app, "d18.blv");
-    take_from_chest(app.world_mut(), 48, 5, 433);
+    pickups::search_chest(app.world_mut(), 48, 5, 433);
     visit(app, "oute2.odm");
     topic(app, 5, 52, 64, 54);
     verify(app, 3, 110);
@@ -35,7 +35,7 @@ pub(super) fn earn(app: &mut App) {
     topic(app, 6, 61, 74, 62);
     visit(app, "zdwj02.blv");
     assert!(!app.world().resource::<WorldState>().game_vars.has_qbit(184));
-    endgame::recover_loot(app, &[(0, 506)]);
+    pickups::recover_loot(app, &[(0, 506)]);
     assert!(app.world().resource::<WorldState>().game_vars.has_qbit(184));
     visit(app, "outc2.odm");
     topic(app, 6, 62, 77, 64);

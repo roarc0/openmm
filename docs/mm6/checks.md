@@ -801,6 +801,22 @@ For the custom comparison choose the bottom-right and top-left electives for eac
 
 **UI-06 · wrong slot on load.** With Autosave selected and a five-letter name on row two, clicking (145, 285) left Autosave selected. Confirm opened the wrong party. Clicking the letters at (118, 285) worked. The text node shrank to its rendered width. Windows VI b804fda03f56 selects the title origin at 0x4509BC and 0x44E3F4, then creates seven 191 × 18 buttons at 0x44E640–0x44E76C. The first starts at (103, 258) with 20 pixels between rows. `load_rows_select_beyond_the_end_of_a_short_name` checks the seven rectangles and bindings. After the fix, clicks at (145, 285) and (289, 285) selected the intended slot. Row one at (288, 265) still selected Autosave. This is a static executable comparison and a live OpenMM check.
 
+## Campaign pickups
+
+**END-01, H7 and H8.** On the [examined MM6 edition](evidence.md), the installed headless run based on 902ab3a reached victory with all four members standing after 82 checkpoint reloads. The party equipped four rifles. Training and combat outcomes can vary. See the [pickup tracker](campaign-runs.md#campaign-pickup-tracker) for each remaining shortcut.
+
+Run `just mm6-preflight --campaign` with the stock fixture. Then run the focused checks from the workspace root.
+
+```sh
+cargo test --locked -p openmm --lib -- --ignored quick_start_to_victory six_council_objectives_share_one_party longfang_proof queen_spider_carries_proof --nocapture
+```
+
+The previous run called corpse search directly and fired crystal and chest scripts by ID. The [pickup tests](../../openmm/src/mm6/game/save/campaign_tests/pickups.rs) now use the spatial index, current sprite masks, indoor occlusion and keyboard interaction. The Spider Queen search uses the walker's position. The Outpost, T7 and Longfang checks restore unsearched bodies, reject Space beyond reach, collect each fixed item once and verify removal and inventory on reload. These fights still start in melee range without retaliation.
+
+Only the target crystal decoration is spawned in each prepared dungeon. Space must grant its item before reload. The repeat check calls the script directly. Indoor chests use E from a floor-supported view of a visible face. The harness selects the expected cell and uses the chest handler. Nearby camera placement omits the walk, party clearance and surrounding encounters. No live Classic, Modern or original-game playthrough is implied.
+
+**LOOT-07.** During the Control Center check, Space selected chest 13 when the harness aimed near a face of chest 12. E also missed chest 8 from an unverified angle. Aiming along a ray whose first visible face belongs to the intended event and pressing E opened the selected caches. Compare the same player position and direction with MM6, first using Space and then a direct click. Record both targets, whether each was in reach and whether a second chest was closer in the search strip. This is an open targeting question. The tested route can proceed.
+
 ## Council through Hive regression
 
 Run `just gameplay campaign` with installed data. In `quick_start_to_victory` the Quick Start party completes the C15 walking route and hands its saved archive to the Council scenario. Award 54 must survive through victory. The party delivers Sulman’s letter, earns the six Council awards, gathers evidence, installs the four crystals, opens the Pyramid chests and exchanges the Third Eye.

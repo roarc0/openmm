@@ -2,24 +2,9 @@
 //! first sliding door, and back. Keep the rendering-free test on the same
 //! geometry, input and picking paths as an interactive dungeon visit.
 use super::{walk::Walker, *};
-use crate::mm6::{
-    game::{interaction::clickable::Faces, map::coords::bevy_to_mm6_direction},
-    prepare::loading::PreparedIndoorWorld,
-};
+use crate::mm6::game::{interaction::clickable::Faces, map::coords::bevy_to_mm6_direction};
 
-pub(super) use super::super::expedition::prepare;
-pub(super) fn pick(w: &mut World, origin: Vec3, ray: Vec3) -> Option<u16> {
-    let limit = w
-        .resource_mut::<indoor::OccluderFaces>()
-        .min_hit_t_max(origin, ray, 512.);
-    w.resource::<Faces>()
-        .faces
-        .iter()
-        .filter_map(|f| f.hit_distance(origin, ray, limit).map(|t| (t, f.event_id)))
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, event)| event)
-}
-
+pub(super) use super::super::expedition::{pick, prepare, unload};
 fn retract(w: &mut World, landing: Vec3, ray: Vec3, corridor: Vec3, id: u16) {
     let door = pick(w, landing, ray).expect("door in reach");
     assert_eq!(door, id);
@@ -137,15 +122,6 @@ pub(super) fn exit(w: &mut World, from_panel: bool) {
     assert_eq!(hit, Some(51));
     local(w, hit.unwrap());
     unload(w);
-}
-
-pub(super) fn unload(w: &mut World) {
-    w.remove_resource::<PreparedIndoorWorld>();
-    w.remove_resource::<crate::mm6::game::map::collision::BuildingColliders>();
-    w.remove_resource::<indoor::DoorColliders>();
-    w.remove_resource::<indoor::OccluderFaces>();
-    w.remove_resource::<indoor::TouchTriggerFaces>();
-    w.remove_resource::<Faces>();
 }
 
 /// Walk back to the keypad after reloading the campaign. Both passages
