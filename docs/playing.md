@@ -30,9 +30,9 @@ OpenMM/
 
 **Advanced** has three tabs. Click a tab, press Tab, or use left and right on the D-pad. Each change applies at once and is saved to your configuration file shortly afterwards. **Reset** restores the defaults for every option on the sheet except the game folders.
 
-- **World** offers Classic with original lighting, animated water and a free pointer. Modern enables mouse look, the crosshair and dynamic lighting. Both default to running and smooth turning. Custom restores your last saved combination or starts from the current settings on first use.
+- **World** offers Classic with balanced dynamic lighting, animated water and a free pointer. Modern enables mouse look, the crosshair and dynamic lighting. Both default to running and smooth turning. Custom restores your last saved combination or starts from the current settings on first use.
   **Open world** is optional in Modern and Custom. Reload the map to rebuild the connected terrain. Leave it off for the normal border prompt, travel time and food cost. Enable it for seamless outdoor crossings. You can also use `--profile modern --open-world`, YAML `open_world: true` or TOML `open_world = true`. [Loading and memory use](loading-pipeline.md#experimental-connected-outdoors)
-- **Controls** lets you mix those choices. Choose **Movement speed** for 1×, 2×, 4× or 8× travel on foot and in flight. Classic uses 1× and switches to Custom if you change it. Modern starts at 2×. Combat and the game clock keep their usual pace. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
+- **Controls** lets you mix those choices. Click **Movement speed** to type a multiplier from 0.1× to 8×, or drag to adjust travel on foot and in flight. Classic uses 1× and switches to Custom if you change it. Modern starts at 1.25×. Combat and the game clock keep their usual pace. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
 - **Developer** controls the F1 console, debug HUD and outdoor map boundaries independently. Boundary lines default to off even when the HUD is enabled.
 
 Click **Done** or press **Enter** or **Esc**. After the intro, choose **New** to create a party. The suggested preset shown on first launch is kept like any other change. Once you reach the main menu, setup stays out of the way.
@@ -146,12 +146,21 @@ a short pause or when the panel closes. **Reset** restores defaults for the
 options on the sheet but keeps the game folders. **Done** or Escape returns to
 the previous screen.
 Console commands still work for temporary adjustments.
+
+Use **Advanced → Lighting → Tone mapping** or type `tonemap` in the console to list
+the available modes. Try `tonemap tony_mc_mapface` for Modern’s default,
+`tonemap agx` for deeper shadows, or `tonemap pbr_neutral` for stronger
+contrast. The other choices are `reinhard`, `reinhard_luminance`, `aces`,
+`blender_filmic`, `somewhat_boring`, `linear` and `none`. Linear keeps
+exposure and color grading without a filmic curve. None bypasses the pass
+unless bloom or auto exposure needs it.
+
 Both presets follow the original day/night schedule. Dawn starts at 05:00,
 daylight lasts from 06:00 to 20:00, and dusk ends at 21:00. **Fixed noon**
 changes only the lighting. The game clock keeps its normal schedule.
 
-- **Classic** uses the original animated water, flat outdoor lighting and map-specific fog. It disables the sun disc, sun shadows, bloom and tone mapping. **Modern** uses Tony McMapface tone mapping, which keeps hue and saturation in bright light.
-- **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, smoother sprite edges with MSAA, and Enhanced weather.
+- **Classic** uses the original animated water, balanced dynamic lighting and map-specific fog. It disables the sun disc, sun shadows, bloom and tone mapping. Select **Basic** under Lighting for flat outdoor lighting. **Modern** uses Tony McMapface tone mapping, which keeps hue and saturation in bright light.
+- **Modern** uses dynamic lighting, a visible sun, shadows, stars, moon phases, flickering lights, filtered distant terrain and water, SMAA, and Enhanced weather. Classic uses 2× MSAA. Changing anti-aliasing switches to Custom.
 - **Custom** remembers your saved settings across preset changes. Existing configs without a profile keep their settings.
 
 Classic and Modern adjust movement and pointer defaults alongside visuals. The Developer category includes **Debug HUD** and **Map boundaries**. Press **[** to toggle boundaries during play. Use `debug_play_area = false` in your config or `--debug-play-area false` on launch to hide them.
@@ -163,14 +172,14 @@ resolution fixed and let new shaders warm up. Use `fps 60` and `vsync auto`
 to restore the defaults.
 
 The default file remains `openmm.toml`. For YAML, run
-`./target/release/openmm --config openmm.yaml`. For example, to start with a
-Classic weather with enhanced lighting and no bloom, use the following file.
+`./target/release/openmm --config openmm.yaml`. For example, to start with
+Classic weather with modern lighting and no bloom, use the following file.
 
 ```yaml
 path_mm6: ./data/mm6
 profile: custom
 weather: classic
-lighting: enhanced
+lighting: modern
 shadows: true
 bloom: false
 flicker: true
@@ -179,8 +188,7 @@ ssao_radius: 32.0
 ```
 
 In **Advanced**, change **Torch flicker** or **Ambient occlusion**. SSAO adds contact
-shading and can cost substantial frame time. It starts off and stays independent
-of the profile. Try `ssao 32` in the console and compare with `ssao off`.
+shading and can cost substantial frame time. Classic disables it so 2× MSAA can run. Modern enables it with SMAA. Try `ssao 32` in the console and compare with `ssao off`.
 
 A named preset supplies its managed settings, including weather. Use
 `custom` to specify those fields yourself. Command-line overrides apply last.
@@ -197,8 +205,12 @@ Only the console can force conditions. Try `set_weather fog`, then
 
 Find these under **Advanced → Effects**, in the [console](console.md) or as launch
 options such as `--light-shafts false`. Changing one switches the profile to Custom.
-Modern enables light shafts and scorch marks. Classic enables none of them. The rest
-start off in both.
+Modern enables bloom, ambient occlusion, light shafts and scorch marks.
+Classic disables all four. Modern also turns off depth of field and motion blur
+to keep nearby textures and moving sprites clear.
+
+- **Bloom** adds a glow around bright highlights in Modern lighting. Modern starts at 0.05. Adjust it in steps of 0.01 or compare `bloom off` with `bloom 0.05` in the console.
+- **Ambient occlusion** adds shading where nearby surfaces meet. Disable it first if frame time rises.
 
 - **Light shafts** scatter sunlight through the air, mostly at sunrise and sunset. They need sun shadows.
 - **Scorch marks** fade after 45 seconds. At most 24 stay visible. They do not appear on macOS, where Bevy cannot project them.

@@ -254,9 +254,13 @@ fn draw(
                             if ui.button("Settings").clicked() {
                                 *panel = Some(Panel::Settings);
                             }
-                            if cfg.profile != Profile::Classic {
-                                ui.checkbox(&mut cfg.reflective_water, "Reflections")
-                                    .on_hover_text("Ripples, shoreline depth and screen-space reflections");
+                            if cfg.profile != Profile::Classic
+                                && ui
+                                    .checkbox(&mut cfg.reflective_water, "Reflections")
+                                    .on_hover_text("Ripples, shoreline depth and screen-space reflections")
+                                    .changed()
+                            {
+                                cfg.profile = Profile::Custom;
                             }
                         });
                     });
@@ -296,8 +300,8 @@ fn settings(ui: &mut egui::Ui, cfg: &mut GameConfig) {
     ui.separator();
     if cfg.profile == Profile::Classic {
         ui.label("Classic uses animated water. Select Modern to enable reflections.");
-    } else {
-        ui.checkbox(&mut cfg.reflective_water, "Reflective water");
+    } else if ui.checkbox(&mut cfg.reflective_water, "Reflective water").changed() {
+        cfg.profile = Profile::Custom;
     }
 }
 

@@ -131,13 +131,14 @@ pub(super) fn cmd_msaa(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str
 
 pub(super) fn cmd_tonemap(state: &mut ConsoleState, cfg: &mut GameConfig, arg: &str) {
     match arg {
-        "none" | "reinhard" | "aces" | "agx" | "blender_filmic" | "tony_mc_mapface" => {
+        mode if GameConfig::TONE_MAPPERS.contains(&mode) => {
+            cfg.profile = Profile::Custom;
             cfg.tonemapping = arg.to_string();
             state.push_output(format!("Tonemapping: {}", arg));
         }
         _ => {
             state.push_output(format!("Current: {}", cfg.tonemapping));
-            state.push_output("Usage: tonemap <none|reinhard|aces|agx|blender_filmic|tony_mc_mapface>".to_string());
+            state.push_output(format!("Usage: tonemap <{}>", GameConfig::TONE_MAPPERS.join("|")));
         }
     }
 }
@@ -589,13 +590,13 @@ pub(super) fn cmd_lighting(state: &mut ConsoleState, cfg: &mut GameConfig, arg: 
     if arg.is_empty() {
         state.push_output(format!("Lighting: {}", cfg.lighting));
     } else {
-        match arg {
+        match GameConfig::lighting_name(arg) {
             mode if GameConfig::LIGHTING_MODES.contains(&mode) => {
                 cfg.profile = Profile::Custom;
-                cfg.lighting = arg.to_string();
+                cfg.lighting = mode.to_string();
                 state.push_output(format!("Lighting: {}", cfg.lighting));
             }
-            _ => state.push_output("Usage: lighting [classic|classic+|enhanced]".to_string()),
+            _ => state.push_output("Usage: lighting [basic|classic|modern]".to_string()),
         }
     }
 }

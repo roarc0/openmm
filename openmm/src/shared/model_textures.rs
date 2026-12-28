@@ -89,7 +89,7 @@ pub(crate) fn switch(
 #[test]
 fn repeated_faces_share_images_and_switch_back_to_the_native_handle() {
     let mut cfg = GameConfig {
-        lighting: "classic".into(),
+        lighting: "basic".into(),
         ..default()
     };
     let mut textures = ModelTextures::new(&cfg);
@@ -104,7 +104,7 @@ fn repeated_faces_share_images_and_switch_back_to_the_native_handle() {
         ..default()
     });
     let mut app = App::new();
-    cfg.lighting = "enhanced".into();
+    cfg.lighting = "modern".into();
     app.insert_resource(cfg)
         .insert_resource(textures)
         .insert_resource(materials)
@@ -121,10 +121,10 @@ fn repeated_faces_share_images_and_switch_back_to_the_native_handle() {
     };
     let filtered = texture(&app);
     assert_ne!(filtered, native);
-    app.world_mut().resource_mut::<GameConfig>().lighting = "classic+".into();
+    app.world_mut().resource_mut::<GameConfig>().lighting = "classic".into();
     app.update();
     assert_eq!(texture(&app), filtered);
-    app.world_mut().resource_mut::<GameConfig>().lighting = "classic".into();
+    app.world_mut().resource_mut::<GameConfig>().lighting = "basic".into();
     app.update();
     assert_eq!(texture(&app), native);
 }

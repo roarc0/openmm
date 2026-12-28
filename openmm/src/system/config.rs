@@ -163,7 +163,7 @@ struct Cli {
     #[arg(long)]
     models_filtering: Option<String>,
 
-    /// Lighting mode: "classic" (MM6 flat) or "classic+" (dynamic, balanced detail) or "enhanced" (dynamic, smoothed)
+    /// Lighting mode: "basic" (MM6 flat) or "classic" (dynamic, balanced detail) or "modern" (dynamic, smoothed)
     #[arg(long)]
     lighting: Option<String>,
 
@@ -223,7 +223,8 @@ struct Cli {
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     occlusion_culling: Option<bool>,
 
-    /// Tonemapping mode: "none", "reinhard", "aces", "agx" (default), "blender_filmic"
+    /// Tone mapper for the world camera. Overrides the selected preset.
+    #[arg(value_parser = clap::builder::PossibleValuesParser::new(GameConfig::TONE_MAPPERS.iter().copied()))]
     #[arg(long)]
     tonemapping: Option<String>,
 
@@ -444,7 +445,7 @@ struct ConfigFile {
     mouse_sensitivity_y: Option<f32>,
     always_strafe: Option<bool>,
     turn_speed: Option<f32>,
-    movement_speed: Option<u8>,
+    movement_speed: Option<f32>,
     mouse_look_fly: Option<bool>,
     mouse_wheel_fly: Option<bool>,
     capslock_toggle_mouse_look: Option<bool>,
@@ -559,7 +560,7 @@ pub struct GameConfig {
     /// Keyboard turn speed (MM6: TurnSpeedNormal)
     pub turn_speed: f32,
     /// VI movement only. Does not scale simulation time.
-    pub movement_speed: u8,
+    pub movement_speed: f32,
     /// Mouse look controls vertical flight (MM6: MouseLookFly)
     pub mouse_look_fly: bool,
     /// Mouse wheel controls flight altitude (MM6: MouseWheelFly)
@@ -572,7 +573,7 @@ pub struct GameConfig {
     pub terrain_filtering: String,
     /// Building/model texture filtering: "nearest" or "linear"
     pub models_filtering: String,
-    /// Lighting mode: "classic" (flat, MM6-faithful) or "classic+" (dynamic, balanced detail) or "enhanced" (dynamic, smoothed)
+    /// Lighting mode: "basic" (flat, MM6-faithful) or "classic" (dynamic, balanced detail) or "modern" (dynamic, smoothed)
     pub lighting: String,
     /// Anti-aliasing: "msaa4", "msaa2", "msaa8", "taa" (default), "fxaa", "smaa", "off"
     pub antialiasing: String,
@@ -600,7 +601,7 @@ pub struct GameConfig {
     /// GPU occlusion culling. A performance choice, no preset changes it.
     pub occlusion_culling: bool,
     pub flicker: bool,
-    /// Tonemapping: "none", "reinhard", "aces", "agx", "blender_filmic"
+    /// World camera tone mapper. See TONE_MAPPERS.
     pub tonemapping: String,
     /// Sun shadow mapping
     pub shadows: bool,
@@ -681,14 +682,14 @@ impl Default for GameConfig {
             mouse_sensitivity_y: 1.0,
             always_strafe: false,
             turn_speed: 90.0,
-            movement_speed: 1,
+            movement_speed: 1.,
             mouse_look_fly: true,
             mouse_wheel_fly: true,
             capslock_toggle_mouse_look: true,
             hud_filtering: "nearest".into(),
             terrain_filtering: "nearest".into(),
             models_filtering: "nearest".into(),
-            lighting: "enhanced".into(),
+            lighting: "modern".into(),
             antialiasing: "msaa4".into(),
             bloom: false,
             bloom_intensity: 0.1,
@@ -728,6 +729,19 @@ macro_rules! resolve {
 }
 
 impl GameConfig {
+    pub(crate) const TONE_MAPPERS: &'static [&'static str] = &[
+        "none",
+        "reinhard",
+        "aces",
+        "blender_filmic",
+        "agx",
+        "tony_mc_mapface",
+        "linear",
+        "reinhard_luminance",
+        "somewhat_boring",
+        "pbr_neutral",
+    ];
+
     pub(crate) fn use_modern_hud(&self) -> bool {
         self.profile != Profile::Classic && self.modern_hud
     }
@@ -755,11 +769,19 @@ impl GameConfig {
     }
 
     fn decode(path: &std::path::Path, contents: &str) -> Result<ConfigFile, String> {
-        if Self::yaml(path) {
-            serde_yaml_ng::from_str(contents).map_err(|e| e.to_string())
+        let mut file: ConfigFile = if Self::yaml(path) {
+            serde_yaml_ng::from_str(contents).map_err(|e| e.to_string())?
         } else {
-            toml::from_str(contents).map_err(|e| e.to_string())
+            toml::from_str(contents).map_err(|e| e.to_string())?
+        };
+        // Normalize previous names before restoring a saved Custom profile.
+        if let Some(name) = &mut file.lighting {
+            *name = Self::lighting_name(name).into();
         }
+        if let Some(toml::Value::String(name)) = file.custom_profile.as_mut().and_then(|t| t.get_mut("lighting")) {
+            *name = Self::lighting_name(name).into();
+        }
+        Ok(file)
     }
 
     pub fn load() -> Self {
@@ -803,7 +825,7 @@ impl GameConfig {
         cfg
     }
 
-    fn resolve(cli: Cli, mut file_cfg: ConfigFile, config_path: PathBuf) -> Self {
+    fn resolve(mut cli: Cli, mut file_cfg: ConfigFile, config_path: PathBuf) -> Self {
         let d = GameConfig::default();
 
         let profile = cli.profile.or(file_cfg.profile).unwrap_or_default();
@@ -877,10 +899,13 @@ impl GameConfig {
                 d.mouse_sensitivity_y
             ),
             always_strafe: resolve!(cli.always_strafe, file_cfg.always_strafe, d.always_strafe),
-            movement_speed: file_cfg
-                .movement_speed
-                .filter(|v| matches!(v, 1 | 2 | 4 | 8))
-                .unwrap_or(if profile == Profile::Modern { 2 } else { 1 }),
+            movement_speed: file_cfg.movement_speed.filter(|v| (0.1..=8.).contains(v)).unwrap_or(
+                if profile == Profile::Modern {
+                    Self::MODERN_MOVEMENT_SPEED
+                } else {
+                    1.
+                },
+            ),
             turn_speed: resolve!(cli.turn_speed, file_cfg.turn_speed, d.turn_speed),
             mouse_look_fly: resolve!(cli.mouse_look_fly, file_cfg.mouse_look_fly, d.mouse_look_fly),
             mouse_wheel_fly: resolve!(cli.mouse_wheel_fly, file_cfg.mouse_wheel_fly, d.mouse_wheel_fly),
@@ -893,7 +918,7 @@ impl GameConfig {
             terrain_filtering: resolve!(cli.terrain_filtering, file_cfg.terrain_filtering, d.terrain_filtering),
             models_filtering: resolve!(cli.models_filtering, file_cfg.models_filtering, d.models_filtering),
             lighting: file_cfg.lighting.unwrap_or(d.lighting),
-            antialiasing: resolve!(cli.antialiasing, file_cfg.antialiasing, d.antialiasing),
+            antialiasing: file_cfg.antialiasing.unwrap_or(d.antialiasing),
             bloom: file_cfg.bloom.unwrap_or(d.bloom),
             bloom_intensity: resolve!(cli.bloom_intensity, file_cfg.bloom_intensity, d.bloom_intensity),
             flicker: file_cfg.flicker.unwrap_or(d.flicker),
@@ -911,7 +936,7 @@ impl GameConfig {
             chromatic_aberration: file_cfg.chromatic_aberration.unwrap_or(d.chromatic_aberration),
             auto_exposure: file_cfg.auto_exposure.unwrap_or(d.auto_exposure),
             occlusion_culling: resolve!(cli.occlusion_culling, file_cfg.occlusion_culling, d.occlusion_culling),
-            tonemapping: resolve!(cli.tonemapping, file_cfg.tonemapping, d.tonemapping),
+            tonemapping: file_cfg.tonemapping.unwrap_or(d.tonemapping),
             reflective_water: resolve!(cli.reflective_water, file_cfg.reflective_water, d.reflective_water),
             shadows: file_cfg.shadows.unwrap_or(d.shadows),
             fixed_sun: file_cfg.fixed_sun.unwrap_or(d.fixed_sun),
@@ -948,6 +973,15 @@ impl GameConfig {
                 }
             };
         }
+        if profile == Profile::Modern {
+            override_setting!(reflective_water);
+        }
+        override_setting!(tonemapping);
+        override_setting!(antialiasing);
+        override_setting!(ssao);
+        if let Some(name) = &mut cli.lighting {
+            *name = Self::lighting_name(name).into();
+        }
         override_setting!(lighting);
         override_setting!(flicker);
         override_setting!(fixed_sun);
@@ -955,6 +989,9 @@ impl GameConfig {
         override_setting!(shadows);
         override_setting!(weather);
         override_setting!(bloom);
+        override_setting!(bloom_intensity);
+        override_setting!(depth_of_field);
+        override_setting!(motion_blur);
         override_setting!(contact_shadows);
         override_setting!(light_shafts);
         override_setting!(scorch_marks);
@@ -973,11 +1010,17 @@ impl GameConfig {
         matches!(
             key,
             "lighting"
+                | "antialiasing"
+                | "ssao"
+                | "reflective_water"
                 | "visible_sun"
                 | "fixed_sun"
                 | "flicker"
                 | "shadows"
                 | "bloom"
+                | "bloom_intensity"
+                | "depth_of_field"
+                | "motion_blur"
                 | "weather"
                 | "tonemapping"
                 | "contact_shadows"
@@ -1114,7 +1157,7 @@ impl GameConfig {
             warn!("Unknown models_filtering '{}' — using 'linear'", self.models_filtering);
         }
         if !Self::LIGHTING_MODES.contains(&self.lighting.as_str()) {
-            warn!("Unknown lighting '{}' — using 'classic'", self.lighting);
+            warn!("Unknown lighting '{}' — using 'basic'", self.lighting);
         }
         if !matches!(
             self.antialiasing.as_str(),
@@ -1122,10 +1165,7 @@ impl GameConfig {
         ) {
             warn!("Unknown antialiasing '{}' — using 'msaa4'", self.antialiasing);
         }
-        if !matches!(
-            self.tonemapping.as_str(),
-            "none" | "reinhard" | "aces" | "blender_filmic" | "agx" | "tony_mc_mapface"
-        ) {
+        if !Self::TONE_MAPPERS.contains(&self.tonemapping.as_str()) {
             warn!("Unknown tonemapping '{}' — using 'agx'", self.tonemapping);
         }
         // Warn about incompatible combos
@@ -1171,10 +1211,100 @@ mod tests {
 }
 
 #[test]
+fn modern_accepts_each_camera_tone_mapper() {
+    use bevy::core_pipeline::tonemapping::Tonemapping;
+    let mut seen = Vec::new();
+    for &mode in GameConfig::TONE_MAPPERS {
+        let cli = Cli::try_parse_from([
+            "openmm",
+            "--profile",
+            "modern",
+            "--bloom",
+            "false",
+            "--tonemapping",
+            mode,
+        ])
+        .unwrap();
+        let cfg = GameConfig::resolve(cli, ConfigFile::default(), PathBuf::from("options.toml"));
+        assert_eq!(cfg.tonemapping, mode);
+        let mapper = crate::shared::engine::camera_tonemapping(&cfg);
+        assert!(!seen.contains(&mapper), "duplicate tone mapper for {mode}");
+        seen.push(mapper);
+    }
+    assert!(seen.contains(&Tonemapping::KhronosPbrNeutral));
+    assert_eq!(seen.len(), 10);
+}
+
+#[test]
+fn preset_antialiasing_respects_custom_and_explicit_overrides() {
+    use crate::shared::engine::{camera_msaa, camera_smaa};
+    let resolve = |profile: &str, extra: &[&str]| {
+        let path = PathBuf::from("options.toml");
+        let file = GameConfig::decode(&path, "profile = 'custom'\nantialiasing = 'fxaa'\nssao = true").unwrap();
+        let cli = Cli::try_parse_from(
+            ["openmm", "--profile", profile]
+                .into_iter()
+                .chain(extra.iter().copied()),
+        )
+        .unwrap();
+        GameConfig::resolve(cli, file, path)
+    };
+    let classic = resolve("classic", &[]);
+    assert!(!classic.ssao);
+    assert_eq!(classic.lighting, "classic");
+    assert!(classic.dynamic_lighting());
+    assert_eq!(resolve("classic", &["--lighting", "basic"]).lighting, "basic");
+    assert_eq!(resolve("custom", &["--lighting", "classic+"]).lighting, "classic");
+    assert_eq!(camera_msaa(&classic), bevy::prelude::Msaa::Sample2);
+    let modern = resolve("modern", &[]);
+    assert_eq!(modern.lighting, "modern");
+    assert_eq!(resolve("modern", &["--lighting", "enhanced"]).profile, Profile::Modern);
+    assert!(modern.ssao && camera_smaa(&modern).is_some());
+    assert_eq!(resolve("custom", &[]).antialiasing, "fxaa");
+    let manual = resolve("modern", &["--antialiasing", "off"]);
+    assert_eq!(manual.profile, Profile::Custom);
+    assert_eq!(manual.antialiasing, "off");
+}
+
+#[test]
+fn modern_glow_is_selective_and_respects_overrides() {
+    use crate::shared::engine::{camera_bloom, camera_ssao};
+    let mut cfg = GameConfig {
+        depth_of_field: true,
+        motion_blur: true,
+        ..Default::default()
+    };
+    cfg.apply_profile(Profile::Modern);
+    let bloom = camera_bloom(&cfg).unwrap();
+    assert_eq!(bloom.intensity, 0.05);
+    assert!(bloom.prefilter.threshold > 0.);
+    assert!(camera_ssao(&cfg).is_some());
+    assert!(!cfg.auto_exposure && !cfg.depth_of_field && !cfg.motion_blur);
+    cfg.apply_profile(Profile::Classic);
+    assert!(camera_bloom(&cfg).is_none() && camera_ssao(&cfg).is_none());
+    let cli = Cli::try_parse_from([
+        "openmm",
+        "--profile",
+        "modern",
+        "--bloom-intensity",
+        "0.12",
+        "--depth-of-field",
+        "true",
+        "--ssao",
+        "false",
+    ])
+    .unwrap();
+    let manual = GameConfig::resolve(cli, ConfigFile::default(), PathBuf::from("options.toml"));
+    assert_eq!(manual.profile, Profile::Custom);
+    assert_eq!(camera_bloom(&manual).unwrap().intensity, 0.12);
+    assert!(manual.depth_of_field && !manual.ssao);
+}
+
+#[test]
 fn profiles_round_trip_in_both_formats() {
     let mut cfg = GameConfig::default();
     cfg.apply_profile(Profile::Modern);
-    assert!(!cfg.bloom && cfg.visible_sun && cfg.shadows);
+    assert!(cfg.bloom && cfg.visible_sun && cfg.shadows);
     for name in ["game.toml", "game.yaml", "game.yml"] {
         let path = std::path::Path::new(name);
         let file = GameConfig::decode(path, &cfg.encode(path).unwrap()).unwrap();
@@ -1189,11 +1319,17 @@ fn profiles_round_trip_in_both_formats() {
 #[test]
 fn movement_preset_loads_old_configs_and_preserves_modern_choices() {
     for (profile, speed, expected) in [
-        ("classic", "movement_speed = 8", 1),
-        ("modern", "", 2),
-        ("modern", "movement_speed = 1", 1),
-        ("modern", "movement_speed = 4", 4),
-        ("custom", "movement_speed = 8", 8),
+        ("classic", "movement_speed = 8", 1.),
+        ("modern", "", 1.25),
+        ("modern", "movement_speed = 1.25", 1.25),
+        ("modern", "movement_speed = 2", 2.),
+        ("modern", "movement_speed = 1.37", 1.37),
+        ("modern", "movement_speed = 9", 1.25),
+        ("custom", "movement_speed = 0.1", 0.1),
+        ("custom", "movement_speed = 0", 1.),
+        ("modern", "movement_speed = 1", 1.),
+        ("modern", "movement_speed = 4", 4.),
+        ("custom", "movement_speed = 8", 8.),
     ] {
         let path = PathBuf::from("options.toml");
         let file = GameConfig::decode(&path, &format!("profile = '{profile}'\n{speed}")).unwrap();
@@ -1219,9 +1355,22 @@ fn command_line_overrides_named_profile_and_preserves_unrelated_options() {
     let cli = Cli::try_parse_from(["openmm", "--profile", "modern", "--weather", "classic"]).unwrap();
     let cfg = GameConfig::resolve(cli, file, path);
     assert_eq!(cfg.profile, Profile::Custom);
-    assert!(cfg.shadows && !cfg.bloom);
+    assert!(cfg.shadows && cfg.bloom);
     assert_eq!(cfg.weather, WeatherStyle::Classic);
     assert_eq!(cfg.fps_cap, 90);
+}
+
+#[test]
+fn modern_enables_reflections_unless_explicitly_overridden() {
+    let path = PathBuf::from("options.toml");
+    let resolve = |args: &[&str]| {
+        let file = GameConfig::decode(&path, "profile = 'modern'\nreflective_water = false").unwrap();
+        GameConfig::resolve(Cli::try_parse_from(args).unwrap(), file, path.clone())
+    };
+    assert!(resolve(&["openmm"]).uses_reflective_water());
+    let cfg = resolve(&["openmm", "--reflective-water", "false"]);
+    assert_eq!(cfg.profile, Profile::Custom);
+    assert!(!cfg.uses_reflective_water());
 }
 
 #[test]
@@ -1447,6 +1596,7 @@ fn saved_custom_survives_presets_restart_and_cancel() {
         let mut custom = live.clone();
         custom.apply_profile(Profile::Custom);
         custom.shadows = false;
+        custom.reflective_water = false;
         custom.crosshair = false;
         custom.open_world = true;
         custom.modern_hud = true;
@@ -1465,6 +1615,7 @@ fn saved_custom_survives_presets_restart_and_cancel() {
             let saved = std::fs::read_to_string(&path).unwrap();
             live = load(&["openmm"]);
             assert_eq!(live.profile, profile);
+            assert_eq!(live.uses_reflective_water(), profile == Profile::Modern);
             let cli = load(&["openmm", "--profile", "custom", "--fps-cap", "75"]);
             assert!(cli.streaming() && cli.use_modern_hud());
             assert_eq!(cli.sfx_volume, 0.25);
@@ -1472,7 +1623,7 @@ fn saved_custom_survives_presets_restart_and_cancel() {
             for mut draft in [preset, live.clone()] {
                 draft.select_custom();
                 assert!(draft.streaming() && draft.use_modern_hud());
-                assert!(!draft.shadows && !draft.crosshair);
+                assert!(!draft.shadows && !draft.crosshair && !draft.uses_reflective_water());
                 assert_eq!(draft.weather, WeatherStyle::Classic);
                 assert_eq!(draft.sfx_volume, 0.25);
                 assert_eq!(draft.fps_cap, GameConfig::default().fps_cap);

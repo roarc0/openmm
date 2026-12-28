@@ -56,8 +56,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
         let layer = i32(tile.y * round(atlas_size.x / slot) + tile.x);
         let uv = (texel - tile * slot - 1.0) / side;
         let filtered = textureSampleGrad(terrain_mips, terrain_sampler, uv, layer, dx / side, dy / side);
+        // Preserve more detail on mid-distance roads in Modern. Distant
+        // tiles still use the full mip chain and Classic keeps its old blend.
+        let full_filter = select(2.0, 3.0, distance_filter == 1.0);
         pbr_input.material.base_color = mix(pbr_input.material.base_color,
-            filtered * material.base_color, distance_filter * smoothstep(1.0, 2.0, footprint));
+            filtered * material.base_color, distance_filter * smoothstep(1.0, full_filter, footprint));
     }
 
     // Keep an opaque depth/color sample for reflection rays, without
@@ -92,7 +95,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
 
     var out_color: vec4<f32>;
 
-    // When unlit, skip PBR lighting — display raw texture color (MM6 classic mode)
+    // When unlit, skip PBR lighting — display raw texture color (Basic lighting)
     if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) != 0u {
         out_color = pbr_input.material.base_color;
     } else {

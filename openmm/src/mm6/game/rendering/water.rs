@@ -168,7 +168,6 @@ mod tests {
         let mut app = App::new();
         use crate::system::config::Profile;
         let mut cfg = GameConfig::default();
-        cfg.reflective_water = true;
         cfg.apply_profile(Profile::Classic);
         app.insert_resource(cfg)
             .init_resource::<Assets<Image>>()

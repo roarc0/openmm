@@ -1,6 +1,6 @@
 # OpenMM
 
-OpenMM is an open-source Rust engine for **Might and Magic VI, VII and VIII** on Windows, Linux and macOS. Play with the original artwork in Classic mode or try Modern mode with dynamic lighting and optional reflective water.
+OpenMM is an open-source Rust engine for **Might and Magic VI, VII and VIII** on Windows, Linux and macOS. Play with the original artwork in Classic mode or try Modern mode with dynamic lighting and reflective water.
 
 [Download OpenMM](https://github.com/roarc0/openmm/releases) · [Watch the demo](https://www.youtube.com/watch?v=xBLvt3cBPcw) · [Build from source](#build-from-source) · [Project status](docs/status.md)
 

@@ -32,26 +32,35 @@ pub enum WeatherCondition {
 }
 
 impl GameConfig {
-    pub(crate) const LIGHTING_MODES: &'static [&'static str] = &["classic", "classic+", "enhanced"];
+    pub(crate) const MODERN_MOVEMENT_SPEED: f32 = 1.25;
+    pub(crate) const LIGHTING_MODES: &'static [&'static str] = &["basic", "classic", "modern"];
+
+    pub(crate) fn lighting_name(name: &str) -> &str {
+        match name {
+            "classic+" => "classic",
+            "enhanced" => "modern",
+            _ => name,
+        }
+    }
 
     pub(crate) fn dynamic_lighting(&self) -> bool {
-        matches!(self.lighting.as_str(), "classic+" | "enhanced")
+        matches!(self.lighting.as_str(), "classic" | "modern")
     }
 
     /// Strength of the extra distance filter for terrain and masked sprites.
     pub(crate) fn distance_filter(&self) -> f32 {
         match self.lighting.as_str() {
-            "classic+" => 0.4,
-            "enhanced" => 1.,
+            "classic" => 0.4,
+            "modern" => 1.,
             _ => 0.,
         }
     }
 
     pub(crate) fn smooth_textures(&self) -> bool {
-        self.lighting == "enhanced"
+        self.lighting == "modern"
     }
 
-    /// Keep the saved opt-in for Modern/Custom while Classic uses WtrTyl.
+    /// Classic uses WtrTyl even when a reflection preference is stored.
     pub fn uses_reflective_water(&self) -> bool {
         self.reflective_water && self.profile != Profile::Classic
     }
@@ -59,22 +68,34 @@ impl GameConfig {
     pub fn apply_profile(&mut self, profile: Profile) {
         if profile == Profile::Modern && self.profile != Profile::Modern {
             self.modern_hud = false;
-            self.movement_speed = 2;
+            self.movement_speed = Self::MODERN_MOVEMENT_SPEED;
         } else if profile == Profile::Classic {
-            self.movement_speed = 1;
+            self.movement_speed = 1.;
         }
         self.profile = profile;
         if profile == Profile::Custom {
             return;
         }
         let modern = profile == Profile::Modern;
-        self.lighting = if modern { "enhanced" } else { "classic" }.into();
+        self.lighting = if modern { "modern" } else { "classic" }.into();
+        if modern {
+            self.reflective_water = true;
+        }
+        self.antialiasing = if modern { "smaa" } else { "msaa2" }.into();
+        // SSAO requires single-sample rendering, which would disable Classic's MSAA.
+        self.ssao = modern;
         self.visible_sun = modern;
         self.shadows = modern;
         self.flicker = modern;
         self.fixed_sun = false;
-        self.bloom = false;
-        // Classic shows palette colors as they are. Modern keeps hue and
+        self.bloom = modern;
+        if modern {
+            self.bloom_intensity = 0.05;
+            // Keep the original texture detail in focus even after leaving Custom.
+            self.depth_of_field = false;
+            self.motion_blur = false;
+        }
+        // Classic uses linear output. Modern keeps hue and
         // saturation in bright light, where Reinhard dulls and shifts them.
         self.tonemapping = if modern { "tony_mc_mapface" } else { "none" }.into();
         // The prepass hardens sprite edges and the traced rays speckle walls.

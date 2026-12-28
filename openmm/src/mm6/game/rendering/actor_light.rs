@@ -95,7 +95,7 @@ fn actor_light_fades_out_at_the_range_and_ignores_disabled_lights() {
 }
 
 #[test]
-fn light_respects_walls_and_clears_on_a_live_switch_to_classic() {
+fn light_respects_walls_and_clears_on_a_live_switch_to_basic() {
     use crate::mm6::game::{
         actors::{ActorParams, MonsterAiType},
         map::indoor::OccluderFaceInfo,
@@ -103,7 +103,7 @@ fn light_respects_walls_and_clears_on_a_live_switch_to_classic() {
     let mut app = App::new();
     app.init_resource::<GameTime>()
         .insert_resource(GameConfig {
-            lighting: "enhanced".into(),
+            lighting: "modern".into(),
             ..default()
         })
         .add_systems(Update, illuminate);
@@ -161,11 +161,11 @@ fn light_respects_walls_and_clears_on_a_live_switch_to_classic() {
     app.update();
     assert_eq!(value(&app), 0);
     app.world_mut().remove_resource::<OccluderFaces>();
-    app.world_mut().resource_mut::<GameConfig>().lighting = "classic+".into();
+    app.world_mut().resource_mut::<GameConfig>().lighting = "classic".into();
     app.world_mut().resource_mut::<GameTime>().advance_hours(1.);
     app.update();
     assert!(value(&app) > 0);
-    app.world_mut().resource_mut::<GameConfig>().lighting = "classic".into();
+    app.world_mut().resource_mut::<GameConfig>().lighting = "basic".into();
     app.update();
     assert_eq!(value(&app), 0);
 }

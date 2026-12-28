@@ -298,32 +298,45 @@ The image sources `party.health` and `party.mana` take a zero-based `member` bin
 - Compare the same scene with `just run map=oute3 --fixed-sun true` and `just run map=oute3 --fixed-sun false`. Use `--shadows false` to test the cost of shadow rendering separately.
 - `GameTime::lighting_time()` samples the clock ten times per game minute for outdoor light, sky and sprite tints. See [Game state](game-state.md).
 - The CPU updates Bevy’s directional light roughly ten times per second while time advances. The sky and water shaders use the same light direction and sun visibility as the renderer. The shadow camera uses a fixed Z up vector so it stays stable through noon.
-- The player camera owns the ambient light. Enhanced outdoor light comes from `enhanced_outdoor_light` in [lighting.rs](../openmm/src/mm6/game/rendering/lighting.rs). The sun turns white once it clears the horizon and stays golden only near it. Its strength is `800 + 500 × elevation` lux, so late afternoon keeps most of noon's light under VI's full daytime sky. The fill is 500 by day and 600 by night, in blue moonlight. AgX crushes dim values, so a smaller night fill renders black.
+- The player camera owns the ambient light. Dynamic outdoor light comes from `enhanced_outdoor_light` in [lighting.rs](../openmm/src/mm6/game/rendering/lighting.rs). The sun turns white once it clears the horizon and stays golden only near it. Its strength is `800 + 500 × elevation` lux, so late afternoon keeps most of noon's light under VI's full daytime sky. The fill is 500 by day and 600 by night, in blue moonlight. AgX crushes dim values, so a smaller night fill renders black.
 - Unlit sprites take their tint from the same light. One lux of overhead sun matches about 0.8 units of fill on terrain, so trees and actors stay as bright as the ground at dusk and night.
-- On the hillside view of the bundled sweep, ground luma is about 34 at 05:30, 82 at noon, 53 at 19:00 and 23 at midnight under AgX. Classic holds 55 by day and 8 at night. `enhanced_outdoors_stays_readable_and_sprites_follow_the_ground` checks the ratios.
-- Indoors the ambient light follows the current sector. Enhanced multiplies it by four with a near-neutral fill and lifts sprites to match.
-- Classic mode and zero-illuminance nights skip directional shadow maps.
+- On the hillside view of the bundled sweep, ground luma is about 34 at 05:30, 82 at noon, 53 at 19:00 and 23 at midnight under AgX. `enhanced_outdoors_stays_readable_and_sprites_follow_the_ground` checks the ratios.
+- Indoors the ambient light follows the current sector. Both dynamic modes multiply it by four with a near-neutral fill and lift sprites to match.
+- Basic lighting and zero-illuminance nights skip directional shadow maps.
 
 ### Lighting modes
 
-Choose Lighting in Advanced settings or run `lighting classic+` in the console.
-Lighting is independent of the overall Classic and Modern presets. Changing a
+Choose Lighting in Advanced settings or run `lighting classic` in the console.
+Classic selects classic lighting and Modern selects modern lighting. Changing a
 preset's lighting selects Custom and retains the other settings, including
 shadows, bloom, reflections and tone mapping.
 
 | Mode | World lighting | Texture detail |
 | --- | --- | --- |
-| `classic` | Flat outdoors with a day/night tint | Native model and terrain sampling, masked sprites |
-| `classic+` | Dynamic sun, shadows when enabled, Enhanced night and indoor fill | Finer model detail, partial distance filtering and a lighter environmental tint on daytime sprites |
-| `enhanced` | Dynamic light and full environmental tint | Filtered model and terrain mipmaps, smoothed masked sprites with compatible MSAA |
+| `basic` | Flat outdoors with a day/night tint | Native model and terrain sampling, masked sprites |
+| `classic` | Dynamic sun, shadows when enabled, Modern night and indoor fill | Finer model detail, partial distance filtering and a lighter environmental tint on daytime sprites |
+| `modern` | Dynamic light and full environmental tint | Filtered model and terrain mipmaps, smoothed masked sprites with compatible MSAA |
 
-In VI, Classic+ retains the configured magnification filter. It delays the
-transition to coarse model mipmaps by 1.5 levels unless TAA controls the bias.
-Terrain and eligible MSAA sprites use 40% of Enhanced’s distance blend.
+In VI, both dynamic modes retain the configured magnification filter.
+Classic delays the transition to coarse model mipmaps by 1.5 levels and
+Modern by 0.75 levels. TAA controls its own bias. Classic terrain and
+eligible MSAA sprites use 40% of Modern’s distance blend.
+Modern terrain blends from native sampling to full filtering as the footprint
+grows from one to three texture pixels per screen pixel. Classic reaches its
+partial blend at two. Water samples bypass this terrain filter.
 Fine details may still shimmer in motion. Outdoor surfaces use separate
 brightness gains for walls, pools and ground. Self-lit sprites retain their
 reduced tint. Both dynamic modes support local actor lighting. Switching modes
 updates the active materials without a reload.
+
+Modern lighting uses Bevy’s additive bloom with a 0.6 threshold and 0.2
+softness. The Modern preset sets intensity to 0.05 and enables SSAO with SMAA.
+Other lighting modes retain the natural bloom filter if enabled manually.
+
+Auto exposure is off in both named presets. In Custom it adapts by about
+half a stop in either direction and leaves ordinary daylight near its
+original brightness. Auto exposure uses linear tone mapping when no tone
+mapper or bloom is selected. Bloom keeps its existing AgX fallback.
 
 ## Sky
 
@@ -344,7 +357,9 @@ The WESL shader (`mm6/shaders/water.wesl`) replaces cyan marker pixels in the te
 
 Water mask uses **nearest** filtering to keep cell boundaries sharp even when the terrain atlas uses linear filtering.
 
-In Modern or Custom with `reflective_water = true` in `openmm.toml` or `--reflective-water` at startup,
+Modern enables reflective water. Turning it off in Advanced settings or passing
+`--reflective-water false` with Modern selects Custom. Classic always uses animated
+water. Custom remembers the saved choice. When reflections are enabled,
 `game/rendering/water.rs` adds a masked surface sharing the outdoor terrain mesh
 and replaces the animated material on whole `WtrTyl` faces. The original terrain
 stays in the opaque pass so its depth and color are available for reflections.

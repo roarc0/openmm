@@ -58,7 +58,7 @@ fn defeated_party_waits_for_the_movie_and_returns_exactly_once() {
     cfg.modern_hud = true;
     cfg.mouse_look = true;
     cfg.always_run = true;
-    cfg.movement_speed = 4;
+    cfg.movement_speed = 4.;
     let original = serde_json::to_value(&cfg).unwrap();
     let mut party = Party::default();
     for m in &mut party.members {

@@ -203,24 +203,29 @@ fn enhanced_sprite_tint(tod: f32) -> Color {
     Color::linear_rgb(tint.x, tint.y, tint.z)
 }
 
+// Lift the darkest Basic surfaces and billboards together, fading out by day.
+const BASIC_NIGHT_LIFT: f32 = 0.02;
+
 /// Billboards face the camera, so tint them independently of the rotating normal.
 /// Return linear regular and self-lit colors plus the regular sRGB channels.
 pub fn compute_sprite_tints(tod: f32, is_indoor: bool, mode: &str) -> (Vec4, Vec4, [f32; 3]) {
-    let enhanced = matches!(mode, "classic+" | "enhanced");
-    let tint = if is_indoor && enhanced {
+    let dynamic = matches!(mode, "classic" | "modern");
+    let tint = if is_indoor && dynamic {
         Color::srgb(0.62, 0.59, 0.54)
     } else if is_indoor {
         Color::srgb(0.35, 0.30, 0.22)
-    } else if mode == "classic+" && daylight(tod) > 0. {
+    } else if mode == "classic" && daylight(tod) > 0. {
         // Keep the night fill and ease back toward the palette in daylight.
         enhanced_sprite_tint(tod)
             .to_srgba()
             .mix(&sprite_tint_from_time(tod).to_srgba(), 0.75 * daylight(tod))
             .into()
-    } else if enhanced {
+    } else if dynamic {
         enhanced_sprite_tint(tod)
     } else {
-        sprite_tint_from_time(tod)
+        let t = sprite_tint_from_time(tod).to_srgba();
+        let lift = BASIC_NIGHT_LIFT * (1. - daylight(tod));
+        Color::srgb(t.red + lift, t.green + lift, t.blue + lift)
     };
     let t = tint.to_srgba();
     let tint_rgb = [t.red, t.green, t.blue];
@@ -273,9 +278,12 @@ fn animate_day_cycle(
 
     // Only re-upload flat materials during twilight, at most once per game minute.
     let flat_light = (daylight(tod) * 60.).round() / 60.;
-    if cfg.lighting != lighting_state.last_mode
-        || (!is_indoor && cfg.lighting == "classic" && flat_light != lighting_state.flat_light)
+    let linear_output = basic_linear_output(&cfg);
+    if linear_output != lighting_state.linear_output
+        || cfg.lighting != lighting_state.last_mode
+        || (!is_indoor && cfg.lighting == "basic" && flat_light != lighting_state.flat_light)
     {
+        lighting_state.linear_output = linear_output;
         lighting_state.flat_light = flat_light;
         apply_lighting_mode_switch(
             &cfg,
@@ -320,19 +328,30 @@ pub(crate) enum Surface {
     Terrain,
 }
 
+fn basic_linear_output(cfg: &GameConfig) -> bool {
+    cfg.tonemapping == "linear" || (cfg.tonemapping == "none" && !cfg.bloom && !cfg.auto_exposure)
+}
+
 impl Surface {
     pub(crate) fn color(self, cfg: &GameConfig, daylight: f32) -> Color {
         // Match Classic daylight at the town gate. Horizontal terrain receives
         // more direct sun than walls and needs less compensation.
-        let (classic_plus, enhanced) = match self {
+        let (classic, modern) = match self {
             Self::Model => (1.32, 1.4),
             Self::Pool => (1.6, 1.8),
             Self::Terrain => (0.94, 1.2),
         };
         let gain = match cfg.lighting.as_str() {
-            "classic+" => classic_plus,
-            "enhanced" => enhanced,
-            _ => return Color::srgb(0.16, 0.18, 0.26).mix(&Color::srgb(0.69, 0.69, 0.69), daylight),
+            "classic" => classic,
+            "modern" => modern,
+            _ => {
+                // Basic with linear output uses the original calibration. Match the original VI noon
+                // road and gate without boosting Custom's tone-mapped view.
+                let white = if basic_linear_output(cfg) { 0.94 } else { 0.69 };
+                let lift = BASIC_NIGHT_LIFT;
+                return Color::srgb(0.16 + lift, 0.18 + lift, 0.26 + lift)
+                    .mix(&Color::srgb(white, white, white), daylight);
+            }
         };
         Color::srgb(gain, gain, gain)
     }
@@ -510,6 +529,7 @@ fn indoor_sector_ambient_brightness(
 #[derive(Resource, Default)]
 struct LightingState {
     last_mode: String,
+    linear_output: bool,
     /// Last shared lighting sample, reset on map and mode changes.
     last_lighting_time: Option<f32>,
     flat_light: f32,
@@ -527,10 +547,10 @@ mod tests {
 
     #[test]
     fn enhanced_dungeons_lift_actors_without_changing_daylight() {
-        let classic = compute_sprite_tints(0.5, true, "classic");
-        let modern = compute_sprite_tints(0.5, true, "enhanced");
-        assert_eq!(classic.2, [0.35, 0.30, 0.22]);
-        assert!(modern.0.truncate().cmpgt(classic.0.truncate()).all());
+        let basic = compute_sprite_tints(0.5, true, "basic");
+        let modern = compute_sprite_tints(0.5, true, "modern");
+        assert_eq!(basic.2, [0.35, 0.30, 0.22]);
+        assert!(modern.0.truncate().cmpgt(basic.0.truncate()).all());
     }
 
     #[test]
@@ -555,11 +575,11 @@ mod tests {
         let night = at(0.).ambient.to_srgba();
         assert!(night.blue > night.red);
         // Sprite tint tracks the same light. Noon matches the classic white.
-        let noon = compute_sprite_tints(0.5, false, "enhanced").2;
-        let classic = compute_sprite_tints(0.5, false, "classic").2;
-        assert!(noon.iter().zip(classic).all(|(a, b)| (a - b).abs() < 0.06));
-        let midnight = compute_sprite_tints(0., false, "enhanced").0;
-        let ratio = midnight.y / compute_sprite_tints(0.5, false, "enhanced").0.y;
+        let noon = compute_sprite_tints(0.5, false, "modern").2;
+        let basic = compute_sprite_tints(0.5, false, "basic").2;
+        assert!(noon.iter().zip(basic).all(|(a, b)| (a - b).abs() < 0.06));
+        let midnight = compute_sprite_tints(0., false, "modern").0;
+        let ratio = midnight.y / compute_sprite_tints(0.5, false, "modern").0.y;
         assert!((ratio - ground(0.) / ground(12.)).abs() < 0.03);
     }
     #[test]
@@ -624,6 +644,23 @@ mod tests {
     }
 
     #[test]
+    fn basic_daylight_calibration_tracks_tone_mapping() {
+        let mut cfg = GameConfig::default();
+        cfg.lighting = "basic".into();
+        cfg.tonemapping = "none".into();
+        let night = Surface::Terrain.color(&cfg, 0.);
+        assert!((night.to_srgba().green - 0.20).abs() < 1e-5);
+        assert!((compute_sprite_tints(0., false, "basic").2[1] - 0.20).abs() < 1e-5);
+        assert!((compute_sprite_tints(0.5, false, "basic").2[1] - 0.95).abs() < 1e-5);
+        for surface in [Surface::Model, Surface::Terrain, Surface::Pool] {
+            assert_eq!(surface.color(&cfg, 1.), Color::srgb(0.94, 0.94, 0.94));
+        }
+        cfg.tonemapping = "tony_mc_mapface".into();
+        assert_eq!(Surface::Terrain.color(&cfg, 0.), night);
+        assert_eq!(Surface::Terrain.color(&cfg, 1.), Color::srgb(0.69, 0.69, 0.69));
+    }
+
+    #[test]
     fn classic_uses_whole_minutes_across_twilight_and_clock_jumps() {
         let mut cfg = GameConfig::default();
         cfg.apply_profile(Profile::Classic);
@@ -646,16 +683,16 @@ mod tests {
     }
 
     #[test]
-    fn classic_plus_keeps_night_and_indoor_fill_and_preserves_daytime_color() {
+    fn classic_keeps_night_and_indoor_fill_and_preserves_daytime_color() {
         for (tod, indoor) in [(0., false), (0.5, true)] {
             assert_eq!(
-                compute_sprite_tints(tod, indoor, "classic+").0,
-                compute_sprite_tints(tod, indoor, "enhanced").0
+                compute_sprite_tints(tod, indoor, "classic").0,
+                compute_sprite_tints(tod, indoor, "modern").0
             );
         }
         let noon = |mode| compute_sprite_tints(0.5, false, mode).0;
-        let delta = |mode| noon(mode).distance(noon("classic"));
-        assert!(delta("classic+") < delta("enhanced"));
+        let delta = |mode| noon(mode).distance(noon("basic"));
+        assert!(delta("classic") < delta("modern"));
     }
 
     #[test]
@@ -692,7 +729,7 @@ mod tests {
             extension: BspWaterExtension::default(),
         });
         app.insert_resource(terrain).insert_resource(pools);
-        for (lighting, smooth) in [("classic", 0.), ("enhanced", 1.), ("classic+", 0.4), ("classic", 0.)] {
+        for (lighting, smooth) in [("basic", 0.), ("modern", 1.), ("classic", 0.4), ("basic", 0.)] {
             app.world_mut().resource_mut::<GameConfig>().lighting = lighting.into();
             app.update();
             let world = app.world();
@@ -700,23 +737,23 @@ mod tests {
             let pool = world.resource::<Assets<BspWaterMaterial>>().get(&pool).unwrap();
             let wall = world.resource::<Assets<StandardMaterial>>().get(&model).unwrap();
             for surface in [wall, &terrain.base, &pool.base] {
-                assert_eq!(surface.unlit, lighting == "classic");
+                assert_eq!(surface.unlit, lighting == "basic");
             }
             assert_eq!(terrain.extension.distance_filter, smooth);
             assert_eq!(terrain.extension.reflective_overlay, 1);
             assert_eq!(world.resource::<SpriteTintBuffers>().distance_filter, smooth);
             assert_eq!(
                 sun_illuminance(world.resource::<GameConfig>(), 100.) > 0.,
-                lighting != "classic"
+                lighting != "basic"
             );
         }
     }
 
     #[test]
-    fn classic_mode_starts_without_shadow_work() {
+    fn basic_mode_starts_without_shadow_work() {
         let mut app = App::new();
         app.insert_resource(GameConfig {
-            lighting: "classic".into(),
+            lighting: "basic".into(),
             shadows: true,
             ..default()
         })
