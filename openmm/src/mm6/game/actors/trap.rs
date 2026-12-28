@@ -85,13 +85,9 @@ pub(crate) fn fire(
             let n = bolt.shots();
             let obj = data.projectiles.get(object)?;
             let travel = f32::from(obj.speed) * obj.seconds();
-            for i in 0..n {
-                let yaw = if n == 1 {
-                    0.
-                } else {
-                    (i as f32 / (n - 1) as f32 - 0.5) * std::f32::consts::FRAC_PI_3
-                };
-                let end = start + Quat::from_rotation_y(yaw) * dir * travel;
+            // 0x43F2B6 uses the same integer angular step as party casts.
+            for direction in projectile::fan::directions(dir, n) {
+                let end = start + direction * travel;
                 projectile::launch(commands, data, object, start, end, Payload::Trap(bolt));
             }
         }
@@ -144,12 +140,13 @@ pub(super) fn landed(
                 affected[i] = true;
             }
         } else {
-            // Non-area trap arrivals are emitted only on party contact.
+            // 0x432134 checks 0x4876E0 on direct map spell hits.
+            // Sleeping and paralyzed members are excluded even at positive HP.
             let mut candidates = party
                 .members
                 .iter()
                 .enumerate()
-                .filter(|(_, m)| m.hp > 0 && SaveCharacter::can_receive_healing(m.conditions));
+                .filter(|(_, m)| openmm_data::save::character::can_act(m.conditions));
             let n = candidates.clone().count();
             let Some((i, _)) = candidates.nth(rng.index(n)) else {
                 continue;

@@ -101,6 +101,22 @@ pub(crate) fn trap_timer(world: &mut World) {
     world.run_system_once(timers::update).unwrap();
 }
 
+#[cfg(test)]
+pub(crate) fn advance_map_timers(world: &mut World, seconds: f64) {
+    use bevy::ecs::system::RunSystemOnce;
+    if !world.contains_resource::<timers::MapTimers>() {
+        world.init_resource::<timers::MapTimers>();
+        world.run_system_once(timers::register).unwrap();
+    }
+    world
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs_f64(seconds));
+    world
+        .run_system_once(crate::mm6::game::state::time::advance_game_time)
+        .unwrap();
+    world.run_system_once(timers::update).unwrap();
+}
+
 /// Outdoor borders retain the game state, so run just the map lifecycle.
 pub(crate) fn leave_outdoor(world: &mut World) {
     use bevy::ecs::system::RunSystemOnce;

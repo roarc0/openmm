@@ -132,7 +132,9 @@ fn temple_shortcut_cannot_walk_out_of_the_dungeon() {
 #[ignore = "installed D02 event script and projectile descriptors"]
 fn temple_sparks_are_silent_at_entry_but_still_fire() {
     use crate::mm6::game::{
-        actors::projectile::Flight,
+        actors::projectile::{Flight, step_traps},
+        events::scripting::advance_map_timers,
+        map::collision::BuildingColliders,
         player::Player,
         sound::{
             SoundManager,
@@ -145,6 +147,10 @@ fn temple_sparks_are_silent_at_entry_but_still_fire() {
     let mut w = start(save, assets);
     local(&mut w, 102);
     cross(&mut w, "d02.blv");
+    let blv = Blv::load(w.resource::<GameAssets>().assets(), "d02.blv").unwrap();
+    assert!(blv.faces.iter().all(|face| face.event_id != 30));
+    assert!(blv.decorations.iter().all(|deco| deco.event != 30));
+    inside::prepare(&mut w);
     let eye = w.resource::<ActiveSave>().spawn_position + w.resource::<PlayerSettings>().eye_height * Vec3::Y;
     let player = w.spawn((Player, Transform::from_translation(eye))).id();
     w.insert_resource(SoundManager::from_game_assets(w.resource()).unwrap());
@@ -152,9 +158,9 @@ fn temple_sparks_are_silent_at_entry_but_still_fire() {
     w.init_resource::<Messages<PlayOnceSoundEvent>>();
     w.resource_mut::<Messages<PlayUiSoundEvent>>().clear();
     let fire = |w: &mut World| {
-        w.resource_scope(|w, mut queue: Mut<EventQueue>| {
-            queue.push_from(30, w.resource::<MapEvents>().evt.as_ref().unwrap(), 1);
-        });
+        advance_map_timers(w, 9.);
+        assert!(w.resource_mut::<EventQueue>().pop().is_none());
+        advance_map_timers(w, 1.);
         w.run_system_once(process_events).unwrap();
         assert!(w.resource::<Messages<PlayUiSoundEvent>>().is_empty());
         let messages = w.resource::<Messages<PlayOnceSoundEvent>>();
@@ -170,6 +176,8 @@ fn temple_sparks_are_silent_at_entry_but_still_fire() {
             .map(|t| t.translation)
             .collect::<Vec<_>>()
     };
+    let health = |w: &World| w.resource::<Party>().members.each_ref().map(|m| m.hp);
+    let initial = health(&w);
     assert!(fire(&mut w).is_empty());
     let origins: Vec<_> = w
         .query_filtered::<&Transform, With<Flight>>()
@@ -177,9 +185,66 @@ fn temple_sparks_are_silent_at_entry_but_still_fire() {
         .map(|t| t.translation)
         .collect();
     assert_eq!(origins.len(), 12);
-    w.get_mut::<Transform>(player).unwrap().translation = origins[0] + Vec3::X * 100.;
+    let events = w.resource::<MapEvents>().evt.as_ref().unwrap();
+    for step in &events.events[&30][1..] {
+        let openmm_data::evt::GameEvent::CastSpell {
+            from_x, from_y, from_z, ..
+        } = step.event
+        else {
+            panic!()
+        };
+        assert_eq!(
+            origins
+                .iter()
+                .filter(|&&p| super::super::bevy_to_mm6_position(p) == [from_x, from_y, from_z])
+                .count(),
+            3
+        );
+    }
+    step_traps(&mut w);
+    assert_eq!(w.query_filtered::<&Mesh3d, With<Flight>>().iter(&w).count(), 12);
+    for _ in 1..192 {
+        step_traps(&mut w);
+    }
+    assert_eq!(health(&w), initial);
+    assert_eq!(w.query::<&Flight>().iter(&w).count(), 0);
+    for origin in &origins {
+        assert!(w.resource_mut::<indoor::OccluderFaces>().blocked(eye, *origin));
+    }
+    // Stand on the chamber floor in the path of a descending spark.
+    // Use unprotected characters to avoid random resistance rolls.
+    for c in &mut w.resource_mut::<ActiveSave>().party.characters {
+        c.resistances.fill(0);
+        c.resistance_bonuses.fill(0);
+        c.base_stats[6] = 13;
+        c.stat_bonuses[6] = 0;
+    }
+    let at = origins[0] + Vec3::new(700., 0., 105.);
+    let floor = w
+        .resource::<BuildingColliders>()
+        .floor_height_at(at.x, at.z, at.y, 64.)
+        .unwrap();
+    let near = at.with_y(floor + w.resource::<PlayerSettings>().eye_height);
+    assert!(!w.resource_mut::<indoor::OccluderFaces>().blocked(near, origins[1]));
+    w.get_mut::<Transform>(player).unwrap().translation = near;
+
     let heard = fire(&mut w);
     // Four requests share MM6 channels 10 through 12.
     assert_eq!(heard.len(), 3);
     assert!(heard.iter().all(|s| origins.iter().any(|o| o.xz() == s.xz())));
+    for _ in 0..192 {
+        step_traps(&mut w);
+    }
+    let after = health(&w);
+    let mut losses: [i16; 4] = std::array::from_fn(|i| initial[i] - after[i]);
+    losses.sort();
+    assert_eq!(losses, [0, 0, 0, 12]);
+
+    // Saving after a volley must not turn a repeating timer into a one-shot.
+    let mut copies = Copies::default();
+    let mut restored = reload(w, &mut copies);
+    restored.spawn((Player, Transform::from_translation(eye)));
+    advance_map_timers(&mut restored, 10.);
+    restored.run_system_once(process_events).unwrap();
+    assert_eq!(restored.query::<&Flight>().iter(&restored).count(), 12);
 }

@@ -132,6 +132,11 @@ fn pack_bits(indices: &[i32], len: usize, first: i32) -> Vec<u8> {
 }
 
 impl SaveParty {
+    /// 0x460033 doubles the party radius for incoming object contact.
+    pub fn projectile_radius(&self) -> i32 {
+        read_i32(&self.raw, 16).saturating_mul(2)
+    }
+
     /// Game.Time immediately precedes Game.Year in party.bin (0x908d08).
     /// Fall back to the date fields for templates without a running clock.
     pub fn ticks(&self) -> u64 {

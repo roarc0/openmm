@@ -50,6 +50,19 @@ pub(crate) fn party_flights(app: &mut App) {
     );
 }
 
+#[cfg(test)]
+pub(crate) fn step_traps(world: &mut World) {
+    use bevy::ecs::system::RunSystemOnce;
+    world.init_resource::<Messages<Arrival>>();
+    world
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs_f64(1. / 32.));
+    world.run_system_once(advance).unwrap();
+    world.run_system_once(super::trap::landed).unwrap();
+    world.resource_mut::<Messages<Arrival>>().clear();
+    world.run_system_once(render).unwrap();
+}
+
 /// Projectile movement, contact and visuals for this frame.
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct FlightSet;
@@ -373,6 +386,32 @@ fn contact(start: Vec3, dir: Vec3, center: Vec3, radius: f32) -> Option<f32> {
     (along + half >= 0.).then_some((along - half).max(0.))
 }
 
+// MM6 0x460030 and 0x45EE00 test horizontal approach and the target's
+// standing height. The missile center sits one radius above its base (0x46262A).
+fn trap_contact(start: Vec3, dir: Vec3, length: f32, radius: f32, feet: Vec3, width: f32, height: f32) -> Option<f32> {
+    // Reject bodies outside the swept bounds before projecting a steep shot.
+    let end = start + length * dir;
+    let extent = Vec2::splat(width + radius);
+    if feet.xz().cmplt(start.min(end).xz() - extent).any() || feet.xz().cmpgt(start.max(end).xz() + extent).any() {
+        return None;
+    }
+    let offset = feet.xz() - start.xz();
+    let along = offset.dot(dir.xz());
+    let sideways = offset.perp_dot(dir.xz());
+    let chord_sq = (width + radius).powi(2) - sideways.powi(2);
+    let center_y = start.y + radius + 1. + along * dir.y;
+    if along <= 0. || chord_sq < 0. || !(feet.y..=feet.y + height).contains(&center_y) {
+        return None;
+    }
+    Some((along - chord_sq.sqrt()).max(0.))
+}
+
+#[test]
+fn steep_trap_shots_cannot_hit_distant_bodies() {
+    let dir = Vec3::new(0.01, 1., 0.).normalize();
+    assert_eq!(trap_contact(Vec3::ZERO, dir, 32., 8., Vec3::X * 1000., 74., 192.), None);
+}
+
 type MovingShots<'w, 's> = Query<
     'w,
     's,
@@ -389,6 +428,7 @@ type MovingShots<'w, 's> = Query<
 #[derive(bevy::ecs::system::SystemParam)]
 struct FlightScene<'w, 's> {
     settings: Res<'w, PlayerSettings>,
+    save: Option<Res<'w, crate::mm6::game::save::ActiveSave>>,
     actors: Query<
         'w,
         's,
@@ -431,6 +471,7 @@ fn advance(
 ) {
     let FlightScene {
         settings,
+        save,
         mut actors,
         player,
         mut walls,
@@ -501,7 +542,50 @@ fn advance(
         let mut party_hit = false;
         let radius = f32::from(obj.radius);
         // Raw EVT objects have no caster or target.
-        if visual.incoming {
+        if matches!(f.payload, Payload::Trap(bolt) if bolt.monster.is_none()) {
+            // 0x462818 checks the party first. Only monster-owned shots skip
+            // actors. A map bolt stops on an actor without dealing party damage.
+            let party_radius = save.as_ref().map_or(0, |s| s.party.projectile_radius());
+            let party_radius = if party_radius > 0 {
+                party_radius as f32
+            } else {
+                settings.collision_radius
+            };
+            if let Ok(p) = player.single()
+                && let Some(t) = trap_contact(
+                    start,
+                    heading,
+                    length,
+                    radius,
+                    p.translation - Vec3::Y * settings.eye_height,
+                    party_radius,
+                    crate::mm6::game::player::STANDING_HEIGHT,
+                )
+                && t <= length
+            {
+                party_hit = true;
+                length = t;
+            }
+            for (id, actor, at, _) in &actors {
+                let half = actor.sprite_half_height;
+                if actor.hp > 0
+                    && let Some(t) = trap_contact(
+                        start,
+                        heading,
+                        length,
+                        radius,
+                        at.translation() - Vec3::Y * half,
+                        actor.reach_radius(),
+                        2. * half,
+                    )
+                    && t < length
+                {
+                    party_hit = false;
+                    length = t;
+                    target = Some(id);
+                }
+            }
+        } else if visual.incoming {
             if let Ok(p) = player.single()
                 && let Some(t) = contact(start, heading, p.translation, settings.collision_radius + radius)
                 && t <= length
