@@ -1220,3 +1220,64 @@ fn master_bow_fires_two_arrows_for_one_recovery() {
             .any(|e| e.member == 0 && matches!(e.kind, Kind::Animation(50)))
     );
 }
+
+#[test]
+#[ignore = "installed bow and projectile tables"]
+fn curing_weakness_in_flight_restores_the_full_arrow_roll() {
+    use super::encounter_tests::{add, setup};
+    use crate::mm6::game::{
+        player::party::{Party, turns::Command},
+        save::ActiveSave,
+        state::WorldState,
+    };
+    use bevy::ecs::system::RunSystemOnce;
+
+    let mut w = setup();
+    w.init_resource::<WorldState>();
+    w.init_resource::<Messages<Arrival>>();
+    let weak = 1 << 1;
+    let mut archer = strike::equipped(w.resource(), 42, 0);
+    archer.sync_conditions(weak, 1);
+    w.resource_mut::<ActiveSave>().party.characters[0] = archer;
+    w.resource_mut::<Party>().members[0].conditions = weak;
+    w.write_message(Command::Attack(None));
+    w.run_schedule(Update);
+    assert_eq!(w.query::<&Flight>().iter(&w).count(), 1);
+    assert!(w.resource::<Messages<Arrival>>().is_empty());
+    w.resource_scope(|w, mut party: Mut<Party>| {
+        let mask = &mut party.members[0].conditions;
+        let mut save = w.resource_mut::<ActiveSave>();
+        let c = &mut save.party.characters[0];
+        c.cure_at_tick(mask, weak, 257, 1);
+        assert_eq!((*mask, c.condition_mask()), (0, 0));
+    });
+
+    // Remove the armor roll and replay the very same shot with Weakness
+    // still active. Two independent bow rolls would obscure the difference.
+    let id = add(&mut w, "Goblin", 0.);
+    let pos = Vec3::new(0., -w.resource::<PlayerSettings>().eye_height * 0.2, -500.);
+    w.entity_mut(id)
+        .remove::<damage::CombatProfile>()
+        .insert((GlobalTransform::from_translation(pos), Transform::from_translation(pos)));
+    for _ in 0..32 {
+        w.run_system_once(advance).unwrap();
+        if !w.resource::<Messages<Arrival>>().is_empty() {
+            break;
+        }
+    }
+    let shots: Vec<_> = w.resource_mut::<Messages<Arrival>>().drain().collect();
+    assert_eq!(shots.len(), 1);
+    assert_eq!(shots[0].target, Some(id));
+    let cured = w.resource::<Party>().members[0].conditions;
+    let [full, reduced] = [cured, weak].map(|mask| {
+        w.resource_mut::<Party>().members[0].conditions = mask;
+        w.resource_mut::<ActiveSave>().party.characters[0].sync_conditions(mask, 1);
+        w.get_mut::<Actor>(id).unwrap().hp = 100;
+        w.write_message(shots[0]);
+        w.run_system_once(strike::landed).unwrap();
+        w.resource_mut::<Messages<Arrival>>().clear();
+        100 - w.get::<Actor>(id).unwrap().hp
+    });
+    assert!(full > 0);
+    assert_eq!(reduced, full / 2);
+}

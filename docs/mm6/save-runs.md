@@ -10,6 +10,17 @@ For each member the probe also reports [beacon slots](checks.md#beacon-pitch) wi
 
 An empty list covers only those fields. It omits faces, names, base attributes, condition timestamps, NPC overrides, active buff details, beacon thumbnails, cursor ownership, actor and chest deltas, doors, screenshots and private session data. Inspect the matching record or in-game screen separately. A zero native running clock may be reconstructed from calendar fields. Preserve raw clock evidence when studying time.
 
+## Automatic saves
+
+At `12d1da2` OpenMM can discover, label and load an existing autosave. The runtime checkpoint writer is invoked from the save menu. Starting a campaign or leaving a map does not publish an automatic checkpoint.
+
+On Windows MM6.exe `b804fda03f56`, the save routine at 0x44F320 conditionally copies the updated working archive to the autosave slot at 0x44FDF1–0x44FE01. MM6R describes the following triggers in its gameplay notes and `InGame::autosave`. Treat them as comparison cases pending live checks on a disposable installation.
+
+1. Start a new party. Check for an immediate autosave with a black preview. Loading an existing manual slot should leave that autosave unchanged.
+2. Leave a map by a door, map edge, event, coach or spell. Reload the autosave and check the departure map, position, clock and party. For a coach trip, check that the travel days have yet to pass.
+3. Compare a cancelled trip and a move within one map. Record whether the autosave changes. Check death, the Arena and the interval between reactor destruction and leaving the Hive for suppressed writes.
+4. Keep original saves read-only. When testing OpenMM, check replacement of the local autosave without overwriting a named slot or any imported file.
+
 ## J7 · Interrupt publication
 
 [The interruption regression](checks.md#interrupted-replacement) covers an existing slot immediately before rename. For the other boundaries, start with disposable source S, a valid local destination A and replacement B with a distinct party and gold amount. Record digests and load A. Use a temporary directory and a controlled failure in the writer. Keep the installation read-only. Never fill a host disk to test storage errors.

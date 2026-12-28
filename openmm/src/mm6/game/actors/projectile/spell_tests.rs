@@ -8,22 +8,27 @@ fn destroy_undead_casts_at_living_targets_but_does_not_hurt_them() {
         events::casting::{Command, learned_spell},
         player::party::Party,
     };
-    for on_axis in [false, true] {
+    // Living blocker, clear lane, reversed order, and each victim alone.
+    for (living_at, skeleton_at, harms_skeleton) in [
+        (Some((0., 400.)), Some(750.), false),
+        (Some((200., 400.)), Some(750.), true),
+        (Some((0., 750.)), Some(400.), true),
+        (None, Some(400.), true),
+        (Some((0., 400.)), None, false),
+    ] {
         let mut app = learned_spell(19, 381, 82, 100);
         app.init_resource::<PlayerSettings>().add_message::<Arrival>();
         let w = app.world_mut();
         w.spawn((Player, Transform::default()));
-        let living = add(w, "PeasantF1", 0.);
-        let skeleton = add(w, "Skeleton", 0.);
-        let hp = w.get::<Actor>(skeleton).unwrap().hp;
-        w.entity_mut(skeleton)
-            .insert(GlobalTransform::from_translation(Vec3::NEG_Z * 750.));
-        w.entity_mut(living).insert(GlobalTransform::from_translation(Vec3::new(
-            if on_axis { 0. } else { 200. },
-            0.,
-            -400.,
-        )));
-        let before = w.get::<Actor>(living).unwrap().hp;
+        let mut spawn = |name, x, distance: f32| {
+            let id = add(w, name, 0.);
+            let hp = w.get::<Actor>(id).unwrap().hp;
+            w.entity_mut(id)
+                .insert(GlobalTransform::from_translation(Vec3::new(x, 0., -distance)));
+            (id, hp)
+        };
+        let living = living_at.map(|(x, z)| spawn("PeasantF1", x, z));
+        let skeleton = skeleton_at.map(|z| spawn("Skeleton", 0., z));
         w.write_message(Command::Begin { caster: 0, id: 82 });
         app.update();
         let w = app.world_mut();
@@ -34,9 +39,13 @@ fn destroy_undead_casts_at_living_targets_but_does_not_hurt_them() {
         app.add_systems(Update, (advance, impact::landed).chain());
         app.update();
         let w = app.world_mut();
-        assert_eq!(w.get::<Actor>(living).unwrap().hp, before);
+        if let Some((id, hp)) = living {
+            assert_eq!(w.get::<Actor>(id).unwrap().hp, hp);
+        }
         assert_eq!(w.query::<&Visual>().single(w).unwrap().id, 8041);
-        assert_eq!(w.get::<Actor>(skeleton).unwrap().hp < hp, !on_axis);
+        if let Some((id, hp)) = skeleton {
+            assert_eq!(w.get::<Actor>(id).unwrap().hp < hp, harms_skeleton);
+        }
     }
 }
 

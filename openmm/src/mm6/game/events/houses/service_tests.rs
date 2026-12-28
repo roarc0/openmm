@@ -1145,3 +1145,56 @@ fn native_topics_arena_declines_early_claim_and_prevents_double_payment() {
     save.enter_encounter_map(&map, 800, 0, true);
     assert!(save.arena().is_none());
 }
+
+#[test]
+#[ignore = "installed New Sorpigal weapon shop and stock"]
+fn purchased_weapon_can_be_sold_once_after_party_reload() {
+    use crate::mm6::game::ui::house::Quote;
+    use openmm_data::save::SaveParty;
+    let mut app = service_app();
+    app.world_mut().resource_mut::<ActiveSave>().party.start_campaign();
+    let initial = 10000;
+    app.world_mut().resource_mut::<WorldState>().game_vars.gold = initial;
+    app.world_mut().resource_mut::<GameTime>().set_clock("09:00");
+    enter(&mut app, 1, "weapon_shop");
+    click(&mut app, 0);
+    let id = app
+        .world()
+        .resource::<ActiveSave>()
+        .party
+        .shop_item(1, Stock::Standard, 0)
+        .unwrap();
+    app.world_mut().write_message(HouseAction::Buy(0));
+    app.update();
+    let reload = |app: &mut App| {
+        let mut save = app.world_mut().resource_mut::<ActiveSave>();
+        save.party = SaveParty::parse(&save.party.to_bytes());
+        assert_eq!(save.party.shop_item(1, Stock::Standard, 0), None);
+        let gold = save.party.gold;
+        assert_eq!(app.world().resource::<WorldState>().game_vars.gold, gold);
+        gold
+    };
+    let paid = reload(&mut app);
+    assert!(paid < initial);
+    let c = &app.world().resource::<ActiveSave>().party.characters[0];
+    assert_eq!(c.pack_item(0).unwrap().id, id);
+    enter(&mut app, 1, "weapon_shop");
+    click(&mut app, 2);
+    let Page::Pack { items, .. } = &app.world().resource::<HouseProfile>().page else {
+        panic!()
+    };
+    let Quote::Price(price) = items[0].as_ref().unwrap().quote else {
+        panic!()
+    };
+    assert!(price > 0);
+    for _ in 0..2 {
+        app.world_mut().write_message(HouseAction::ServiceItem(0));
+        app.update();
+        assert_eq!(reload(&mut app), paid + price);
+        assert!(
+            app.world().resource::<ActiveSave>().party.characters[0]
+                .pack_item(0)
+                .is_none()
+        );
+    }
+}
