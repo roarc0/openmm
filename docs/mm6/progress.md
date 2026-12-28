@@ -15,6 +15,7 @@ START-02 | Verified | Set both initial quest flags | [C02](checks.md#c02) | rese
 START-03 | Verified | Place Quick Start party at the original position and yaw | [C03](checks.md#c03) | quick_start_is_not_the_previous_campaign
 START-04 | Open | Separate random starter rolls from XP and inventory mismatches on independent starts | [Route](checks.md#paired-route-comparison) | -
 START-05 | Tested | Generate a level-two starter ring and place initial items in native cells | [Starting items](checks.md#starter-equipment-and-inventory-size) | native_starters
+START-06 | Tested | Keep four custom characters and Janice’s key through a cold restart | [Town checkpoint](checks.md#custom-party-restart) | custom_party_survives_town_and_cold_restart
 SKILL-01 | Verified | Pay rank plus one, retain mastery and stop at 60 | [C04](checks.md#c04) | spending_skill_points_preserves_mastery_and_stops_at_sixty
 DATA-01 | Tested | Read and reconstruct the native save template without altering the input | [Archive checks](checks.md#lod-and-save-round-trips) | native_snapshot_roundtrip
 EVT-01 | Tested | Reproduce 14,477 records across 68 selected scripts, including duplicate labels | [C05](checks.md#c05) | original_scripts_keep_every_record_in_source_order
@@ -86,6 +87,7 @@ UI-02 | Tested | Retain discovered Goblinwatch outlines after turning | [Discove
 UI-03 | Difference | Recapture Castle Ironfist minimap and isolate scale, center and reveal differences | [Frames](checks.md#classic-frame-review) | -
 UI-04 | Open | Compare thin faces and moving doors with native outline flags at matched poses | [Discovery](checks.md#discovery-and-dropped-items) | -
 UI-05 | Tested | Default Classic to smooth turning and allow either stepped turn mode | [Preferences](checks.md#advanced-preferences) | classic_defaults_to_smooth_turning_and_allows_stepped_turns
+UI-06 | Tested | Select a load slot beyond the end of a short name across all seven rows | [Load buttons](checks.md#custom-party-restart) | load_rows_select_beyond_the_end_of_a_short_name
 GPU-01 | Difference | Match Goblinwatch wall edges at fixed effective pose, then measure wall brightness with identical Torch Light state | [Frames](checks.md#classic-frame-review) | -
 GPU-02 | Difference | Match D02 corridor lighting and revealed minimap at the entrance | [Temple readback](checks.md#temple-readback) | -
 MEDIA-01 | Tested | Trigger hurt speech on landing after a long fall | [Feedback](checks.md#ground-pickups-and-portrait-feedback) | a_long_fall_plays_the_hurt_voice_only_on_landing

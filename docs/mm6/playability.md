@@ -2,7 +2,7 @@
 
 [Investigations](investigations.md) · [Engineering work](../todo.md) · [Production checks](../production.md) · [Live ledger](progress.md)
 
-**Start with a player-created party, take it through both opening dungeons and resume it in a new process.** That run joins character creation, the world, combat, quest state and saves. When it fails, keep the last good save and the inputs that broke continuity. A reliable opening route gives every subsequent investigation a known starting point.
+**Continue from a custom town save with all encounters active.** The [town restart](checks.md#custom-party-restart) and [scripted dungeon run](checks.md#custom-party-through-both-dungeons) passed separately. Record the first action that fails in a continuous live run.
 
 ## What we can already investigate well
 
@@ -16,11 +16,11 @@
 
 ## Where the evidence is weakest
 
-Link counts after the [J7 interruption check](checks.md#interrupted-replacement). Refresh with `just mm6-progress --gaps`. The [installed suite](checks.md#reproduce) passed all 180 linked regressions on the J7 branch.
+The installed suite on the custom route branch passed all 182 linked regressions. Refresh with `just mm6-progress --gaps`. The manual A8 result is recorded separately.
 
 | Surface | Evidence at review | What remains uncertain |
 | --- | --- | --- |
-| [Playability v1](acceptance.md) | 95 of 128 linked. The 33 gaps consist of 17 focused checks and all 16 integrated runs. | Can a player connect the proven actions without supplying state, including failure and restart? |
+| [Playability v1](acceptance.md) | 96 of 128 linked. The 32 gaps consist of 16 focused checks and all 16 integrated runs. | Can a player connect the proven actions without supplying state, including failure and restart? |
 | [Journal](quest-coverage.md) | 37 of 52 objectives linked | Fifteen have no dedicated regression. Rescue, timed or multi-location objectives expose dependencies that single hand-ins miss. |
 | [Spells](spell-coverage.md) | 99 of 99 effects linked | Some checks cover only formulas. L7 and L8 still require failure cases, all masteries and the full UI through rest and reload. |
 | [Maps](map-coverage.md) | 26 of 67 records linked | Forty-one lack a linked exercise. Some records may be unused. Classify their entrances before estimating work. A map load leaves exit, revisit and refill untested. |
@@ -30,7 +30,7 @@ Link counts after the [J7 interruption check](checks.md#interrupted-replacement)
 
 ## Order of work
 
-1. **Protect the player’s progress.** A7 and A8. Take a custom party through a cold restart. Repeat [J7](save-runs.md#j7--interrupt-publication) under simulated storage errors. Stop on any source mutation or silent fallback to another slot.
+1. **Protect the player’s progress.** Automate the A8 menu sequence. Repeat [J7](save-runs.md#j7--interrupt-publication) under simulated storage errors. Stop on any source mutation or silent fallback to another slot.
 2. **Prove the opening loop.** B7, B8, C8 and K8. Complete the letter and dungeon routes separately. Keep fights active. Verify a second hand-in after reload. Investigate the earliest difference before changing balance.
 3. **Prove sustained play.** D through G and L through N. Train and promote the same characters, buy and use equipment, travel, endure conditions, rest, recover from defeat and return to persistent maps. Run J8 with items that actually exercise the fields being compared.
 4. **Remove late shortcuts one at a time.** H7, H8, I7 and I8. Replace each supplied transition or proof with its actual trigger. Retain the short staged test for diagnosis. Restart before the last irreversible choice.

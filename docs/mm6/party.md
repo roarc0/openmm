@@ -19,7 +19,7 @@ Click an available skill to learn it or a chosen elective to remove it. Each mem
 - [ ] Support the default group and custom creation. Edit each face/name and class, enforce valid face and voice pairings, handle keyboard editing, reset, randomize, cancel and confirm. Verify duplicate portrait policy with the reference.
 - [ ] Load seven starting stats and the permission row for each of the six base classes. Each initial stat vector in the [table](progression-tables.md) is in **Might, Intellect, Personality, Endurance, Speed, Accuracy, Luck** order. Verify distribution pool, per-stat floors, ceilings, refund and cost transitions against the original screen.
 - [ ] Grant the two starting skills, choose two allowed electives, reject duplicates, and recalculate after class changes. Distinguish learnable later from available at creation. Verify default and custom starting loadouts, spells, equipment, consumables, gold, food, letter and ready state.
-- [ ] Set the starting calendar, map and spawn once. Validate that the four configured characters survive a save and reload without a stock template overwriting their names or items.
+[The town restart](checks.md#custom-party-restart) checks the four custom characters and letter owner. The [opening route](checks.md#custom-party-through-both-dungeons) follows them through both dungeon rewards.
 
 ### Derived characteristics
 

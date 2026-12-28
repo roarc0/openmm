@@ -63,3 +63,24 @@ pub(super) fn complete(mut w: World, copies: &mut Copies) -> World {
     assert_eq!(hall, 28);
     w
 }
+
+// Branch from the paid checkpoint so the onward campaign keeps its original clock.
+pub(super) fn revisit(mut w: World, copies: &mut Copies) {
+    let gold = w.resource::<WorldState>().game_vars.gold;
+    let xp = w.resource::<Party>().members.each_ref().map(|m| m.experience);
+    let door = sorpigal::to_buford(&mut w);
+    assert_eq!(visit(&mut w, door), [381]);
+    let entrance = sorpigal::to_temple(&mut w);
+    local(&mut w, entrance);
+    cross(&mut w, "d02.blv");
+    temple::round_trip(&mut w, |w, _| queen::verify_removed(w));
+    inside::unload(&mut w);
+    cross(&mut w, "oute3.odm");
+    let mut w = reload(w, copies);
+    let door = sorpigal::return_to_buford(&mut w);
+    assert_eq!(visit(&mut w, door), [381]);
+    assert!(!owns(&w, PROOF));
+    assert!(!w.resource::<WorldState>().game_vars.has_qbit(130));
+    assert_eq!(w.resource::<WorldState>().game_vars.gold, gold);
+    assert_eq!(w.resource::<Party>().members.each_ref().map(|m| m.experience), xp);
+}

@@ -16,7 +16,7 @@ just mm6-preflight --campaign
 cargo test --locked --workspace --lib --no-fail-fast -- --include-ignored
 ```
 
-On 28 December 2026, the [J7 change](#interrupted-replacement) based on `938ba9e` passed 625 game, 17 archive and 446 data library tests on Linux with the VI installation above. `just mm6-progress --log PATH` found all 180 linked regressions passing. The [scorecard](acceptance.md) counts 95 of 128 player checks, including zero of 16 integrated runs.
+On 28 December 2026, the [custom route](#custom-party-restart) based on `b3fe68a` passed 634 game, 17 archive and 446 data library tests on Linux with the VI installation above. `just mm6-progress --log PATH` found all 182 linked regressions passing. The [scorecard](acceptance.md) counts 96 of 128 player checks, including zero of 16 integrated runs.
 
 ## MM6 sprite loading
 
@@ -782,7 +782,15 @@ MM6 initializes the class and face roster at 0x485fd7–0x4861ac and starts with
 
 For A1–A4 on the 14caedd baseline, use N, Escape, N, then Q or C. The native Create Party button opened on press while MM6R waits for release. In creation, clicking a stat twice left the pool unchanged. Keypad plus and minus spent and returned points. Repeating an elective or trying a third left the choices unchanged. Removing the first moved the second up. Selecting the current class restored its base values and cleared electives.
 
-For the custom comparison choose the bottom-right and top-left electives for each member. Spend 11, 18, 11 and 10 points on the first four displayed attributes of the leader. Confirm and compare the native opening save with the OpenMM creation result. Both this run and Quick Start matched all four names, faces, sexes, classes, stats, skills, HP, SP, learned spells and fixed item IDs. Random ring and reagent rolls were excluded. `installed_creation_controls` exercises the input sequence and allocation rules. These headless OpenMM checks leave the full menu, town and cold restart routes A7–A8 open.
+For the custom comparison choose the bottom-right and top-left electives for each member. Spend 11, 18, 11 and 10 points on the first four displayed attributes of the leader. Confirm and compare the native opening save with the OpenMM creation result. Both this run and Quick Start matched all four names, faces, sexes, classes, stats, skills, HP, SP, learned spells and fixed item IDs. Random ring and reagent rolls were excluded. `installed_creation_controls` exercises the input sequence and allocation rules. The [custom restart run](#custom-party-restart) follows a different party beyond creation.
+
+## Custom party restart
+
+**A7 · installed regression.** `custom_party_survives_town_and_cold_restart` drives creation actions and Confirm, supplies four names directly, walks to Town Hall, obtains the key and selects the third portrait. A new process opens the checkpoint and checks all faces, names, classes, base stats, skills, the active portrait, the letter owner, the key and Janice’s next topic. This uses the checkpoint writer directly.
+
+**A8 · live OpenMM, Linux Classic at 640 × 480, 28 December 2026.** On the branch based on `b3fe68a`, selected New and Create Party, changed all four faces, typed four names, selected eight skills and spent 50 points. Saved at the starting position through the menu. After restarting, loaded that slot, walked through the south gate to the fountain, selected portrait three and saved to another named slot. Restarted again and selected the town slot at (289, 285). The fountain view, four portraits, active third member, 200 gold and seven food returned. The native position changed from (−9728, −11319, 160) to (−9728, −7627, 160). The two saves matched on character identity, attributes, skills and all member fields in the [independent reader](save-runs.md#what-the-probe-can-see). The scorecard still needs a single automated menu run. Reuse this observation for the live opening route.
+
+**UI-06 · wrong slot on load.** With Autosave selected and a five-letter name on row two, clicking (145, 285) left Autosave selected. Confirm opened the wrong party. Clicking the letters at (118, 285) worked. The text node shrank to its rendered width. Windows VI b804fda03f56 selects the title origin at 0x4509BC and 0x44E3F4, then creates seven 191 × 18 buttons at 0x44E640–0x44E76C. The first starts at (103, 258) with 20 pixels between rows. `load_rows_select_beyond_the_end_of_a_short_name` checks the seven rectangles and bindings. After the fix, clicks at (145, 285) and (289, 285) selected the intended slot. Row one at (288, 265) still selected Autosave. This is a static executable comparison and a live OpenMM check.
 
 ## Council through Hive regression
 
@@ -1108,6 +1116,14 @@ MM6.exe 0x4A6D54–0x4A6DB5 orders the ending. The one-shot path at 0x4A605E–0
 MM6.exe 0x4401A9 scans 138 item records and 0x4401C4 checks Mouse.Item at 0x90E81C. The party record starts at 0x908C70, so this item is at 0x5BAC in party.bin. Subtraction checks the cursor at 0x4426BC. The 0x45A910 routine clears six dwords and the body slot byte. The remaining three bytes are padding.
 
 Run `buford_accepts_native_cursor_proof_once_across_reload`. This constructs an imported cursor record for item 481, accepts G308 and reloads. Before the fix G309 returned refusal 322. Check message 323, the 1000 gold increase, Q130 cleared, topic 309 gone and the cursor record cleared after another save. This covers native save import and script consumption. Interactive cursor rendering remains separate.
+
+## Custom party through both dungeons
+
+**C8 · live save continued headlessly.** The [custom party](#custom-party-restart) used its opening menu save. A local harness kept its encounter seed and accepted the four keypad guards rolled here instead of the three expected by the Quick Start fixture. It used the existing movement, door, combat, search and dialogue systems. After recovering the code, Janice paid 2,000 gold and granted award 53. One attempt without rest ended at the combat timeout with 3 HP left on the Queen. Combat outcomes varied across attempts.
+
+On the successful run a member was unconscious after Goblinwatch. The rest handler advanced eight hours and used two food at Town Hall with a grounded player and no nearby actors. The party reloaded, walked the cave bends, killed and searched the Queen, left with the heart and returned to Buford. Gold rose from 2,209 to 3,209. All four gained 3,000 XP and award 42. The heart and Q130 cleared. Nine exported checkpoints retained the opening names, faces, sexes, classes, base attributes and skills.
+
+A fresh process reopened the paid checkpoint and revisited the nest. The Queen stayed removed and Buford offered no further payment. The installed [Quick Start regression](#abandoned-temple-route) now branches from its own paid checkpoint for that return trip, leaving the onward campaign clock unchanged. The custom run used temporary instrumentation. **Still open** is a continuous run with live controls, random D02 packs and active enemies during travel.
 
 ## Abandoned Temple route
 

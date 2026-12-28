@@ -11,7 +11,7 @@ Start with `just mm6-progress --gaps`. [The ledger](progress.md) owns current ca
 | Goal | Start here | Evidence to bring back |
 | --- | --- | --- |
 | Investigate loot | [LOOT-04 · Corpse eligibility](../todo.md#combat-comparisons) | Compare a goblin and an air elemental before and after reload, recording the first change in eligibility or reward. |
-| Prove the next playable segment | [A7, A8 and C8 · Custom start](campaign-runs.md#custom-start) | Take one custom party through a cold restart and both opening dungeons. Record the first action requiring assistance. |
+| Prove the next playable segment | [C8 · Opening dungeons](campaign-runs.md#opening-quests) | Resume the custom town party. Keep the full enemy population active through rest and both returns. |
 | Reproduce an observed difference | [FIGHT-03 · Temple exit](combat-runs.md#temple-exit) | Match roster and time. Report the first changed actor decision before comparing damage. |
 | Compare optional activities | [WORLD-03 and ECON-02 · Arena and Circus](world-runs.md#optional-activities) | Compare the implemented Arena fight with a Sunday round trip. Trace Circus admission and prize exchange. |
 | Make a build safer to distribute | [Production checks](../production.md) | Verify a clean launch, recovery from missing data and a checkpoint through process restart. |

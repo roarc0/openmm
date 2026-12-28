@@ -903,11 +903,9 @@ mod tests {
     }
 }
 
-#[test]
-#[ignore = "requires installed MM6 party data"]
-fn installed_creation_controls() {
+#[cfg(test)]
+pub(crate) fn creation_app() -> App {
     use crate::mm6::{assets::GameAssets, screens::load_screen};
-    use CreationAction::*;
     use bevy::input::keyboard::KeyboardInput;
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
     let mut layers = ScreenLayers::default();
@@ -922,7 +920,17 @@ fn installed_creation_controls() {
         .init_resource::<Time>()
         .add_message::<KeyboardInput>()
         .add_message::<CreationAction>()
+        .init_resource::<NextState<crate::mm6::GameState>>()
         .add_systems(Update, handle_creation_actions);
+    app
+}
+
+#[test]
+#[ignore = "requires installed MM6 party data"]
+fn installed_creation_controls() {
+    use crate::mm6::assets::GameAssets;
+    use CreationAction::*;
+    let mut app = creation_app();
     let send = |app: &mut App, events: &[CreationAction]| {
         for &e in events {
             app.world_mut().write_message(e);

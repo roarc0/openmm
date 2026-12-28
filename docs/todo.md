@@ -10,8 +10,8 @@ Start with [compatibility status](status.md) for priorities. This page holds imp
 
 Use the IDs below to find the acceptance criteria. Investigate before changing a rule. A missing regression alone does not establish a missing feature.
 
-- [ ] **A7, A8** — [Create a custom party and resume](mm6/campaign-runs.md#custom-start). Verify four distinct characters after a cold start. Compare appearance, attributes, skills and inventory after a town visit.
-- [ ] **B7, B8, C8** — [Walk both letter branches and the opening dungeons](mm6/campaign-runs.md#opening-quests). Retain real enemies, proof acquisition, a restart and a repeat hand-in. Record the first player action that requires assistance.
+- [ ] **A8** — Automate the [live menu and town restart](mm6/checks.md#custom-party-restart) as one sequence. The four-character checkpoint regression already passes.
+- [ ] **B7, B8, C8** — [Walk both letter branches and the opening dungeons](mm6/campaign-runs.md#opening-quests). Continue the [custom route](mm6/checks.md#custom-party-through-both-dungeons) with all enemy packs active and live controls. Record the first player action that requires assistance.
 - [ ] **K7, K8, FIGHT-03** — [Compare a fight by action](mm6/combat-runs.md#fight-timeline). Start with one target and one interruption before testing a crowd. Repeat the temple exit at matched party ticks after the native windup changes.
 - [ ] **D7, D8, E7, E8, N7** — Follow an item, a hireling and a promotion from purchase or recruitment through use and reload. Test shared training time, honorary awards and failed transactions against [town controls](mm6/world-runs.md#town-services).
 - [ ] **G6–G8, M7–M8, MAGIC-05** — [Compare portal availability, lower ranks and map returns](mm6/world-runs.md#travel). Verify pitch and expiry on imported beacons. Exercise travel, defeat and return with the same party.

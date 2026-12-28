@@ -8,7 +8,7 @@ Use the existing v1 IDs to pick work. Keep the instructions as rerun recipes aft
 
 | Checks | Experiment | Stop and retain evidence when |
 | --- | --- | --- |
-| A7 A8 | [Custom start](campaign-runs.md#custom-start). Change every portrait and at least one stat and skill per character. Save in town, quit, reopen by visible name. | The first wrong portrait, skill, location or duplicate starting item appears. |
+| A8 | Automate the [live town restart](checks.md#custom-party-restart) in a single run. A7 already checks the four characters after a cold restart. | The wrong slot, portrait, skill or location loads. |
 | J7 J8 | [Save safety and interchange](save-runs.md). Repeat the replacement check at other failure points and follow a charged wand and enchanted gear in both directions. | A previously valid slot becomes unreadable, a source changes or a modifier disappears. |
 | B7 B8 | [Letter routes](campaign-runs.md#opening-quests). Compare direct delivery with an introduction on separate fresh parties. | A recipient pays early, repeats payment or leaves a stale topic. |
 | C8 | [Dungeon loop](campaign-runs.md#opening-quests). Walk both dungeons with normal encounters, rest, save and return after restart. | A player needs a debug transition, a supplied item or disabled enemies to proceed. |

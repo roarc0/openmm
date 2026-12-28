@@ -1,5 +1,6 @@
 mod baa;
 mod buford;
+mod custom;
 mod fight;
 mod inside;
 mod ironfist;
@@ -314,6 +315,7 @@ fn goblinwatch_round_trip() {
                 world = buford::complete(world, &mut copies);
                 "buford.mm6"
             }
+            "revisit" => return buford::revisit(world, &mut copies),
             "chime" => {
                 world = chime(world, &mut copies);
                 "rewarded.mm6"
@@ -410,6 +412,7 @@ fn run_route(route: Route, continue_with: impl FnOnce(ActiveSave)) {
         Route::ViaAbandonedTemple => {
             stages.push(("temple", janice));
             let buford = dir.join("buford.mm6");
+            stages.push(("revisit", buford.clone()));
             copies.0.push(buford.clone());
             buford
         }
