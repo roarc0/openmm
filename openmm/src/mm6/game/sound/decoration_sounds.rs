@@ -1,7 +1,7 @@
 //! Outdoor time cues come from the current decoration, including EVT replacements.
 use bevy::prelude::*;
 
-use super::effects::PlayOnceSoundEvent;
+use super::effects::{PlayOnceSoundEvent, SoundSource};
 use crate::mm6::{
     GameState,
     game::{events::scripting::decorations::Hidden, map::is_outdoor, state::GameTime, ui::is_world_mode},
@@ -41,7 +41,7 @@ impl Plugin for DecorationSoundsPlugin {
 fn dawn_dusk_sound_system(
     game_time: Res<GameTime>,
     mut state: ResMut<DawnDuskState>,
-    emitters: Query<&DecorationCue, Without<Hidden>>,
+    emitters: Query<(Entity, &DecorationCue), Without<Hidden>>,
     mut sound_events: MessageWriter<PlayOnceSoundEvent>,
 ) {
     let is_day = (6..18).contains(&game_time.hour());
@@ -50,11 +50,11 @@ fn dawn_dusk_sound_system(
     if is_day == was_day {
         return;
     }
-    for cue in &emitters {
+    for (entity, cue) in &emitters {
         let play = if is_day { cue.dawn } else { cue.dusk };
         if play {
             sound_events.write(PlayOnceSoundEvent {
-                actor: None,
+                source: SoundSource::Decoration(entity),
                 sound_id: u32::from(cue.id),
                 position: cue.position,
             });

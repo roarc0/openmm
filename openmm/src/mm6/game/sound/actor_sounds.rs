@@ -1,99 +1,93 @@
-use bevy::{ecs::message::MessageWriter, prelude::*};
+//! MM6 actor voices are action cues. Keep cosmetic rolls separate from combat and steering.
+use bevy::prelude::*;
 use openmm_data::ActorSoundSlot;
 
-use super::effects::PlayOnceSoundEvent;
-use crate::mm6::GameState;
-use crate::mm6::game::actors::Actor;
-use crate::mm6::game::player::Player;
-use crate::mm6::game::state::tick::GameTickSet;
+use super::effects::{PlayOnceSoundEvent, SoundSource};
+use crate::mm6::game::{actors::Actor, player::party::creation::SplitMix64};
 
-/// Hear actor fidget sounds within this radius (Bevy units).
-const ACTOR_SOUND_RANGE: f32 = 1500.0;
-/// Max fidget sounds fired per budget window.
-const MAX_FIDGETS_PER_WINDOW: u32 = 3;
-/// Budget resets every N seconds.
-const BUDGET_WINDOW_SECS: f32 = 2.0;
-/// Min/max seconds between fidget attempts for a single actor.
-const FIDGET_INTERVAL_MIN: f32 = 7.0;
-const FIDGET_INTERVAL_MAX: f32 = 18.0;
-
-#[derive(Resource, Default)]
-pub struct ActorSoundBudget {
-    fidgets_this_window: u32,
-    window_timer: f32,
+#[derive(Clone, Copy)]
+pub(crate) enum Action {
+    Pursue,
+    Stand,
+    Fidget,
 }
 
-pub struct ActorSoundsPlugin;
-
-impl Plugin for ActorSoundsPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<ActorSoundBudget>().add_systems(
-            FixedUpdate,
-            actor_fidget_sounds
-                .after(GameTickSet)
-                .run_if(in_state(GameState::Game))
-                .run_if(crate::mm6::game::ui::is_world_mode),
-        );
+impl Action {
+    // MM6.exe 0x402D46, 0x403CD9 and 0x40368E.
+    fn cue(self, roll: u64) -> Option<ActorSoundSlot> {
+        match self {
+            Self::Pursue if roll < 2 => Some(ActorSoundSlot::GotHit),
+            Self::Stand if roll < 2 => Some(ActorSoundSlot::Fidget),
+            Self::Fidget if roll < 5 => Some(ActorSoundSlot::Fidget),
+            _ => None,
+        }
     }
 }
 
-fn actor_fidget_sounds(
-    time: Res<Time>,
-    mut budget: ResMut<ActorSoundBudget>,
-    mut actor_query: Query<(Entity, &Transform, &mut Actor)>,
-    player_query: Query<&Transform, With<Player>>,
-    mut sound_events: MessageWriter<PlayOnceSoundEvent>,
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct MovementSounds<'w, 's> {
+    random: Local<'s, Option<SplitMix64>>,
+    output: Option<MessageWriter<'w, PlayOnceSoundEvent>>,
+}
+
+impl MovementSounds<'_, '_> {
+    pub fn begin(&mut self, action: Action, id: Entity, actor: &Actor, position: Vec3) {
+        let Some(output) = self.output.as_mut() else { return };
+        let rng = self.random.get_or_insert_with(SplitMix64::seeded);
+        if let Some(slot) = action.cue(rng.next_u64() % 100) {
+            play(output, id, actor, position, slot);
+        }
+    }
+
+    pub fn rest(&mut self, id: Entity, actor: &Actor, position: Vec3) {
+        // 0x404589 chooses between fidgeting and standing at a pause.
+        let rng = self.random.get_or_insert_with(SplitMix64::seeded);
+        let action = if rng.next_u64() & 1 == 1 {
+            Action::Fidget
+        } else {
+            Action::Stand
+        };
+        self.begin(action, id, actor, position);
+    }
+}
+
+fn play(
+    output: &mut MessageWriter<PlayOnceSoundEvent>,
+    id: Entity,
+    actor: &Actor,
+    position: Vec3,
+    slot: ActorSoundSlot,
 ) {
-    let Ok(player_tf) = player_query.single() else {
-        return;
-    };
-    let player_pos = player_tf.translation;
-    let dt = time.delta_secs();
-
-    budget.window_timer -= dt;
-    if budget.window_timer <= 0.0 {
-        budget.fidgets_this_window = 0;
-        budget.window_timer = BUDGET_WINDOW_SECS;
-    }
-
-    let range_sq = ACTOR_SOUND_RANGE * ACTOR_SOUND_RANGE;
-
-    for (id, transform, mut actor) in actor_query.iter_mut() {
-        if actor.hp <= 0 {
-            continue;
-        }
-        // Use bypass_change_detection for the timer tick so decrementing the timer each frame
-        // does not mark the Actor component as Changed (which would wake up change-detection
-        // watchers for every actor every frame). Only the re-arm write below needs detection.
-        actor.bypass_change_detection().fidget_timer -= dt;
-        if actor.fidget_timer > 0.0 {
-            continue;
-        }
-
-        let fidget_id = actor.sound_ids[ActorSoundSlot::Fidget as usize] as u32;
-
-        // Stagger re-arm using position so actors don't synchronize over time.
-        let stagger = (transform.translation.x * 0.013 + transform.translation.z * 0.019)
-            .abs()
-            .fract();
-        // Write through Mut (intentional change) so fidget_timer is visible to other systems.
-        actor.fidget_timer = FIDGET_INTERVAL_MIN + stagger * (FIDGET_INTERVAL_MAX - FIDGET_INTERVAL_MIN);
-
-        if fidget_id == 0 {
-            continue;
-        }
-        if transform.translation.distance_squared(player_pos) > range_sq {
-            continue;
-        }
-        if budget.fidgets_this_window >= MAX_FIDGETS_PER_WINDOW {
-            continue;
-        }
-
-        budget.fidgets_this_window += 1;
-        sound_events.write(PlayOnceSoundEvent {
-            actor: Some(id),
-            sound_id: fidget_id,
-            position: transform.translation,
+    let sound_id = actor.sound_ids[slot as usize].into();
+    if sound_id != 0 {
+        output.write(PlayOnceSoundEvent {
+            source: SoundSource::Actor(id),
+            sound_id,
+            position,
         });
+    }
+}
+
+#[derive(Event)]
+pub(crate) struct Flinch(pub Entity);
+
+pub(crate) fn flinch(
+    event: On<Flinch>,
+    actors: Query<(&Actor, &Transform)>,
+    output: Option<MessageWriter<PlayOnceSoundEvent>>,
+) {
+    if let Some(mut output) = output
+        && let Ok((actor, at)) = actors.get(event.0)
+    {
+        play(&mut output, event.0, actor, at.translation, ActorSoundSlot::GotHit);
+    }
+}
+
+#[test]
+fn movement_voices_use_native_slot_and_chance() {
+    for roll in 0..100 {
+        assert_eq!(Action::Pursue.cue(roll), (roll < 2).then_some(ActorSoundSlot::GotHit));
+        assert_eq!(Action::Stand.cue(roll), (roll < 2).then_some(ActorSoundSlot::Fidget));
+        assert_eq!(Action::Fidget.cue(roll), (roll < 5).then_some(ActorSoundSlot::Fidget));
     }
 }

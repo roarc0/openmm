@@ -431,6 +431,20 @@ Run `imported_checkpoint_writes_only_the_native_placed_slot` with the installed 
 
 Run `telekinesis_collects_only_the_nearest_visible_drop` to learn the spell from its book, miss, attempt a cast through an outdoor wall and collect the nearer of two drops. The successful cast charges 30 SP and updates the pack and item count. Check trap strength and original targeting distances separately.
 
+## Abandoned Temple Sparks trap
+
+D02 event 30 is an interval timer followed directly by four basic level-10 Sparks casts. No face or decoration in the installed BLV references event 30. The script has no proximity test, switch or persistent completion flag. MM6.exe 0x439ACC–0x439AEA copies the interval into the remaining and reset counts. The update at 0x43E8AF–0x43E92F counts elapsed units of 128 party ticks and reloads the full count before dispatch at 0x43E9C2. Ten units take about ten seconds during normal play. A time skip produces one volley and restarts the countdown. MM6r also registers the timer on map load and schedules relative to the current time in `nextFiring`.
+
+MM6.exe 0x43F24A–0x43F3B4 spreads three projectiles per basic cast using integer angle steps. The indoor collision pass checks the party and then actors (0x462818–0x462855). The party check uses twice the radius from party.bin and the standing height (0x460030). A monster can intercept a map shot without taking its damage (0x431479). The direct hit passes a random target request at 0x4322AC. MM6 filters with 0x4876E0 at 0x432134, excluding sleeping or incapacitated characters, and skips damage when none qualify. MM6r uses its monster target selector, which permits sleepers. OpenMM follows the executable for map spells. Sparks deals level plus two (0x432BDB), or 12 per contact before electrical resistance (0x4320EE and 0x47FF0B).
+
+Installed regressions for F3 and D02 use scripted positions and the OpenMM simulation.
+
+- `temple_timer_runs_without_interaction_and_restarts_after_a_skip` checks two ordinary deadlines and a late dispatch.
+- `temple_sparks_are_silent_at_entry_but_still_fire` advances the clock from entry, checks all cast origins against the EVT axes, twelve sprite meshes and blocked sight. The volley expires without entrance audio or HP loss. On the chamber floor a descending spark hits one unprotected member for 12. A disposable checkpoint reload permits another volley.
+- `temple_sparks_hit_one_active_member_and_stop_at_monsters` checks a high miss, a low hit, interception and no eligible recipient.
+
+The tests do not compare a recorded play session, exact save phase, graphical output or speaker levels. OpenMM uses floating-point sweeps and sprite bounds for monster height.
+
 ## Sparks and bouncing objects
 
 The installed DOBJLIST marks Sparks and Flare for bouncing. MM6.exe 0x4625B2 and 0x462EA4 apply gravity, 0x46293D and 0x462FE7 halve vertical speed and discard rebounds below 10. Run `sparks_rebound_without_impact_then_expire` for an indoor floor, outdoor terrain and six-second expiry. Slope response and partial-frame contact timing are approximate.

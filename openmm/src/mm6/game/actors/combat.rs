@@ -13,7 +13,7 @@ use crate::mm6::game::optional::OptionalWrite;
 use crate::mm6::game::player::party::turns::{self, Round, Step};
 use crate::mm6::game::player::{Player, PlayerSettings};
 use crate::mm6::game::save::actors::Origin;
-use crate::mm6::game::sound::effects::PlayOnceSoundEvent;
+use crate::mm6::game::sound::effects::{PlayOnceSoundEvent, SoundSource};
 use crate::mm6::game::sprites::AnimationState;
 use crate::mm6::game::state::tick::GameTickSet;
 use crate::mm6::game::{player::party::Party, save::ActiveSave};
@@ -50,6 +50,7 @@ impl Plugin for ActorCombatPlugin {
             app.add_systems(Last, super::trace::sample.run_if(in_state(GameState::Game)));
         }
         app.add_observer(super::damage::penalize_aggression)
+            .add_observer(crate::mm6::game::sound::actor_sounds::flinch)
             .add_observer(super::aggression::rally)
             .add_message::<KillActorEvent>()
             .add_systems(
@@ -294,7 +295,7 @@ fn monster_attack_system(
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];
         if attack_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {
-                actor: Some(id),
+                source: SoundSource::Actor(id),
                 sound_id: attack_sound as u32,
                 position: transform.translation,
             });
@@ -364,19 +365,10 @@ pub(crate) fn monster_die_system(
         actor.credited = true;
         info!("Actor '{}' (ddm_id={}) killed (hp→0)", actor.name, actor.ddm_id);
         *anim_state = AnimationState::Dying;
-        // Play got_hit immediately (impact grunt), then die as the animation starts.
-        let hit_sound = actor.sound_ids[ActorSoundSlot::GotHit as usize];
-        if hit_sound > 0 {
-            sounds.try_write(PlayOnceSoundEvent {
-                actor: Some(*entity),
-                sound_id: hit_sound as u32,
-                position: transform.translation,
-            });
-        }
         let die_sound = actor.sound_ids[ActorSoundSlot::Die as usize];
         if die_sound > 0 {
             sounds.try_write(PlayOnceSoundEvent {
-                actor: Some(*entity),
+                source: SoundSource::Actor(*entity),
                 sound_id: die_sound as u32,
                 position: transform.translation,
             });

@@ -98,6 +98,16 @@ pub(crate) struct EventFeedback<'w> {
 }
 
 impl EventFeedback<'_> {
+    // MM6 0x43F985 passes the cast origin to the same horizontal mixer as PlaySoundAt.
+    fn sound_at(&mut self, listener: Vec3, sound_id: u32, x: i32, y: i32) {
+        use crate::mm6::game::sound::effects::{PlayOnceSoundEvent, SoundSource};
+        self.spatial_sound.try_write(PlayOnceSoundEvent {
+            source: SoundSource::Event,
+            sound_id,
+            position: event_sound_position(listener, x, y),
+        });
+    }
+
     fn minutes(&self, save: &crate::mm6::game::save::ActiveSave) -> u64 {
         self.game_time.as_ref().map_or_else(
             || save.party.ticks() / openmm_data::utils::time::TICKS_PER_MINUTE,
@@ -429,13 +439,7 @@ pub(crate) fn process_events(
             // ── Sound ────────────────────────────────────────────────
             GameEvent::PlaySoundAt { sound_id, x, y } if (*x, *y) != (0, 0) => {
                 if let Ok(player) = entities.player.single() {
-                    feedback
-                        .spatial_sound
-                        .try_write(crate::mm6::game::sound::effects::PlayOnceSoundEvent {
-                            actor: None,
-                            sound_id: *sound_id,
-                            position: event_sound_position(player.translation, *x, *y),
-                        });
+                    feedback.sound_at(player.translation, *sound_id, *x, *y);
                 }
             }
             GameEvent::PlaySound { sound_id } | GameEvent::PlaySoundAt { sound_id, .. } => {
@@ -846,7 +850,7 @@ pub(crate) fn process_events(
                     },
                 );
             }
-            GameEvent::CastSpell { .. } => {
+            GameEvent::CastSpell { from_x, from_y, .. } => {
                 let now = feedback.minutes(&transition.active_save);
                 if let Ok(player) = entities.player.single()
                     && let Some(sound_id) = crate::mm6::game::actors::trap::fire(
@@ -859,7 +863,7 @@ pub(crate) fn process_events(
                         now,
                     )
                 {
-                    feedback.ui_sound.try_write(PlayUiSoundEvent { sound_id });
+                    feedback.sound_at(player.translation, sound_id, *from_x, *from_y);
                 }
             }
             GameEvent::ReceiveDamage {

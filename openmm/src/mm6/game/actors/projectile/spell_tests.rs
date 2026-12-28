@@ -139,3 +139,72 @@ fn direct_missiles_use_the_native_launch_height() {
         );
     }
 }
+
+#[test]
+#[ignore = "installed D02 Sparks, actors and damage tables"]
+fn temple_sparks_hit_one_active_member_and_stop_at_monsters() {
+    use crate::mm6::game::{
+        actors::encounter_tests::{add, setup},
+        player::party::Party,
+        save::ActiveSave,
+    };
+    use bevy::ecs::system::RunSystemOnce;
+    use openmm_data::{
+        assets::spells::trap::EventSpell,
+        save::character::{CHARACTER_SIZE, SaveCharacter},
+    };
+    let mut w = setup();
+    w.init_resource::<Messages<Arrival>>();
+    let data = w.resource::<GameAssets>().data();
+    let Some((_, EventSpell::Bolt(bolt))) = data.casting.event_spell(15, 0, 10) else {
+        panic!()
+    };
+    assert_eq!(
+        data.spells_table
+            .as_ref()
+            .unwrap()
+            .get(bolt.id)
+            .unwrap()
+            .resistance
+            .to_ascii_lowercase(),
+        "elec"
+    );
+    let id = data.projectiles.spell(bolt.id).unwrap();
+    let mut c = SaveCharacter::parse(&[0; CHARACTER_SIZE]);
+    c.base_stats.fill(13);
+    c.birth_year = 1140;
+    w.resource_mut::<ActiveSave>().party.characters[3] = c;
+    let flags = [1 << 2, 1 << 12, 1 << 13, 0];
+    for (m, mask) in w.resource_mut::<Party>().members.iter_mut().zip(flags) {
+        m.conditions = mask;
+        m.hp = 100;
+    }
+    let shoot = |w: &mut World, height: f32| {
+        let start = Vec3::new(-200., height - 160., 0.);
+        spawn_flight(
+            &mut w.commands(),
+            id,
+            start,
+            Vec3::X * 1000.,
+            f32::INFINITY,
+            Payload::Trap(bolt),
+        );
+        w.flush();
+        for _ in 0..10 {
+            w.run_system_once(advance).unwrap();
+            w.run_system_once(super::super::trap::landed).unwrap();
+            w.resource_mut::<Messages<Arrival>>().clear();
+        }
+        w.resource::<Party>().members.each_ref().map(|m| m.hp)
+    };
+    assert_eq!(shoot(&mut w, 300.), [100; 4]);
+    assert_eq!(shoot(&mut w, 40.), [100, 100, 100, 88]);
+    let blocker = add(&mut w, "Goblin", -120.);
+    w.entity_mut(blocker).insert(GlobalTransform::from_xyz(-120., 0., 0.));
+    let hp = w.get::<Actor>(blocker).unwrap().hp;
+    assert_eq!(shoot(&mut w, 40.), [100, 100, 100, 88]);
+    assert_eq!(w.get::<Actor>(blocker).unwrap().hp, hp);
+    w.despawn(blocker);
+    w.resource_mut::<Party>().members[3].conditions = 1 << 12;
+    assert_eq!(shoot(&mut w, 40.), [100, 100, 100, 88]);
+}

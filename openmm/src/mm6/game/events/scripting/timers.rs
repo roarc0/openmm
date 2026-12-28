@@ -24,6 +24,7 @@ struct Deadline {
     entry: usize,
     next: u64,
     period: u64,
+    relative: bool,
 }
 
 impl MapTimers {
@@ -95,6 +96,7 @@ impl MapTimers {
                     id,
                     entry: index + 1,
                     period,
+                    relative: half_minutes != 0,
                     next,
                 });
             }
@@ -112,9 +114,13 @@ impl MapTimers {
             if now < t.next {
                 continue;
             }
-            // A rest can cross hundreds of intervals. Resume each script once
-            // and keep its phase instead of replaying every missed missile.
-            t.next += ((now - t.next) / t.period + 1) * t.period;
+            // 0x43E919 reloads the full countdown before dispatching once,
+            // even after a rest. Calendar events stay anchored to their date.
+            if t.relative {
+                t.next = now + t.period;
+            } else {
+                t.next += ((now - t.next) / t.period + 1) * t.period;
+            }
             queue.push_from(t.id, evt, t.entry);
         }
     }
@@ -287,4 +293,42 @@ fn t4_extended_hours_start_after_the_next_midnight() {
         let t = timers.pending.iter().find(|t| t.id == id).unwrap();
         assert_eq!((t.entry, t.next, t.period), (1, (24 + hours) * hour, 24 * hour));
     }
+}
+
+#[test]
+#[ignore = "installed Abandoned Temple event script"]
+fn temple_timer_runs_without_interaction_and_restarts_after_a_skip() {
+    let assets = openmm_data::Assets::new(openmm_data::get_data_path()).unwrap();
+    let evt = EvtFile::parse(&assets, "d02").unwrap();
+    let mut timers = MapTimers::default();
+    let mut queue = EventQueue::default();
+    let period = 5 * TICKS_PER_MINUTE;
+    timers.schedule(&evt, 0, None);
+    let mut check = |now, due| {
+        timers.advance(&evt, now, &mut queue);
+        if due {
+            let seq = queue.pop().unwrap();
+            assert_eq!(seq.event_id, Some(30));
+            assert_eq!(seq.entry, 1);
+            let casts = &seq.steps[seq.entry..];
+            assert_eq!(casts.len(), 4);
+            assert!(casts.iter().all(|s| matches!(
+                s.event,
+                GameEvent::CastSpell {
+                    spell_id: 15,
+                    skill_level: 10,
+                    skill_mastery: 0,
+                    ..
+                }
+            )));
+        }
+        assert!(queue.pop().is_none());
+    };
+    check(period - 1, false);
+    check(period, true);
+    check(2 * period, true);
+    let late = 9 * period + period / 2;
+    check(late, true);
+    check(10 * period, false);
+    check(late + period, true);
 }

@@ -13,6 +13,32 @@
 - `PlayUiSoundEvent` — once-and-despawn non-positional audio (UI clicks, menu sounds)
 - `PlayMusicEvent` — requests map music by track number + volume
 
+## MM6 monster voices
+
+The four actor slots are attack, death, hit and fidget. The original executable reads the attack slot at 0x403E64, 0x404054, 0x40425D and 0x40446D when melee, missile or spell actions start. A flinch uses the hit slot (0x403844). Entering death uses the death slot (0x4030EB). A lethal strike skips the flinch.
+
+MM6.exe and MM6r agree on the following chances per action start.
+
+| Action | Slot | Chance | MM6.exe |
+| --- | --- | --- | --- |
+| Pursue | Hit | 2% | 0x402D46 |
+| Stand | Fidget | 2% | 0x403CD9 |
+| Fidget | Fidget | 5% | 0x40368E |
+
+OpenMM rolls on entering pursuit, stopping in reach and pausing during patrol. Patrol pauses use the stand or fidget choice at 0x404589. The AI represents both poses as idle, so the exact cadence depends on its movement decisions. Walking and flying have no continuous footstep or wingbeat track. Voice rolls use a separate random stream from gameplay.
+
+Actor sounds use foot positions (0x48ECE4). MM6 computes the level as 100 minus the truncated percentage of 4096 units (0x48EC5B). At exactly 4096 the result is zero and playback stops before channel selection. OpenMM uses that level for admission and channel priority. Bevy handles spatial attenuation and panning. Missing samples stay silent.
+
+The installed tests `monster_voices_start_once_per_attack_and_death`, `recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup` and `monster_voices_decode_when_the_sample_exists` check combat events and audio decoding. Compare the final mix by ear during play.
+
+## Spatial channels and temple traps
+
+MM6.exe selects channels by source at 0x48EBE8–0x48EDA9. Actors use 0–3, decorations use 4, projectile impacts use 5–7 and positional map events use 10–12. A request from a playing object keeps an identical sample or replaces a different one (0x48EDDB). Different actors can play the same death cry together (0x40316E). Once a pool fills, a louder object can replace its quietest member (0x48EE76). Events without an object enter with priority 10000 (0x48EBC0). These limits apply to spatial one-shots. UI and speech have separate playback paths.
+
+In the Abandoned Temple, D02 event 30 fires four Sparks casts every five game minutes, about ten seconds at normal speed. The previous UI playback made every volley audible throughout the dungeon. MM6 passes the cast coordinates to the mixer (0x43F985) and uses horizontal distance (0x48F40F–0x48F4F9). MM6r also positions the sound at the source in `World::castFrom`. Spell impacts use their projectile ID, including Ice Blast splitting (0x45D98E and 0x45CB55).
+
+`temple_sparks_are_silent_at_entry_but_still_fire` runs the installed timer continuation at the entrance and beside the trap. It checks all twelve projectiles, zero audio players at entry and three nearby. `bat_voices_share_four_channels_without_restarting` checks duplicate requests, simultaneous deaths and priority. These tests inspect playback entities without an audio device.
+
 ## Building visits
 
 The shared HUD in `openmm/assets/mm6/screens/ingame.ron` maps `GoldChanged` to `gold01` in DSounds. Each house action that changes carried gold plays it once, including purchases, sales, transfers and paid services. Previewing a purchase or failing a transaction leaves the balance unchanged and skips the coin sound. Gold loot uses the same binding. Door, item pickup and temple healing sounds also use [screen bindings](hud-rendering.md#shared-building-screens).
