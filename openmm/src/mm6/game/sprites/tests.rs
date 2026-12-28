@@ -111,8 +111,8 @@ fn cache_key_includes_palette_id_when_variant_and_palette_nonzero() {
         cache_key("gstfly", 2, 0, 0, 223),
         "palette_id=0 and palette_id=223 must produce distinct cache keys"
     );
-    // variant=1 never uses the DSFT palette path, so palette_id is irrelevant
-    assert_eq!(cache_key("gstfly", 1, 0, 0, 223), "gstfly");
+    // Base frames can also have the wrong header palette (e.g. dead bats).
+    assert_eq!(cache_key("gstfly", 1, 0, 0, 223), "gstfly@v1p223");
     assert_eq!(cache_key("gstfly", 1, 0, 0, 0), "gstfly");
     // Palette must also be distinct when min dimensions are present
     assert_ne!(cache_key("gstfly", 2, 64, 128, 0), cache_key("gstfly", 2, 64, 128, 223),);

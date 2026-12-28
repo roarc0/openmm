@@ -138,11 +138,11 @@ impl SpriteCache {
 
 /// Build a cache key for a sprite root with optional variant, minimum size, and palette.
 /// Format: "root", "root@v2", "root@v2p223", "root@64x128", "root@64x128@v2", "root@64x128@v2p223"
-/// palette_id is included only when variant > 1 && palette_id > 0 (DSFT direct path).
+/// Even base monsters can override the palette in a sprite header.
 fn cache_key(root: &str, variant: u8, min_w: u32, min_h: u32, palette_id: u16) -> String {
     let has_size = min_w > 0 || min_h > 0;
-    let has_variant = variant > 1;
-    let has_palette = has_variant && palette_id > 0;
+    let has_variant = variant > 1 || palette_id > 0;
+    let has_palette = palette_id > 0;
     match (has_size, has_variant, has_palette) {
         (false, false, _) => root.to_string(),
         (false, true, false) => format!("{}@v{}", root, variant),
@@ -217,7 +217,7 @@ impl SpriteSheet {
 /// dimensions across all states so none gets stretched.
 /// State indices: 0=standing, 1=walking, 2=attacking, 3=dying.
 /// `palette_id` is the DSFT palette for this variant —
-/// when non-zero and variant > 1, used directly for palette swap instead of
+/// when non-zero, used directly for palette swap instead of
 /// the offset-from-sprite-header approach (which uses a different numbering).
 pub fn load_entity_sprites(
     standing_root: &str,
@@ -335,10 +335,10 @@ pub fn load_entity_sprites(
 
 /// Load sprite frames for a single animation (e.g. standing or walking).
 ///
-/// `variant` controls tinting: 0/1 = none, 2 = blue, 3 = red.
+/// Without a DSFT palette, variants above 1 offset the header palette.
 /// `min_w`/`min_h` enforce minimum padding dimensions (used to pad standing
 /// sprites to match walking sprite size). Pass 0 for no minimum.
-/// `palette_id` is the DSFT palette — when non-zero and variant > 1, used directly.
+/// `palette_id` is the DSFT palette — when non-zero, used directly.
 pub fn load_sprite_frames(
     root: &str,
     assets: &DataAssets,
@@ -414,8 +414,19 @@ fn frame_material(
     let w = src.width() + extra.min(2);
     let h = src.height() + (height - src.height()).min(1);
     let rgba = pad_sprite_image(src, w, h);
-    if (w, h) == (width, height) || w == 0 || h == 0 {
-        return sprite_to_material_with_mask(rgba, images, materials, selflit);
+    let full_size = (w, h) == (width, height) || w == 0 || h == 0;
+    let covered = AlphaMask::from_image(&rgba);
+    let mut image = crate::mm6::assets::rgba8_to_bevy_image(rgba);
+    // Keep nearby actors pixel-sharp and smooth distant ones. Compact frames
+    // rely on clamp-to-edge for the transparent padding outside their UVs.
+    image.sampler = bevy::image::ImageSampler::Descriptor(bevy::image::ImageSamplerDescriptor {
+        mag_filter: bevy::image::ImageFilterMode::Nearest,
+        min_filter: bevy::image::ImageFilterMode::Linear,
+        ..default()
+    });
+    let mut mat = unlit_billboard_material(images.add(image), selflit);
+    if full_size {
+        return (materials.add(mat), Arc::new(covered));
     }
 
     let left = (width - w) / 2;
@@ -425,14 +436,11 @@ fn frame_material(
         height,
         data: vec![false; width as usize * height as usize],
     };
-    let covered = openmm_data::image::sprite_alpha_mask(rgba.as_raw());
-    for (row, pixels) in covered.chunks_exact(w as usize).enumerate() {
+    for (row, pixels) in covered.data.chunks_exact(w as usize).enumerate() {
         let start = (row + top as usize) * width as usize + left as usize;
         mask.data[start..start + pixels.len()].copy_from_slice(pixels);
     }
 
-    let tex = images.add(crate::mm6::assets::rgba8_to_bevy_image(rgba));
-    let mut mat = unlit_billboard_material(tex, selflit);
     let size = Vec2::new(w as f32, h as f32);
     mat.base.uv_transform = bevy::math::Affine2::from_scale_angle_translation(
         Vec2::new(width as f32, height as f32) / size,
@@ -443,7 +451,7 @@ fn frame_material(
 }
 
 /// Decode sprite frames from the LOD, apply variant tinting, and pad to uniform size.
-/// When `palette_id > 0` and `variant > 1`, uses the DSFT palette directly
+/// When `palette_id > 0`, uses the DSFT palette directly
 /// (sprite file header palettes use a different numbering system).
 fn decode_sprite_frames(
     root: &str,
@@ -464,10 +472,19 @@ fn decode_sprite_frames(
     // Some dying sprites are stored as a single image with no frame/direction
     // suffix (e.g. "arc1diq" — the DSFT sprite_name IS the file name). Detect
     // this by attempting to load the root itself before the frame-letter loop.
+    let decode = |name: &str| {
+        let lod = assets.lod();
+        if palette_id > 0
+            && let Some(img) = lod.sprite_with_palette(name, palette_id)
+        {
+            return Some(img);
+        }
+        lod.sprite(name)
+    };
     let root_lower = root.to_lowercase();
     if !assets.lod_contains("sprites", &format!("{}a0", root_lower))
         && !assets.lod_contains("sprites", &format!("{}a", root_lower))
-        && let Some(root_img) = assets.lod().sprite(root)
+        && let Some(root_img) = decode(root)
     {
         // A single-angle group can hold many images and repeat a frame.
         // Follow the indexed DSFT order rather than synthesizing filenames.
@@ -483,7 +500,7 @@ fn decode_sprite_frames(
             && rest.iter().all(|f| f.is_image1())
         {
             for frame in rest {
-                if let Some(img) = frame.sprite_name().and_then(|name| assets.lod().sprite(&name)) {
+                if let Some(img) = frame.sprite_name().and_then(|name| decode(&name)) {
                     push(img);
                 }
             }
@@ -508,22 +525,12 @@ fn decode_sprite_frames(
             let mut dir_imgs: Vec<Option<DynamicImage>> = Vec::with_capacity(5);
             for dir in 0..5u8 {
                 let name = format!("{test_nodir}{dir}");
-                let img = if variant > 1 && palette_id > 0 {
-                    // Use DSFT palette directly (sprite header palettes differ in numbering)
-                    let sprite_name = if assets.lod_contains("sprites", &name.to_lowercase()) {
-                        &name
-                    } else {
-                        &test_nodir
-                    };
-                    assets
-                        .lod()
-                        .sprite_with_palette(sprite_name, palette_id)
-                        .or_else(|| assets.lod().sprite(sprite_name))
-                } else if variant > 1 {
-                    let pal_offset = (variant - 1) as u16;
-                    load_sprite_with_palette_offset(assets, &name, &test_nodir, pal_offset)
+                let img = if palette_id == 0 && variant > 1 {
+                    load_sprite_with_palette_offset(assets, &name, &test_nodir, (variant - 1) as u16)
+                } else if assets.lod_contains("sprites", &name) {
+                    decode(&name)
                 } else {
-                    assets.lod().sprite(&name).or_else(|| assets.lod().sprite(&test_nodir))
+                    decode(&test_nodir)
                 };
                 if let Some(ref i) = img {
                     max_w = max_w.max(i.width());
@@ -916,6 +923,9 @@ mod tests {
                 let (handle, mask) = frame_material(src.clone(), width, height, &mut images, &mut materials, false);
                 let mat = &materials.get(&handle).unwrap().base;
                 let image = images.get(mat.base_color_texture.as_ref().unwrap()).unwrap();
+                assert!(
+                    matches!(&image.sampler, bevy::image::ImageSampler::Descriptor(s) if s.mag_filter == bevy::image::ImageFilterMode::Nearest)
+                );
                 assert!(image.width() <= 5 && image.height() <= 3);
                 assert_frame_pixels(&padded, image, mat.uv_transform);
                 assert_eq!(mask.data, AlphaMask::from_image(&padded).data);
@@ -949,6 +959,41 @@ mod tests {
             assert_eq!(states.first().map(Vec::len), Some(6), "{}", m.internal_name);
             assert_eq!(masks[0].len(), states[0].len());
             assert!(w > 0.0 && h > 0.0);
+        }
+    }
+
+    #[test]
+    #[ignore = "installed MM6 bat death frames and palettes"]
+    fn bat_corpses_use_the_dead_frame_palette() {
+        let assets = DataAssets::new(openmm_data::get_data_path()).unwrap();
+        let mut images = Assets::default();
+        let mut materials = Assets::default();
+        let mut cache = SpriteCache::default();
+        for index in 6..=8 {
+            let m = openmm_data::provider::monster::resolve_entry(index, assets.data(), &assets).unwrap();
+            let desc = assets.data().monlist.get(index as usize).unwrap();
+            let dead = &assets.data().dsft.group(&desc.sprite_names[6])[0];
+            let name = dead.sprite_name().unwrap();
+            let expected = assets
+                .lod()
+                .sprite_with_palette(&name, dead.palette_id as u16)
+                .unwrap()
+                .into_rgba8();
+            let (frames, _, w, h) = load_sprite_frames(
+                &m.dying_sprite,
+                &assets,
+                &mut images,
+                &mut materials,
+                &mut Some(&mut cache),
+                m.variant,
+                0,
+                0,
+                m.palette_id,
+                false,
+            );
+            let mat = &materials.get(&frames.last().unwrap()[0]).unwrap().base;
+            let image = images.get(mat.base_color_texture.as_ref().unwrap()).unwrap();
+            assert_frame_pixels(&pad_sprite_image(expected, w as u32, h as u32), image, mat.uv_transform);
         }
     }
 
