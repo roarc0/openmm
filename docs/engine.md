@@ -14,6 +14,12 @@ just fmt          # auto-format
 just test         # run tests
 ```
 
+`OPENMM_LIGHTING_SWEEP=<dir>` captures the start view at nine clock times, from 05:30 to midnight, then exits. `OPENMM_LIGHTING_SWEEP_TIMES=07:00,12:00` overrides the list. Use a windowed launch on macOS, because a borderless window without a monitor renders black:
+
+```
+OPENMM_LIGHTING_SWEEP=/tmp/sweep just run save=autosave --window-mode windowed --width 1280 --height 960
+```
+
 For installed VI runs set `OPENMM_PATH_MM6` to the absolute installation root containing `MM6.exe` and `data/`. Run `just mm6-preflight` before using the installation. `just dev-check` exercises the Python tools and documentation without game data.
 
 Uses mold linker for fast linking (`.cargo/config.toml`). Install: `pacman -S mold` or `apt install mold`.

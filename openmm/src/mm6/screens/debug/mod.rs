@@ -8,6 +8,7 @@ use crate::mm6::game::spawn::WorldObstacle;
 pub mod console;
 pub mod cpu_usage;
 pub mod hud;
+mod lighting_sweep;
 #[cfg(feature = "perf_log")]
 pub mod perf_log;
 
@@ -22,7 +23,8 @@ pub struct DebugPlugin;
 
 impl Plugin for DebugPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<DebugKeyBindings>().add_plugins(hud::DebugHudPlugin);
+        app.init_resource::<DebugKeyBindings>()
+            .add_plugins((hud::DebugHudPlugin, lighting_sweep::plugin));
 
         #[cfg(feature = "perf_log")]
         app.add_plugins(perf_log::PerfLogPlugin);
