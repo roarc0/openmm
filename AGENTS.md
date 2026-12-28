@@ -23,6 +23,20 @@ Edit this file directly. `CLAUDE.md` is a relative symlink.
 - Keep default tests independent of game data. Generate synthetic fixtures.
   Explicitly selected installed tests must fail if required inputs are missing.
 
+## Gameplay state changes
+
+- Before adding a way to change gameplay state, find the existing writers. Give the
+  system that owns the state one operation for each shared action. Callers should
+  express intent, such as applying a condition to a party member with a known cause.
+  Reuse or extend that operation instead of writing fields and repeating its steps.
+- Keep validation, timestamps, derived stats and save synchronization together in
+  the owning code. Return or emit the outcome once. Let presentation use the cause
+  and outcome to select portrait changes, animation, voice and sound, including
+  intentional silence. Loading a save restores state without replaying the action.
+- Test through different callers. Check both the resulting state and the feedback,
+  including blocked or repeated attempts. Record remaining bypasses in the
+  [engineering backlog](docs/todo.md#engine-structure).
+
 ## Work on one case
 
 1. Check the branch, revision and open edits. Agree on file ownership when working in parallel.
