@@ -10,18 +10,15 @@ Start with [compatibility status](status.md) for priorities. This page holds imp
 
 Use the IDs below to find the acceptance criteria. Investigate before changing a rule. A missing regression alone does not establish a missing feature.
 
-- [ ] **A7, A8, J7** — [Create, interrupt and resume](mm6/save-runs.md). Verify four distinct characters after a cold start. Preserve the last good slot and reject stale previews during rapid saves.
-- [ ] **B7, B8, C8** — [Walk both letter branches and the opening dungeons](mm6/campaign-runs.md#opening-quests). Retain real enemies, proof acquisition, a restart and a repeat hand-in. Record the first player action that requires assistance.
+- [ ] **A8** — Automate the [live menu and town restart](mm6/checks.md#custom-party-restart) as one sequence. The four-character checkpoint regression already passes.
+- [ ] **B7, B8, C8** — [Walk both letter branches and the opening dungeons](mm6/campaign-runs.md#opening-quests). Continue the [custom route](mm6/checks.md#custom-party-through-both-dungeons) with all enemy packs active and live controls. Record the first player action that requires assistance.
 - [ ] **K7, K8, FIGHT-03** — [Compare a fight by action](mm6/combat-runs.md#fight-timeline). Start with one target and one interruption before testing a crowd. Repeat the temple exit at matched party ticks after the native windup changes.
 - [ ] **D7, D8, E7, E8, N7** — Follow an item, a hireling and a promotion from purchase or recruitment through use and reload. Test shared training time, honorary awards and failed transactions against [town controls](mm6/world-runs.md#town-services).
-- [x] **MAGIC-07–09** — [Check Static Charge debits, exact beacon expiry after reload and stale recall payment](mm6/checks.md#spell-costs-and-beacon-expiry). Original-game comparisons remain open.
-- [x] **MAGIC-06** — [Preserve signed beacon pitch](mm6/checks.md#beacon-pitch). The headless checkpoint and camera regression covers both recall paths and a Town Portal control. Independent play remains under MAGIC-05.
-- [ ] **G6–G8, M7–M8, MAGIC-05** — [Trace all portal destinations and map returns](mm6/world-runs.md#travel). Verify pitch and expiry on imported beacons. Exercise travel, defeat and return with the same party.
+- [ ] **G6–G8, M7–M8, MAGIC-05** — [Compare portal availability, lower ranks and map returns](mm6/world-runs.md#travel). Verify pitch and expiry on imported beacons. Exercise travel, defeat and return with the same party.
 - [ ] **F7, F8** — [Count CD1 summons and timer firings](mm6/world-runs.md#traps-and-timers).
-- [x] **LOOT-03** — [Export CD2 drops to DLV and check pickup after native reload](mm6/checks.md#darkmoor-native-drops).
 - [ ] **H7, H8, I7, I8, END-01** — [Remove campaign shortcuts](mm6/campaign-runs.md#promotions-and-council) one at a time. Recover real carrier loot, enter all crystal dungeons, traverse the Hive and compare score, failure and credits.
 - [ ] **N8** — [Cover the fifteen journal gaps](mm6/campaign-runs.md#optional-objectives). Begin with Nicolai, a rescue with full hire slots and the last statuette after restart.
-- [ ] **WORLD-03, ECON-02** — [Investigate the Arena and Circus](mm6/world-runs.md#optional-activities). Trace reachable dialogue, eligibility, rewards and repeat visits before deciding what needs implementation.
+- [ ] **WORLD-03, ECON-02** — [Compare Arena travel and Circus prizes](mm6/world-runs.md#optional-activities). Reach the existing Arena fight by coach, win through combat and verify return and repeat eligibility. Compare Circus admission, token removal and rewards.
 - [ ] **O7, O8, P5–P8** — [Replay focus loss, device changes, lighting and discovery](mm6/presentation-runs.md). Compare gameplay outcomes and frame times at several caps and aspect ratios.
 
 ## Production engineering
@@ -44,8 +41,6 @@ These [open cases](mm6/progress.md) describe code paths to reproduce. The linked
 
 ## Agent testing
 
-- [x] [Check route fixtures before Cargo](../scripts/test_mm6_fixtures.py), resolve relative paths and reject route exports inside the installation. Use `just mm6-preflight --campaign`.
-- [x] Compare [two native saves](mm6/save-runs.md#what-the-probe-can-see) without a full route using `just mm6-save-diff ORIGINAL OPENMM --strict`. [Regression](../scripts/test_route_state.py).
 - [ ] Add a strict installed-test mode that fails on skipped fixtures inside Rust tests. Prove a missing executable or optional table cannot be reported as a successful assertion. Keep data-free tests runnable.
 - [ ] Save a private run manifest alongside route reports with revision, dirty state, fixture digests, exact commands, effective pose, input source and staged steps. Retain the first mismatching checkpoint and a minimal replay.
 - [ ] Trace actual event callers before prioritizing stub handlers. Report map, event, original step and selected actor. Distinguish an unreachable command from a reachable no-op and a failed persistence check.
@@ -54,8 +49,8 @@ These [open cases](mm6/progress.md) describe code paths to reproduce. The linked
 ## Save safety and diagnostics
 
 - [ ] **SAVE** — Diff a no-op restore and a one-field edit by archive entry. Preserve duplicate headers, unrecognized members and trailing bytes. Cover party, clock, NPC overrides, active overlays, beacon images and mutable map records. Use the [field map](mm6/persistence.md).
-- [ ] **SAVE** — Test interrupted publication, existing destination, corrupt input and a full disk in a temporary directory. Verify the source digest and last usable slot in each case.
-- [ ] **SAVE** — Check slot selection, map, date, name, viewport preview, native PCX versus local thumbnail, named saves and loading after process restart. Decide how quicksave, profiles and configurable autosave rotation interact before enabling writes on transitions.
+- [ ] **SAVE** — After the [interrupted replacement test](mm6/checks.md#interrupted-replacement), use the [J7 failure matrix](mm6/save-runs.md#j7--interrupt-publication) for corrupt input, simulated storage errors and rapid saves with equal timestamps. Check source bytes and reload the last usable slot.
+- [ ] **SAVE** — Compare the [named slot and preview](mm6/checks.md#c06) with the original load screen after a cold restart. Decide how quicksave, profiles and configurable autosave rotation interact before enabling writes on transitions.
 - [ ] **AI / WORLD** — Check living, wounded and dead actors, moved objects, opened chests, partially moved doors and timer state on map exit, re-entry and refill.
 - [ ] **EVT** — Report decoded, opaque, dispatched and observed effects separately. Include map, event ID, original step, byte offset and operands on failures.
 - [ ] **TIME / AI** — Trace RNG state, actor identity and ticks at encounters, combat rolls and interrupted camping. Verify aggression type 4's proposed 6656 range, factions, crowd collision and generated street NPC identities.
@@ -66,7 +61,6 @@ Use a regression or profile to choose the next refactor. Keep [simulation and pr
 
 - [ ] **Placed outdoor actors.** [spawn_npc_actors](../openmm/src/mm6/game/map/outdoor/spawn_actors.rs) handles both NPCs and monsters. Rename it to `spawn_placed_actors` when combining the duplicated ground probe, spawn parameters and batch counting. Keep street NPC registration conditional and generated ODM encounters separate. Pair an NPC and a monster on a BSP floor and check factions and saved origin on revisit.
 - [ ] **Actor hover.** [hint.rs](../openmm/src/mm6/game/interaction/hint.rs) repeats the masked billboard calculation for NPCs and monsters. Share the distance, display bounds, mask and occlusion test. Preserve NPC precedence on the same entity and nearest-hit selection across entities. Test overlapping sprites, a transparent pixel and a wall alongside `billboard_hit_transparent_pixel_misses`.
-- [x] **One coordinate conversion.** [The save loader](../openmm/src/mm6/game/save/mod.rs) now routes `mm6_to_bevy_position` through `map_position` in [shared coordinates](../openmm/src/shared/coords.rs). Ambush centers, monster strides, placed outdoor actors and the debug `pos` command use the same helpers, with `bevy_to_map_position` as the inverse. `party_feet_roundtrip_through_the_shared_map_axes` covers negative coordinates, truncation and round-trip feet. The BSP generator in `openmm-data` keeps its own copy because it cannot depend on `openmm`. Eye height stays at the camera boundary.
 - [ ] **Shorter module paths.** Use the existing `events::MapEvents` and `state::WorldState` re-exports where callers currently reach through `events::events` or `state::state`. Consider re-exporting `GameVariables` from [state](../openmm/src/mm6/game/state/mod.rs). Check all consumers before making inner modules private. Avoid renaming files just to shorten imports.
 - [ ] **Separate building artwork from map loading.** [events/events.rs](../openmm/src/mm6/game/events/events.rs) loads map events and chooses building panels and backgrounds. Move the panel and image lookup together beside the house UI when next changing that mapping. Keep the event loader responsible for map data. Run `building_variants_share_the_live_panel` and `native_services_use_the_live_world_and_existing_transition_queue`.
 - [ ] **Screen action dispatch.** [interaction.rs](../openmm/src/mm6/screens/interaction.rs) handles hover, key input, button animation and queued actions. Isolate the EVT proxy parser first. Keep action order and modal continuation in one executor. Protect with `scripted_reactions_survive_a_modal_without_resuming_map_events` and `modal_children_receive_input_but_covered_layers_do_not`.

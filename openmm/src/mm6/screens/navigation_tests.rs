@@ -1109,3 +1109,33 @@ fn chest_allows_portrait_clicks_but_blocks_other_hud_actions() {
         .collect::<Vec<_>>();
     assert_eq!(actions, [r#"Portrait("1")"#]);
 }
+
+#[test]
+fn load_rows_select_beyond_the_end_of_a_short_name() {
+    let all = screens();
+    let load = &all["menu_load"];
+    // MM6.exe 0x44e640..0x44e76c uses a 20 pixel stride and 18 pixel buttons.
+    for i in 0..7 {
+        let action = format!(r#"SelectSave("{i}")"#);
+        let mut buttons = load.elements.iter().filter(|e| e.on_click() == [action.as_str()]);
+        let hit = buttons
+            .next()
+            .unwrap()
+            .as_image()
+            .expect("text shrinks to the rendered name");
+        assert!(buttons.next().is_none(), "one action per click");
+        assert_eq!(hit.position, (103., 258. + 20. * i as f32));
+        let area = hit.hit_area.unwrap();
+        assert_eq!(area.offset, (0., 0.));
+        assert_eq!(area.size, (191., 18.));
+        let label = load
+            .elements
+            .iter()
+            .find(|e| e.id() == format!("savefile_{i}"))
+            .unwrap()
+            .as_text()
+            .unwrap();
+        assert_eq!(label.value, format!("$saveslot[{i}]"));
+        assert_eq!(label.color, format!("$saveslot[{i}].color"));
+    }
+}

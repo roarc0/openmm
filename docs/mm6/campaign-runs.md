@@ -6,7 +6,7 @@ Use one continuing party for the main route and separate disposable branches for
 
 ## Custom start
 
-**A7 and A8.** Make all four characters distinguishable by choosing different portraits, names, attributes and optional skills. Capture each creation panel, then the character sheets at first control. Verify which member owns the letter and inspect Q81, resources and clock. Change the active portrait, enter town, save from the menu, quit the process and reopen that named save.
+[A7 passed and A8 has a live observation](checks.md#custom-party-restart). Use the following procedure to automate A8 or investigate a regression. Make all four characters distinguishable by choosing different portraits, names, attributes and optional skills. Capture each creation panel, then the character sheets at first control. Verify which member owns the letter and inspect Q81, resources and clock. Change the active portrait, enter town, save from the menu, quit the process and reopen that named save.
 
 Compare creation → first control → reloaded party in each engine before comparing across engines. A wrong initial portrait suggests creation or binding. A correct portrait that changes after restart points to persistence or load. Use the character sheets for faces and attributes omitted by [the save probe](save-runs.md). Keep random starter equipment separate from missing gear. Retain the Quick Start regression as a control.
 
@@ -17,7 +17,7 @@ Compare creation → first control → reloaded party in each engine before comp
 - Try G1 without item 505 on a disposable branch. With the letter, inspect the G2 redirect, Q81 to Q82 change and predicted 1,000 gold. Confirm the party still owns the letter.
 - At G9 inspect the predicted 5,000 gold, award 58, each member’s XP and consumption of the letter. Repeat immediately, then after a process restart. Revisit Andover and exercise the candelabra topic in both orders. A topic that disappears after an unrelated hand-in needs the NPC slot and event ID in the report.
 
-**C8, QUEST-03 and QUEST-07.** Try D01 before accepting the key. Then accept, enter, move a door and cross it after turning back. Take damage, loot a body, leave a wounded enemy and save. Restart, check collision and actor state, complete the keypad and vault, return and repeat the hand-in. Use [the opening regression](checks.md#c15) to localize any failure.
+**C8, QUEST-03 and QUEST-07.** Start from the [custom run](checks.md#custom-party-through-both-dungeons). Keep random encounters active throughout. Try D01 before accepting the key. Then accept, enter, move a door and cross it after turning back. Take damage, loot a body, leave a wounded enemy and save. Restart, check collision and actor state, complete the keypad and vault, return and repeat the hand-in. Use [the opening regression](checks.md#c15) to localize any failure.
 
 With the same party, [visit Buford](../../openmm/src/mm6/game/save/goblinwatch/buford.rs) in house 470. Accept G308 from NPC 207 and check Q130. Try G309 without item 481, restart and enter D02. Keep random packs active. Rest, take the actual bend, fight the Queen and obtain item 481. Record Q130, corpse and pack state before leaving. Save outside and return to Buford. Compare the local G309 predictions of 1,000 gold, 3,000 XP per portrait, award 42 and removal of Q130 and item 481. Repeat after restart and revisit the dungeon. Compare the [temple route](checks.md#abandoned-temple-route) with [its re-save](checks.md#temple-readback). A successful re-save does not show that the quest was independently earned.
 

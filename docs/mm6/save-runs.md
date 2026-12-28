@@ -12,7 +12,7 @@ An empty list covers only those fields. It omits faces, names, base attributes, 
 
 ## J7 · Interrupt publication
 
-Start with disposable source S, a valid local destination A and replacement B with a distinct party and gold amount. Record digests and load A. Use a temporary directory and a controlled failure in the writer. Keep the installation read-only. Never fill a host disk to test storage errors.
+[The interruption regression](checks.md#interrupted-replacement) covers an existing slot immediately before rename. For the other boundaries, start with disposable source S, a valid local destination A and replacement B with a distinct party and gold amount. Record digests and load A. Use a temporary directory and a controlled failure in the writer. Keep the installation read-only. Never fill a host disk to test storage errors.
 
 | Inject failure at | Inspect after restarting a new process |
 | --- | --- |
@@ -22,7 +22,7 @@ Start with disposable source S, a valid local destination A and replacement B wi
 | Two quick writes with delayed first preview | Delay A’s image until B occupies the slot. Check the preview and party together, including files with equal size and coarse timestamps. |
 | Declined overwrite, invalid source, linked destination or simulated no space | Check the original digest, error shown, retry outcome, visible slot list and pending files. |
 
-[The writer](../../openmm/src/mm6/game/save/write.rs) validates the pending archive, syncs its file and uses a hard link for exclusive creation or rename for replacement. Its preview revision includes an inode on Unix. Test replacement independently on Windows and on filesystems without hard links. Process interruption alone cannot establish power-loss durability. Extend `checkpoint_reloads_live_values_without_overwriting_source` and `invalid_patch_leaves_no_visible_or_partial_slot`.
+[The writer](../../openmm/src/mm6/game/save/write.rs) validates the pending archive, syncs its file and uses a hard link for exclusive creation or rename for replacement. When the source has a screenshot, the checkpoint replaces it with a blank 150 × 112 PCX until capture succeeds. Each capture stages its own file. [Preview tests](checks.md#checkpoint-previews) cover a missing capture and a delayed one. The preview revision includes an inode on Unix. Test replacement independently on Windows and on filesystems without hard links. Process interruption alone cannot establish power-loss durability. Extend `checkpoint_reloads_live_values_without_overwriting_source` and `invalid_patch_leaves_no_visible_or_partial_slot`.
 
 ## J8 and SAVE-03 · Exchange real items
 

@@ -76,7 +76,8 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 ### Development and delivery
 
 - [Current scope, verification levels and next comparisons](status.md)
-- [Engineering backlog](todo.md)
+- [Engineering backlog](todo.md) and [save interruption checks](mm6/save-runs.md#j7--interrupt-publication)
+- [Custom town restart](mm6/checks.md#custom-party-restart) and [opening dungeon results](mm6/checks.md#custom-party-through-both-dungeons)
 - [Release workflow audit, candidate checks and archive trials](production.md)
 - [Design choices, rationale and conditions for revisiting them](decisions.md)
 

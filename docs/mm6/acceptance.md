@@ -10,7 +10,7 @@
 
 At the first installed-data check, 93 of 128 checkpoints had passing evidence (72.7%). No group had its eighth check proven. Independent inventories linked 37 of 52 journal entries, 36 of 99 spell effects and 24 of 67 map records. Several entries share a test. Treat these inventories separately.
 
-[C7 now passes with a Quick Start party](checks.md#abandoned-temple-route). For the next playability milestone, start a custom party through menus, restart from a save, then play New Sorpigal, Goblinwatch and the Abandoned Temple. Record the first failed action, map and save. Check the key, door collision, damage, loot, rest, Spider Queen proof, turn-in and repeat reward after a second restart. Close A7, A8 or C8 only for the steps actually proven.
+[A7 and the live town restart](checks.md#custom-party-restart) cover the custom party. A8 still lacks a single automated menu regression. [Both dungeons](checks.md#custom-party-through-both-dungeons) passed with scripted steering and selected encounters. Continue C8 with normal enemy pressure and live controls.
 
 Use the original MM6 archives including the stock new.lod. Keep any modified installation untouched and set OPENMM_PATH_MM6 to a separate stock fixture. From the repository root in Bash run
 
@@ -32,7 +32,7 @@ A3 | Spawn at the correct map pose | quick_start_is_not_the_previous_campaign
 A4 | Supply both starter kits with skills, rings and a single letter | native_starters
 A5 | Scroll and edit named save slots | named_slots_edit_scroll_and_never_treat_double_click_as_load
 A6 | Confirm only the intended save name and slot | save_confirmation_belongs_to_the_current_name_and_slot
-A7 | Verify all four custom characters retain chosen appearance, attributes and skills after a cold start | -
+A7 | Verify all four custom characters retain chosen appearance, attributes and skills after a cold start | custom_party_survives_town_and_cold_restart
 A8 | Create a custom party through menus, visit town, save, exit and resume with the same party | -
 
 ## B · Opening quests
@@ -149,7 +149,7 @@ J3 | Preserve native actor HP and removed slots | saved_actor_preserves_full_hp_
 J4 | Merge imported actor and chest changes in one map | imported_chest_and_actor_share_one_native_delta
 J5 | Write only the selected native pickup slot | imported_checkpoint_writes_only_the_native_placed_slot
 J6 | Reject bad chest links on native write | native_chest_writes_only_selected_record_and_rejects_bad_links
-J7 | Interrupt a save and reload the last good slot without partial writes | -
+J7 | Interrupt a save and reload the last good slot without partial writes | interrupted_replacement_reloads_the_last_complete_slot
 J8 | Re-save enchanted equipment, charged wands, hirelings and map changes through both engines | -
 
 ## K · Combat and AI

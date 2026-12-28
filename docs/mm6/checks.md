@@ -16,7 +16,7 @@ just mm6-preflight --campaign
 cargo test --locked --workspace --lib --no-fail-fast -- --include-ignored
 ```
 
-At `2111f1e`, 187 game and 275 data tests passed (462 total), including all 21 named regressions below. The goblin spawn test now uses explicit input states. These totals count Rust tests, including installed-data fixtures. They do not measure campaign coverage.
+On 28 December 2026, the [custom route](#custom-party-restart) based on `b3fe68a` passed 634 game, 17 archive and 446 data library tests on Linux with the VI installation above. `just mm6-progress --log PATH` found all 182 linked regressions passing. The [scorecard](acceptance.md) counts 96 of 128 player checks, including zero of 16 integrated runs.
 
 ## MM6 sprite loading
 
@@ -83,6 +83,14 @@ At `2be71d6` the parser dropped 565 records. See the [corrected layouts](events.
 The checkpoint test advances 137 minutes, verifies header and party ticks, reopens a 150 × 112 RGB preview and checks store 47’s separate deadline. `resizing_keeps_unindexed_trailer_outside_the_directory` exercises trailer preservation.
 
 The menu writer stages, verifies and publishes a separate `openmm-*.mm6` checkpoint. A successful local restore leaves [native interchange](persistence.md) open. Back up originals, compare hashes and use only disposable copies for that test.
+
+## Interrupted replacement
+
+**J7 · synthetic VI archive.** `interrupted_replacement_reloads_the_last_complete_slot` starts a second process and exits it after validation and sync, immediately before rename. The pending archive holds 200 gold and 8 HP. The parent compares the previous slot byte for byte, reopens it with 100 gold and 5 HP, checks that the pending archive stays out of the save list and retries with 300 gold. The source must remain unchanged. This tests process interruption on the local filesystem. Power loss and simulated storage errors remain separate checks.
+
+## Checkpoint previews
+
+**J7 · synthetic VI archive.** At `938ba9e`, resuming a pictured slot and saving on a different map retained the earlier scene until capture finished. `interrupted_preview_never_shows_the_previous_checkpoint` reopens the replacement before capture, checks the new map and 200 gold instead of 100, and expects a blank native PCX. A later capture must succeed with an abandoned staging file present and leave the original archive unchanged. [C06](#c06) also rejects a delayed capture from an earlier save. These checks simulate the interruption in one process. See the [remaining failure cases](save-runs.md#j7--interrupt-publication).
 
 ## C07
 
@@ -335,6 +343,15 @@ Run `cargo test --locked -p openmm --lib hive -- --include-ignored`. The two cam
 
 These tests do not establish matched random draws or a live original-engine playthrough.
 
+## Town services and Arena
+
+The [installed service tests](../../openmm/src/mm6/game/events/houses/service_tests.rs) drive topic and shop actions with staged inputs. See [the Windows VI observations](campaign.md#native-services-and-story-triggers).
+
+- `native_topics_recover_only_missing_items_and_renew_once_per_month` requests recovery twice and checks that one item remains. A second pilgrimage request in the same month leaves the flags set. Advancing the month allows renewal.
+- `native_topics_bounty_kill_credit_pays_only_once` supplies kill credit at house 89. Two claims pay 100 gold per monster level in total.
+- `native_topics_arena_declines_early_claim_and_prevents_double_payment` starts in ZARENA, checks four choices and spawns 20 hostile opponents. An early claim pays nothing. Setting all opponents to zero HP allows one 5,000 gold payment. [WORLD-03](world-runs.md#optional-activities) still requires Sunday travel, combat and return.
+- `shop_repairs_then_identifies_loot_once_per_quote` selects a covered backpack cell at the weapon shop. Inspection is free and repeating a completed service leaves gold unchanged.
+
 ## NPC dialogue layout
 
 MM6.exe 0x497A2C–0x497B11 measures the reply in Arrus with a 458-pixel frame and 13-pixel inset. It adds seven pixels to the measured height and switches to Create when the top would pass y=8. Leather ends at y=352. The line advance is the font height minus three at 0x442EB8. The name uses Create at 0x49744E. The right-hand choices use Arrus in a 148-pixel column starting at x=483. The two paths at 0x4977DF and 0x43B9B2 divide the spare space in 174 pixels between visible choices and cap spacing at 32.
@@ -350,6 +367,8 @@ Run `cargo test --workspace --lib npc_reply -- --include-ignored` with MM6 insta
 MM6.exe 0x455389 passes a one-based day and the MapStats refill interval. At 0x48BEBE and 0x46DAC1 elapsed days equal to the interval trigger regeneration. OpenMM rerolls random encounters on return to a map in fresh campaigns. It preserves placed NPCs, quest summons, doors and quest state. The New Sorpigal test checks day 168, including serialization, early returns and same-map reload. All eight schedule records on each of the 342 installed actors are zero. No daily route is inferred from those records.
 
 Run `map_refill_retires_the_ambush_without_resetting_letter_progress` for a fresh party with an injected ambush. It drives dialogue events, simulates travel via Goblinwatch, advances the clock to the refill deadline and reopens checkpoints. It checks that the encounter seed changes, the old ambush expires and delivery still awards all four party members.
+
+`imported_dungeon_uses_native_day_until_refilled` supplies a native day in the dungeon header. The first due return rebuilds the encounter. Reloading the session and reading the old header again preserves the new seed until the next deadline.
 
 ## Overland travel
 
@@ -635,7 +654,7 @@ weather writeback and paired visibility captures remain open.
 
 ## Advanced preferences
 
-Advanced is an OpenMM addition. The menu uses the installed calendar art and Book font in an egui overlay. `advanced_keeps_the_existing_menu_camera` checks the open action, `catalog_matches_serialized_settings` compares the catalog with persisted configuration keys and `welcome_saves_only_chosen_preferences_in_both_formats` checks partial TOML and YAML writes. `edits_apply_at_once_and_persist_after_a_quiet_period` checks live application, the write delay, invalid drafts and the write on close. `reset_applies_and_persists_defaults_but_keeps_the_game_folder` and `reset_restores_defaults_except_game_folders` cover Reset. `sheet_offers_reset_and_done_but_no_save` draws the sheet at 640×480 and 1920×1080. For a live check, open Advanced at 1024×768 and 1920×1080, search for a key, change a value, confirm it takes effect and appears in the configuration file, then try Reset. Verify the title and window stay in place. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover saving, independent map boundaries and preservation of unrelated settings.
+Advanced is an OpenMM addition. The menu uses the installed calendar art and Book font in an egui overlay. `advanced_keeps_the_existing_menu_camera` checks the open action, `catalog_matches_serialized_settings` compares the catalog with persisted configuration keys and `welcome_saves_only_chosen_preferences_in_both_formats` checks partial TOML and YAML writes. `edits_apply_at_once_and_persist_after_a_quiet_period` checks live application, the write delay, invalid drafts and the write on close. `reset_applies_and_persists_defaults_but_keeps_the_game_folder` and `reset_restores_classic_defaults_except_game_folders` cover Reset to Classic. `presets_and_reset_wait_for_confirmation` covers cancellation. `presets_choose_their_tone_mapping_and_editing_it_leaves_the_preset` and `editing_an_option_classic_ignores_switches_to_custom` cover the switch to Custom. `sheet_offers_reset_and_done_but_no_save` draws the sheet at 640×480 and 1920×1080. For a live check, open Advanced at 1024×768 and 1920×1080, search for a key, change a value, confirm it takes effect and appears in the configuration file, then try Reset. Verify the title and window stay in place. `free_cursor_aim_ignores_hud_and_tracks_downscaled_targets` checks the center, an off-center target and HUD exclusion at two render scales. `classic_pointer_survives_overlay_and_map_changes` checks starting movement and temporary mouse look. Config tests cover saving, independent map boundaries and preservation of unrelated settings.
 
 Classic defaults to running with a free pointer and smooth turning. These are OpenMM preferences. On 6ceb914 the preset disabled running and selected 16 steps. `presets_leave_independent_settings_and_draft_leaves_original` checks the pace and pointer defaults. `classic_defaults_to_smooth_turning_and_allows_stepped_turns` checks the selected overlay and switching between all three turn modes.
 
@@ -763,7 +782,15 @@ MM6 initializes the class and face roster at 0x485fd7–0x4861ac and starts with
 
 For A1–A4 on the 14caedd baseline, use N, Escape, N, then Q or C. The native Create Party button opened on press while MM6R waits for release. In creation, clicking a stat twice left the pool unchanged. Keypad plus and minus spent and returned points. Repeating an elective or trying a third left the choices unchanged. Removing the first moved the second up. Selecting the current class restored its base values and cleared electives.
 
-For the custom comparison choose the bottom-right and top-left electives for each member. Spend 11, 18, 11 and 10 points on the first four displayed attributes of the leader. Confirm and compare the native opening save with the OpenMM creation result. Both this run and Quick Start matched all four names, faces, sexes, classes, stats, skills, HP, SP, learned spells and fixed item IDs. Random ring and reagent rolls were excluded. `installed_creation_controls` exercises the input sequence and allocation rules. These headless OpenMM checks leave the full menu, town and cold restart routes A7–A8 open.
+For the custom comparison choose the bottom-right and top-left electives for each member. Spend 11, 18, 11 and 10 points on the first four displayed attributes of the leader. Confirm and compare the native opening save with the OpenMM creation result. Both this run and Quick Start matched all four names, faces, sexes, classes, stats, skills, HP, SP, learned spells and fixed item IDs. Random ring and reagent rolls were excluded. `installed_creation_controls` exercises the input sequence and allocation rules. The [custom restart run](#custom-party-restart) follows a different party beyond creation.
+
+## Custom party restart
+
+**A7 · installed regression.** `custom_party_survives_town_and_cold_restart` drives creation actions and Confirm, supplies four names directly, walks to Town Hall, obtains the key and selects the third portrait. A new process opens the checkpoint and checks all faces, names, classes, base stats, skills, the active portrait, the letter owner, the key and Janice’s next topic. This uses the checkpoint writer directly.
+
+**A8 · live OpenMM, Linux Classic at 640 × 480, 28 December 2026.** On the branch based on `b3fe68a`, selected New and Create Party, changed all four faces, typed four names, selected eight skills and spent 50 points. Saved at the starting position through the menu. After restarting, loaded that slot, walked through the south gate to the fountain, selected portrait three and saved to another named slot. Restarted again and selected the town slot at (289, 285). The fountain view, four portraits, active third member, 200 gold and seven food returned. The native position changed from (−9728, −11319, 160) to (−9728, −7627, 160). The two saves matched on character identity, attributes, skills and all member fields in the [independent reader](save-runs.md#what-the-probe-can-see). The scorecard still needs a single automated menu run. Reuse this observation for the live opening route.
+
+**UI-06 · wrong slot on load.** With Autosave selected and a five-letter name on row two, clicking (145, 285) left Autosave selected. Confirm opened the wrong party. Clicking the letters at (118, 285) worked. The text node shrank to its rendered width. Windows VI b804fda03f56 selects the title origin at 0x4509BC and 0x44E3F4, then creates seven 191 × 18 buttons at 0x44E640–0x44E76C. The first starts at (103, 258) with 20 pixels between rows. `load_rows_select_beyond_the_end_of_a_short_name` checks the seven rectangles and bindings. After the fix, clicks at (145, 285) and (289, 285) selected the intended slot. Row one at (288, 265) still selected Autosave. This is a static executable comparison and a live OpenMM check.
 
 ## Council through Hive regression
 
@@ -1089,6 +1116,14 @@ MM6.exe 0x4A6D54–0x4A6DB5 orders the ending. The one-shot path at 0x4A605E–0
 MM6.exe 0x4401A9 scans 138 item records and 0x4401C4 checks Mouse.Item at 0x90E81C. The party record starts at 0x908C70, so this item is at 0x5BAC in party.bin. Subtraction checks the cursor at 0x4426BC. The 0x45A910 routine clears six dwords and the body slot byte. The remaining three bytes are padding.
 
 Run `buford_accepts_native_cursor_proof_once_across_reload`. This constructs an imported cursor record for item 481, accepts G308 and reloads. Before the fix G309 returned refusal 322. Check message 323, the 1000 gold increase, Q130 cleared, topic 309 gone and the cursor record cleared after another save. This covers native save import and script consumption. Interactive cursor rendering remains separate.
+
+## Custom party through both dungeons
+
+**C8 · live save continued headlessly.** The [custom party](#custom-party-restart) used its opening menu save. A local harness kept its encounter seed and accepted the four keypad guards rolled here instead of the three expected by the Quick Start fixture. It used the existing movement, door, combat, search and dialogue systems. After recovering the code, Janice paid 2,000 gold and granted award 53. One attempt without rest ended at the combat timeout with 3 HP left on the Queen. Combat outcomes varied across attempts.
+
+On the successful run a member was unconscious after Goblinwatch. The rest handler advanced eight hours and used two food at Town Hall with a grounded player and no nearby actors. The party reloaded, walked the cave bends, killed and searched the Queen, left with the heart and returned to Buford. Gold rose from 2,209 to 3,209. All four gained 3,000 XP and award 42. The heart and Q130 cleared. Nine exported checkpoints retained the opening names, faces, sexes, classes, base attributes and skills.
+
+A fresh process reopened the paid checkpoint and revisited the nest. The Queen stayed removed and Buford offered no further payment. The installed [Quick Start regression](#abandoned-temple-route) now branches from its own paid checkpoint for that return trip, leaving the onward campaign clock unchanged. The custom run used temporary instrumentation. **Still open** is a continuous run with live controls, random D02 packs and active enemies during travel.
 
 ## Abandoned Temple route
 
