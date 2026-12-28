@@ -265,3 +265,19 @@ Known pitfalls that have caused bugs or wasted time — read before starting any
 - Use `OdmName::to_string()` for map filenames instead of inline `format!("out{}{}.odm", ...)`
 - Use `assets::dynamic_to_bevy_image()` and sampler helpers instead of inline `Image::from_dynamic()` / `ImageSamplerDescriptor` blocks
 - Document notable engine findings in `docs/` — see `docs/actors-and-sprites.md` for the actor/sprite system, but create more sections based on the topic.
+
+## VI resource coverage
+
+Set `OPENMM_PATH_MM6` to one installation and run `just mm6-preflight`. Use a fresh trace per installation or revision. The trace appends unique reads per process. Keep traces and reports local under the ignored build directory.
+
+```sh
+OPENMM_RESOURCE_TRACE="$PWD/target/routes.trace" just gameplay
+OPENMM_RESOURCE_TRACE="$PWD/target/play.trace" just run
+just mm6-resources target/routes.trace target/play.trace
+```
+
+Pass just the traces you collected. The report in `target/mm6-resources/` includes the full `inventory.tsv` and sorted `all.tsv`, `used.tsv`, `unseen.tsv` and `resources.diff`. Keys include archive, zero-based directory position, stored size and name. The comparison excludes the new-save template and exact debug names. Keep the error cue separate from Pending. Never trace an extraction or a bulk decoder test alongside gameplay.
+
+Start with `event-gaps.tsv`. The audit follows direct sound, sprite replacement, texture and video operands in global and installed map scripts. Sources show script, event ID and step. `dispatches.txt` records operands reached by the dispatcher. Several sites can share one operand. A read may be a preload, a dispatch may be muted or culled, and a headless scenario may omit the renderer or mixer. Confirm the visible or audible result at the trigger before closing a gap.
+
+Table hints cover item pictures, sound IDs, monster and decoration sounds and sprite frame names. Direction suffix matches are candidates. A sprite event points to its initial image. Scripts marked `no-map` lack a matching ODM or BLV and are outside the map scan. Investigate these and unseen resources before inferring dead content. Reads count successful individual archive fetches, excluding directory iteration, in-memory archives and loose files.

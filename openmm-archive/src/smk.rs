@@ -14,6 +14,7 @@ const ENTRY_LEN: usize = ENTRY_NAME_LEN + 4; // name + u32 offset
 
 /// An archive format used for Smacker videos (historically .vid).
 pub struct SmkArchive {
+    source: crate::usage::Source,
     file: Mutex<File>,
     entries: Vec<ArchiveEntry>,
     lookup: HashMap<String, usize>,
@@ -24,7 +25,7 @@ impl SmkArchive {
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, Box<dyn Error>> {
         // A VID can be hundreds of MiB. Keep the directory and an open file
         // so lookups still refer to the indexed archive if the path changes.
-        let mut file = File::open(path)?;
+        let mut file = File::open(&path)?;
         let len = file.metadata()?.len();
         let mut count = [0; 4];
         file.read_exact(&mut count)?;
@@ -65,6 +66,7 @@ impl SmkArchive {
         }
 
         Ok(Self {
+            source: crate::usage::Source::new(path.as_ref()),
             file: Mutex::new(file),
             entries,
             lookup,
@@ -91,6 +93,7 @@ impl Archive for SmkArchive {
             return None;
         }
         drop(file);
+        self.source.read(idx, &self.entries[idx]);
         if !data.is_empty() && !data.starts_with(b"SMK") {
             log::warn!("SMK magic mismatch for '{name}'");
         }
