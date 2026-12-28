@@ -286,7 +286,10 @@ The image sources `party.health` and `party.mana` take a zero-based `member` bin
 - Compare the same scene with `just run map=oute3 --fixed-sun true` and `just run map=oute3 --fixed-sun false`. Use `--shadows false` to test the cost of shadow rendering separately.
 - `GameTime::lighting_time()` samples the clock ten times per game minute for outdoor light, sky and sprite tints. See [Game state](game-state.md).
 - The CPU updates Bevy’s directional light roughly ten times per second while time advances. The sky and water shaders use the same light direction and sun visibility as the renderer. The shadow camera uses a fixed Z up vector so it stays stable through noon.
-- The player camera owns the ambient light. In enhanced outdoor mode its brightness ranges from 56 at midnight to 140 at noon, keeping tinted noon light close to the original white ambient level. Indoors it follows the current sector.
+- The player camera owns the ambient light. Enhanced outdoor light comes from `enhanced_outdoor_light` in [lighting.rs](../openmm/src/mm6/game/rendering/lighting.rs). The sun turns white once it clears the horizon and stays golden only near it. Its strength is `800 + 500 × elevation` lux, so late afternoon keeps most of noon's light under VI's full daytime sky. The fill is 500 by day and 600 by night, in blue moonlight. AgX crushes dim values, so a smaller night fill renders black.
+- Unlit sprites take their tint from the same light. One lux of overhead sun matches about 0.8 units of fill on terrain, so trees and actors stay as bright as the ground at dusk and night.
+- On the hillside view of the bundled sweep, ground luma is about 34 at 05:30, 82 at noon, 53 at 19:00 and 23 at midnight under AgX. Classic holds 55 by day and 8 at night. `enhanced_outdoors_stays_readable_and_sprites_follow_the_ground` checks the ratios.
+- Indoors the ambient light follows the current sector. Enhanced multiplies it by four with a near-neutral fill and lifts sprites to match.
 - Classic mode and zero-illuminance nights skip directional shadow maps.
 
 ### Lighting modes

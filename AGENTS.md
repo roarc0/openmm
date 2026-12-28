@@ -37,6 +37,8 @@ Edit this file directly. `CLAUDE.md` is a relative symlink.
 
 ## Before a PR
 
+- Check lighting or texture changes visually with `OPENMM_LIGHTING_SWEEP` (see the
+  [engine reference](docs/engine.md#build)) instead of manual play.
 - Run focused tests. For Rust run `just test` and `just lint`. For VI installations set
   `OPENMM_PATH_MM6` and run `just mm6-preflight` before selecting installed tests.
 - Update the affected docs and [index](docs/README.md#documentation-index). Run `just dev-check`

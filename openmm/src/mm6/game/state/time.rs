@@ -319,10 +319,15 @@ fn update_time_registry(
 
 /// Advance the game clock at MM6’s real-time rate.
 /// Does not run when `UiMode` is not `World` (menus, dialogue, etc.) or when
-/// the clock is explicitly paused via `GameTime::set_paused`.
-pub(crate) fn advance_game_time(time: Res<Time>, mut game_time: ResMut<GameTime>) {
+/// the clock is explicitly paused via `GameTime::set_paused`. `--time-scale`
+/// speeds it up for testing.
+pub(crate) fn advance_game_time(
+    time: Res<Time>,
+    cfg: Option<Res<crate::system::config::GameConfig>>,
+    mut game_time: ResMut<GameTime>,
+) {
     if !game_time.paused {
-        game_time.advance_seconds(time.delta_secs_f64());
+        game_time.advance_seconds(time.delta_secs_f64() * cfg.map_or(1., |c| f64::from(c.time_scale)));
     }
 }
 

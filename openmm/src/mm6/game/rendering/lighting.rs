@@ -9,7 +9,7 @@ use crate::mm6::game::player::{Player, PlayerCamera};
 use crate::mm6::game::sprites::Billboard;
 use crate::mm6::game::sprites::tint_buffer::SpriteTintBuffers;
 use crate::mm6::game::state::GameTime;
-use crate::shared::sun::{ambient_from_time, sun_from_time};
+use crate::shared::sun::sun_from_time;
 pub(crate) use crate::shared::sun::{sprite_tint_from_time, twilight};
 use crate::system::config::{GameConfig, Profile};
 use openmm_data::utils::time::daylight;
@@ -123,9 +123,9 @@ pub(super) fn outdoor_lighting_time(clock: &GameTime, cfg: &GameConfig) -> f32 {
 /// running the shadow cascade pass on a light with 0 illuminance.
 fn sun_setup(mut commands: Commands, cfg: Res<GameConfig>, game_time: Res<GameTime>) {
     let tod = outdoor_lighting_time(&game_time, &cfg);
-    let (dir_transform, color, illuminance) = sun_from_time(tod);
-
-    let illuminance = sun_illuminance(&cfg, illuminance);
+    let light = enhanced_outdoor_light(tod);
+    let (dir_transform, color) = (light.sun, light.sun_color);
+    let illuminance = sun_illuminance(&cfg, light.lux);
     commands.spawn((
         Name::new("sun"),
         DirectionalLight {
@@ -151,7 +151,56 @@ fn sun_setup(mut commands: Commands, cfg: Res<GameConfig>, game_time: Res<GameTi
 }
 
 fn sun_illuminance(cfg: &GameConfig, lux: f32) -> f32 {
-    if cfg.lighting == "enhanced" { lux * 1.06 } else { 0.0 }
+    if cfg.lighting == "enhanced" { lux } else { 0.0 }
+}
+
+/// Enhanced outdoor light for one clock time. VI has no directional light,
+/// so this keeps the ground readable from dawn to midnight instead of
+/// following physical daylight. The sun is white once it clears the horizon
+/// and loses less strength with height than real sunlight, so late afternoon
+/// stays lit under a full daytime sky. Night uses a blue moonlight fill.
+pub(crate) struct OutdoorLight {
+    pub sun: Transform,
+    pub sun_color: Color,
+    pub lux: f32,
+    pub ambient: Color,
+    pub fill: f32,
+}
+
+pub(crate) fn enhanced_outdoor_light(tod: f32) -> OutdoorLight {
+    let (sun, ..) = sun_from_time(tod);
+    let elevation = sun.back().y.max(0.);
+    let day = daylight(tod);
+    let dusk = twilight(day);
+    let low = (1. - elevation).powf(2.5);
+    let sky = Color::srgb(0.85, 0.90, 1.0).mix(&Color::srgb(1.0, 0.82, 0.68), 0.6 * dusk);
+    OutdoorLight {
+        sun,
+        sun_color: Color::srgb(1.0, 0.97, 0.93).mix(&Color::srgb(1.0, 0.66, 0.40), low),
+        lux: day * (800. + 500. * elevation),
+        ambient: Color::srgb(0.55, 0.65, 1.0).mix(&sky, day),
+        fill: 600. - 100. * day,
+    }
+}
+
+/// Measured on lit terrain under AgX and Reinhard: one lux of overhead sun
+/// matches about 0.8 units of ambient fill.
+const SUN_PER_FILL: f32 = 0.8;
+
+/// Linear light reaching an upright billboard, in ambient units.
+fn billboard_light(tod: f32) -> Vec3 {
+    let light = enhanced_outdoor_light(tod);
+    let elevation = light.sun.back().y.max(0.35);
+    let sun = light.sun_color.to_linear().to_vec3() * light.lux * elevation * SUN_PER_FILL;
+    sun + light.ambient.to_linear().to_vec3() * light.fill
+}
+
+/// Unlit sprites follow the lit terrain. Noon matches the classic 0.95 white.
+fn enhanced_sprite_tint(tod: f32) -> Color {
+    let luminance = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+    let tint = billboard_light(tod) * (0.95 / luminance(billboard_light(0.5)));
+    let tint = tint.min(Vec3::ONE);
+    Color::linear_rgb(tint.x, tint.y, tint.z)
 }
 
 /// Tint applied to unlit billboard materials to simulate ambient light variation.
@@ -173,9 +222,11 @@ fn sun_illuminance(cfg: &GameConfig, lux: f32) -> f32 {
 /// the real tint on the first render of `GameState::Game`).
 pub fn compute_sprite_tints(tod: f32, is_indoor: bool, enhanced: bool) -> (Vec4, Vec4, [f32; 3]) {
     let tint = if is_indoor && enhanced {
-        Color::srgb(0.55, 0.50, 0.43)
+        Color::srgb(0.62, 0.59, 0.54)
     } else if is_indoor {
         Color::srgb(0.35, 0.30, 0.22)
+    } else if enhanced {
+        enhanced_sprite_tint(tod)
     } else {
         sprite_tint_from_time(tod)
     };
@@ -331,7 +382,8 @@ fn update_sun_and_ambient(
     player_query: &Query<&Transform, With<Player>>,
 ) {
     if !is_indoor {
-        let (new_transform, sun_color, lux) = sun_from_time(tod);
+        let light = enhanced_outdoor_light(tod);
+        let (new_transform, sun_color, lux) = (light.sun, light.sun_color, light.lux);
         for (mut transform, mut light, mut disk) in sun_query.iter_mut() {
             *disk = if cfg.visible_sun && lighting_state.cloud < 0.6 {
                 SunDisk::EARTH
@@ -348,9 +400,13 @@ fn update_sun_and_ambient(
     if is_indoor {
         let base = indoor_sector_ambient_brightness(indoor, player_query, lighting_state);
         // Lift indirect lighting while retaining sector contrast and local lights.
-        let ambient_brightness = if cfg.lighting == "enhanced" { base * 2.5 } else { base };
+        let ambient_brightness = if cfg.lighting == "enhanced" { base * 4. } else { base };
         for mut ambient in ambient_query.iter_mut() {
-            let color = Color::srgb(0.85, 0.80, 0.70);
+            let color = if cfg.lighting == "enhanced" {
+                Color::srgb(0.92, 0.90, 0.86)
+            } else {
+                Color::srgb(0.85, 0.80, 0.70)
+            };
             if ambient.color != color || ambient.brightness != ambient_brightness {
                 ambient.color = color;
                 ambient.brightness = ambient_brightness;
@@ -358,7 +414,8 @@ fn update_sun_and_ambient(
         }
     } else {
         let (color, brightness) = if cfg.lighting == "enhanced" {
-            ambient_from_time(tod)
+            let light = enhanced_outdoor_light(tod);
+            (light.ambient, light.fill)
         } else {
             (Color::WHITE, 3000.0)
         };
@@ -458,10 +515,36 @@ mod tests {
         let modern = compute_sprite_tints(0.5, true, true);
         assert_eq!(classic.2, [0.35, 0.30, 0.22]);
         assert!(modern.0.truncate().cmpgt(classic.0.truncate()).all());
-        assert_eq!(
-            compute_sprite_tints(0.5, false, true),
-            compute_sprite_tints(0.5, false, false)
-        );
+    }
+
+    #[test]
+    fn enhanced_outdoors_stays_readable_and_sprites_follow_the_ground() {
+        let at = |hour: f32| enhanced_outdoor_light(hour / 24.);
+        let ground = |hour: f32| {
+            let l = at(hour);
+            l.lux * l.sun.back().y.max(0.) * SUN_PER_FILL + l.ambient.to_linear().green * l.fill
+        };
+        // Late afternoon keeps most of noon's light; night keeps a usable floor.
+        assert!(ground(17.5) > 0.6 * ground(12.));
+        assert!(ground(0.) > 0.1 * ground(12.));
+        assert!(ground(0.) < 0.25 * ground(12.));
+        // White sun by mid morning, golden only near the horizon.
+        let warmth = |hour: f32| {
+            let c = at(hour).sun_color.to_srgba();
+            c.red - c.blue
+        };
+        assert!(warmth(12.) < 0.1);
+        assert!(warmth(19.5) > 0.3);
+        // Night fill is blue moonlight.
+        let night = at(0.).ambient.to_srgba();
+        assert!(night.blue > night.red);
+        // Sprite tint tracks the same light. Noon matches the classic white.
+        let noon = compute_sprite_tints(0.5, false, true).2;
+        let classic = compute_sprite_tints(0.5, false, false).2;
+        assert!(noon.iter().zip(classic).all(|(a, b)| (a - b).abs() < 0.06));
+        let midnight = compute_sprite_tints(0., false, true).0;
+        let ratio = midnight.y / compute_sprite_tints(0.5, false, true).0.y;
+        assert!((ratio - ground(0.) / ground(12.)).abs() < 0.03);
     }
     #[test]
     fn player_view_owns_the_ambient_light() {
@@ -515,6 +598,7 @@ mod tests {
 
     #[test]
     fn daylight_fill_stays_near_the_original_camera_level() {
+        use crate::shared::sun::ambient_from_time;
         let (color, brightness) = ambient_from_time(0.5);
         let noon_fill = color.to_linear().green * brightness;
         let baseline = AmbientLight::default().brightness;
