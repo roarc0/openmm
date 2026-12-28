@@ -122,10 +122,10 @@ Loaded from `monsters.txt` or monster list files:
 
 Each variant has its own entry in `dmonlist.bin`. Variants can share indexed
 sprite images and select different palettes through DSFT. Use the resolved
-monster palette even for variant A. In the installed MM6 data the last bat
-death image has a different header palette from its dead animation group.
-The installed test `bat_corpses_use_the_dead_frame_palette` compares the
-render texture against that group for all three variants.
+monster palette even for variant A. In the installed MM6 data the bat flight, attack, hit and
+death frames have a different header palette from their animation groups.
+The installed test `bat_animations_use_dsft_palettes` compares the
+render textures against those groups for all three variants.
 
 Actor textures use nearest-neighbor filtering when enlarged and linear
 filtering when reduced. Depth of field and motion blur can still soften

@@ -963,8 +963,8 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "installed MM6 bat death frames and palettes"]
-    fn bat_corpses_use_the_dead_frame_palette() {
+    #[ignore = "installed MM6 bat animations and palettes"]
+    fn bat_animations_use_dsft_palettes() {
         let assets = DataAssets::new(openmm_data::get_data_path()).unwrap();
         let mut images = Assets::default();
         let mut materials = Assets::default();
@@ -972,28 +972,51 @@ mod tests {
         for index in 6..=8 {
             let m = openmm_data::provider::monster::resolve_entry(index, assets.data(), &assets).unwrap();
             let desc = assets.data().monlist.get(index as usize).unwrap();
-            let dead = &assets.data().dsft.group(&desc.sprite_names[6])[0];
-            let name = dead.sprite_name().unwrap();
-            let expected = assets
-                .lod()
-                .sprite_with_palette(&name, dead.palette_id as u16)
-                .unwrap()
-                .into_rgba8();
-            let (frames, _, w, h) = load_sprite_frames(
+            let (states, masks, _, _) = load_entity_sprites(
+                &m.standing_sprite,
+                &m.walking_sprite,
+                &m.attacking_sprite,
                 &m.dying_sprite,
+                u16::from(index) + 1,
                 &assets,
                 &mut images,
                 &mut materials,
                 &mut Some(&mut cache),
                 m.variant,
-                0,
-                0,
                 m.palette_id,
                 false,
             );
-            let mat = &materials.get(&frames.last().unwrap()[0]).unwrap().base;
-            let image = images.get(mat.base_color_texture.as_ref().unwrap()).unwrap();
-            assert_frame_pixels(&pad_sprite_image(expected, w as u32, h as u32), image, mat.uv_transform);
+            for (state, slot) in [0, 1, 2, 5, 4].into_iter().enumerate() {
+                let mut frames = assets.data().dsft.group(&desc.sprite_names[slot]).to_vec();
+                // The renderer holds the final death frame as the corpse.
+                if slot == 5 {
+                    frames.extend_from_slice(assets.data().dsft.group(&desc.sprite_names[6]));
+                }
+                assert_eq!(states[state].len(), frames.len());
+                for (i, frame) in frames.iter().enumerate() {
+                    let name = frame.sprite_name().unwrap();
+                    for (dir, handle) in states[state][i].iter().enumerate() {
+                        let key = if frame.is_image1() {
+                            name.clone()
+                        } else {
+                            format!("{name}{dir}")
+                        };
+                        let expected = assets
+                            .lod()
+                            .sprite_with_palette(&key, frame.palette_id as u16)
+                            .unwrap()
+                            .into_rgba8();
+                        let mat = &materials.get(handle).unwrap().base;
+                        let image = images.get(mat.base_color_texture.as_ref().unwrap()).unwrap();
+                        let mask = &masks[state][i][dir];
+                        assert_frame_pixels(
+                            &pad_sprite_image(expected, mask.width, mask.height),
+                            image,
+                            mat.uv_transform,
+                        );
+                    }
+                }
+            }
         }
     }
 
