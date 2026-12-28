@@ -10,7 +10,7 @@
 
 At the first installed-data check, 93 of 128 checkpoints had passing evidence (72.7%). No group had its eighth check proven. Independent inventories linked 37 of 52 journal entries, 36 of 99 spell effects and 24 of 67 map records. Several entries share a test. Treat these inventories separately.
 
-[A7 and the live town restart](checks.md#custom-party-restart) cover the custom party. A8 still lacks a single automated menu regression. [Both dungeons](checks.md#custom-party-through-both-dungeons) passed with scripted steering and selected encounters. Continue C8 with normal enemy pressure and live controls.
+[A7 and the live town restart](checks.md#custom-party-restart) cover the custom party. A8 still lacks a single automated menu regression. [Both dungeons](checks.md#custom-party-through-both-dungeons) passed with scripted steering and selected encounters. The [live C8 run](checks.md#live-goblinwatch-cover) reached the vault with normal enemy pressure. A continuous round trip remains open.
 
 Use the original MM6 archives including the stock new.lod. Keep any modified installation untouched and set OPENMM_PATH_MM6 to a separate stock fixture. From the repository root in Bash run
 

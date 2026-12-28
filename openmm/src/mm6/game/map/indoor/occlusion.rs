@@ -76,7 +76,14 @@ impl OccluderFaces {
     pub(crate) fn blocked(&mut self, from: Vec3, to: Vec3) -> bool {
         let delta = to - from;
         let length = delta.length();
-        length > 0. && self.min_hit_t_max(from, delta / length, length) < length
+        if length == 0. {
+            return false;
+        }
+        // Cover is two-sided. A monster can stand behind a single wall
+        // polygon at the D01 stair bend. Keep camera picking one-sided.
+        let dir = delta / length;
+        self.fixed.trace(from, dir, length, false).1.is_some()
+            || self.panels.trace(from, dir, length, false).1.is_some()
     }
 }
 
@@ -206,4 +213,21 @@ fn indoor_map_samples_the_first_face_and_respects_closed_panels() {
     walls.set_panels(vec![]);
     assert_eq!(walls.face_count(), 2);
     assert_eq!(walls.visible_face(Vec3::ZERO, Vec3::NEG_Z, 10000.), Some(1));
+}
+
+#[test]
+fn single_wall_blocks_cover_from_both_sides_without_changing_picking() {
+    let mut walls = OccluderFaces::new(vec![OccluderFaceInfo {
+        normal: Vec3::Z,
+        plane_dist: 0.,
+        vertices: vec![Vec3::new(-1., -1., 0.), Vec3::new(1., -1., 0.), Vec3::Y],
+    }]);
+    let front = Vec3::Z;
+    let back = -front;
+    assert!(walls.blocked(front, back));
+    assert!(walls.blocked(back, front));
+    assert!(!walls.blocked(back, back * 2.));
+    assert!(!walls.blocked(front, front));
+    assert_eq!(walls.visible_face(back, front, 2.), None);
+    assert_eq!(walls.visible_face(front, back, 2.), Some(0));
 }

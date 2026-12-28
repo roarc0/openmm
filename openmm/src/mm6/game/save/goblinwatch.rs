@@ -786,3 +786,27 @@ fn orchard_each_tree_rewards_once_across_reload() {
     local(&mut w, 112);
     assert_eq!(w.resource::<WorldState>().game_vars.food, initial + 2);
 }
+
+#[test]
+#[ignore = "uses the installed D01 geometry"]
+fn goblinwatch_wall_blocks_attacks_from_the_bend() {
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut save = ActiveSave::new_campaign(&assets).unwrap();
+    save.finish_creation(&assets, true).unwrap();
+    save.update_map(&MapName::try_from("d01.blv").unwrap());
+    let mut w = start(save, assets);
+    inside::prepare(&mut w);
+    let mut walls = w.resource_mut::<indoor::OccluderFaces>();
+    let eye = Vec3::new(-1213., -352., -5726.);
+    for bat in [
+        Vec3::new(-900., -252., -5762.),
+        Vec3::new(-869., -397., -5631.),
+        Vec3::new(-863., -445., -5634.),
+    ] {
+        assert!(walls.blocked(eye, bat));
+        assert!(walls.blocked(bat, eye));
+    }
+    let hall = eye - Vec3::X * 100.;
+    assert!(!walls.blocked(hall, eye));
+    assert!(!walls.blocked(eye, hall));
+}
