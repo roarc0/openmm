@@ -255,6 +255,22 @@ fn log_gamepads(gamepads: Query<(Entity, &Gamepad), Added<Gamepad>>) {
 
 // --- Setup ---
 
+pub(crate) fn reset_after_defeat(
+    air: ResMut<air::AirMagic>,
+    clock: Res<crate::mm6::game::state::GameTime>,
+    world: ResMut<crate::mm6::game::state::WorldState>,
+    mut players: Query<&mut fall::Descent, With<Player>>,
+    mut cameras: Query<&mut Transform, With<PlayerCamera>>,
+) {
+    air::clear(air, world, clock);
+    for mut descent in &mut players {
+        *descent = default();
+    }
+    for mut camera in &mut cameras {
+        camera.rotation = Quat::IDENTITY;
+    }
+}
+
 fn grab_cursor_on_enter(
     mut commands: Commands,
     cfg: Res<GameConfig>,

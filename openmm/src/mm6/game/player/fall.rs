@@ -9,7 +9,7 @@ use crate::mm6::game::{
 use bevy::prelude::*;
 
 #[derive(Component, Default)]
-pub(super) struct Descent {
+pub(crate) struct Descent {
     peak: Option<f32>,
     warned: bool,
 }

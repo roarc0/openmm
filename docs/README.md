@@ -142,7 +142,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 ### Engine reference
 
 - [Crate boundaries, archive access, terrain meshes, render scale and runtime conventions](engine.md)
-- [Actor/NPC/monster sprite system, DSFT palettes, sprite filtering, billboard updates, sprite padding, caching, wander AI, interaction](actors-and-sprites.md)
+- [Actor/NPC/monster sprite system, DSFT palettes, sprite filtering, billboard updates, sprite padding, caching, wander AI, interaction, party defeat and revival](actors-and-sprites.md)
 - [WorldState, GameVariables, Party, MapEvents, save system](game-state.md)
 - [HUD camera, compact layout, pointer input, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
 - [LoadRequest, pipeline steps, PreparedWorld, shared bitmaps, indoor meshes and background uploads](loading-pipeline.md)
