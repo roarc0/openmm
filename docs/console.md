@@ -53,6 +53,14 @@ F1 on the Console tab or Escape closes Advanced. Settings edits are already appl
 | `bloom on` / `bloom off` | Toggle optional HDR glow. Both presets start with it off. |
 | `flicker on` / `flicker off` | Animate flame light intensity or hold it steady. |
 | `ssao on` / `ssao off` / `ssao 32` | Toggle ambient occlusion or enable it with a radius in world units. |
+| `light_shafts on` / `light_shafts off` | Scatter sunlight through the air. Needs `shadows on`. |
+| `scorch_marks on` / `scorch_marks off` | Leave fading burns where fire hits walls and ground. |
+| `contact_shadows on` / `contact_shadows off` | Trace short sun shadows at the base of objects. |
+| `sharpening <0-1>` | Sharpen the 3D view. 0 turns it off. |
+| `vignette <0-1>` | Darken the corners. 0 turns it off. |
+| `chromatic_aberration <0-1>` | Color fringes toward the edges. 0 turns them off. |
+| `auto_exposure on` / `auto_exposure off` | Adapt exposure to the view. Uses HDR and disables MSAA. |
+| `occlusion_culling on` / `occlusion_culling off` | Skip hidden geometry on the GPU. |
 | `filtering <nearest\|linear>` | Set global texture filtering |
 | `tonemapping <none\|reinhard\|aces\|agx\|blender_filmic\|tony_mc_mapface>` | Set tonemapping operator |
 | `exposure <value>` | Set camera exposure |

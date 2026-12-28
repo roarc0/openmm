@@ -1,5 +1,7 @@
 pub mod config;
 pub mod log;
+#[cfg(feature = "shuffle")]
+pub mod shuffle;
 
 /// Resolve a game's RON directory in a source checkout or an installed bundle.
 pub(crate) fn screens_dir(game: openmm_data::games::Game) -> std::path::PathBuf {

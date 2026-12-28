@@ -55,6 +55,14 @@ impl GameConfig {
         // Classic shows palette colors as they are. Modern keeps hue and
         // saturation in bright light, where Reinhard dulls and shifts them.
         self.tonemapping = if modern { "tony_mc_mapface" } else { "none" }.into();
+        // The prepass hardens sprite edges and the traced rays speckle walls.
+        self.contact_shadows = false;
+        self.light_shafts = modern;
+        self.scorch_marks = modern;
+        self.sharpening = 0.;
+        self.vignette = 0.;
+        self.chromatic_aberration = 0.;
+        self.auto_exposure = false;
         self.weather = if modern {
             WeatherStyle::Enhanced
         } else {

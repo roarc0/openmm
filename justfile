@@ -80,6 +80,10 @@ test:
 
 lint: fmt-check clippy
 
+# Run the installed combat tests with systems in a random but repeatable order
+test-shuffled seed="1":
+    OPENMM_SHUFFLE_SEED="$1" cargo test -p openmm --lib --features shuffle -- --include-ignored encounter_tests shuffle::
+
 test-ci:
     bash scripts/test_ci.sh
 

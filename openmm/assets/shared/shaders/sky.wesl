@@ -1,6 +1,6 @@
 import bevy_pbr::render::{
     view_transformations,
-    mesh_view_bindings::{globals, lights},
+    mesh_view_bindings::{fog, globals, lights},
     mesh_view_bindings::view,
 };
 
@@ -40,6 +40,14 @@ fn vertex(vertex: VertexInput) -> VertexOutput {
     return out;
 }
 
+// Distance fog hides whole buildings before its end. Raise the same haze up
+// the sky behind them, or their fogged outlines stand out against it.
+fn horizon_fade(height: f32) -> f32 {
+    // Clear weather keeps the narrow band below 0.15.
+    let top = clamp(1800.0 / max(fog.be.y, 1.0) - 0.065, 0.0, 0.7);
+    return smoothstep(top, 0.15 + 2.0 * top, height);
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var color = textureSample(sky_texture, sky_sampler, in.uv);
@@ -57,7 +65,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let dir = normalize(to_frag);
 
     // dir.y > 0 means looking up. Fade out when dir.y is small (near horizon).
-    let fade = smoothstep(0.0, 0.15, abs(dir.y));
+    let fade = horizon_fade(abs(dir.y));
     color.a = fade;
 
     // Classic uses the software sky ramp at night, transitioning to

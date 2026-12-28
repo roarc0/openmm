@@ -191,6 +191,38 @@ struct Cli {
     #[arg(long)]
     ssao: Option<bool>,
 
+    /// Trace short sun shadows where objects meet the ground
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    contact_shadows: Option<bool>,
+
+    /// Scatter sunlight through the air (requires sun shadows)
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    light_shafts: Option<bool>,
+
+    /// Leave fading burns where fire hits walls and ground
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    scorch_marks: Option<bool>,
+
+    /// Contrast adaptive sharpening strength (0.0 = off, 1.0 = strongest)
+    #[arg(long)]
+    sharpening: Option<f32>,
+
+    /// Darken the corners of the 3D view (0.0 = off, 1.0 = strongest)
+    #[arg(long)]
+    vignette: Option<f32>,
+
+    /// Split colors toward the edges like a cheap lens (0.0 = off, 1.0 = strongest)
+    #[arg(long)]
+    chromatic_aberration: Option<f32>,
+
+    /// Adapt exposure to the brightness of the view (turns on HDR)
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    auto_exposure: Option<bool>,
+
+    /// Skip hidden geometry on the GPU. Measure it, some scenes get slower.
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    occlusion_culling: Option<bool>,
+
     /// Tonemapping mode: "none", "reinhard", "aces", "agx" (default), "blender_filmic"
     #[arg(long)]
     tonemapping: Option<String>,
@@ -314,6 +346,14 @@ custom_preferences!(
     shadows,
     flicker,
     bloom,
+    contact_shadows,
+    light_shafts,
+    scorch_marks,
+    sharpening,
+    vignette,
+    chromatic_aberration,
+    auto_exposure,
+    occlusion_culling,
     open_world,
     modern_hud,
     reflective_water,
@@ -414,6 +454,14 @@ struct ConfigFile {
     bloom: Option<bool>,
     bloom_intensity: Option<f32>,
     ssao: Option<bool>,
+    contact_shadows: Option<bool>,
+    light_shafts: Option<bool>,
+    scorch_marks: Option<bool>,
+    sharpening: Option<f32>,
+    vignette: Option<f32>,
+    chromatic_aberration: Option<f32>,
+    auto_exposure: Option<bool>,
+    occlusion_culling: Option<bool>,
     tonemapping: Option<String>,
     reflective_water: Option<bool>,
     shadows: Option<bool>,
@@ -531,6 +579,22 @@ pub struct GameConfig {
     /// Screen-space ambient occlusion (contact shadows)
     pub ssao: bool,
     pub ssao_radius: f32,
+    /// Short screen-space sun shadows where objects touch the ground
+    pub contact_shadows: bool,
+    /// Sunlight scattered through the air. Needs `shadows`.
+    pub light_shafts: bool,
+    /// Fading burns where fire hits walls and ground
+    pub scorch_marks: bool,
+    /// Contrast adaptive sharpening strength, 0 turns it off
+    pub sharpening: f32,
+    /// Corner darkening, 0 turns it off
+    pub vignette: f32,
+    /// Color fringes toward the edges, 0 turns them off
+    pub chromatic_aberration: f32,
+    /// Adapt exposure to the view. Uses HDR like bloom.
+    pub auto_exposure: bool,
+    /// GPU occlusion culling. A performance choice, no preset changes it.
+    pub occlusion_culling: bool,
     pub flicker: bool,
     /// Tonemapping: "none", "reinhard", "aces", "agx", "blender_filmic"
     pub tonemapping: String,
@@ -625,6 +689,14 @@ impl Default for GameConfig {
             bloom_intensity: 0.1,
             ssao: false,
             ssao_radius: 32.,
+            contact_shadows: false,
+            light_shafts: false,
+            scorch_marks: false,
+            sharpening: 0.,
+            vignette: 0.,
+            chromatic_aberration: 0.,
+            auto_exposure: false,
+            occlusion_culling: false,
             flicker: false,
             tonemapping: "tony_mc_mapface".into(),
             shadows: true,
@@ -822,6 +894,14 @@ impl GameConfig {
                 .filter(|r| r.is_finite() && *r > 0.)
                 .unwrap_or(d.ssao_radius),
             ssao: resolve!(cli.ssao, file_cfg.ssao, d.ssao),
+            contact_shadows: file_cfg.contact_shadows.unwrap_or(d.contact_shadows),
+            light_shafts: file_cfg.light_shafts.unwrap_or(d.light_shafts),
+            scorch_marks: file_cfg.scorch_marks.unwrap_or(d.scorch_marks),
+            sharpening: file_cfg.sharpening.unwrap_or(d.sharpening),
+            vignette: file_cfg.vignette.unwrap_or(d.vignette),
+            chromatic_aberration: file_cfg.chromatic_aberration.unwrap_or(d.chromatic_aberration),
+            auto_exposure: file_cfg.auto_exposure.unwrap_or(d.auto_exposure),
+            occlusion_culling: resolve!(cli.occlusion_culling, file_cfg.occlusion_culling, d.occlusion_culling),
             tonemapping: resolve!(cli.tonemapping, file_cfg.tonemapping, d.tonemapping),
             reflective_water: resolve!(cli.reflective_water, file_cfg.reflective_water, d.reflective_water),
             shadows: file_cfg.shadows.unwrap_or(d.shadows),
@@ -866,6 +946,13 @@ impl GameConfig {
         override_setting!(shadows);
         override_setting!(weather);
         override_setting!(bloom);
+        override_setting!(contact_shadows);
+        override_setting!(light_shafts);
+        override_setting!(scorch_marks);
+        override_setting!(sharpening);
+        override_setting!(vignette);
+        override_setting!(chromatic_aberration);
+        override_setting!(auto_exposure);
         if !resolved.editor && resolved.map.is_none() && resolved.save.is_none() && offer_setup {
             resolved.welcome = Some(resolved.profile);
         }
@@ -876,7 +963,21 @@ impl GameConfig {
     pub(crate) fn controlled_by_profile(key: &str) -> bool {
         matches!(
             key,
-            "lighting" | "visible_sun" | "fixed_sun" | "flicker" | "shadows" | "bloom" | "weather" | "tonemapping"
+            "lighting"
+                | "visible_sun"
+                | "fixed_sun"
+                | "flicker"
+                | "shadows"
+                | "bloom"
+                | "weather"
+                | "tonemapping"
+                | "contact_shadows"
+                | "light_shafts"
+                | "scorch_marks"
+                | "sharpening"
+                | "vignette"
+                | "chromatic_aberration"
+                | "auto_exposure"
         )
     }
 
@@ -1021,6 +1122,9 @@ impl GameConfig {
         // Warn about incompatible combos
         if self.bloom && self.tonemapping == "none" {
             warn!("Bloom requires tonemapping — forcing AgX (set tonemapping to avoid this)");
+        }
+        if self.light_shafts && !self.shadows {
+            warn!("Light shafts need sun shadows. Enable shadows to see them.");
         }
         if self.ssao && matches!(self.antialiasing.as_str(), "msaa2" | "msaa4" | "msaa8") {
             warn!("SSAO requires Msaa::Off — MSAA will be disabled (use fxaa/smaa/taa instead)");

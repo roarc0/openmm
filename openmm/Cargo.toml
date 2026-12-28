@@ -9,6 +9,8 @@ publish = false
 dev = ["bevy/dynamic_linking"]
 editor = []
 perf_log = []
+# Honor OPENMM_SHUFFLE_SEED to expose missing system ordering.
+shuffle = ["bevy/debug"]
 
 [dependencies]
 ron = "0.12.3"
@@ -29,7 +31,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "smaa_luts", "tonemapping_luts", "zstd_rust",
     # 3D render — no bevy_gltf, no gltf_animation
     "bevy_render", "bevy_core_pipeline", "bevy_gizmos_render",
-    "bevy_anti_alias", "bevy_pbr", "bevy_post_process",
+    "bevy_anti_alias", "bevy_pbr", "bevy_post_process", "pbr_clustered_decals",
     # 2D sprites
     "bevy_sprite", "bevy_sprite_render",
     # UI — no bevy_scene

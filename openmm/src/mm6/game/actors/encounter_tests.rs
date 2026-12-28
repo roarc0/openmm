@@ -76,6 +76,10 @@ fn setup_app(interactions: bool) -> World {
             .init_resource::<WorldState>()
             .add_plugins((SpatialIndexPlugin, InteractionPlugin));
     }
+    #[cfg(feature = "shuffle")]
+    if let Some(seed) = crate::system::shuffle::seed() {
+        crate::system::shuffle::apply(app.world_mut(), seed);
+    }
     let mut w = std::mem::take(app.world_mut());
     #[cfg(feature = "perf_log")]
     w.init_resource::<crate::mm6::screens::debug::perf_log::PerfCounters>();
