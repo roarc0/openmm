@@ -47,6 +47,14 @@ impl MonsterStats {
     }
 }
 impl Combat {
+    /// MM6.exe 0x431508–0x431562 applies mastery at impact, separately
+    /// from the weapon skill multiplier in the attack rating.
+    pub fn blaster_hit(self, attack: i32, range: u8, skill: u8, roll: u64) -> bool {
+        let range = if skill & 0xc0 != 0 { 1 } else { range };
+        let bonus = if skill & 0x80 != 0 { i32::from(skill & 63) } else { 0 };
+        self.hit(attack, range, bonus, roll)
+    }
+
     /// 0x421cb0 raises the hit threshold for ranged attacks beyond the closest band.
     pub fn hit(self, attack: i32, range: u8, bonus: i32, roll: u64) -> bool {
         let armor = i64::from(self.armor) + 15;
@@ -75,5 +83,19 @@ impl Combat {
             amount /= 2;
         }
         amount
+    }
+}
+
+#[test]
+fn blaster_mastery_changes_the_impact_threshold() {
+    let mut target = Combat::default();
+    target.armor = 10;
+    assert!(!target.blaster_hit(20, 3, 8, 49));
+    assert!(target.blaster_hit(20, 3, 8, 50));
+    for range in 1..=3 {
+        assert!(!target.blaster_hit(20, range, 0x48, 24));
+        assert!(target.blaster_hit(20, range, 0x48, 25));
+        assert!(!target.blaster_hit(20, range, 0x88, 16));
+        assert!(target.blaster_hit(20, range, 0x88, 17));
     }
 }

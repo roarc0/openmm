@@ -228,3 +228,32 @@ fn placed_actor_factions() {
     }
     assert_eq!((count, hostile_npcs), (342, 5));
 }
+
+#[test]
+#[ignore = "uses the installed MM6 actor roster"]
+fn actor_defenses_follow_the_source_slot_before_and_after_native_resume() {
+    use crate::assets::{AIState, ddm::Ddm, monsters::resist::Damage};
+    let assets = test_lod().expect("MM6 required");
+    let mut rows = Ddm::load(&assets, "oute3.odm").unwrap().actors;
+    rows[0].ai_state = AIState::Removed as u16;
+    rows[1].hp = 20;
+    let props = &mut rows[1].common_props;
+    props.level = 5;
+    props.full_hp = 20;
+    props.armor_class = 40;
+    props.phys_resistance = 200;
+    props.fire_resistance = 0;
+    let mut roster = Actors::from_raw_actors(&assets, "oute3.odm", &rows, None, assets.data()).unwrap();
+    let check = |roster: &Actors| {
+        let actor = &roster.get_actors()[0];
+        assert_eq!(actor.source_index, 1);
+        assert_eq!(actor.combat.armor(), 40);
+        assert!(!actor.combat.hit(10, 0, 0, 54));
+        assert!(actor.combat.hit(10, 0, 0, 55));
+        assert_eq!(actor.combat.resist(Damage::Physical, 12, || 0), 0);
+        assert_eq!(actor.combat.resist(Damage::Fire, 12, || 0), 12);
+    };
+    check(&roster);
+    roster.load_actions(&rows);
+    check(&roster);
+}

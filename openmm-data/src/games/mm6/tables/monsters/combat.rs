@@ -44,7 +44,7 @@ pub struct Combat {
     pub gear_attack: Option<crate::save::inventory::equipment::gear_attack::GearAttack>,
     pub spell: Option<super::casting::MonsterSpell>,
     pub treasure: super::loot::Treasure,
-    pub(super) armor: i16,
+    pub(super) armor: i32,
     pub(super) resistances: [u8; 6],
     pub experience: i32,
     pub hostile: bool,
@@ -115,7 +115,7 @@ impl MonsterStats {
             animation_ticks: self.animation_ticks,
             patrol: super::behavior::patrol(&self.move_type),
             preference: super::behavior::Preference::parse(&self.preferred_target),
-            armor: self.armor_class,
+            armor: i32::from(self.armor_class),
             resistances: self.resistances(),
             experience: self.experience.max(0),
             hostile,
@@ -142,7 +142,7 @@ impl Combat {
         self.bonus?.roll(c, growth, has_profession, next)
     }
     pub fn armor(self) -> u16 {
-        self.armor.max(0) as u16
+        self.armor.clamp(0, i32::from(u16::MAX)) as u16
     }
     pub fn attack(self, roll: u64) -> Option<Attack> {
         if !self.hostile {
@@ -590,4 +590,23 @@ fn queued_melee_draws_again_without_launching_a_projectile() {
         panic!("primary melee")
     };
     assert_eq!(hit.dice.bounds(false), (12, 24));
+}
+
+#[test]
+fn physical_hit_rolls_cover_every_remainder_in_both_directions() {
+    let guard = Combat {
+        armor: 10,
+        ..Default::default()
+    };
+    for (range, wins) in [(0, 35), (1, 35), (2, 23), (3, 10)] {
+        assert_eq!((0..60).filter(|&r| guard.hit(10, range, 0, r)).count(), wins);
+    }
+    let dice = Dice::parse("1d1").unwrap();
+    for missile in [0, 1] {
+        let attack = Attack::from_codes(5, 1, Default::default(), 0, missile, dice).unwrap();
+        for r in 0..30 {
+            let mut draws = if missile == 0 { [r, 0] } else { [0, r] }.into_iter();
+            assert_eq!(attack.roll(10, &mut || draws.next().unwrap()), (r >= 15).then_some(1));
+        }
+    }
 }

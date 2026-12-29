@@ -15,7 +15,7 @@ All 31 indices agree. The 186 class-family permissions at file offset `0xc2694`,
 | Spear | Extra die with free offhand, Expert AC and Master damage | 0x47e410, 0x483bbd, 0x483c66 |
 | Bow | Expert reduces recovery, Master fires two independently rolled arrows for one recovery | 0x481df9, 0x422ca6 |
 | Mace | Expert and Master add rank to damage | 0x483bbd |
-| Blaster | Main hand overrides bow. Attack scales by 1, 1, 3 | 0x47e82c, 0x483ac3 |
+| Blaster | Main hand overrides bow. Attack scales by 1, 1, 3. Expert and Master use near range. Master also adds rank to the hit roll | 0x47e82c, 0x483ac3, 0x431508 |
 | Shield | Rank adds 1×, 2×, 3× AC. Delay falls to half then zero | 0x483cb1, 0x481c10 |
 | Leather, Chain, Plate | Each adds rank to AC. Each delay falls to half then zero | 0x483cc9, 0x481c10 |
 | Fire, Air, Water, Earth | School equipment and mastery cost and recovery checks for each book | 0x4227e1–0x422bfe |

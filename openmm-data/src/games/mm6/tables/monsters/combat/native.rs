@@ -1,9 +1,26 @@
-//! Per-instance attack records embedded in MM6 DDM and DLV saves.
+//! Per-instance combat records in MM6 DDM and DLV data.
 use super::super::{behavior::Preference, casting::MonsterSpell};
 use super::{Attack, Combat, Dice, Hit, Missile};
 use crate::assets::ddm::{CommonMonsterProps, MonsterAttackInfo};
 
 impl Combat {
+    /// VI reads armor at actor +0x60 (0x421CBE) and resistances at
+    /// +0x50..=0x55 (0x421DC0). A placement-only row has no stat block.
+    pub(crate) fn restore_defenses(&mut self, props: &CommonMonsterProps) {
+        if props.level == 0 || props.full_hp <= 0 {
+            return;
+        }
+        self.armor = props.armor_class;
+        self.resistances = [
+            props.fire_resistance,
+            props.elec_resistance,
+            props.cold_resistance,
+            props.poison_resistance,
+            props.phys_resistance,
+            props.magic_resistance,
+        ];
+    }
+
     pub(crate) fn restore_attacks(&mut self, props: &CommonMonsterProps) {
         // Old exported rows may only contain placement and HP. Keep the
         // installed profile intact if there is no usable primary record.
@@ -104,4 +121,27 @@ fn saved_goblin_reselects_its_own_attack_at_impact() {
         combat.melee_impact(true, || 0).unwrap().hit().dice.bounds(false),
         (5, 6)
     );
+}
+
+#[test]
+fn placement_only_keeps_template_defenses_but_zero_is_a_valid_override() {
+    let mut combat = Combat {
+        armor: 12,
+        resistances: [50; 6],
+        ..Default::default()
+    };
+    let mut row = CommonMonsterProps::default();
+    combat.restore_defenses(&row);
+    assert_eq!(combat.armor(), 12);
+    assert_eq!(combat.resistances, [50; 6]);
+    row.level = 1;
+    row.full_hp = 25;
+    row.elec_resistance = 1;
+    row.cold_resistance = 2;
+    row.poison_resistance = 3;
+    row.phys_resistance = 4;
+    row.magic_resistance = 5;
+    combat.restore_defenses(&row);
+    assert_eq!(combat.armor(), 0);
+    assert_eq!(combat.resistances, [0, 1, 2, 3, 4, 5]);
 }

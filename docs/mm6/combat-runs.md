@@ -8,6 +8,24 @@ For FIGHT-02, the installed MM6.exe initializes the party recovery factor to one
 
 The installed Master Bow test charges 196 ticks once for a two-arrow volley with cost 92. One tick remains after 195 ticks. The spell tests cover costs 60 and 97, which become 128 and 206 ticks. These checks cover the counters. A paired live fight is still needed for the full input-to-impact timeline.
 
+## Physical hit checks
+
+**K8 / FIGHT-02.** Windows VI b804fda03f56 checks armor in both directions. A swing or an arrow reaching its target can still miss. For a difficulty comparison, start both games with the same party, equipment, buffs and target. Launching with `--map` alone can load an existing autosave, including one in the original installation when there is no local save. Use Quick Start in an isolated copy for a level-one control.
+
+The [accuracy equations](combat.md#accuracy-and-resistance-candidates-from-the-dump) match the comparisons at 0x421CB0 and 0x421D50. The synthetic test `physical_hit_rolls_cover_every_remainder_in_both_directions` enumerates remainders for a fixed pair of stats. These are counts of winning remainders, not a live fight sample.
+
+| Attacker and target | Winning remainders |
+| --- | --- |
+| Party attack +10 against AC 10, melee or near | 35 of 60 |
+| Same stats, range codes 2 and 3 | 23 and 10 of 60 |
+| Level 5 monster against AC 10, melee or arrow | 15 of 30 |
+
+VI reads armor from the target actor at +0x60 (0x421CBE) and its six resistance bytes at +0x50 through +0x55 (0x421DC0). OpenMM uses the populated DDM or DLV record for these defenses, retaining table defaults for placement-only rows. The installed test `actor_defenses_follow_the_source_slot_before_and_after_native_resume` stages AC 40 and physical immunity after a removed slot. With attack +10, 54 misses and 55 connects. Physical damage still resolves to zero. The test checks both map construction and resumed actions.
+
+Blaster impact at 0x431505–0x431562 reads skill byte +0x67. Expert and Master use range code 1. Master also adds the rank to the rolled value, separate from the attack modifier. See `blaster_mastery_changes_the_impact_threshold`.
+
+**Open comparison.** The targeted bow path copies a byte from the launch direction record (0x404AE6, 0x42279C, 0x422D92–0x422D9C). The impact reads the projectile byte at +0x54. OpenMM currently calculates a band from the distance to the victim at impact. Check the stored byte at launch and contact, including interception, before treating the band boundaries as verified. This is separate from checking the thresholds given a range code.
+
 ## Fight timeline
 
 **K8 and FIGHT-02.** Start with one visible D01 goblin, a ready party and a known door. Record the actor’s native slot, HP, feet, facing and attack state. Keep weapons, conditions, buffs, target and relative angle fixed. Use a disposable save for each branch. Repeat in real time and turn mode.

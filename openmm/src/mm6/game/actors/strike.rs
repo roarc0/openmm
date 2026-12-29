@@ -297,7 +297,15 @@ impl Strikes<'_, '_> {
         if openmm_data::save::character::SaveCharacter::curse_fails(conditions, || rng.next_u64()) {
             return;
         }
-        let hit = enemy.is_none_or(|e| e.0.hit(bonus, range, 0, rng.next_u64()));
+        let hit = enemy.is_none_or(|e| {
+            let roll = rng.next_u64();
+            if matches!(kind, Damage::Energy) {
+                let skill = save.party.characters[i].skills[openmm_data::skills::Skill::Blaster as usize];
+                e.0.blaster_hit(bonus, range, skill, roll)
+            } else {
+                e.0.hit(bonus, range, 0, roll)
+            }
+        });
         let (physical, extra) = if hit {
             let stone = clock.as_ref().is_some_and(|c| actor.effects.stoned(c.ticks()));
             weapon.on_hit(enemy.map(|e| e.0), kind, conditions, stone, || rng.next_u64())

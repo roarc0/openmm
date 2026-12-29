@@ -185,6 +185,7 @@ impl Actors {
             // A saved map can carry hostility different from the template.
             let hostility = raw.common_props.hostile_type;
             let mut combat = entry.combat;
+            combat.restore_defenses(&raw.common_props);
             combat.hostile = hostility != 0;
             combat.treasure = combat.treasure.placed(raw);
             let full_hp = i16::try_from(raw.common_props.full_hp)
