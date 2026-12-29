@@ -96,7 +96,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Abandoned Temple trap timing, collision and damage](mm6/checks.md#abandoned-temple-sparks-trap)
 - [Ground pickup hints and inspection](mm6/checks.md#ground-pickups-and-portrait-feedback)
 - [Monster conditions and revival](mm6/checks.md#monster-conditions-and-revival)
-- [Character reactions and voice coverage](mm6/checks.md#character-reactions)
+- [Character reactions and voice coverage](mm6/checks.md#character-reactions) · [Dungeon door audio](mm6/checks.md#dungeon-door-audio)
 - [Player-facing features and release verification](mm6/release.md)
 
 ### VI investigation procedures

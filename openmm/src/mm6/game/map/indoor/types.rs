@@ -28,6 +28,10 @@ pub struct DoorFace {
 /// Runtime state for a single door.
 pub struct DoorRuntime {
     pub door_id: u32,
+    /// Map-selected movement sample and the first vertex in world space.
+    pub sound: Option<(u32, Vec3)>,
+    /// Only a live trigger starts audio. Restoring a pose stays quiet.
+    pub audible_motion: bool,
     /// Direction vector in MM6 coordinates.
     pub direction: [f32; 3],
     pub move_length: i32,

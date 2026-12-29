@@ -62,6 +62,7 @@ pub struct StaticGameData {
     pub monsters: monsters::MonsterStatsTable,
     /// Per-map monster configuration (icons/mapstats.txt).
     pub mapstats: mapstats::MapStats,
+    door_sounds: Vec<u16>,
     /// Global NPC metadata table (icons/npcdata.txt).
     pub street_npcs: Option<npc::StreetNpcs>,
     pub street_portraits: npc::StreetPortraits,
@@ -108,6 +109,17 @@ pub struct StaticGameData {
 }
 
 impl StaticGameData {
+    /// VI 0x4603ec uses the one-based MapStats index. Slot zero is reserved.
+    pub fn door_sound(&self, filename: &str) -> Option<u32> {
+        let index = self
+            .mapstats
+            .maps
+            .iter()
+            .position(|m| m.filename.eq_ignore_ascii_case(filename))?;
+        let id = *self.door_sounds.get(index + 1)?;
+        (id > 0 && id < u16::MAX).then_some(u32::from(id))
+    }
+
     pub fn load(assets: &Assets) -> Result<Self, Box<dyn Error>> {
         let dsft = dsft::DSFT::load(assets)?;
         let monlist = dmonlist::MonsterList::load(assets)?;
@@ -168,6 +180,7 @@ impl StaticGameData {
         Ok(Self {
             text: global_text::GlobalText::load(assets).unwrap_or_default(),
             sky_colors: crate::utils::time::SkyColors::read(&exe).unwrap_or_default(),
+            door_sounds: read_door_sounds(&exe),
             fog_chances: weather::FogChances::read(&exe).unwrap_or_default(),
             projectiles: dobjlist::projectile::Projectiles::load(assets, &exe),
             decoration_events: decorations::GlobalDecorations::read(&exe),
@@ -209,4 +222,20 @@ impl StaticGameData {
             quests,
         })
     }
+}
+
+// Windows VI b804fda03f56. Check the indexed load before trusting its
+// address. Unknown executable layouts leave door playback unavailable.
+fn read_door_sounds(exe: &[u8]) -> Vec<u16> {
+    if exe.get(0x603ec..0x603f4) != Some(&[0x66, 0x8b, 0x3c, 0x45, 0x74, 0x3b, 0x4c, 0]) {
+        return Vec::new();
+    }
+    exe.get(0xc3b74..0xc3b74 + 68 * 2)
+        .unwrap_or_default()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .copied()
+        .map(u16::from_le_bytes)
+        .collect()
 }

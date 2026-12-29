@@ -67,6 +67,11 @@ pub(crate) fn spawn_indoor_world(
     commands.insert_resource(textures);
     let mut doors = build_blv_doors(&prepared.doors);
     save.restore_doors(&current.0, &mut doors);
+    if let Some(id) = game_assets.data().door_sound(&current.0.filename()) {
+        for (runtime, panel) in doors.doors.iter_mut().zip(&prepared.doors) {
+            runtime.sound = door_origin(panel).map(|pos| (id, pos));
+        }
+    }
     install_geometry(&mut commands, &prepared, doors);
     spawn_decorations(
         &prepared,
@@ -166,6 +171,8 @@ pub(crate) fn build_blv_doors(source: &[openmm_data::blv::BlvDoor]) -> BlvDoors 
         .iter()
         .map(|door| DoorRuntime {
             door_id: door.door_id,
+            sound: None,
+            audible_motion: false,
             direction: door.direction,
             move_length: door.move_length,
             open_speed: door.open_speed,
@@ -402,5 +409,43 @@ pub(crate) fn monster_params(
         native: Some(mon),
         group_id: mon.group,
         hostile: mon.combat.hostile,
+    }
+}
+
+// VI 0x48f2ee uses the first stored vertex offsets for spatial audio.
+fn door_origin(panel: &openmm_data::blv::BlvDoor) -> Option<Vec3> {
+    if panel.vertex_ids.is_empty()
+        || panel
+            .door_attributes()
+            .contains(openmm_data::enums::DoorAttributes::NO_SOUND)
+    {
+        return None;
+    }
+    Some(
+        mm6_position_to_bevy(
+            i32::from(*panel.x_offsets.first()?),
+            i32::from(*panel.y_offsets.first()?),
+            i32::from(*panel.z_offsets.first()?),
+        )
+        .into(),
+    )
+}
+
+#[test]
+#[ignore = "installed MM6 dungeon geometry"]
+fn dungeon_door_origins_use_installed_panels_and_ignore_silent_ones() {
+    use openmm_data::{blv::Blv, dlv::Dlv, enums::DoorAttributes};
+    let assets = openmm_data::Assets::new(openmm_data::get_data_path()).unwrap();
+    for map in ["d01.blv", "d02.blv"] {
+        let blv = Blv::load(&assets, map).unwrap();
+        let mut doors = Dlv::new(&assets, map, blv.door_count, blv.doors_data_size)
+            .unwrap()
+            .doors;
+        blv.initialize_doors(&mut doors);
+        let panel = doors.iter_mut().find(|p| p.door_id == 1).unwrap();
+        let origin = door_origin(panel).expect("first door is audible");
+        assert_ne!(origin, Vec3::ZERO);
+        panel.attributes |= DoorAttributes::NO_SOUND.bits();
+        assert_eq!(door_origin(panel), None);
     }
 }

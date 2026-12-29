@@ -265,3 +265,20 @@ fn monster_voices_decode_when_the_sample_exists() {
         }
     }
 }
+
+#[test]
+#[ignore = "installed MM6.exe, MapStats, DSounds and Audio.snd"]
+fn dungeon_door_samples_decode_for_both_opening_dungeons() {
+    use bevy::audio::Decodable;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let mut manager = SoundManager::from_game_assets(&assets).unwrap();
+    let mut audio = Assets::<AudioSource>::default();
+    for map in ["d01.blv", "d02.blv"] {
+        let base = assets.data().door_sound(map).unwrap();
+        for id in [base, base + 1] {
+            let handle = manager.load_sound(id, &mut audio).unwrap();
+            assert!(audio.get(&handle).unwrap().decoder().next().is_some());
+        }
+    }
+    assert!(assets.data().door_sound("unknown.blv").is_none());
+}

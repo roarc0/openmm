@@ -7,6 +7,7 @@ use openmm_data::blv::DoorState;
 
 use super::types::{BlvDoors, DoorColliders, DoorFace, DoorRuntime};
 use super::{OccluderFaceInfo, OccluderFaces};
+use crate::mm6::game::sound::effects::{PlayOnceSoundEvent, SoundSource};
 use crate::mm6::{game::interaction::clickable::Faces, prepare::loading::PreparedIndoorWorld};
 
 /// Trigger a door state change. Called from event_dispatch when ChangeDoorState fires.
@@ -53,6 +54,7 @@ pub fn trigger_door(doors: &mut BlvDoors, door_id: u32, action: u8) {
                     } else {
                         door.time_since_triggered_ms = 0.0;
                     }
+                    door.audible_motion = door.move_length > 0;
                     door.state = DoorState::Opening;
                 }
                 _ => {}
@@ -70,6 +72,7 @@ pub fn trigger_door(doors: &mut BlvDoors, door_id: u32, action: u8) {
                     } else {
                         door.time_since_triggered_ms = 0.0;
                     }
+                    door.audible_motion = door.move_length > 0;
                     door.state = DoorState::Closing;
                 }
                 _ => {}
@@ -141,11 +144,11 @@ pub(super) fn move_click_targets(doors: &BlvDoors, prepared: &PreparedIndoorWorl
 /// Advance door animations, update mesh vertex positions, and rebuild door collision.
 pub(crate) fn door_animation_system(
     time: Res<Time>,
+    mut sounds: Option<MessageWriter<PlayOnceSoundEvent>>,
     mut blv_doors: Option<ResMut<BlvDoors>>,
     door_faces: Query<(&DoorFace, &Mesh3d)>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut door_colliders: Option<ResMut<DoorColliders>>,
-    mut occlusion: Option<ResMut<OccluderFaces>>,
+    (mut door_colliders, mut occlusion): (Option<ResMut<DoorColliders>>, Option<ResMut<OccluderFaces>>),
     (prepared, targets): (Option<Res<PreparedIndoorWorld>>, Option<ResMut<Faces>>),
 ) {
     let Some(ref mut doors) = blv_doors else { return };
@@ -162,7 +165,7 @@ pub(crate) fn door_animation_system(
     let dt_ms = time.delta_secs() * 1000.0;
 
     // First pass: advance door timers
-    for door in &mut doors.doors {
+    for (index, door) in doors.doors.iter_mut().enumerate() {
         match door.state {
             DoorState::Opening => {
                 door.time_since_triggered_ms += dt_ms;
@@ -188,7 +191,25 @@ pub(crate) fn door_animation_system(
                     door.state = DoorState::Closed;
                 }
             }
-            _ => {} // Open/Closed: no timer change needed
+            _ => continue,
+        }
+        // VI 0x46046b–0x460547 asks for the movement sample while moving
+        // and its successor at either endpoint. The mixer keeps a playing
+        // sample on the same door and replaces it on arrival.
+        let stopped = matches!(door.state, DoorState::Open | DoorState::Closed);
+        if door.audible_motion
+            && dt_ms > 0.
+            && let Some((id, position)) = door.sound
+            && let Some(writer) = sounds.as_mut()
+        {
+            writer.write(PlayOnceSoundEvent {
+                source: SoundSource::Door(index),
+                sound_id: id + u32::from(stopped),
+                position,
+            });
+        }
+        if stopped {
+            door.audible_motion = false;
         }
     }
 
@@ -337,6 +358,8 @@ fn sliding_door_carries_panel_art_past_a_fixed_lintel() {
         .insert_resource(BlvDoors {
             doors: vec![DoorRuntime {
                 door_id: 1,
+                sound: None,
+                audible_motion: false,
                 direction: [0., 0., 1.],
                 move_length: 128,
                 open_speed: 128,
@@ -385,9 +408,12 @@ fn door_events_move_the_same_barrier_for_bodies_and_rays() {
     app.insert_resource(time)
         .init_resource::<Assets<Mesh>>()
         .init_resource::<OccluderFaces>()
+        .add_message::<PlayOnceSoundEvent>()
         .insert_resource(BlvDoors {
             doors: vec![DoorRuntime {
                 door_id: 7,
+                sound: Some((30, Vec3::X * 100.)),
+                audible_motion: false,
                 direction: [0., 0., 1.],
                 move_length: 100,
                 open_speed: 100,
@@ -417,16 +443,44 @@ fn door_events_move_the_same_barrier_for_bodies_and_rays() {
         }
         assert_eq!(!w.resource::<DoorColliders>().walls.is_empty(), high);
     };
+    let cues = |world: &mut World| {
+        world
+            .resource_mut::<Messages<PlayOnceSoundEvent>>()
+            .drain()
+            .map(|event| {
+                assert_eq!(event.position, Vec3::X * 100.);
+                event.sound_id
+            })
+            .collect::<Vec<_>>()
+    };
     app.update();
+    assert!(cues(app.world_mut()).is_empty());
     check(app.world_mut(), true, true);
     trigger_door(&mut app.world_mut().resource_mut::<BlvDoors>(), 7, 1);
     app.update();
     check(app.world_mut(), false, true);
+    assert_eq!(cues(app.world_mut()), [30]);
     app.update();
     check(app.world_mut(), false, false);
+    assert_eq!(cues(app.world_mut()), [31]);
     trigger_door(&mut app.world_mut().resource_mut::<BlvDoors>(), 7, 0);
     app.update();
     check(app.world_mut(), false, true);
+    assert_eq!(cues(app.world_mut()), [30]);
     app.update();
     check(app.world_mut(), true, true);
+    assert_eq!(cues(app.world_mut()), [31]);
+    trigger_door(&mut app.world_mut().resource_mut::<BlvDoors>(), 7, 0);
+    app.update();
+    assert!(cues(app.world_mut()).is_empty());
+
+    // A checkpoint can restore a panel in mid-travel without a live trigger.
+    {
+        let mut doors = app.world_mut().resource_mut::<BlvDoors>();
+        let door = &mut doors.doors[0];
+        door.state = DoorState::Closing;
+        door.time_since_triggered_ms = 500.;
+    }
+    app.update();
+    assert!(cues(app.world_mut()).is_empty());
 }

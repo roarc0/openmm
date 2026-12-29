@@ -617,6 +617,12 @@ Flatpak Steam builds use the matching i386 runtime. Set OPENMM_PATH_MM6 to the g
 
 With intact GOG DLLs and two live PipeWire streams, loaded Warlord's Fortress and entered turn mode. A fresh prefix using the launcher also loaded New Sorpigal save004. In both, S fired Toxic Cloud down an empty sightline. Music and effects were routed to the desktop HDMI sink. This checks live playback and the free shot, without establishing exact audio balance or combat parity.
 
+## Dungeon door audio
+
+On Windows VI b804fda03f56, 0x4603EC indexes the installed door sound table by MapStats row. Both directions request the base sample while moving and the next sample at the endpoint (0x46046B–0x460547). The first vertex offsets locate the sound (0x48F2EE–0x48F384). The mixer keeps an identical sample on the same door and replaces it at the stop (0x48EDB2). The native update clears the transient silent-move bit at 0x460775. OpenMM starts sound only on live motion, skips restored poses and honors the map's NoSound flag. The latter is a conservative choice. The examined motion loop directly tests only the transient bit.
+
+`door_events_move_the_same_barrier_for_bodies_and_rays` checks both directions, repeated requests and a restored moving panel. `world_sound_pools_preserve_ties_and_reuse_finished_slots` covers replacement. With the installed game, `dungeon_door_origins_use_installed_panels_and_ignore_silent_ones` checks the first panel of D01 and D02 and a staged silence flag. `dungeon_door_samples_decode_for_both_opening_dungeons` decodes both samples for each map. These checks do not compare live speaker volume.
+
 ## Building audio
 
 MM6.exe requests sound 6 at 0x43E0DA after successful entry and sound 7 at 0x42BD03 after the exit handler. The movie record supplies the type at byte 12 and sound group at byte 13. At 0x43C71C–0x43C7A5 guild membership and route availability affect the greeting, and houses 204–550 trigger reaction 84. The owner line uses 30000 + 100 × group + slot.

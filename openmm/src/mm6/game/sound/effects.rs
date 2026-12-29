@@ -348,6 +348,7 @@ pub enum SoundSource {
     Actor(Entity),
     Decoration(Entity),
     Projectile(Entity),
+    Door(usize),
     Event,
 }
 
@@ -369,7 +370,7 @@ impl SoundSource {
             Self::Actor(_) => 0..4,
             Self::Decoration(_) => 4..5,
             Self::Projectile(_) => 5..8,
-            Self::Event => 10..13,
+            Self::Door(_) | Self::Event => 10..13,
         };
         // 0x48EDDB keeps an identical sample and interrupts a different one.
         if self != Self::Event {
@@ -381,9 +382,13 @@ impl SoundSource {
                 }
             }
         }
-        // Unattached events enter with priority 10000 (0x48EBC0).
+        // Doors and unattached events enter with priority 10000 (0x48EBC0).
         // Object sounds must be strictly louder than the quietest channel.
-        let mut threshold = if self == Self::Event { u8::MAX } else { volume };
+        let mut threshold = if matches!(self, Self::Event | Self::Door(_)) {
+            u8::MAX
+        } else {
+            volume
+        };
         let mut selected = None;
         for i in slots {
             let Some((_, active)) = channels[i] else { return Some(i) };
@@ -681,6 +686,9 @@ fn world_sound_pools_preserve_ties_and_reuse_finished_slots() {
     assert_eq!(Projectile(id).channel(&channels, 2, 51), Some(5));
     assert_eq!(Decoration(id).channel(&channels, 2, 51), Some(4));
     assert_eq!(Event.channel(&channels, 1, 10), Some(10));
+    channels[11].as_mut().unwrap().1.source = Door(2);
+    assert_eq!(Door(2).channel(&channels, 1, 10), None);
+    assert_eq!(Door(2).channel(&channels, 2, 10), Some(11));
     channels[1] = None;
     assert_eq!(Actor(id).channel(&channels, 2, 10), Some(1));
     let actor = channels[2].unwrap().1.source;
