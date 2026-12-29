@@ -677,7 +677,7 @@ mod tests {
             assert_eq!(height(&app), floor);
         }
         app.world_mut().resource_mut::<GameConfig>().mouse_look = false;
-        frame(&mut app, Some(KeyCode::ArrowUp));
+        frame(&mut app, Some(KeyCode::KeyW));
         assert!(
             app.world().get::<Transform>(player).unwrap().translation.z < 0.,
             "free pointer must allow walking"
@@ -805,6 +805,9 @@ mod tests {
             .init_resource::<SpeedMultiplier>()
             .init_resource::<ButtonInput<KeyCode>>()
             .add_systems(Update, player_movement);
+        app.world_mut()
+            .resource_mut::<GameConfig>()
+            .apply_profile(crate::system::config::Profile::Classic);
         app.world_mut().spawn((
             PrimaryWindow,
             CursorOptions {

@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum Profile {
     Classic,
-    Modern,
     #[default]
+    Modern,
     Custom,
 }
 
@@ -66,6 +66,13 @@ impl GameConfig {
     }
 
     pub fn apply_profile(&mut self, profile: Profile) {
+        if profile != Profile::Custom {
+            self.input.select(profile);
+        }
+        self.apply_world_profile(profile);
+    }
+
+    pub(super) fn apply_world_profile(&mut self, profile: Profile) {
         if profile == Profile::Modern && self.profile != Profile::Modern {
             self.modern_hud = false;
             self.movement_speed = Self::MODERN_MOVEMENT_SPEED;
@@ -162,6 +169,7 @@ impl GameConfig {
 #[test]
 fn forecast_blends_and_replays() {
     let mut cfg = GameConfig::default();
+    cfg.weather = WeatherStyle::Classic;
     let edge = 6 * MINS_PER_HOUR;
     assert_eq!(cfg.weather_cover(0), (0., 0.));
     cfg.weather = WeatherStyle::Enhanced;

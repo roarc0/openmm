@@ -184,6 +184,8 @@ fn effects_follow_their_settings_and_share_the_depth_prepass() {
         .init_resource::<Assets<AutoExposureCompensationCurve>>()
         .insert_resource(CurrentMap(openmm_data::utils::MapName::Outdoor(Default::default())))
         .add_systems(Update, (sync_camera, sync_sun));
+    app.world_mut().resource_mut::<GameConfig>().ssao = false;
+    app.world_mut().resource_mut::<GameConfig>().light_shafts = false;
     let camera = app.world_mut().spawn(PlayerCamera).id();
     let sun = app.world_mut().spawn(DirectionalLight::default()).id();
     app.update();

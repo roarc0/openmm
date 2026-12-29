@@ -312,7 +312,7 @@ fn presets_and_reset_wait_for_confirmation() {
     }
     editor.choose(Choice::Reset);
     editor.commit(Choice::Reset);
-    assert_eq!((editor.confirming, editor.draft.profile), (None, Profile::Classic));
+    assert_eq!((editor.confirming, editor.draft.profile), (None, Profile::Modern));
     // Custom keeps every value, so it applies at once.
     editor.choose(Choice::Preset(Profile::Custom));
     assert_eq!((editor.confirming, editor.draft.profile), (None, Profile::Custom));
@@ -327,8 +327,10 @@ fn presets_leave_independent_settings_and_draft_leaves_original() {
     editor.draft.debug = true;
     editor.draft.always_run = false;
     editor.preset(Profile::Classic);
+    assert_eq!(editor.draft.input.profile, Profile::Classic);
     assert!(!editor.draft.mouse_look && editor.draft.always_run && !editor.draft.crosshair);
     editor.preset(Profile::Modern);
+    assert_eq!(editor.draft.input.profile, Profile::Modern);
     assert!(editor.draft.mouse_look && editor.draft.always_run);
     editor.preset(Profile::Custom);
     assert!(editor.draft.mouse_look && editor.draft.shadows);

@@ -649,6 +649,7 @@ mod tests {
         let mut cfg = GameConfig::default();
         cfg.lighting = "basic".into();
         cfg.tonemapping = "none".into();
+        cfg.bloom = false;
         let night = Surface::Terrain.color(&cfg, 0.);
         assert!((night.to_srgba().green - 0.20).abs() < 1e-5);
         assert!((compute_sprite_tints(0., false, "basic").2[1] - 0.20).abs() < 1e-5);

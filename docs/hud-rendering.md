@@ -70,7 +70,7 @@ Temporary gameplay toggles survive unrelated edits. An invalid aspect ratio
 or empty MM6 folder shows an error and stays out of the live configuration.
 Applied edits reach the configuration file after 0.75 seconds without
 another change, or immediately when the sheet closes. Preset changes and **Reset** require confirmation.
-Reset applies Classic to the default settings and keeps the three game folders.
+Reset restores Modern world and input defaults and keeps the three game folders.
 Classic disables tone mapping. Modern selects Tony McMapface. Audio and Startup
 have separate categories. Fixed sun is a comparison setting outside the panel.
 

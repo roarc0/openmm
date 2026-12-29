@@ -228,13 +228,11 @@ fn background(ui: &mut Ui, r: Rect, art: &Textures) {
 fn confirm(ctx: &egui::Context, a: &mut Advanced, choice: Choice, yes: bool, no: bool) {
     let question = match choice {
         Choice::Preset(Profile::Classic) => {
-            "Switch to Classic? This changes graphics and mouse look. Input bindings stay the same."
+            "Switch to Classic? This changes graphics, mouse look and the input profile."
         }
-        Choice::Preset(Profile::Modern) => {
-            "Switch to Modern? This changes graphics and mouse look. Input bindings stay the same."
-        }
+        Choice::Preset(Profile::Modern) => "Switch to Modern? This changes graphics, mouse look and the input profile.",
         Choice::Preset(Profile::Custom) => "Switch to Custom?",
-        Choice::Reset => "Reset every setting except the game folders to Classic?",
+        Choice::Reset => "Reset every setting except the game folders to Modern defaults?",
     };
     let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
     let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));

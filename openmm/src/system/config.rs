@@ -321,7 +321,7 @@ macro_rules! custom_preferences {
 
         impl GameConfig {
             fn preferences(file: &ConfigFile) -> toml::Table {
-                let defaults = Self::default();
+                let defaults = Self::custom_defaults();
                 let mut values = toml::Table::new();
                 $(
                     let value = file.$key.clone().unwrap_or(defaults.$key);
@@ -413,8 +413,7 @@ custom_preferences!(
 /// Partial settings from TOML or YAML.
 #[derive(Deserialize, Debug, Default)]
 struct ConfigFile {
-    #[serde(default)]
-    input: input::InputConfig,
+    input: Option<input::InputConfig>,
     custom_profile: Option<toml::Table>,
     ssao_radius: Option<f32>,
     flicker: Option<bool>,
@@ -652,6 +651,15 @@ pub struct GameConfig {
 
 impl Default for GameConfig {
     fn default() -> Self {
+        let mut cfg = Self::custom_defaults();
+        cfg.apply_profile(Profile::default());
+        cfg
+    }
+}
+
+impl GameConfig {
+    // Older files without a preset keep their original per-setting defaults.
+    fn custom_defaults() -> Self {
         Self {
             welcome: None,
             profile: Profile::Custom,
@@ -807,8 +815,7 @@ impl GameConfig {
         let cli = Cli::parse();
         let config_path = Self::resolve_config_path(cli.config.clone());
 
-        let new_file = !config_path.exists();
-        if new_file {
+        if !config_path.exists() {
             let defaults = GameConfig::default();
             match defaults.encode(&config_path) {
                 Ok(contents) => {
@@ -834,20 +841,18 @@ impl GameConfig {
                     .inspect_err(|e| eprintln!("warning: failed to parse {}: {e}", config_path.display()))
                     .ok()
             })
-            .unwrap_or_default();
+            .unwrap_or_else(|| ConfigFile {
+                profile: Some(Profile::default()),
+                ..Default::default()
+            });
 
-        let suggest_modern = new_file && cli.profile.is_none();
-        let mut cfg = Self::resolve(cli, file_cfg, config_path);
-        if suggest_modern && cfg.welcome.is_some() && cfg.profile == Profile::Custom {
-            cfg.welcome = Some(Profile::Modern);
-        }
-        cfg
+        Self::resolve(cli, file_cfg, config_path)
     }
 
     fn resolve(mut cli: Cli, mut file_cfg: ConfigFile, config_path: PathBuf) -> Self {
-        let d = GameConfig::default();
+        let d = GameConfig::custom_defaults();
 
-        let profile = cli.profile.or(file_cfg.profile).unwrap_or_default();
+        let profile = cli.profile.or(file_cfg.profile).unwrap_or(Profile::Custom);
         // Restore the saved combination before resolving individual CLI overrides.
         if profile == Profile::Custom && file_cfg.profile != Some(Profile::Custom) {
             file_cfg.restore_custom();
@@ -856,11 +861,12 @@ impl GameConfig {
         let offer_setup = cli
             .welcome
             .unwrap_or_else(|| cli.profile.is_none() && !marker.is_file());
+        let has_saved_input = file_cfg.input.is_some();
         let mut resolved = GameConfig {
             welcome: None,
             // Apply the requested preset as a transition from the saved profile.
             profile: file_cfg.profile.unwrap_or(profile),
-            input: file_cfg.input.clone(),
+            input: file_cfg.input.take().unwrap_or_default(),
             custom_profile: if file_cfg.profile == Some(Profile::Custom) {
                 Some(Self::preferences(&file_cfg))
             } else {
@@ -981,7 +987,13 @@ impl GameConfig {
             world_inspector: resolve!(cli.world_inspector, file_cfg.world_inspector, d.world_inspector),
             editor: cli.editor || file_cfg.editor.unwrap_or(d.editor),
         };
-        resolved.apply_profile(profile);
+        // An explicit preset selects its bindings. Reopening a saved preset
+        // keeps any input profile the player selected separately.
+        if cli.profile.is_some() || !has_saved_input {
+            resolved.apply_profile(profile);
+        } else {
+            resolved.apply_world_profile(profile);
+        }
         if let Some(enabled) = cli.modern_hud {
             resolved.modern_hud = enabled;
         }
@@ -1066,7 +1078,9 @@ impl GameConfig {
         // Custom no longer supplies the previous preset's values on the next launch.
         let leaving_preset = self.profile != Profile::Custom && draft.profile == Profile::Custom;
         changes.retain(|key, value| {
-            before.get(key) != Some(value) || (leaving_preset && Self::controlled_by_profile(key))
+            before.get(key) != Some(value)
+                || (leaving_preset && Self::controlled_by_profile(key))
+                || (key == "input" && self.profile != draft.profile)
         });
         // TOML values widen f32 to f64. Keep the original precision in both files.
         for (key, value) in &mut changes {
@@ -1224,8 +1238,8 @@ mod tests {
     }
 
     #[test]
-    fn reflective_water_is_opt_in_from_file_or_cli() {
-        assert!(!GameConfig::default().reflective_water);
+    fn reflective_water_can_be_overridden_in_file_or_cli() {
+        assert!(GameConfig::default().reflective_water);
         let file: ConfigFile = toml::from_str("reflective_water = true").unwrap();
         assert_eq!(file.reflective_water, Some(true));
         let cli = Cli::try_parse_from(["openmm", "--reflective-water", "false"]).unwrap();
@@ -1327,6 +1341,27 @@ fn modern_glow_is_selective_and_respects_overrides() {
     assert_eq!(manual.profile, Profile::Custom);
     assert_eq!(camera_bloom(&manual).unwrap().intensity, 0.12);
     assert!(manual.depth_of_field && !manual.ssao);
+}
+
+#[test]
+fn modern_defaults_and_saved_input_survive_restart() {
+    let path = PathBuf::from("openmm.toml");
+    let resolve = |text: &str, args: &[&str]| {
+        let file = GameConfig::decode(&path, text).unwrap();
+        let cli = Cli::try_parse_from(std::iter::once("openmm").chain(args.iter().copied())).unwrap();
+        GameConfig::resolve(cli, file, path.clone())
+    };
+    let defaults = GameConfig::default();
+    assert_eq!(defaults.profile, Profile::Modern);
+    assert_eq!(defaults.input.profile, Profile::Modern);
+    let loaded = resolve(&defaults.encode(&path).unwrap(), &["--welcome", "false"]);
+    assert_eq!(loaded.profile, Profile::Modern);
+    assert_eq!(loaded.movement_speed, GameConfig::MODERN_MOVEMENT_SPEED);
+    assert!(loaded.input.modern());
+    assert!(resolve("profile = 'modern'", &[]).input.modern());
+    let saved = "profile = 'modern'\n[input]\nprofile = 'classic'";
+    assert_eq!(resolve(saved, &[]).input.profile, Profile::Classic);
+    assert!(resolve(saved, &["--profile", "modern"]).input.modern());
 }
 
 #[test]
@@ -1458,6 +1493,7 @@ fn customizing_one_modern_setting_preserves_the_rest_after_restart() {
     cfg.save_choices(&mut draft).unwrap();
     let restored = load(&std::fs::read_to_string(&path).unwrap());
     assert_eq!(restored.profile, Profile::Custom);
+    assert_eq!(restored.input.profile, Profile::Modern);
     assert!(!restored.shadows && restored.visible_sun);
     assert!(restored.streaming() && restored.use_modern_hud());
     assert_eq!(restored.weather, WeatherStyle::Enhanced);
@@ -1506,7 +1542,7 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
         cfg.save_choices(&mut draft).unwrap();
         let contents = std::fs::read_to_string(&path).unwrap();
         let file = GameConfig::decode(&path, &contents).unwrap();
-        assert_eq!(file.input, draft.input);
+        assert_eq!(file.input.as_ref(), Some(&draft.input));
         assert_eq!(file.profile, Some(Profile::Modern));
         assert_eq!(file.console, Some(false));
         assert_eq!(file.debug_play_area, Some(true));

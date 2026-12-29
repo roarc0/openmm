@@ -181,13 +181,13 @@ fn shoreline_blocks_walking_in_but_allows_jumping_in_and_walking_out() {
         app.update();
         app.world().get::<Transform>(player).unwrap().translation.z
     };
-    assert_eq!(step(&mut app, KeyCode::ArrowUp), 0.);
+    assert_eq!(step(&mut app, KeyCode::KeyW), 0.);
     step(&mut app, KeyCode::KeyX);
-    assert!(step(&mut app, KeyCode::ArrowUp) < 0.);
+    assert!(step(&mut app, KeyCode::KeyW) < 0.);
     app.world_mut().get_mut::<PlayerPhysics>(player).unwrap().on_ground = true;
     // Backpedaling covers half the distance of the forward run.
-    assert!(step(&mut app, KeyCode::ArrowDown) < 0.);
-    assert_eq!(step(&mut app, KeyCode::ArrowDown), 0.);
+    assert!(step(&mut app, KeyCode::KeyS) < 0.);
+    assert_eq!(step(&mut app, KeyCode::KeyS), 0.);
     app.insert_resource(WaterWalking::Ready);
-    assert!(step(&mut app, KeyCode::ArrowUp) < 0.);
+    assert!(step(&mut app, KeyCode::KeyW) < 0.);
 }

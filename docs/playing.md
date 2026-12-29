@@ -28,14 +28,14 @@ OpenMM/
 
 ### First launch
 
-In **Advanced**, click a section or use the controller bumpers to change sections. Each change applies at once and is saved to your configuration file shortly afterwards. **Reset** restores the defaults for every option on the sheet except the game folders.
+New configurations start with **Modern** for both World and Input. In **Advanced**, click a section or use the controller bumpers to change sections. Each change applies at once and is saved to your configuration file shortly afterwards. **Reset** restores the defaults for every option on the sheet except the game folders.
 
 - **World** offers Classic with balanced dynamic lighting, animated water and a free pointer. Modern enables mouse look, the crosshair and dynamic lighting. Both default to running and smooth turning. Custom restores your last saved combination or starts from the current settings on first use.
   **Open world** is optional in Modern and Custom. Reload the map to rebuild the connected terrain. Leave it off for the normal border prompt, travel time and food cost. Enable it for seamless outdoor crossings. You can also use `--profile modern --open-world`, YAML `open_world: true` or TOML `open_world = true`. [Loading and memory use](loading-pipeline.md#experimental-connected-outdoors)
 - **Input** lets you pick a [keyboard and controller profile](#input-profiles) and adjust mouse look. Click **Movement speed** to type a multiplier from 0.1× to 8×, or drag to adjust travel on foot and in flight. Classic uses 1× and switches to Custom if you change it. Modern starts at 1.25×. Combat and the game clock keep their usual pace. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
 - **Developer** controls the F1 console, debug HUD and outdoor map boundaries independently. Boundary lines default to off even when the HUD is enabled.
 
-Click **Done** or press **Enter** or **Esc**. After the intro, choose **New** to create a party. The suggested preset shown on first launch is kept like any other change. Once you reach the main menu, setup stays out of the way.
+Click **Done** or press **Enter** or **Esc**. After the intro, choose **New** to create a party. Once you reach the main menu, setup stays out of the way.
 
 To reopen it, choose **Advanced** below **Exit** on the main menu or press **A**. The previous **S** shortcut still works. On a controller, move with the D-pad, select with **A** and close with **B**. You can also launch with `--welcome true` to open setup before the intro or `--welcome false` to bypass it.
 
@@ -247,9 +247,9 @@ These bindings apply to VI. See [VII and VIII](#select-a-game) for preview contr
 
 ### Input profiles
 
-Choose **Advanced → Input → Input profile** at the title screen or **Options → Advanced → Input** during play. The game preset at the top controls presentation and mouse look. Changing it keeps your input profile.
+Choose **Advanced → Input → Input profile** at the title screen or **Options → Advanced → Input** during play. Choosing Classic or Modern at the top also selects the matching input profile. You can then change Input separately. OpenMM remembers that choice on restart.
 
-| Action | Classic (default) | Modern |
+| Action | Classic | Modern (default) |
 |---|---|---|
 | Forward / backward | ↑ / ↓ | W / S |
 | Strafe left / right | Ctrl + ← / → | A / D |

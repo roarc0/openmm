@@ -308,20 +308,14 @@ pub(super) fn same(a: &GameConfig, b: &GameConfig) -> bool {
         && fields().all(|f| (f.get)(a) == (f.get)(b))
 }
 
-/// The Classic preset over the defaults, with the game folders kept.
+/// Restore first-launch settings while keeping the game folders.
 pub(super) fn reset(cfg: &mut GameConfig) {
-    let defaults = reset_defaults();
+    let defaults = GameConfig::default();
     cfg.profile = defaults.profile;
     cfg.input = defaults.input.clone();
     for field in fields().filter(|f| !KEPT_ON_RESET.contains(&f.key)) {
         (field.set)(cfg, &(field.get)(&defaults));
     }
-}
-
-fn reset_defaults() -> GameConfig {
-    let mut defaults = GameConfig::default();
-    defaults.apply_profile(Profile::Classic);
-    defaults
 }
 
 /// Console commands apply immediately. Carry their changes into the draft so
@@ -558,17 +552,18 @@ fn editing_an_option_classic_ignores_switches_to_custom() {
 }
 
 #[test]
-fn reset_restores_classic_defaults_except_game_folders() {
-    let defaults = reset_defaults();
+fn reset_restores_modern_defaults_except_game_folders() {
+    let defaults = GameConfig::default();
     let mut cfg = GameConfig::default();
-    cfg.apply_profile(Profile::Modern);
+    cfg.apply_profile(Profile::Classic);
     cfg.fps_cap = 144;
     cfg.actor_shadows = !defaults.actor_shadows;
     cfg.map = Some("d01".into());
     cfg.path_mm6 = "/games/mm6".into();
     cfg.path_mm7 = "/games/mm7".into();
     reset(&mut cfg);
-    assert_eq!(cfg.profile, Profile::Classic);
+    assert_eq!(cfg.profile, Profile::Modern);
+    assert_eq!(cfg.input.profile, Profile::Modern);
     assert_eq!(cfg.path_mm6, "/games/mm6");
     assert_eq!(cfg.path_mm7, "/games/mm7");
     for field in fields().filter(|f| !KEPT_ON_RESET.contains(&f.key)) {

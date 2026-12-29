@@ -1,4 +1,4 @@
-//! Gameplay bindings are independent of the presentation preset and menu navigation.
+//! Gameplay bindings can be customized separately from the world preset and menu navigation.
 use super::Profile;
 use bevy_input::{gamepad::GamepadButton as Pad, keyboard::KeyCode as Key};
 use serde::{Deserialize, Serialize};

@@ -69,7 +69,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### Playing and building
 
-- [Installation, VI controls and VII and VIII previews](playing.md) · [Input profiles](playing.md#input-profiles) · [Controller bindings](playing.md#controller)
+- [Installation, VI controls and VII and VIII previews](playing.md) · [Modern, Classic and Custom input profiles](playing.md#input-profiles) · [Controller bindings](playing.md#controller)
 - [Dungeon lighting](playing.md#optional-effects) · [VI developer console commands](console.md) · [Weather styles and forecast probabilities](game-state.md#weather-and-graphics-profiles)
 - [Building, profiling and running the original games](building.md)
 
