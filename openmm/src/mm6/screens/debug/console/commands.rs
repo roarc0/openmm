@@ -246,6 +246,8 @@ pub(super) fn cmd_effect(state: &mut ConsoleState, cfg: &mut GameConfig, name: &
     }
     let value = match name {
         "contact_shadows" => &mut cfg.contact_shadows,
+        "torch_shadows" => &mut cfg.torch_shadows,
+        "dungeon_shafts" => &mut cfg.dungeon_shafts,
         "light_shafts" => &mut cfg.light_shafts,
         "scorch_marks" => &mut cfg.scorch_marks,
         "auto_exposure" => &mut cfg.auto_exposure,
@@ -255,6 +257,9 @@ pub(super) fn cmd_effect(state: &mut ConsoleState, cfg: &mut GameConfig, name: &
     state.push_output(format!("{name}: {}", if *value { "on" } else { "off" }));
     if GameConfig::controlled_by_profile(name) {
         cfg.profile = Profile::Custom;
+    }
+    if matches!(name, "torch_shadows" | "dungeon_shafts") && cfg.dungeon_shafts && !cfg.torch_shadows {
+        state.push_output("Dungeon shafts need torch shadows. Try torch_shadows on".into());
     }
     if name == "light_shafts" && cfg.light_shafts && !cfg.shadows {
         state.push_output("Light shafts need sun shadows. Try: shadows on".into());

@@ -53,6 +53,8 @@ F1 on the Console tab or Escape closes Advanced. Settings edits are already appl
 | `bloom on` / `bloom off` | Toggle optional HDR glow. Both presets start with it off. |
 | `flicker on` / `flicker off` | Animate flame light intensity or hold it steady. |
 | `ssao on` / `ssao off` / `ssao 32` | Toggle ambient occlusion or enable it with a radius in world units. |
+| `torch_shadows on` / `torch_shadows off` | Toggle party and local dungeon shadows. |
+| `dungeon_shafts on` / `dungeon_shafts off` | Toggle flame scattering and dust. Requires `torch_shadows on`. |
 | `light_shafts on` / `light_shafts off` | Scatter sunlight through the air. Needs `shadows on`. |
 | `scorch_marks on` / `scorch_marks off` | Leave fading burns where fire hits walls and ground. |
 | `contact_shadows on` / `contact_shadows off` | Trace short sun shadows at the base of objects. |

@@ -101,6 +101,8 @@ impl GameConfig {
         // The prepass hardens sprite edges and the traced rays speckle walls.
         self.contact_shadows = false;
         self.light_shafts = modern;
+        self.torch_shadows = modern;
+        self.dungeon_shafts = modern;
         self.scorch_marks = modern;
         self.sharpening = 0.;
         self.vignette = 0.;

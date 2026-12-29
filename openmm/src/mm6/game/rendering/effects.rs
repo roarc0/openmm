@@ -24,6 +24,7 @@ pub struct EffectsPlugin;
 
 impl Plugin for EffectsPlugin {
     fn build(&self, app: &mut App) {
+        super::dungeon::register(app);
         app.add_plugins(bevy::post_process::auto_exposure::AutoExposurePlugin)
             .add_systems(
                 Update,
@@ -85,10 +86,17 @@ fn sync_camera(
         });
         set(&mut entity, exposure);
         set(&mut entity, cfg.occlusion_culling.then_some(OcclusionCulling));
-        // Only the sun casts these. Dungeons would pay for nothing.
+        // Contact shadows are sunlight only. Dungeon shafts use local lights.
         let outdoor = !map.is_indoor();
         set(&mut entity, engine::camera_contact_shadows(&cfg).filter(|_| outdoor));
-        set(&mut entity, engine::camera_light_shafts(&cfg).filter(|_| outdoor));
+        set(
+            &mut entity,
+            if outdoor {
+                engine::camera_light_shafts(&cfg)
+            } else {
+                super::dungeon::shafts(&cfg)
+            },
+        );
         // The systems owning SSAO, focus and water release the prepass
         // through the same check.
         if engine::needs_depth_prepass(&cfg) {

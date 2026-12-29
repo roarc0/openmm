@@ -337,7 +337,7 @@ fn spawn_blv_lights(
                 color: Color::srgb(1.0, 0.76, 0.38),
                 intensity: if enabled { intensity } else { 0. },
                 range,
-                shadow_maps_enabled: false, //cfg.shadows,
+                shadow_maps_enabled: false,
                 ..default()
             },
             Transform::from_translation(pos),

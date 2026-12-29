@@ -213,7 +213,9 @@ to keep nearby textures and moving sprites clear.
 - **Bloom** adds a glow around bright highlights in Modern lighting. Modern starts at 0.05. Adjust it in steps of 0.01 or compare `bloom off` with `bloom 0.05` in the console.
 - **Ambient occlusion** adds shading where nearby surfaces meet. Disable it first if frame time rises.
 
-- **Light shafts** scatter sunlight through the air, mostly at sunrise and sunset. They need sun shadows.
+- **Torch shadows** let the party torch and up to two nearby dungeon lights cast shadows. **Torch flicker** also moves the party light slightly.
+- **Dungeon shafts (needs torch shadows)** scatters light from animated flames through openings and adds drifting dust. Rooms lit only by fixed lights skip the effect. Both dungeon options are in Advanced → Lighting. Modern enables them and Classic disables them. Turn off dungeon shafts first to reduce GPU cost.
+- **Sun shafts** scatter sunlight through the air, mostly at sunrise and sunset. They need sun shadows.
 - **Scorch marks** fade after 45 seconds. At most 24 stay visible. They do not appear on macOS, where Bevy cannot project them.
 - **Contact shadows (experimental)** darken the ground where objects stand. They also turn off smooth sprite edges and can speckle walls.
 - **Sharpening** suits TAA or a reduced render scale.

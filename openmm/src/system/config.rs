@@ -198,6 +198,12 @@ struct Cli {
     /// Scatter sunlight through the air (requires sun shadows)
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     light_shafts: Option<bool>,
+    /// Cast shadows from the party torch and nearby dungeon lights
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    torch_shadows: Option<bool>,
+    /// Scatter local dungeon light through dusty air (requires torch shadows)
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    dungeon_shafts: Option<bool>,
 
     /// Leave fading burns where fire hits walls and ground
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
@@ -349,6 +355,8 @@ custom_preferences!(
     bloom,
     contact_shadows,
     light_shafts,
+    torch_shadows,
+    dungeon_shafts,
     scorch_marks,
     sharpening,
     vignette,
@@ -459,6 +467,8 @@ struct ConfigFile {
     ssao: Option<bool>,
     contact_shadows: Option<bool>,
     light_shafts: Option<bool>,
+    torch_shadows: Option<bool>,
+    dungeon_shafts: Option<bool>,
     scorch_marks: Option<bool>,
     sharpening: Option<f32>,
     vignette: Option<f32>,
@@ -588,6 +598,8 @@ pub struct GameConfig {
     pub contact_shadows: bool,
     /// Sunlight scattered through the air. Needs `shadows`.
     pub light_shafts: bool,
+    pub torch_shadows: bool,
+    pub dungeon_shafts: bool,
     /// Fading burns where fire hits walls and ground
     pub scorch_marks: bool,
     /// Contrast adaptive sharpening strength, 0 turns it off
@@ -697,6 +709,8 @@ impl Default for GameConfig {
             ssao_radius: 32.,
             contact_shadows: false,
             light_shafts: false,
+            torch_shadows: false,
+            dungeon_shafts: false,
             scorch_marks: false,
             sharpening: 0.,
             vignette: 0.,
@@ -930,6 +944,8 @@ impl GameConfig {
             ssao: resolve!(cli.ssao, file_cfg.ssao, d.ssao),
             contact_shadows: file_cfg.contact_shadows.unwrap_or(d.contact_shadows),
             light_shafts: file_cfg.light_shafts.unwrap_or(d.light_shafts),
+            torch_shadows: file_cfg.torch_shadows.unwrap_or(d.torch_shadows),
+            dungeon_shafts: file_cfg.dungeon_shafts.unwrap_or(d.dungeon_shafts),
             scorch_marks: file_cfg.scorch_marks.unwrap_or(d.scorch_marks),
             sharpening: file_cfg.sharpening.unwrap_or(d.sharpening),
             vignette: file_cfg.vignette.unwrap_or(d.vignette),
@@ -994,6 +1010,8 @@ impl GameConfig {
         override_setting!(motion_blur);
         override_setting!(contact_shadows);
         override_setting!(light_shafts);
+        override_setting!(torch_shadows);
+        override_setting!(dungeon_shafts);
         override_setting!(scorch_marks);
         override_setting!(sharpening);
         override_setting!(vignette);
@@ -1025,6 +1043,8 @@ impl GameConfig {
                 | "tonemapping"
                 | "contact_shadows"
                 | "light_shafts"
+                | "torch_shadows"
+                | "dungeon_shafts"
                 | "scorch_marks"
                 | "sharpening"
                 | "vignette"
@@ -1171,6 +1191,9 @@ impl GameConfig {
         // Warn about incompatible combos
         if self.bloom && self.tonemapping == "none" {
             warn!("Bloom requires tonemapping — forcing AgX (set tonemapping to avoid this)");
+        }
+        if self.dungeon_shafts && !self.torch_shadows {
+            warn!("Dungeon light shafts need torch shadows.");
         }
         if self.light_shafts && !self.shadows {
             warn!("Light shafts need sun shadows. Enable shadows to see them.");

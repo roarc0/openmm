@@ -106,6 +106,8 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(lighting, "Lighting", Select(GameConfig::LIGHTING_MODES)),
             field!(visible_sun, "Visible sun", Toggle),
             field!(flicker, "Torch flicker", Toggle),
+            field!(torch_shadows, "Torch shadows", Toggle),
+            field!(dungeon_shafts, "Dungeon shafts (needs torch shadows)", Toggle),
             field!(shadows, "Sun shadows", Toggle),
             field!(actor_shadows, "Actor shadows", Toggle),
             field!(billboard_shadows, "Sprite shadows", Toggle),
@@ -121,7 +123,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(ssao, "Ambient occlusion", Toggle),
             field!(ssao_radius, "Occlusion radius", Number(0.1, 1024., 2.)),
             field!(contact_shadows, "Contact shadows (experimental)", Toggle),
-            field!(light_shafts, "Light shafts", Toggle),
+            field!(light_shafts, "Sun shafts", Toggle),
             field!(scorch_marks, "Scorch marks", Toggle),
             field!(sharpening, "Sharpening (0 = off)", UNIT),
             field!(vignette, "Vignette (0 = off)", UNIT),
@@ -417,6 +419,8 @@ fn optional_effects_belong_to_presets_except_culling() {
         ("depth_of_field", true),
         ("motion_blur", true),
         ("light_shafts", true),
+        ("torch_shadows", true),
+        ("dungeon_shafts", true),
         ("scorch_marks", true),
         ("contact_shadows", true),
         ("sharpening", true),
@@ -436,8 +440,10 @@ fn optional_effects_belong_to_presets_except_culling() {
         assert_eq!(cfg.occlusion_culling != before, !managed, "{key}");
     }
     cfg.apply_profile(Profile::Classic);
+    assert!(!cfg.torch_shadows && !cfg.dungeon_shafts);
     assert!(!cfg.light_shafts && !cfg.scorch_marks);
     cfg.apply_profile(Profile::Modern);
+    assert!(cfg.torch_shadows && cfg.dungeon_shafts);
     assert!(cfg.light_shafts && cfg.scorch_marks && !cfg.contact_shadows);
     assert_eq!((cfg.sharpening, cfg.vignette, cfg.chromatic_aberration), (0., 0., 0.));
 }

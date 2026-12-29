@@ -6,7 +6,7 @@ use openmm_data::utils::time::TICKS_PER_MINUTE;
 
 #[derive(Component)]
 pub(crate) struct Flame {
-    base: f32,
+    pub(super) base: f32,
     phase: f32,
     rate: f32,
 }

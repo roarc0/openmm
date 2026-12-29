@@ -46,10 +46,10 @@ pub enum DecorationLight {
 /// Keep RANGE_SCALE small — Bevy clusters every light by its range sphere; a light with
 /// range=40960 in a 22000-unit dungeon touches every cluster and tanks frame time.
 ///
-/// Decoration point lights never cast shadows. Each shadow-casting point light
+/// Decoration lights start unshadowed. Each shadow-casting point light
 /// cube-maps the scene 6× per frame — with dozens of torches, braziers, and
 /// campfires on a typical map, enabling them tanks frame rate from 120 to 40 fps.
-/// The directional sun handles outdoor shadows; decorations just need local glow.
+/// Outdoors the sun casts shadows. Indoors the dungeon system budgets local casters.
 pub fn decoration_point_light(source: DecorationLight) -> PointLight {
     const RANGE_SCALE: f32 = 2.0;
     let radius = match source {

@@ -229,6 +229,8 @@ fn execute_command(
         "bloom" => commands::cmd_bloom(state, cfg, arg),
         "ssao" => commands::cmd_ssao(state, cfg, arg),
         "contact_shadows"
+        | "torch_shadows"
+        | "dungeon_shafts"
         | "light_shafts"
         | "scorch_marks"
         | "auto_exposure"
@@ -334,6 +336,7 @@ pub(super) const HELP_TEXT: &[&str] = &[
     "  shadows [on|off] - Toggle shadows",
     "  bloom [on|off|N] - Bloom / intensity",
     "  ssao [on|off|N]  - Ambient occlusion / world radius",
+    "  torch_shadows|dungeon_shafts [on|off]",
     "  contact_shadows|light_shafts|scorch_marks [on|off]",
     "  auto_exposure|occlusion_culling [on|off]",
     "  sharpening|vignette|chromatic_aberration [0-1] - 0 = off",

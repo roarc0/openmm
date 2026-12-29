@@ -86,9 +86,14 @@ fn apply(
 
 fn flakes() -> Mesh {
     // 0x4A75D0 initializes the draw loop to 700.
+    particle_quads(700)
+}
+
+/// Each quad carries its particle index in Z. The shader supplies the pose.
+pub(super) fn particle_quads(count: u16) -> Mesh {
     let mut positions = Vec::new();
     let mut indices = Vec::new();
-    for i in 0..700u16 {
+    for i in 0..count {
         let base = i * 4;
         for [x, y] in [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]] {
             positions.push([x, y, f32::from(i)]);
