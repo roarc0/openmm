@@ -33,7 +33,12 @@ fn destroy_undead_casts_at_living_targets_but_does_not_hurt_them() {
         app.update();
         let w = app.world_mut();
         assert_eq!(w.resource::<Party>().members[0].sp, 60);
-        assert_eq!(w.query::<&Flight>().iter(w).count(), 1);
+        let Payload::Spell(shot) = w.query::<&Flight>().single(w).unwrap().payload else {
+            panic!()
+        };
+        w.resource_mut::<Party>().active = 1;
+        assert_eq!(shot.kill_reaction(100, 19).unwrap().member, 0);
+        assert!(shot.kill_reaction(100, 20).is_none());
         w.resource_mut::<Time>()
             .advance_by(std::time::Duration::from_millis(200));
         app.add_systems(Update, (advance, impact::landed).chain());

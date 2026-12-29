@@ -63,6 +63,7 @@ pub(crate) struct Blow {
     bonus: i32,
     origin: Vec3,
     ranged: bool,
+    pub(super) range: u8,
 }
 
 type Victims<'w, 's> = Query<
@@ -178,7 +179,19 @@ pub(super) fn attack(
             sound_id: attacker.weapon_sound(db, fire),
         });
     }
-    let bonus = attacker.attack_bonus(db, growth, skills, fire);
+    // 0x4047D7–0x404929 measures from the firing member at one third
+    // of party height to three quarters of the target's height (0x4049AF).
+    // An unaimed shot has no target distance. Use the ordinary ranged roll.
+    let distance = victim.as_ref().map_or(1, |(_, (actor, tf, _))| {
+        let offset = projectile::party_offset(forward, i);
+        let source =
+            player.translation + offset + Vec3::Y * (super::super::player::STANDING_HEIGHT / 3. - settings.eye_height);
+        let target = tf.translation() + Vec3::Y * ((actor.sprite_half_height * 1.5).trunc() - actor.sprite_half_height);
+        source.distance(target) as u32
+    });
+    let range = attack_range(fire, distance);
+    // 0x421CC4 selects the main-hand modifier even for a wrapped zero.
+    let bonus = attacker.attack_bonus(db, growth, skills, range != 0);
 
     let blow = Blow {
         kind: if blaster { Damage::Energy } else { Damage::Physical },
@@ -187,6 +200,7 @@ pub(super) fn attack(
         bonus,
         origin: from,
         ranged: fire,
+        range,
     };
     if fire {
         let missile = if blaster {
@@ -287,8 +301,8 @@ impl Strikes<'_, '_> {
             bonus,
             origin,
             ranged,
+            range,
         } = blow;
-        let range = attack_range(ranged, origin.distance(tf.translation()) as u32);
         let rng = random.get_or_insert_with(SplitMix64::seeded);
         let data = assets.data();
         let now = time.elapsed_secs_f64();
@@ -465,6 +479,7 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
             bonus: 0,
             origin: Vec3::ZERO,
             ranged: true,
+            range: 1,
         }),
         target: Some(target),
         point: Vec3::ZERO,
@@ -627,6 +642,7 @@ fn carnage_hits_visible_bystanders_without_harming_the_party() {
             bonus: 0,
             origin: Vec3::NEG_Z,
             ranged: true,
+            range: 1,
         }),
         target: None,
         point: Vec3::ZERO,

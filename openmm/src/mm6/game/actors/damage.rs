@@ -69,6 +69,10 @@ impl super::Actor {
         if self.hp == 0 || self.winding.is_some() || self.attack_anim_remaining > 0. || self.hit_remaining > 0. {
             return false;
         }
+        // Recoil replaces the current movement action, including its
+        // remaining duration. Weapon recovery runs independently.
+        self.route.clear();
+        self.decision_delay = 0.;
         commands.trigger(crate::mm6::game::sound::actor_sounds::Flinch(victim));
         if let Some(profile) = profile {
             self.hit_remaining =
@@ -150,6 +154,8 @@ pub(super) struct Incoming<'w, 's> {
     world: Option<ResMut<'w, crate::mm6::game::state::WorldState>>,
     cover: super::target::CombatCover<'w>,
     random: Local<'s, Option<SplitMix64>>,
+    audio_random: Local<'s, Option<SplitMix64>>,
+    ui: Res<'w, crate::mm6::game::ui::UiState>,
 }
 
 pub(super) fn landed(mut arrivals: MessageReader<Arrival>, mut incoming: Incoming) {
@@ -188,6 +194,7 @@ impl Incoming<'_, '_> {
         actor: &super::Actor,
         from: Vec3,
         to: Vec3,
+        eye_height: f32,
         choice: openmm_data::assets::monsters::combat::Choice,
     ) -> bool {
         if self.cover.blocked(from, to) {
@@ -254,7 +261,7 @@ impl Incoming<'_, '_> {
             return false;
         };
         let attack = if matches!(attack, Attack::Melee(_)) {
-            if !queued_melee_reaches(from, to) {
+            if !queued_melee_reaches(from, to - Vec3::Y * eye_height) {
                 return false;
             }
             let can_cast = !actor.effects.feebleminded(self.clock.ticks());
@@ -303,12 +310,23 @@ impl Incoming<'_, '_> {
         let c = self.save.party.protected(i, now);
         let skills = self.save.party.combat_skills(&self.save.npcs);
         let armor = c.armor_class(db, growth, skills);
-        if let Some(amount) = source.damage(&c, armor, growth, now, divisor, || rng.next_u64()) {
+        if let Some(impact) = source.impact(&c, armor, growth, now, divisor, || rng.next_u64()) {
+            let amount = impact.loss;
+            if melee.is_some() {
+                let roll = self.audio_random.get_or_insert_with(SplitMix64::seeded).next_u64();
+                self.sounds.write(crate::mm6::game::sound::effects::PlayUiSoundEvent {
+                    sound_id: c.melee_impact_sound(db, roll),
+                });
+            }
             let reaction = wound(&mut self.party, &mut self.save, i, amount, self.clock.ticks());
             if amount > 0 {
                 self.reactions.write(reaction);
             }
-            if let Some(attack) = melee.and_then(|m| m.gear_attack)
+            let effects = match source {
+                Attack::Projectile(m) => m.effects,
+                Attack::Melee(_) => melee.map(|m| m.effects).unwrap_or_default(),
+            };
+            if let Some(attack) = effects.gear_attack
                 && let Some(result) =
                     attack.apply(&mut self.save.party.characters[i], &c, db, growth, || rng.next_u64())
             {
@@ -329,14 +347,12 @@ impl Incoming<'_, '_> {
                 self.sounds
                     .write(crate::mm6::game::sound::effects::PlayUiSoundEvent { sound_id });
             }
-            if let Some(effect) = melee.and_then(|m| {
-                m.melee_bonus(
-                    &c,
-                    growth,
-                    |id| self.save.party.has_profession(&self.save.npcs, id),
-                    || rng.next_u64(),
-                )
-            }) {
+            if let Some(effect) = effects.roll_bonus(
+                &c,
+                growth,
+                |id| self.save.party.has_profession(&self.save.npcs, id),
+                || rng.next_u64(),
+            ) {
                 let member = &mut self.party.members[i];
                 let saved = &mut self.save.party.characters[i];
                 saved.sp = i32::from(member.sp);
@@ -366,11 +382,22 @@ impl Incoming<'_, '_> {
                     });
                 }
             }
+            if self.ui.mode != crate::mm6::game::ui::UiMode::TurnBattle {
+                self.save.party.characters[i].recover_from_hit(growth, now);
+            }
             // VI 0x431E2C checks the victim after the monster bonus, even on repeated hits.
             if melee.is_some()
+                && impact.before_resistance != 0
                 && let Some(warning) = low_health_reaction(i, self.party.members[i].hp)
             {
                 self.reactions.write(warning);
+            }
+            // 0x431F38 skips 0x4321DA on an armor miss.
+            if let Attack::Projectile(m) = source
+                && let Some(sound_id) = data.projectiles.get(m.id).and_then(|obj| obj.impact_sound())
+            {
+                self.sounds
+                    .write(crate::mm6::game::sound::effects::PlayUiSoundEvent { sound_id });
             }
             // Account for both broken enchantments and a new condition.
             self.party.members[i].refresh_maxima(Some(growth), &self.save.party.characters[i], now);
@@ -403,9 +430,14 @@ fn low_health_warning_only_for_conscious_hp_range() {
 
 // The short melee reach applies at initiation. MM6 queues a 0x1400
 // radius at 0x402008 and adds 32 at 0x430BBE before checking cover.
-// Use the engine's actor and camera positions for the vertical component.
-fn queued_melee_reaches(from: Vec3, to: Vec3) -> bool {
-    from.distance_squared(to) < (5120_f32 + 32.).powi(2)
+fn queued_melee_reaches(from: Vec3, feet: Vec3) -> bool {
+    // 0x430B91–0x430BAC uses the impact elevation in the shift
+    // count. x86 masks the count to five bits, as wrapping_shr does.
+    let top = feet.y as i32 + super::super::player::STANDING_HEIGHT as i32;
+    let vertical = top.wrapping_shr(1_u32.wrapping_sub(from.y as i32 as u32));
+    let dx = from.x as i64 - feet.x as i64;
+    let dz = from.z as i64 - feet.z as i64;
+    dx * dx + dz * dz + i64::from(vertical).pow(2) < (5120_i64 + 32).pow(2)
 }
 
 #[test]
@@ -413,6 +445,8 @@ fn queued_melee_range_is_independent_of_swing_initiation() {
     assert!(queued_melee_reaches(Vec3::ZERO, Vec3::X * 650.));
     assert!(queued_melee_reaches(Vec3::ZERO, Vec3::X * 5151.));
     assert!(!queued_melee_reaches(Vec3::ZERO, Vec3::X * 5152.));
+    assert!(queued_melee_reaches(Vec3::Y * 6016., Vec3::ZERO));
+    assert!(!queued_melee_reaches(Vec3::Y * 6017., Vec3::Y * 6017.));
 }
 
 #[test]
@@ -441,6 +475,7 @@ fn resisted_cobra_hits_apply_poison_once_but_repeat_the_flash_and_sound() {
         w.resource_mut::<Party>().members[i].conditions = 1 << 14;
     }
     w.resource_mut::<Party>().members[2].conditions = 1 << 2;
+    w.resource_mut::<Party>().members[2].hp = 5;
     w.run_system_once(move |mut incoming: Incoming| {
         for _ in 0..2 {
             *incoming.random = Some(SplitMix64::from_seed(13));
@@ -449,7 +484,7 @@ fn resisted_cobra_hits_apply_poison_once_but_repeat_the_flash_and_sound() {
     })
     .unwrap();
     let member = &w.resource::<Party>().members[2];
-    assert_eq!((member.hp, member.conditions), (1000, 1 << 6));
+    assert_eq!((member.hp, member.conditions), (5, 1 << 6));
     assert_eq!(w.resource::<ActiveSave>().party.characters[2].condition_mask(), 1 << 6);
     let reactions: Vec<_> = w.resource_mut::<Messages<Reaction>>().drain().collect();
     assert_eq!(reactions.len(), 1);
@@ -463,5 +498,94 @@ fn resisted_cobra_hits_apply_poison_once_but_repeat_the_flash_and_sound() {
         .drain()
         .map(|e| e.sound_id)
         .collect();
-    assert_eq!(sounds, vec![222; effects.len()]);
+    for pair in sounds.chunks_exact(2) {
+        assert!(matches!(pair[0], 108..=110 | 44));
+        assert_eq!(pair[1], 222);
+    }
+    assert_eq!(sounds.len(), 4);
+    assert_eq!(w.resource::<ActiveSave>().party.characters[2].recovery_delay, 46);
+}
+
+#[test]
+#[ignore = "installed MM6 monster and equipment tables"]
+fn primary_missile_breaks_gear_and_reacts_only_once() {
+    use super::encounter_tests::setup;
+    use crate::mm6::game::sound::effects::PlayUiSoundEvent;
+    use bevy::ecs::system::RunSystemOnce;
+    use openmm_data::assets::monsters::combat::Choice;
+    let mut w = setup();
+    w.init_resource::<Messages<PortraitEffect>>();
+    w.init_resource::<Messages<Arrival>>();
+    let mut stats = w
+        .resource::<GameAssets>()
+        .data()
+        .monsters
+        .get("Archer", 1)
+        .unwrap()
+        .clone();
+    stats.bonus_type = "BrkArmor x100".into();
+    stats.level = 100;
+    stats.atk1_missile = "Fire".into();
+    stats.atk2_missile = "Fire".into();
+    stats.atk2_type = stats.atk1_type.clone();
+    stats.atk2_damage = stats.atk1_damage.clone();
+    let enemy = stats.combat();
+    for i in [0, 1, 3] {
+        w.resource_mut::<Party>().members[i].conditions = 1 << 14;
+    }
+    use crate::mm6::game::ui::{UiMode, UiState};
+    use openmm_data::save::inventory::equipment::{Location, Slot};
+    w.resource_mut::<UiState>().mode = UiMode::TurnBattle;
+    let victim = super::strike::equipped(w.resource(), 66, 0);
+    w.resource_mut::<ActiveSave>().party.characters[2] = victim;
+    for (choice, breaks) in [
+        (Choice::Secondary, false),
+        (Choice::Primary, true),
+        (Choice::Primary, false),
+    ] {
+        let Attack::Projectile(m) = enemy.weapon(choice).unwrap() else {
+            panic!()
+        };
+        w.write_message(Arrival {
+            payload: Payload::Monster(m, 100),
+            target: None,
+            point: Vec3::ZERO,
+        });
+        w.run_system_once(|reader: MessageReader<Arrival>, mut incoming: Incoming| {
+            *incoming.random = Some(SplitMix64::from_seed(13));
+            landed(reader, incoming);
+        })
+        .unwrap();
+        w.resource_mut::<Messages<Arrival>>().clear();
+        let victim = &w.resource::<ActiveSave>().party.characters[2];
+        assert_eq!(victim.recovery_delay, 0);
+        let armor = victim.inspect_item(Location::Worn(Slot::Armor)).unwrap();
+        assert_eq!(armor.broken(), choice == Choice::Primary);
+        let sounds: Vec<_> = w
+            .resource_mut::<Messages<PlayUiSoundEvent>>()
+            .drain()
+            .map(|e| e.sound_id)
+            .collect();
+        let cues: Vec<_> = w.resource_mut::<Messages<Reaction>>().drain().collect();
+        let flashes: Vec<_> = w.resource_mut::<Messages<PortraitEffect>>().drain().collect();
+        if breaks {
+            assert_eq!(sounds, [47]);
+            assert!(matches!(
+                cues.as_slice(),
+                [Reaction {
+                    member: 2,
+                    kind: Kind::Animation(40)
+                }]
+            ));
+            assert!(matches!(
+                flashes.as_slice(),
+                [PortraitEffect {
+                    member: 2,
+                    sparkle: Sparkle::Equipment
+                }]
+            ));
+        } else {
+            assert!(sounds.is_empty() && cues.is_empty() && flashes.is_empty());
+        }
+    }
 }

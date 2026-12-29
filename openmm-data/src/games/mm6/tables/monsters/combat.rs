@@ -41,7 +41,7 @@ pub const DAMAGED: u8 = 24;
 /// Resolved once per actor. No localized names or sprite roots are used as keys.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Combat {
-    pub gear_attack: Option<crate::save::inventory::equipment::gear_attack::GearAttack>,
+    pub effects: HitEffects,
     pub spell: Option<super::casting::MonsterSpell>,
     pub treasure: super::loot::Treasure,
     pub(super) armor: i32,
@@ -51,7 +51,6 @@ pub struct Combat {
     pub faction: Option<super::behavior::Faction>,
     level: u8,
     pub undead: bool,
-    bonus: Option<super::bonus::Bonus>,
     pub(super) primary: Option<Attack>,
     pub recovery: u16,
     pub monster_id: u16,
@@ -105,10 +104,13 @@ impl MonsterStats {
         });
         Combat {
             treasure: super::loot::Treasure::parse(self),
-            gear_attack: crate::save::inventory::equipment::gear_attack::GearAttack::parse(
-                &self.bonus_type,
-                self.level,
-            ),
+            effects: HitEffects {
+                bonus: super::bonus::Bonus::parse(&self.bonus_type, self.level),
+                gear_attack: crate::save::inventory::equipment::gear_attack::GearAttack::parse(
+                    &self.bonus_type,
+                    self.level,
+                ),
+            },
             spell: super::casting::MonsterSpell::parse(&self.spell, self.atk2_chance),
             recovery: self.recovery,
             monster_id: self.id,
@@ -123,7 +125,6 @@ impl MonsterStats {
             level: self.level,
             // MM6.exe 0x45cf5c, monster families susceptible to Destroy Undead.
             undead: matches!(self.id.saturating_sub(1) / 3, 24 | 31 | 51),
-            bonus: super::bonus::Bonus::parse(&self.bonus_type, self.level),
             primary: Attack::new(self, &self.atk1_type, &self.atk1_missile, primary),
             secondary: Attack::new(self, &self.atk2_type, &self.atk2_missile, secondary),
             chance: self.atk1_chance,
@@ -131,8 +132,14 @@ impl MonsterStats {
     }
 }
 
-impl Combat {
-    pub fn melee_bonus(
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HitEffects {
+    pub gear_attack: Option<crate::save::inventory::equipment::gear_attack::GearAttack>,
+    bonus: Option<super::bonus::Bonus>,
+}
+
+impl HitEffects {
+    pub fn roll_bonus(
         self,
         c: &crate::save::character::SaveCharacter,
         growth: &crate::progression::Growth,
@@ -141,6 +148,9 @@ impl Combat {
     ) -> Option<super::bonus::Effect> {
         self.bonus?.roll(c, growth, has_profession, next)
     }
+}
+
+impl Combat {
     pub fn armor(self) -> u16 {
         self.armor.clamp(0, i32::from(u16::MAX)) as u16
     }
@@ -149,9 +159,9 @@ impl Combat {
             return None;
         }
         if roll % 100 < u64::from(self.chance) {
-            self.secondary.or(self.primary)
+            self.secondary.or_else(|| self.weapon(Choice::Primary))
         } else {
-            self.primary
+            self.weapon(Choice::Primary)
         }
     }
 
@@ -206,15 +216,23 @@ fn attack_cues_use_melee_hit_and_kill_thresholds() {
     assert_eq!(attack_cue(false, 2, true, 99, 19), Some(1));
     assert_eq!(attack_cue(false, 2, true, 100, 19), Some(2));
     assert_eq!(attack_cue(false, 2, true, 100, 20), Some(51));
+    assert_eq!(attack_cue(true, 2, true, 99, 19), Some(1));
+    assert_eq!(attack_cue(true, 2, true, 100, 19), Some(2));
     assert_eq!(attack_cue(true, 2, true, 100, 20), None);
     assert_eq!(attack_cue(true, 0, false, 100, 0), None);
 }
 
-/// MM6.exe 0x4312b8, 0x43131d, 0x431428 and 0x431a9c.
+/// MM6.exe 0x4312B8 and 0x431A9C choose the same kill reaction.
+pub fn kill_cue(max_hp: i16, roll: u64) -> Option<u8> {
+    (roll % 100 < 20).then_some(if max_hp >= 100 { 2 } else { 1 })
+}
+
+/// MM6.exe 0x43131D and 0x431428 give melee attacks a fallback reaction.
 pub fn attack_cue(ranged: bool, damage: i16, killed: bool, max_hp: i16, roll: u64) -> Option<u8> {
-    if killed && roll % 100 < 20 {
-        Some(if max_hp >= 100 { 2 } else { 1 })
-    } else if ranged {
+    if killed && let Some(id) = kill_cue(max_hp, roll) {
+        return Some(id);
+    }
+    if ranged {
         None
     } else if damage > 0 {
         Some(51)
@@ -261,16 +279,10 @@ fn party_melee_includes_radius_and_rounds_distance() {
     assert!(!party_melee_reaches([440, 0, 0], 32));
 }
 
+/// 0x422D92 and 0x422F59 copy only the low byte of the direction
+/// record's launch distance. 0x404B36 substitutes one for zero length.
 pub fn attack_range(ranged: bool, distance: u32) -> u8 {
-    if !ranged {
-        0
-    } else if distance < 1024 {
-        1
-    } else if distance < 2560 {
-        2
-    } else {
-        3
-    }
+    if ranged { distance.max(1) as u8 } else { 0 }
 }
 
 #[test]
@@ -297,6 +309,7 @@ pub struct Hit {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Missile {
+    pub effects: HitEffects,
     pub id: i16,
     hit: Hit,
     pub preference: super::behavior::Preference,
@@ -359,8 +372,21 @@ impl Attack {
         growth: &crate::assets::progression::Growth,
         now: u64,
         shrink: i16,
-        mut next: impl FnMut() -> u64,
+        next: impl FnMut() -> u64,
     ) -> Option<i16> {
+        self.impact(c, armor, growth, now, shrink, next)
+            .map(|impact| impact.loss)
+    }
+
+    pub fn impact(
+        self,
+        c: &crate::save::character::SaveCharacter,
+        armor: u16,
+        growth: &crate::assets::progression::Growth,
+        now: u64,
+        shrink: i16,
+        mut next: impl FnMut() -> u64,
+    ) -> Option<Impact> {
         let mut amount = self.roll(armor, &mut next)?;
         // 0x431eee only checks missile protections for arrows and robot bolts.
         if matches!(self, Self::Projectile(_)) && self.checks_armor() {
@@ -368,6 +394,7 @@ impl Attack {
         }
         // Shrinking Ray divides the attack before resistance (0x431D81).
         amount /= shrink.max(1);
+        let before_resistance = amount;
         // 0x47f9ba: up to four successive halvings against elemental resistance.
         if let Some(i) = self.hit().resistance {
             let resist = c.resistance_with_gear(i) + growth.effect(c, 6);
@@ -379,8 +406,17 @@ impl Attack {
             }
         }
         // A landed hit still wakes its target and rolls melee specials at zero HP loss.
-        Some(amount)
+        Some(Impact {
+            before_resistance,
+            loss: amount,
+        })
     }
+}
+
+/// A landed monster attack. VI checks different amounts for hurt and low HP.
+pub struct Impact {
+    pub before_resistance: i16,
+    pub loss: i16,
 }
 
 impl Attack {
@@ -476,7 +512,14 @@ impl Combat {
     }
     pub fn weapon(self, choice: Choice) -> Option<Attack> {
         match choice {
-            Choice::Primary => self.primary,
+            // 0x432041 only applies the source monster's special attack
+            // to primary missiles. Keep the effects through flight.
+            Choice::Primary => self.primary.map(|mut attack| {
+                if let Attack::Projectile(m) = &mut attack {
+                    m.effects = self.effects;
+                }
+                attack
+            }),
             Choice::Secondary => self.secondary,
             Choice::Spell => None,
         }
@@ -539,7 +582,7 @@ fn installed_enemy_choices_cover_all_profiles() {
         }
         if stats.bonus_type != "0" {
             assert!(
-                combat.bonus.is_some() ^ combat.gear_attack.is_some(),
+                combat.effects.bonus.is_some() ^ combat.effects.gear_attack.is_some(),
                 "{}",
                 stats.bonus_type
             );
@@ -608,5 +651,14 @@ fn physical_hit_rolls_cover_every_remainder_in_both_directions() {
             let mut draws = if missile == 0 { [r, 0] } else { [0, r] }.into_iter();
             assert_eq!(attack.roll(10, &mut || draws.next().unwrap()), (r >= 15).then_some(1));
         }
+    }
+}
+
+#[test]
+fn weapon_range_keeps_the_launch_distance_byte() {
+    assert_eq!(attack_range(false, 303), 0);
+    assert_eq!(attack_range(true, 0), 1);
+    for code in 0..=255 {
+        assert_eq!(attack_range(true, 1024 + code), code as u8);
     }
 }

@@ -26,7 +26,7 @@ pub(in crate::mm6::game::actors) struct Route {
 }
 
 impl Route {
-    pub(super) fn clear(&mut self) {
+    pub(in crate::mm6::game::actors) fn clear(&mut self) {
         self.steps.clear();
         self.retry = 0.;
         self.reset_heading();

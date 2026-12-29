@@ -72,7 +72,9 @@ pub(super) fn break_away(delta: Vec3, toward: Vec3, speed: f32, random: u64) -> 
     let away = (-delta)
         .try_normalize()
         .unwrap_or_else(|| -toward.with_y(0.).normalize_or_zero());
-    let angle = (random % 512) as f32 * std::f32::consts::TAU / 2048.;
+    // 0x402FDF adds a quarter turn plus a random half turn to the
+    // bearing to the obstacle. Center that arc on the reverse bearing.
+    let angle = ((random % 1024) as f32 - 512.) * std::f32::consts::TAU / 2048.;
     (Quat::from_rotation_y(angle) * away, ticks / 128.)
 }
 
@@ -95,4 +97,7 @@ fn pursuing_pack_separates_only_on_the_same_floor_and_in_front() {
     let (heading, time) = break_away(front.center, Vec3::X, 160., 128);
     assert!(heading.x < 0.);
     assert_eq!(time, 0.5);
+    let turn = |roll| break_away(front.center, Vec3::X, 160., roll).0;
+    assert!(turn(256).z * turn(768).z < 0.);
+    assert!(turn(512).abs_diff_eq(Vec3::NEG_X, 1e-5));
 }

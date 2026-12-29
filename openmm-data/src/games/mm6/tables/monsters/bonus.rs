@@ -158,7 +158,9 @@ fn cobra_bonus_checks_level_multiplier_then_poison_resistance() {
     for (chance, save, expected) in [(25, 0, None), (24, 30, None), (24, 29, Some(Effect::Poison1))] {
         let mut rolls = [chance, save].into_iter();
         assert_eq!(
-            cobra.melee_bonus(&c, data.growth.as_ref().unwrap(), |_| false, || rolls.next().unwrap()),
+            cobra
+                .effects
+                .roll_bonus(&c, data.growth.as_ref().unwrap(), |_| false, || rolls.next().unwrap()),
             expected
         );
     }

@@ -139,17 +139,18 @@ pub(super) fn monster_ai_system(
         } else {
             actor.party_distance(my_pos, player_pos, settings.eye_height)
         };
+        // 0x401F93 releases the committed attack before checking morale.
+        // Spell effects can still cancel it through combat::can_fight.
+        if matches!(*anim_state, AnimationState::Attacking) && !turn_movement {
+            continue;
+        }
+
         let afraid = actor.effects.afraid(timing.ticks())
             || (actor.hostile && actor.ai_type.flees(actor.hp, actor.max_hp, distance, actor.attributes));
         let charmed = actor.effects.charmed(timing.ticks()) || afraid;
         if charmed || !actor.hostile {
             *ai_mode = MonsterAiMode::Wander;
         }
-        // Let attack animation play out without interference.
-        if matches!(*anim_state, AnimationState::Attacking) && !turn_movement {
-            continue;
-        }
-
         #[cfg(feature = "perf_log")]
         {
             ai_count += 1;

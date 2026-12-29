@@ -46,8 +46,8 @@ animation | 42CB49 | 12 | Code | Selected spellbook owner sets quick spell | scr
 animation | 42D114 | 14 | Code | Active member spends points on a skill | events/skills.rs
 animation | 430585 | 102 | Partial | Chosen portrait when cycling characters in creation | ui/party_creation.rs uses speech 42 directly, compare both directions and variant choice
 animation | 430B16 | 6 | Code | Each member avoiding a trap | chest/blast.rs
-animation | 430EFD 43142C | 52 | Code | Attacker on miss or zero damage | actors/strike.rs, distinguish a shot from melee
-animation | 4312D7 4312E5 431ACA | 1 2 | Partial | Killer on a roll below 20 out of 100, split at 100 maximum HP | monsters/combat.rs attack_cue covers physical attacks, check alternate kill path at 431ACA
+animation | 430EFD 43142C | 52 | Test | Melee miss or zero physical damage | attack_cues_use_melee_hit_and_kill_thresholds
+animation | 4312D7 4312E5 431ACA | 1 2 | Test | Melee attacker or projectile owner on a roll below 20 out of 100, split at 100 maximum HP | attack_cues_use_melee_hit_and_kill_thresholds and destroy_undead_casts_at_living_targets_but_does_not_hurt_them
 animation | 4312F5 43131F | 51 | Code | Attacker on damaging melee hit or kill without special reaction | actors/strike.rs and attack_cue
 animation | 431E45 | 48 | Test | Direct monster hit leaves victim at 1–5 HP | low_health_warning_only_for_conscious_hp_range, compare pre-resistance roll with final damage
 animation | 43A2C5 | 47 | Gap | Active member at indoor departure prompt with alarm bits set | event_handlers::show_passage, compare safe exit and canceled prompt
@@ -73,7 +73,7 @@ animation | 480FA9 480FFB 4810D7 481129 4811B8 | 30 25 65 31 29 | Code | Victim 
 animation | 48127F 481347 4813F2 | 27 | Code | Poison victim, three severities | Effect::feedback
 animation | 48146B 4814E3 48155B | 28 | Code | Disease victim, three severities | Effect::feedback
 animation | 48169F 4816F8 481759 4817C8 | 34 32 33 35 | Code | Victim of stone, unconsciousness, death or eradication | Effect::feedback, empty rows need no fabricated sound
-animation | 481827 481858 481889 4818B7 | 40 | Code | Equipment attack victim | gear_attack.rs GearResult::feedback
+animation | 481827 481858 481889 4818B7 | 40 | Test | Equipment attack victim | primary_missile_breaks_gear_and_reacts_only_once
 animation | 4818E8 4818FD | 42 41 | Code | Aged or drained victim | Effect::feedback
 animation | 486902 | 5 44 46 80 | Partial | Delayed speaker must still be able to act | See pending requests below, check collisions across triggers
 animation | 4968E7 4969B1 4A3C22 4A3CE6 | 38 61 | Test | Active speaker lacks hiring fee or completes hire, two dialogue paths | dialogue_offer_requires_confirmation_and_dismissal_is_not_a_refund, skip preview and dismissal

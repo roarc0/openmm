@@ -1300,7 +1300,9 @@ Distance | Secondary chance | MM6 loss | Classic loss
 - The release at 0x402008 / 0x406D2C queues radius 5120. The party check
   at 0x430BBE–0x430C02 adds 32 and checks sight. At 1400 units the queued
   MM6 goblin hit for 6 while a standing control with the same recovery
-  dealt zero. OpenMM still approximates vertical distance. The four live
+  dealt zero. The vertical term at 0x430B91–0x430BAC shifts the party’s
+  top elevation right by the low five bits of one minus impact elevation.
+  Synthetic checks cover this quirk at high elevation. The four live
   comparisons above cover real time on level ground.
 - At 0x430C4B one melee victim is selected. With preference count 4,
   MM6 still hit one member in each of four trials. Masks 6 and 48 hit

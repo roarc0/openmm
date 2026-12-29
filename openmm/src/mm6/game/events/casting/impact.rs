@@ -39,10 +39,19 @@ pub(crate) struct Impact<'w, 's> {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Shot {
+    caster: usize,
     attack: Attack,
     pub(crate) id: u16,
     bonus: i32,
     conditions: u32,
+}
+
+impl Shot {
+    // 0x431AB1 uses the projectile owner, even if another portrait is ready.
+    pub(crate) fn kill_reaction(self, max_hp: i16, roll: u64) -> Option<Reaction> {
+        let cue = openmm_data::assets::monsters::combat::kill_cue(max_hp, roll)?;
+        Some(Reaction::animation(self.caster, cue))
+    }
 }
 
 impl Impact<'_, '_> {
@@ -76,6 +85,7 @@ impl Impact<'_, '_> {
         let player = self.player.single().ok()?;
         let origin = player.translation;
         let shot = Shot {
+            caster,
             attack,
             id: spell.index,
             bonus,
@@ -231,6 +241,11 @@ impl Impact<'_, '_> {
             actor.take_party_hit(entity, damage, enemy, &mut self.commands);
             if actor.hp == 0 {
                 self.kills.write(KillActorEvent(entity));
+                if data.projectiles.spell(shot.id).is_some()
+                    && let Some(cue) = shot.kill_reaction(actor.max_hp, rng.next_u64())
+                {
+                    reactions.write(cue);
+                }
             }
             if Some(entity) == target {
                 report = data

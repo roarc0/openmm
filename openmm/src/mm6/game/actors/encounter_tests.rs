@@ -604,6 +604,7 @@ fn recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup() {
     let mut w = setup();
     let id = add(&mut w, "Goblin", 700.);
     w.get_mut::<Actor>(id).unwrap().sound_ids = [0, 0, 77, 0];
+    w.get_mut::<Actor>(id).unwrap().decision_delay = 1.;
     let hit = |w: &mut World| {
         w.run_system_once(
             move |mut commands: Commands, mut actors: Query<(&mut Actor, &damage::CombatProfile)>| {
@@ -615,6 +616,7 @@ fn recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup() {
     };
     assert!(hit(&mut w));
     let duration = w.get::<Actor>(id).unwrap().hit_remaining;
+    assert_eq!(w.get::<Actor>(id).unwrap().decision_delay, 0.);
     assert!(duration > 1. / 32.);
     assert_eq!(w.get::<AnimationState>(id), Some(&AnimationState::Hit));
     w.run_schedule(FixedUpdate);
@@ -1156,4 +1158,26 @@ fn distant_enemy_recovers_without_pursuing_or_attacking() {
     assert_eq!(actor.attack_timer, 0.);
     assert!(actor.winding.is_none());
     assert_eq!(w.get::<Transform>(id).unwrap().translation.x, 12000.);
+}
+
+#[test]
+#[ignore = "uses the installed MM6 goblin profile"]
+fn morale_waits_until_the_committed_attack_releases() {
+    let mut w = setup();
+    let id = add(&mut w, "Goblin", 200.);
+    w.run_schedule(FixedUpdate);
+    {
+        let mut actor = w.get_mut::<Actor>(id).unwrap();
+        assert!(actor.winding.is_some());
+        actor.ai_type = MonsterAiType::Normal;
+        actor.max_hp = 100;
+        actor.hp = 10;
+        actor.attack_anim_remaining = 2. / 32.;
+    }
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.get::<MonsterAiMode>(id), Some(&MonsterAiMode::Aggro));
+    w.run_schedule(FixedUpdate);
+    assert!(w.get::<Actor>(id).unwrap().winding.is_none());
+    w.run_schedule(FixedUpdate);
+    assert!(w.get::<Actor>(id).unwrap().fleeing);
 }

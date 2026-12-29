@@ -24,7 +24,17 @@ VI reads armor from the target actor at +0x60 (0x421CBE) and its six resistance 
 
 Blaster impact at 0x431505–0x431562 reads skill byte +0x67. Expert and Master use range code 1. Master also adds the rank to the rolled value, separate from the attack modifier. See `blaster_mastery_changes_the_impact_threshold`.
 
-**Open comparison.** The targeted bow path copies a byte from the launch direction record (0x404AE6, 0x42279C, 0x422D92–0x422D9C). The impact reads the projectile byte at +0x54. OpenMM currently calculates a band from the distance to the victim at impact. Check the stored byte at launch and contact, including interception, before treating the band boundaries as verified. This is separate from checking the thresholds given a range code.
+**Targeted shots.** At 0x404AE6 the direction record receives the truncated 3D distance. The firing member is offset sideways at one third of standing height and the aim point is at three quarters of actor height. The bow and blaster paths copy the low byte into the projectile (0x422D92, 0x422F59 and 0x42A79E). The hit check reads it at 0x431505. Only codes 2 and 3 increase the threshold. Zero selects the main-hand modifier. The synthetic test cycles all 256 codes. The installed volley test moves the target after a 1026-unit shot and checks that both arrows carry 2. OpenMM uses code 1 without a target because 0x4227A7 sets only yaw and pitch. Check untargeted shots, fractional coordinates and interceptions in live play.
+
+## Monster hits and feedback
+
+**K7, K8 and FIGHT-02/03, Windows VI b804fda03f56.** These comparisons use executable paths and OpenMM tests. A paired live encounter is still needed to check elapsed time, movement and overlapping audio.
+
+- Real-time melee and missile hits set a minimum recovery of 20 minus the Endurance effect, converted to ticks (0x431DEC, 0x432084, 0x47DE14). At neutral Endurance this is 42 ticks. A longer pending recovery wins at 0x482C80. Turn mode skips the delay.
+- MM6 releases a queued attack before checking morale at 0x401F93. Recoil replaces pursuit and its remaining duration, while 0x4037BD protects a windup or existing recoil. The separation angle at 0x402FDF and 0x402FF7 spans both sides of the reverse bearing. The quarter and half turns come from 0x44520A–0x445214.
+- A landed melee attack checks intact body armor before damage (0x431C72–0x431D46). Chain and plate use a metal impact. Leather, broken armor and bare skin use the other set. An armor miss skips the sound. The party arrow impact sound at 0x4321DA also follows the hit check. Shooting an actor does not request that sound.
+- Primary monster missiles carry equipment and condition effects through flight (0x432041). Secondary missiles skip them. Successful equipment attacks request reaction 40, sound 47 and an overlay (0x481822–0x48196D). Armor broken by severe HP loss at 0x47FFD9 has no extra break sound. Changed HP requests reaction 24. A melee blow reduced to zero by shrinking skips the low-HP warning at 0x431E2C.
+- At 0x431A9C–0x431ACA, projectile kills use the original caster or shooter for the 20% kill reaction. The [reaction audit](reactions.md) covers the other physical attack outcomes. Installed tests check the sound archive and portrait frames for all twelve portraits.
 
 ## Fight timeline
 

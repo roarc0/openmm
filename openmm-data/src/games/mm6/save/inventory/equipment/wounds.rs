@@ -59,6 +59,29 @@ fn armor_only_works_while_intact() {
 }
 
 impl SaveCharacter {
+    /// 0x431C72 chooses the impact before HP loss can break armor.
+    pub fn melee_impact_sound(&self, items: &ItemsTable, roll: u64) -> u32 {
+        let metal = matches!(
+            self.intact(Slot::Armor, items).and_then(|item| item.gear_skill()),
+            Some(10 | 11)
+        );
+        let sounds = if metal {
+            [105, 106, 107, 45]
+        } else {
+            [108, 109, 110, 44]
+        };
+        sounds[(roll % 4) as usize]
+    }
+
+    /// 0x431DEC and 0x432084 apply an Endurance-based minimum in real time.
+    /// 0x482C80 never shortens a longer recovery already in progress.
+    pub fn recover_from_hit(&mut self, growth: &Growth, now: u64) {
+        let cost = 20 - growth.effect(&self.empowered(now), 3);
+        self.recovery_delay = self
+            .recovery_delay
+            .max(crate::save::character::realtime_recovery(cost as i16));
+    }
+
     /// 0x482700 combines the Speed effect, saved AC bonus and worn gear.
     pub fn armor_class(&self, items: &ItemsTable, growth: &Growth, skills: CombatSkills) -> u16 {
         let mut ac = growth.effect(self, 4)
@@ -217,4 +240,35 @@ fn melee_status_respects_worn_protection_and_survives_reload() {
         (loaded.hp, loaded.sp, loaded.condition_mask()),
         (0, 0, (1 << 8) | (1 << 14))
     );
+}
+
+#[test]
+#[ignore = "installed MM6 armor, sound and growth tables"]
+fn melee_impacts_follow_intact_armor_and_preserve_longer_recovery() {
+    let a = crate::assets::test_lod().unwrap();
+    let items = a.data().items_table.as_ref().unwrap();
+    let growth = a.data().growth.as_ref().unwrap();
+    let mut c = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
+    c.skills.fill(1);
+    c.base_stats.fill(13);
+    c.recover_from_hit(growth, 0);
+    assert_eq!(c.recovery_delay, 42);
+    c.recovery_delay = 100;
+    c.recover_from_hit(growth, 0);
+    assert_eq!(c.recovery_delay, 100);
+    let mut bytes = [0; ITEM_SIZE];
+    let armor = items.items.iter().find(|item| item.gear_skill() == Some(10)).unwrap();
+    bytes[..2].copy_from_slice(&armor.id.to_le_bytes());
+    c.insert_item(&bytes, (1, 1)).unwrap();
+    c.equip(c.pack_item(0).unwrap(), items, None).unwrap();
+    let sounds = |c: &SaveCharacter| [0, 1, 2, 3].map(|roll| c.melee_impact_sound(items, roll));
+    let metal = sounds(&c);
+    assert_eq!(metal, [105, 106, 107, 45]);
+    c.hp = 1;
+    c.wound(11, &mut 0, 10);
+    let broken = sounds(&c);
+    assert_eq!(broken, [108, 109, 110, 44]);
+    for id in metal.into_iter().chain(broken).chain([47]) {
+        assert!(a.dsounds().unwrap().get_by_id(id).is_some());
+    }
 }

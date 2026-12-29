@@ -389,3 +389,59 @@ fn monster_conditions_resolve_for_every_portrait() {
     assert_eq!(condition_image((1 << 14) | (1 << 15)), None);
     assert_eq!(condition_image((1 << 15) | (1 << 16)), Some("ERADCATE"));
 }
+
+#[test]
+#[ignore = "installed MM6 combat voices and portrait frames"]
+fn combat_feedback_uses_the_affected_portrait_and_respects_silent_rows() {
+    use bevy::ecs::system::RunSystemOnce;
+    let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    let manager = SoundManager::from_game_assets(&assets).unwrap();
+    let mut w = World::new();
+    w.insert_resource(assets);
+    w.insert_resource(manager);
+    w.init_resource::<Time>();
+    w.init_resource::<Party>();
+    w.init_resource::<Messages<Reaction>>();
+    w.init_resource::<Messages<PlaySpeechEvent>>();
+    for id in [1, 2, 24, 40, 48, 49, 50, 51, 52] {
+        w.write_message(Reaction::animation(2, id));
+        w.run_system_once(update).unwrap();
+        w.resource_mut::<Messages<Reaction>>().clear();
+        let speech: Vec<_> = w.resource_mut::<Messages<PlaySpeechEvent>>().drain().collect();
+        let member = &w.resource::<Party>().members[2];
+        let table = &w.resource::<GameAssets>().data().interface;
+        let manager = w.resource::<SoundManager>();
+        assert!(
+            (0..10).any(|seed| {
+                let (voice, group) = table.reaction(id, seed);
+                let frame = group
+                    .and_then(|g| table.frame(g, 0))
+                    .and_then(PortraitFrame::from_index)
+                    .unwrap_or(PortraitFrame::NEUTRAL);
+                frame == member.expression
+                    && match (voice, speech.as_slice()) {
+                        (None, []) => true,
+                        (
+                            Some(line),
+                            [
+                                PlaySpeechEvent {
+                                    speaker: Speaker::Member(2),
+                                    sound_id,
+                                },
+                            ],
+                        ) => (0..3).any(|roll| {
+                            voice_sound(
+                                table,
+                                manager,
+                                member.portrait,
+                                VoiceLine::from_index(line).unwrap(),
+                                roll,
+                            ) == Some(*sound_id)
+                        }),
+                        _ => false,
+                    }
+            }),
+            "combat reaction {id}"
+        );
+    }
+}

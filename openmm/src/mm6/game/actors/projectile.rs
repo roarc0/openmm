@@ -192,7 +192,7 @@ fn outdoor_ridge_stops_targeting_and_blasts_at_the_projectile_surface() {
 
 /// 42A7A0–42A85E shifts the object perpendicular to the shot yaw.
 /// Keep velocity parallel to the original aim, even for an untargeted shot.
-fn party_offset(direction: Vec3, member: usize) -> Vec3 {
+pub(super) fn party_offset(direction: Vec3, member: usize) -> Vec3 {
     let side = direction.cross(Vec3::Y).normalize_or_zero();
     side * [-24., -8., 8., 24.].get(member).copied().unwrap_or_default()
 }
@@ -686,7 +686,9 @@ fn advance(
                 position: tf.translation,
             });
         }
-        if (party_hit || target.is_some())
+        // 0x4321DA belongs to the party damage path only.
+        if party_hit
+            && !matches!(f.payload, Payload::Monster(..))
             && let Some(sound_id) = obj.impact_sound()
             && let Some(output) = sounds.as_mut()
         {
@@ -1075,6 +1077,12 @@ fn untargeted_arrow_can_provoke_a_passing_civilian() {
     w.run_system_once(strike::landed).unwrap();
     let actor = w.get::<Actor>(id).unwrap();
     assert!(actor.hostile && actor.hp < 100);
+    let sounds: Vec<_> = w
+        .resource_mut::<Messages<PlayUiSoundEvent>>()
+        .drain()
+        .map(|e| e.sound_id)
+        .collect();
+    assert_eq!(sounds, [71]);
     assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);
     w.run_system_once(move |mut commands: Commands, mut actors: Query<&mut Actor>| {
         actors.get_mut(id).unwrap().take_party_hit(id, 1, None, &mut commands);
@@ -1379,4 +1387,33 @@ fn curing_weakness_in_flight_restores_the_full_arrow_roll() {
     });
     assert!(full > 0);
     assert_eq!(reduced, full / 2);
+}
+
+#[test]
+#[ignore = "installed bow and projectile tables"]
+fn targeted_volley_keeps_launch_range_when_the_target_moves() {
+    use crate::mm6::game::{player::party::turns::Command, save::ActiveSave, state::WorldState};
+    let mut w = super::encounter_tests::setup();
+    w.init_resource::<WorldState>();
+    w.init_resource::<Messages<Arrival>>();
+    let mut archer = strike::equipped(w.resource(), 42, 0);
+    archer.skills[5] = 0x88;
+    w.resource_mut::<ActiveSave>().party.characters[0] = archer;
+    let id = super::encounter_tests::add(&mut w, "Goblin", -24.);
+    // Align member zero and the target at equal aiming height, 1026 units apart.
+    let pos = Transform::from_xyz(-24., -176., -1026.);
+    w.entity_mut(id).insert((pos, GlobalTransform::from(pos)));
+    w.write_message(Command::Attack(Some(id)));
+    w.run_schedule(Update);
+    let moved = Transform::from_xyz(-24., -176., -1500.);
+    w.entity_mut(id).insert((moved, GlobalTransform::from(moved)));
+    let codes = w
+        .query::<&Flight>()
+        .iter(&w)
+        .filter_map(|flight| match &flight.payload {
+            Payload::Weapon(blow) => Some(blow.range),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(codes, [2, 2]);
 }

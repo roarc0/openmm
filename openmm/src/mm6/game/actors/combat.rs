@@ -252,7 +252,14 @@ fn monster_attack_system(
         {
             actor.winding = None;
             if *mode == MonsterAiMode::Aggro {
-                incoming.release(enemy, &actor, transform.translation, player_pos, choice);
+                incoming.release(
+                    enemy,
+                    &actor,
+                    transform.translation,
+                    player_pos,
+                    settings.eye_height,
+                    choice,
+                );
             }
             continue;
         }
@@ -296,7 +303,14 @@ fn monster_attack_system(
             if actor.attack_anim_remaining == 0. {
                 actor.winding = None;
                 *anim_state = AnimationState::Idle;
-                incoming.release(enemy, &actor, transform.translation, player_pos, choice);
+                incoming.release(
+                    enemy,
+                    &actor,
+                    transform.translation,
+                    player_pos,
+                    settings.eye_height,
+                    choice,
+                );
             }
         }
         let attack_sound = actor.sound_ids[ActorSoundSlot::Attack as usize];

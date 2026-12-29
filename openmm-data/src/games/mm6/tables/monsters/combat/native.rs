@@ -72,7 +72,12 @@ impl Attack {
             1..=9 => 500 + 10 * i16::from(missile - 1),
             _ => return None,
         };
-        Some(Self::Projectile(Missile { id, hit, preference }))
+        Some(Self::Projectile(Missile {
+            id,
+            hit,
+            preference,
+            effects: Default::default(),
+        }))
     }
 }
 
