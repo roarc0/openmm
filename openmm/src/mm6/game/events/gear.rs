@@ -651,24 +651,35 @@ fn equipping_and_stowing_arthur_refreshes_maximum_health_without_healing() {
 #[test]
 #[ignore = "uses the installed Magic Horseshoe and DSOUNDS"]
 fn horseshoe_awards_the_right_clicked_character_once() {
+    check_horseshoe_award(2);
+}
+
+#[test]
+#[ignore = "uses the installed Magic Horseshoe and DSOUNDS"]
+fn horseshoe_awards_its_owner_once() {
+    check_horseshoe_award(0);
+}
+
+#[cfg(test)]
+fn check_horseshoe_award(recipient: usize) {
     use crate::mm6::game::{events::reactions::PortraitEffect, sound::effects::PlayUiSoundEvent};
     let mut app = inventory_app(&[463]);
     app.add_message::<PortraitEffect>();
-    let before = app.world().resource::<Party>().members[2].skill_points;
+    let before = app.world().resource::<Party>().members[recipient].skill_points;
     for _ in 0..2 {
         app.world_mut().write_message(Command {
             member: 0,
             from: Location::Pack(0),
             id: 463,
-            destination: Destination::Portrait(2),
+            destination: Destination::Portrait(recipient),
         });
         app.update();
     }
     let w = app.world_mut();
     let characters = &w.resource::<ActiveSave>().party.characters;
     assert!(characters[0].pack_item(0).is_none());
-    assert_eq!(characters[2].skill_points, before + 2);
-    assert_eq!(w.resource::<Party>().members[2].skill_points, before + 2);
+    assert_eq!(characters[recipient].skill_points, before + 2);
+    assert_eq!(w.resource::<Party>().members[recipient].skill_points, before + 2);
     assert_eq!(
         w.resource_mut::<Messages<PlayUiSoundEvent>>()
             .drain()
@@ -681,7 +692,7 @@ fn horseshoe_awards_the_right_clicked_character_once() {
             .drain()
             .map(|e| e.member)
             .collect::<Vec<_>>(),
-        [2]
+        [recipient]
     );
 }
 

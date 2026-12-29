@@ -40,6 +40,7 @@ pub(super) struct Held;
 #[derive(Clone, Copy)]
 struct Drag {
     picked: bool,
+    pressed_at: f64,
     from: Location,
     id: u16,
     start: Vec2,
@@ -94,6 +95,62 @@ impl Sheet {
         *self.hits.get(p.x as usize + p.y as usize * WIDTH as usize)?
     }
 }
+fn quick_action(from: Location, id: u16, member: usize) -> Destination {
+    match from {
+        Location::Pack(_) if use_on_portrait(id) => Destination::Portrait(member),
+        Location::Pack(_) => Destination::Use(None),
+        Location::Worn(_) => Destination::Stow,
+    }
+}
+
+#[test]
+fn double_click_uses_horseshoe_on_its_owner() {
+    assert!(matches!(
+        quick_action(Location::Pack(8), 463, 2),
+        Destination::Portrait(2)
+    ));
+    assert!(matches!(quick_action(Location::Pack(8), 42, 2), Destination::Use(None)));
+}
+
+const CLICK_SLOP: f32 = 4.;
+const HIT_OFFSET: Vec2 = Vec2::new(-1., 1.);
+
+impl Drag {
+    fn double_click(self, p: Vec2, now: f64) -> bool {
+        self.picked && self.start.distance(p) < CLICK_SLOP && (0.0..=0.4).contains(&(now - self.pressed_at))
+    }
+
+    fn drop_cell(self, p: Vec2, origin: Vec2) -> Option<usize> {
+        let local = p - origin - HIT_OFFSET;
+        cell_at(local)?;
+        // Keep the grabbed cell of a large item under the pointer.
+        let grab = match self.from {
+            Location::Pack(_) => ((self.offset - HIT_OFFSET) / CELL).floor() * CELL,
+            Location::Worn(_) => self.offset - Vec2::splat(CELL / 2.),
+        };
+        cell_at(local - grab)
+    }
+}
+
+#[test]
+fn second_click_and_drag_respect_time_and_grabbed_cell() {
+    let mut d = Drag {
+        from: Location::Pack(0),
+        id: 463,
+        start: Vec2::new(30., 63.),
+        offset: Vec2::new(30., 63.),
+        pressed_at: 1.,
+        picked: false,
+    };
+    assert!(!d.double_click(d.start, 1.1));
+    d.picked = true;
+    assert!(d.double_click(d.start + Vec2::X, 1.2));
+    assert!(!d.double_click(d.start, 1.5));
+    assert!(!d.double_click(d.start + Vec2::splat(10.), 1.2));
+    assert_eq!(d.drop_cell(Vec2::new(32., 34.), Vec2::ZERO), Some(1));
+    assert_eq!(d.drop_cell(Vec2::new(32., 2.), Vec2::ZERO), None);
+}
+
 fn release(
     d: Drag,
     p: Vec2,
@@ -104,12 +161,6 @@ fn release(
     assets: &GameAssets,
     c: &SaveCharacter,
 ) -> Option<Destination> {
-    if d.start.distance(p) < 4. {
-        return Some(match d.from {
-            Location::Pack(_) => Destination::Use(None),
-            Location::Worn(_) => Destination::Stow,
-        });
-    }
     for i in 0..4 {
         if rect(layers, "ingame", &format!("member{i}")).is_some_and(|r| r.contains(p)) {
             return Some(Destination::Give(i));
@@ -132,12 +183,11 @@ fn release(
         };
         return Some(Destination::Use(slot));
     }
-    let origin = grid?;
-    cell_at(p - origin)?;
-    cell_at(p - origin - d.offset + Vec2::splat(CELL / 2.)).map(Destination::Cell)
+    d.drop_cell(p, grid?).map(Destination::Cell)
 }
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct InventoryActions<'w> {
+    time: Res<'w, Time<Real>>,
     gear: MessageWriter<'w, Command>,
     selection: ResMut<'w, crate::mm6::game::events::item_magic::Selection>,
     casting: MessageWriter<'w, crate::mm6::game::events::casting::Command>,
@@ -229,7 +279,7 @@ pub(super) fn update(
     {
         // MM6 410AB1 starts its 32-pixel hit grid one pixel left and
         // one below the frame. Transparent holes still belong to the item.
-        let pack_cell = grid.and_then(|origin| cell_at(p - origin - Vec2::new(-1., 1.)));
+        let pack_cell = grid.and_then(|origin| cell_at(p - origin - HIT_OFFSET));
         let location = match pack_cell {
             Some(cell) => c.pack_item_at(cell).map(|item| Location::Pack(item.cell)),
             None => state.hit(p),
@@ -292,6 +342,7 @@ pub(super) fn update(
                             });
                         }
                     } else if let Some((Location::Pack(i), _)) = hit
+                        && d.from != Location::Pack(i)
                         && let Some(other) = c.pack_item(i)
                     {
                         actions.gear.write(Command {
@@ -305,12 +356,15 @@ pub(super) fn update(
                 state.closing_scroll = true;
                 state.drag = None;
                 dirty = true;
-            } else if mouse.just_released(left) && !d.picked && d.start.distance(p) < 4. && use_on_portrait(d.id) {
+            } else if mouse.just_released(left) && !d.picked && d.start.distance(p) < CLICK_SLOP {
                 state.drag = Some(Drag { picked: true, ..d });
             } else if (d.picked && mouse.just_pressed(left)) || (!d.picked && mouse.just_released(left)) {
-                if let Some(destination) =
+                let destination = if d.double_click(p, actions.time.elapsed_secs_f64()) {
+                    Some(quick_action(d.from, d.id, state.member))
+                } else {
                     release(d, p, grid, &Layout { toggle, doll }, &layers, state.rings, &assets, c)
-                {
+                };
+                if let Some(destination) = destination {
                     if matches!(destination, Destination::Use(_)) && use_on_portrait(d.id) && doll.contains(p) {
                         actions.gear.write(Command {
                             member: state.member,
@@ -358,7 +412,8 @@ pub(super) fn update(
                 node.width = Val::Percent(size.x / REF_W * 100.);
                 node.height = Val::Percent(size.y / REF_H * 100.);
                 state.drag = Some(Drag {
-                    picked: false,
+                    picked: mouse.just_released(left),
+                    pressed_at: actions.time.elapsed_secs_f64(),
                     from,
                     id: info.id,
                     start: p,
