@@ -1,4 +1,4 @@
-"""Stamp the disposable Actions checkout without resolving new dependencies."""
+"""Stamp the workspace and lockfile without resolving new dependencies."""
 
 import re
 import sys

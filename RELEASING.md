@@ -5,21 +5,23 @@ independently of CI and does not wait for the test suite.
 
 ## Creating a release
 
-Check out the exact commit to ship, preferably the reviewed tip of main. You need
+Use a dedicated release branch based on the reviewed tip of main. You need
 a clean checkout, a Git identity and permission to push tags to GitHub via origin.
 
 ```bash
 just release-check v0.1.0  # Show the commit and tag without writing anything
-just release v0.1.0        # Create and push an annotated tag on HEAD
+just release v0.1.0        # Commit the version if needed and push an annotated tag
 ```
 
 `just release "0.1"` also means `v0.1.0`. Use a version newer than the existing
 stable tags on origin. With no arguments, `just release` only builds locally.
 
-The command pushes only the tag. It can publish a commit from **any branch**,
-including a commit that has never been pushed. It leaves branches and version
-files untouched. Actions sets the Cargo workspace and lockfile versions in the
-build checkout from the tag. Source archives retain the committed development version.
+The helper refuses to publish from main. It sets the workspace version in
+`Cargo.toml` and all three local package versions in `Cargo.lock`. If those
+files change, it commits them on the release branch before tagging. Otherwise
+it tags the current commit. Only the annotated tag is pushed to origin.
+The tagged source archives and Actions builds share the same Cargo version.
+Bring the release commit back to main through the usual review process.
 
 Follow the [Release workflow](https://github.com/roarc0/openmm/actions/workflows/release.yml).
 All four builds must succeed before the publish job uploads the archives to

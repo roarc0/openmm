@@ -15,7 +15,7 @@ class ReleaseTest(unittest.TestCase):
         self.root = Path(temp.name)
         self.repo = self.root / "repo"
         self.repo.mkdir()
-        self.git("init", "-q")
+        self.git("init", "-q", "-b", "candidate")
         self.git("config", "user.name", "Release Test")
         self.git("config", "user.email", "test@example.org")
         self.git("config", "commit.gpgsign", "false")
@@ -24,7 +24,12 @@ class ReleaseTest(unittest.TestCase):
         self.git("remote", "add", "origin", "../origin")
         (self.repo / "scripts").mkdir()
         shutil.copy(Path(__file__).with_name("release.sh"), self.repo / "scripts")
-        self.git("add", "scripts")
+        shutil.copy(Path(__file__).with_name("release_version.py"), self.repo / "scripts")
+        for name in ("Cargo.toml", "Cargo.lock"):
+            shutil.copy(Path(__file__).resolve().parents[1] / name, self.repo)
+        subprocess.run([sys.executable, "scripts/release_version.py", "v0.0.1"],
+                       cwd=self.repo, check=True)
+        self.git("add", "scripts", "Cargo.toml", "Cargo.lock")
         self.git("commit", "-qm", "candidate")
 
     def git(self, *args):
@@ -42,7 +47,15 @@ class ReleaseTest(unittest.TestCase):
         self.release("--dry-run", "0.1")
         self.assertEqual(self.git("tag"), "other")
         self.assertFalse(self.git("ls-remote", "origin"))
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertFalse(self.git("status", "--porcelain"))
         self.release("v0.1.0")
+        self.assertEqual(self.git("rev-parse", "HEAD^"), head)
+        head = self.git("rev-parse", "HEAD")
+        self.assertIn('[workspace.package]\nversion = "0.1.0"', self.git("show", "v0.1.0:Cargo.toml"))
+        for name in ("openmm", "openmm-data", "openmm-archive"):
+            self.assertIn(f'name = "{name}"\nversion = "0.1.0"', self.git("show", "v0.1.0:Cargo.lock"))
+        self.assertFalse(self.git("status", "--porcelain"))
         self.assertEqual(self.git("ls-remote", "origin").splitlines(), [
             self.git("rev-parse", "v0.1.0") + "\trefs/tags/v0.1.0",
             head + "\trefs/tags/v0.1.0^{}",
@@ -51,7 +64,18 @@ class ReleaseTest(unittest.TestCase):
         self.release("0.1", success=False)
         self.release("0.0.9", success=False)
         self.release("0.2")
-        self.assertEqual(self.git("rev-parse", "v0.2.0^{}"), head)
+        self.assertEqual(self.git("rev-parse", "v0.2.0^"), head)
+
+    def test_matching_version_reuses_head(self):
+        head = self.git("rev-parse", "HEAD")
+        self.release("v0.0.1")
+        self.assertEqual(self.git("rev-parse", "v0.0.1^{}"), head)
+
+    def test_no_version_commit_on_main(self):
+        self.git("branch", "-m", "main")
+        self.release("v0.1.0", success=False)
+        self.assertFalse(self.git("status", "--porcelain"))
+        self.assertFalse(self.git("tag"))
 
     def test_reject_invalid_or_dirty(self):
         for version in ("v01.1.0", "0", "v0.1.2.3", "0.1;exit"):

@@ -15,7 +15,7 @@ Recheck the workflow files before acting.
 | [Coverage](../.github/workflows/coverage.yml) | A separate workflow invokes workspace coverage. | A data-dependent test can return early. A coverage upload cannot identify which player actions ran. |
 | [Publication](../.github/workflows/release.yml) | A single publish job waits for all four locked builds, extracted file comparisons and CLI launch checks. | A successful help command cannot verify graphics, audio or gameplay. |
 | [Features](../openmm/Cargo.toml) and [recipes](../justfile) | The dev feature enables Bevy dynamic linking. Native optimization targets the build CPU. Regular release builds use neither shortcut. | Testing only a developer executable can miss a dependency on the build tree. |
-| [Release helper](../scripts/release.sh) | Tags HEAD and pushes only the tag. | Any clean branch can be published. Rehearse with `just release-check v0.1.0` and inspect the commit. |
+| [Release helper](../scripts/release.sh) | Commits Cargo version changes and pushes only the tag. | Check the release branch base before publishing. Rehearse with `just release-check v0.1.0` and inspect the commit. |
 
 ## Proposed checks in order
 

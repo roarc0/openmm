@@ -31,8 +31,16 @@ if git show-ref --verify --quiet "refs/tags/$tag"; then
 fi
 
 if $dry_run; then
-    echo "Would tag $base as $tag and push only that tag to origin."
+    echo "Would set Cargo to $version on $base, commit any version change, and push only $tag to origin."
     exit 0
+fi
+if [[ $(git branch --show-current) == main ]]; then
+    fail "use a dedicated release branch so the version commit stays off main"
+fi
+python3 scripts/release_version.py "$tag"
+if ! git diff --quiet -- Cargo.toml Cargo.lock; then
+    git commit --no-gpg-sign -m "Set Cargo workspace version to $version" -- Cargo.toml Cargo.lock
+    base=$(git rev-parse HEAD)
 fi
 git tag -a "$tag" "$base" -m "Release $tag"
 git push --no-follow-tags origin "refs/tags/$tag" ||
