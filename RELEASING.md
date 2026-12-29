@@ -35,8 +35,9 @@ without publishing. Pull requests changing the workflow or release helpers also
 run this rehearsal. These downloads use a temporary version of `0.0.0`.
 
 Each job extracts its archive outside the checkout, checks every packaged file
-against its source and runs `openmm --help`. Linux also runs that command on a
-clean Ubuntu 26.04 image with runtime libraries. Windows uses a restricted PATH
+against its source and runs `openmm --help`. Each platform also checks missing-data instructions from a separate working
+directory with a partial installation and an explicit path override. Linux builds
+on Ubuntu 24.04 and runs the help command in a clean Ubuntu 24.04 container. Windows uses a restricted PATH
 on the hosted runner. macOS 26 verifies an ad-hoc signature on each architecture.
 These checks do not exercise graphics, audio or gameplay. The macOS downloads
 lack Developer ID signing and notarization. Windows builds are unsigned.

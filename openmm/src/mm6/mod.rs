@@ -33,18 +33,37 @@ pub(super) fn install(app: &mut App, cfg: GameConfig) {
         }
     }
     let data = openmm_data::get_data_path();
-    let game_assets = GameAssets::new(data.clone().into()).unwrap_or_else(|error| {
-            panic!("Could not load Might and Magic VI data from {data} ({error}). Set path_mm6 in {} to the game installation folder containing data/.", cfg.config_path.display())
-        });
+    let startup_error = |app: &mut App, reason: &str| {
+        eprintln!(
+            "Could not load Might and Magic VI from {data} ({reason}).\n\
+             Copy your installation into mm6 next to the executable (mm6/data/new.lod), \
+             or set OPENMM_PATH_MM6 or path_mm6 in {} to the folder containing data/.",
+            cfg.config_path.display()
+        );
+        app.set_runner(|_| AppExit::error());
+    };
+    let folder = std::path::Path::new(&data);
+    for name in ["games.lod", "new.lod", "icons.lod", "bitmaps.lod", "sprites.lod"] {
+        if !openmm_data::find_path_case_insensitive(folder, name).is_some_and(|path| path.is_file()) {
+            return startup_error(app, &format!("missing {name}"));
+        }
+    }
+    let game_assets = match GameAssets::new(data.clone().into()) {
+        Ok(assets) => assets,
+        Err(error) => return startup_error(app, &error.to_string()),
+    };
     let game_fonts = screens::fonts::GameFonts::load(&game_assets);
     let active_save = if let Some(ref save_name) = cfg.save {
         let path = slots::slot_path(save_name);
-        ActiveSave::from_file(path.clone()).unwrap_or_else(|e| panic!("failed to load save '{}': {e}", path.display()))
+        ActiveSave::from_file(path.clone()).map_err(|error| format!("cannot load {} ({error})", path.display()))
     } else {
-        match ActiveSave::from_file(slots::slot_path("autosave")) {
-            Ok(save) => save,
-            Err(_) => ActiveSave::from_file(slots::new_game_template()).expect("failed to load new game template"),
-        }
+        ActiveSave::from_file(slots::slot_path("autosave"))
+            .or_else(|_| ActiveSave::from_file(slots::new_game_template()))
+            .map_err(|error| format!("cannot load new.lod ({error})"))
+    };
+    let active_save = match active_save {
+        Ok(save) => save,
+        Err(error) => return startup_error(app, &error),
     };
 
     let editor_mode = cfg.editor;

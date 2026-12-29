@@ -29,7 +29,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-26.04
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             artifact: openmm
             asset: openmm-linux-x86_64.tar.gz
@@ -86,10 +86,13 @@ jobs:
       - name: Package, extract and launch the download
         run: python scripts/release_archive.py target/${{ matrix.target }}/release/${{ matrix.artifact }} ${{ matrix.asset }}
 
+      - name: Check missing game data from another working directory
+        run: python scripts/release_startup.py target/${{ matrix.target }}/release/${{ matrix.artifact }}
+
       - name: Check Linux runtime dependencies on a clean Ubuntu image
         if: runner.os == 'Linux'
         run: |
-          docker run --rm -v "$PWD/${{ matrix.asset }}:/openmm.tar.gz:ro" ubuntu:26.04 bash -ec '
+          docker run --rm -v "$PWD/${{ matrix.asset }}:/openmm.tar.gz:ro" ubuntu:24.04 bash -ec '
             apt-get update -qq
             apt-get install -y --no-install-recommends libasound2t64 libudev1 libwayland-client0 libxkbcommon0
             cd /tmp
@@ -134,9 +137,9 @@ jobs:
 
             1. Download the binary for your platform below
             2. Extract the whole archive into a writable folder and keep `assets/` beside the executable
-            3. Copy your Might and Magic VI game data files to the `mm6/` directory next to the executable (so they are at `mm6/data/*.lod`)
+            3. Copy your full Might and Magic VI installation to the `mm6/` directory next to the executable (so they are at `mm6/data/*.lod`)
             4. Run `openmm.exe` on Windows or `./openmm` from a terminal on Linux or macOS
 
-            The macOS binaries are ad-hoc signed and are not notarized. See `SHA256SUMS` to verify the download.
+            Linux builds target Ubuntu 24.04 (glibc 2.39). The macOS binaries are ad-hoc signed and are not notarized. See `SHA256SUMS` to verify the download.
 
             See the [README](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/README.md) for detailed instructions.

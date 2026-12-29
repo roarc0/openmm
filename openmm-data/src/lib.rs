@@ -40,6 +40,16 @@ pub fn get_data_path() -> String {
         return with_data.to_string_lossy().into_owned();
     }
 
+    // A desktop launcher may start the packaged game in an unrelated directory.
+    if let Ok(exe) = env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        let data = parent.join("mm6/data");
+        if data.is_dir() {
+            return data.to_string_lossy().into_owned();
+        }
+    }
+
     // Try common layouts from current working directory first.
     for rel in ["mm6/data", "data/mm6/data", "../data/mm6/data"] {
         let candidate = Path::new(rel);

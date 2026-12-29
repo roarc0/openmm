@@ -33,7 +33,8 @@ pub fn original_saves_dir() -> Option<PathBuf> {
 
 /// Path to the new-game template LOD (ships with MM6 data).
 pub fn new_game_template() -> PathBuf {
-    PathBuf::from(openmm_data::get_data_path()).join("new.lod")
+    let folder = PathBuf::from(openmm_data::get_data_path());
+    openmm_data::find_path_case_insensitive(&folder, "new.lod").unwrap_or_else(|| folder.join("new.lod"))
 }
 
 /// Full path for a named save slot, searching multiple locations.

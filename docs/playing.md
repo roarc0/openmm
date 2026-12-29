@@ -6,6 +6,8 @@
 
 You need your own installed copy of **Might and Magic VI**. The download includes the engine and its interface assets. You only need Rust if you build from source.
 
+The Linux x86_64 download targets Ubuntu 24.04 (glibc 2.39) from v0.1.1 onward. The v0.1.0 download requires glibc 2.43.
+
 1. Download the [release archive](https://github.com/roarc0/openmm/releases) for Windows, Linux or macOS. On Mac, choose `aarch64` for Apple silicon or `x86_64` for Intel.
 2. Extract the whole archive into a writable folder. Keep `assets/` beside the executable.
 3. Copy your original MM6 installation into that folder and name the copy `mm6`. To use your existing installation without copying it, [set the game path](#use-an-existing-installation) instead.
@@ -54,6 +56,8 @@ On Linux or macOS, you can also set the path for one launch. `OPENMM_PATH_MM6` t
 ```bash
 OPENMM_PATH_MM6="/path/to/Might and Magic 6" ./openmm
 ```
+
+From v0.1.1, a shortcut can launch OpenMM from another directory and still find the `mm6/data` folder next to the executable. Settings and local saves still use the working directory. Set the shortcut’s working directory to the extracted folder to share them with terminal launches.
 
 **Game data not found?** Check that `games.lod` and `new.lod` are directly inside the installation’s `data/` folder. If you see `mm6/mm6/data/`, move the inner installation up one level. Keep the original video and sound folders with the installation.
 
