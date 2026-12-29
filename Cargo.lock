@@ -4433,7 +4433,7 @@ dependencies = [
 
 [[package]]
 name = "openmm"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "bevy",
  "bevy-inspector-egui",
@@ -4455,7 +4455,7 @@ dependencies = [
 
 [[package]]
 name = "openmm-archive"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "byteorder",
  "flate2",
@@ -4464,7 +4464,7 @@ dependencies = [
 
 [[package]]
 name = "openmm-data"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "bitflags 2.13.2",
  "byteorder",
