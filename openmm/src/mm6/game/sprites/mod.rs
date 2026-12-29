@@ -6,6 +6,7 @@ use crate::mm6::game::map::spatial_index::SpatialIndexSet;
 
 pub mod loading;
 pub mod material;
+pub(crate) mod shadows;
 pub mod tint_buffer;
 
 // Future modules:
@@ -93,12 +94,12 @@ impl DecorFlicker {
 
 // --- Helpers ---
 
-/// Apply standard billboard shadow settings: never receive shadows,
-/// optionally cast shadows based on config flag. Replaces 12+ identical blocks.
+/// Only the sun-facing copy casts. The visible quad follows the camera.
 pub fn apply_shadow_config(commands: &mut Commands, entity: Entity, cast_shadows: bool) {
-    commands.entity(entity).insert(bevy::light::NotShadowReceiver);
-    if !cast_shadows {
-        commands.entity(entity).insert(bevy::light::NotShadowCaster);
+    let mut sprite = commands.entity(entity);
+    sprite.insert((bevy::light::NotShadowReceiver, bevy::light::NotShadowCaster));
+    if cast_shadows {
+        sprite.insert(shadows::CastSpriteShadow);
     }
 }
 
@@ -157,6 +158,7 @@ pub struct SpritesPlugin;
 
 impl Plugin for SpritesPlugin {
     fn build(&self, app: &mut App) {
+        shadows::register(app);
         // Distance culling now lives in `spatial_index::rebuild_and_cull` so
         // the grid build and the per-entity visibility write share a single
         // iteration. Everything here runs after that set.
@@ -494,5 +496,17 @@ mod tests {
         let yaw = billboard_face_yaw(cam_pos, cam_forward, center);
         let expected = (cam_pos - center).x.atan2((cam_pos - center).z);
         assert!((yaw - expected).abs() < 0.05);
+    }
+
+    #[test]
+    fn camera_quad_never_casts_directly() {
+        let mut world = World::new();
+        for enabled in [true, false] {
+            let entity = world.spawn_empty().id();
+            apply_shadow_config(&mut world.commands(), entity, enabled);
+            world.flush();
+            assert_eq!(world.get::<shadows::CastSpriteShadow>(entity).is_some(), enabled);
+            assert!(world.get::<bevy::light::NotShadowCaster>(entity).is_some());
+        }
     }
 }

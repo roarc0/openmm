@@ -162,6 +162,12 @@ Bind fixed gameplay feedback sounds by DSounds name in screen RON. Rust validate
 
 > Full pipeline details: see `docs/loading-pipeline.md`.
 
+### VI sprite shadows
+
+Run `just run map=oute3 --profile modern --billboard-shadows true --actor-shadows true` in daylight. Turn beside a tree and a stationary NPC. Their shadows should stay fixed as the camera turns, including when a directional sprite flips. Moving actors should carry their shadows with them. Repeat with both switches off to check that buildings still cast shadows.
+
+The sun sees layers 0 and 1. Layer 1 contains only shadow cutouts, hidden from the player camera. Each cutout shares its parent's mesh and uses the current animation frame viewed from the sun. Its local transform cancels the visible sprite's yaw and horizontal mirroring. The cutout stays vertical, so shadows shorten to a thin line when the sun is directly overhead.
+
 ### Render scale
 
 - `render_scale` config (0.1–1.0, default 1.0): renders 3D at a fraction of the window resolution. HUD stays at native res.

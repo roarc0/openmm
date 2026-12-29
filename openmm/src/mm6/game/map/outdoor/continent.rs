@@ -15,7 +15,7 @@ use crate::mm6::{
         player::Player,
         save::{ActiveSave, actors::snapshot_outgoing},
         sound::music::PlayMusicEvent,
-        sprites::WorldEntity,
+        sprites::{WorldEntity, shadows::CastSpriteShadow},
         state::{GameTime, WorldState},
     },
     prepare::loading::{LoadRequest, PreparedWorld},
@@ -102,11 +102,11 @@ pub(super) fn prepare_scenery(world: &mut World) {
             &Transform,
             &Mesh3d,
             &MeshMaterial3d<SpriteMaterial>,
-            Has<bevy::light::NotShadowCaster>,
+            Has<CastSpriteShadow>,
         )>()
         .iter(world)
         .filter(|(parent, info, ..)| parent.parent() == root && !info.hidden)
-        .map(|(_, _, tf, mesh, material, no_shadow)| {
+        .map(|(_, _, tf, mesh, material, cast_shadow)| {
             let copy = (
                 ChildOf(group),
                 *tf,
@@ -115,15 +115,16 @@ pub(super) fn prepare_scenery(world: &mut World) {
                 Billboard,
                 SceneryCopy,
                 bevy::light::NotShadowReceiver,
+                bevy::light::NotShadowCaster,
             );
-            (copy, no_shadow)
+            (copy, cast_shadow)
         })
         .collect();
     // Keep the source decoration's `billboard_shadows` choice.
-    for (object, no_shadow) in objects {
+    for (object, cast_shadow) in objects {
         let mut copy = world.spawn(object);
-        if no_shadow {
-            copy.insert(bevy::light::NotShadowCaster);
+        if cast_shadow {
+            copy.insert(CastSpriteShadow);
         }
     }
 }
@@ -400,7 +401,6 @@ impl Continent {
 #[test]
 fn scenery_copies_keep_the_billboard_shadow_choice() {
     use crate::mm6::game::interaction::DecorationInfo;
-    use bevy::light::NotShadowCaster;
     let mut world = World::new();
     let root = world.spawn_empty().id();
     world.insert_resource(Root(root));
@@ -426,15 +426,15 @@ fn scenery_copies_keep_the_billboard_shadow_choice() {
             ))
             .id()
     };
-    decoration(&mut world, 1);
-    let flat = decoration(&mut world, 2);
-    world.entity_mut(flat).insert(NotShadowCaster);
+    let tree = decoration(&mut world, 1);
+    world.entity_mut(tree).insert(CastSpriteShadow);
+    decoration(&mut world, 2);
     prepare_scenery(&mut world);
-    let mut copies = world.query_filtered::<(&Transform, Has<NotShadowCaster>), With<SceneryCopy>>();
+    let mut copies = world.query_filtered::<(&Transform, Has<CastSpriteShadow>), With<SceneryCopy>>();
     let mut found: Vec<_> = copies
         .iter(&world)
-        .map(|(tf, off)| (tf.translation.x as i32, off))
+        .map(|(tf, casts)| (tf.translation.x as i32, casts))
         .collect();
     found.sort();
-    assert_eq!(found, [(1, false), (2, true)]);
+    assert_eq!(found, [(1, true), (2, false)]);
 }

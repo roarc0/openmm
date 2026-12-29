@@ -128,6 +128,7 @@ fn sun_setup(mut commands: Commands, cfg: Res<GameConfig>, game_time: Res<GameTi
     let illuminance = sun_illuminance(&cfg, light.lux);
     commands.spawn((
         Name::new("sun"),
+        bevy::camera::visibility::RenderLayers::from_layers(&[0, crate::mm6::game::sprites::shadows::SUN_LAYER]),
         DirectionalLight {
             shadow_maps_enabled: cfg.shadows && illuminance > 0.0,
             illuminance,
