@@ -56,8 +56,8 @@ def check_launch(exe: Path) -> None:
     env = os.environ.copy()
     for key in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "BEVY_ASSET_ROOT", "OPENMM_PATH_MM6"):
         env.pop(key, None)
-    if os.name == "nt":
-        env["PATH"] = str(Path(env["SystemRoot"]) / "System32")
+    if sys.platform == "win32":
+        env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32")
     result = subprocess.run([exe, "--help"], cwd=exe.parent, env=env, check=True,
                             stdout=subprocess.PIPE, timeout=30)
     if b"--game" not in result.stdout:
