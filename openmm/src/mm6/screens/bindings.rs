@@ -69,12 +69,12 @@ impl MapZoom {
 }
 
 fn zoom_keys(
-    keys: Res<ButtonInput<KeyCode>>,
+    input: crate::mm6::game::controls::Controls,
     mut zoom: ResMut<MapZoom>,
     indoor: Option<Res<crate::mm6::prepare::loading::PreparedIndoorWorld>>,
 ) {
-    let plus = keys.any_just_pressed([KeyCode::Equal, KeyCode::NumpadAdd]);
-    let minus = keys.any_just_pressed([KeyCode::Minus, KeyCode::NumpadSubtract]);
+    let plus = input.just(crate::mm6::game::controls::Action::ZoomIn);
+    let minus = input.just(crate::mm6::game::controls::Action::ZoomOut);
     if plus != minus {
         zoom.adjust(indoor.is_some(), plus);
     }

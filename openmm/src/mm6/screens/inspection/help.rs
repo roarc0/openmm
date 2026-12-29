@@ -294,7 +294,7 @@ type HelpTarget = (
 pub(super) fn inspect(
     ctx: Context,
     mut cache: Local<Option<Help>>,
-    pads: Query<&Gamepad>,
+    input: crate::mm6::game::controls::Controls,
     window: Query<(&Window, &CursorOptions), With<PrimaryWindow>>,
     nodes: Query<HelpTarget>,
     mut out: MessageWriter<Inspect>,
@@ -303,7 +303,7 @@ pub(super) fn inspect(
     let focus = ctx
         .focus
         .target
-        .filter(|_| pads.iter().any(|p| p.pressed(GamepadButton::RightThumb)));
+        .filter(|_| input.held(crate::mm6::game::controls::Action::Inspect));
     let pointer = if focus.is_none() {
         if cursor.grab_mode != CursorGrabMode::None || !ctx.mouse.pressed(MouseButton::Right) {
             return;

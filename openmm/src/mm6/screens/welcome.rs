@@ -1,5 +1,6 @@
 //! Advanced shares the active title or HUD camera. Only first launch needs a title backdrop.
 use super::{fonts::GameFonts, ui_assets::UiAssets};
+use crate::mm6::game::controls::Action;
 use crate::mm6::{
     GameState,
     assets::GameAssets,
@@ -33,6 +34,7 @@ pub(super) struct Advanced {
     focus_prompt: bool,
     /// A preset or Reset waiting for confirmation.
     confirming: Option<Choice>,
+    pub(super) capture: Option<Action>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,6 +57,7 @@ impl Advanced {
             pad: false,
             focus_prompt: false,
             confirming: None,
+            capture: None,
         }
     }
     pub(super) fn console_selected(&self) -> bool {
@@ -234,6 +237,7 @@ fn show(
     mut cfg: ResMut<GameConfig>,
     mut commands: Commands,
     (state, mut next): (Res<State<GameState>>, ResMut<NextState<GameState>>),
+    keys: Res<ButtonInput<KeyCode>>,
     (pads, time): (Query<&Gamepad>, Res<Time<Real>>),
     (mut console, diagnostics): (
         ResMut<super::debug::console::ConsoleState>,
@@ -251,7 +255,12 @@ fn show(
         vec![]
     };
     let terminal = (*state.get() == GameState::Game && cfg.console).then(|| (&mut *console, &*diagnostics));
-    let outcome = panel::draw(ctx, &mut advanced, &pads, terminal);
+    let outcome = if let Some(action) = advanced.capture {
+        panel::capture(ctx, &mut advanced, action, &keys, &pads);
+        panel::Outcome::Continue
+    } else {
+        panel::draw(ctx, &mut advanced, &pads, terminal)
+    };
     // Apply every edit at once. Only a real change marks the configuration as
     // changed, so scene sync does not rerun on idle frames.
     let now = time.elapsed_secs_f64();
@@ -430,6 +439,31 @@ fn sheet_offers_reset_and_done_but_no_save() {
             labels.iter().any(|t| t == "Reset") && labels.iter().any(|t| t == "Done"),
             "{labels:?}"
         );
+        assert!(labels.iter().any(|t| t == "Input profile"), "{labels:?}");
+        assert!(labels.iter().any(|t| t == "Mouse look"), "{labels:?}");
         assert!(!labels.iter().any(|t| t == "Save" || t == "Cancel"), "{labels:?}");
     }
+}
+
+#[test]
+fn capture_moves_a_button_and_escape_keeps_the_current_key() {
+    let mut sheet = Advanced::new(&GameConfig::default());
+    sheet.draft.input.select(Profile::Modern);
+    sheet.draft.input.select(Profile::Custom);
+    let ctx = egui::Context::default();
+    let mut pad = Gamepad::default();
+    pad.digital_mut().press(GamepadButton::West);
+    sheet.capture = Some(Action::Attack);
+    panel::capture(&ctx, &mut sheet, Action::Attack, &default(), &[&pad]);
+    assert!(sheet.capture.is_none());
+    assert_eq!(sheet.draft.input.buttons(Action::Attack), &[GamepadButton::West]);
+    assert!(sheet.draft.input.buttons(Action::Search).is_empty());
+    assert_eq!(sheet.draft.input.keys(Action::Attack), &[KeyCode::KeyQ]);
+
+    let mut keys = ButtonInput::default();
+    keys.press(KeyCode::Escape);
+    sheet.capture = Some(Action::Attack);
+    panel::capture(&ctx, &mut sheet, Action::Attack, &keys, &[]);
+    assert_eq!(sheet.draft.input.keys(Action::Attack), &[KeyCode::KeyQ]);
+    assert!(sheet.capture.is_none());
 }

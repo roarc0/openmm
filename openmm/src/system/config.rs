@@ -1,4 +1,5 @@
 mod atmosphere;
+pub mod input;
 pub use atmosphere::{Profile, WeatherCondition, WeatherStyle};
 use std::path::PathBuf;
 
@@ -412,6 +413,8 @@ custom_preferences!(
 /// Partial settings from TOML or YAML.
 #[derive(Deserialize, Debug, Default)]
 struct ConfigFile {
+    #[serde(default)]
+    input: input::InputConfig,
     custom_profile: Option<toml::Table>,
     ssao_radius: Option<f32>,
     flicker: Option<bool>,
@@ -494,6 +497,7 @@ struct ConfigFile {
 /// Resolved game configuration — available as a Bevy resource.
 #[derive(Resource, Debug, Clone, Serialize)]
 pub struct GameConfig {
+    pub input: input::InputConfig,
     #[serde(skip)]
     pub welcome: Option<Profile>,
     pub profile: Profile,
@@ -651,6 +655,7 @@ impl Default for GameConfig {
         Self {
             welcome: None,
             profile: Profile::Custom,
+            input: input::InputConfig::default(),
             custom_profile: None,
             open_world: false,
             modern_hud: false,
@@ -855,6 +860,7 @@ impl GameConfig {
             welcome: None,
             // Apply the requested preset as a transition from the saved profile.
             profile: file_cfg.profile.unwrap_or(profile),
+            input: file_cfg.input.clone(),
             custom_profile: if file_cfg.profile == Some(Profile::Custom) {
                 Some(Self::preferences(&file_cfg))
             } else {
@@ -1471,6 +1477,20 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
         let cfg = GameConfig::resolve(cli, GameConfig::decode(&path, input).unwrap(), path.clone());
         assert_eq!(cfg.fps_cap, 0);
         let mut draft = cfg.clone();
+        use bevy::prelude::{GamepadButton, KeyCode};
+        use input::Action;
+        assert_eq!(cfg.input.profile, Profile::Classic);
+        draft.input.select(Profile::Modern);
+        draft.input.bind(Action::Attack, Some(KeyCode::KeyE), None);
+        draft.input.bind(Action::Cast, None, Some(GamepadButton::West));
+        draft.input.select(Profile::Classic);
+        assert_eq!(draft.input.keys(Action::Attack), &[KeyCode::KeyA]);
+        draft.input.select(Profile::Custom);
+        assert_eq!(draft.input.keys(Action::Forward), &[KeyCode::KeyW]);
+        assert_eq!(draft.input.keys(Action::Attack), &[KeyCode::KeyE]);
+        assert!(draft.input.keys(Action::Cast).is_empty());
+        assert_eq!(draft.input.buttons(Action::Cast), &[GamepadButton::West]);
+        assert!(draft.input.buttons(Action::Search).is_empty());
         draft.profile = Profile::Modern;
         draft.console = false;
         draft.reflective_water = true;
@@ -1486,6 +1506,7 @@ fn welcome_saves_only_chosen_preferences_in_both_formats() {
         cfg.save_choices(&mut draft).unwrap();
         let contents = std::fs::read_to_string(&path).unwrap();
         let file = GameConfig::decode(&path, &contents).unwrap();
+        assert_eq!(file.input, draft.input);
         assert_eq!(file.profile, Some(Profile::Modern));
         assert_eq!(file.console, Some(false));
         assert_eq!(file.debug_play_area, Some(true));

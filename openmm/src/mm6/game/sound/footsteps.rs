@@ -78,7 +78,7 @@ fn footstep_system(
     prepared: Res<PreparedWorld>,
     player_query: Query<(Entity, &Transform), With<Player>>,
     time: Res<Time>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
+    input: crate::mm6::game::controls::Controls,
     cfg: Res<crate::system::config::GameConfig>,
     world_state: Res<crate::mm6::game::state::WorldState>,
     mut state: Local<FootstepState>,
@@ -99,8 +99,7 @@ fn footstep_system(
     }
 
     let tileset = prepared.terrain_at(pos.x, pos.z).unwrap_or(Tileset::Dirt);
-    let running =
-        world_state.player.is_running ^ keys.is_some_and(|k| k.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
+    let running = world_state.player.is_running ^ input.held(crate::mm6::game::controls::Action::Run);
 
     if state.current_tileset != Some(tileset) {
         debug!("Terrain: {:?}", tileset);

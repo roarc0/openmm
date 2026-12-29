@@ -99,9 +99,8 @@ fn search_body(
 /// and push exactly one event. By finding the global nearest hit before pushing, this guarantees
 /// only one UI can open per interaction — no stacking of events from overlapping targets.
 pub(crate) fn world_interact_system(
-    keys: Res<ButtonInput<KeyCode>>,
+    input: super::Controls,
     mouse: Res<ButtonInput<MouseButton>>,
-    gamepads: Query<&Gamepad>,
     pointer: super::Pointer,
     mut params: WorldInteractParams,
     mut corpses: crate::mm6::game::actors::loot::Corpses,
@@ -119,7 +118,7 @@ pub(crate) fn world_interact_system(
     let Ok((cam_global, camera)) = params.camera_query.single() else {
         return;
     };
-    let (key, click, gamepad) = check_interact_input(&keys, &mouse, &gamepads);
+    let (key, click, gamepad) = check_interact_input(&input, &mouse);
     if !key && !click && !gamepad {
         return;
     }
@@ -132,7 +131,7 @@ pub(crate) fn world_interact_system(
     } else {
         *cam_global.forward()
     };
-    let search = super::search_pressed(keys, gamepads);
+    let search = super::search_pressed(input);
     let battle = params.ui.mode == super::UiMode::TurnBattle;
     // Search still only loots. A click can aim at a live hostile without
     // activating a doorway or opening dialogue behind it.

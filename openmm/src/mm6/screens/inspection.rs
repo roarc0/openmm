@@ -119,14 +119,14 @@ fn npc_title(view: &InspectionView, npc: &NpcInteractable) -> Option<String> {
 
 pub(super) fn inspect_actor(
     mouse: Res<ButtonInput<MouseButton>>,
-    pads: Query<&Gamepad>,
+    input: crate::mm6::game::controls::Controls,
     view: InspectionView,
     actors: Query<(&Actor, &GlobalTransform, &SpriteSheet, Option<&NpcInteractable>)>,
     drops: Query<(&DropItem, &GlobalTransform)>,
     mut walls: Option<ResMut<OccluderFaces>>,
     mut inspect: MessageWriter<Inspect>,
 ) {
-    let stick = pads.iter().any(|pad| pad.pressed(GamepadButton::RightThumb));
+    let stick = input.held(crate::mm6::game::controls::Action::Inspect);
     if !(stick || mouse.pressed(MouseButton::Right))
         || !matches!(
             (view.ui.mode, view.layers.top_modal_id()),

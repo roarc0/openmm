@@ -779,39 +779,55 @@ fn held_combat_keys_repeat_only_in_uninterrupted_real_time() {
         let mut layers = app.world_mut().resource_mut::<ScreenLayers>();
         layers.order = vec![screen.into()];
         layers.screens.insert(screen.into(), all[screen].clone());
-        for (code, action) in [(KeyCode::KeyA, "Attack()"), (KeyCode::KeyS, "CastReadySpell()")] {
-            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(code);
-            assert_eq!(frame(&mut app, 1), [action]);
-            assert!(frame(&mut app, 10).is_empty());
-            assert!(
-                frame(&mut app, 260).is_empty(),
-                "elapsed time alone must not issue an attack"
-            );
-            let repeat = |app: &mut App| {
-                app.world_mut().write_message(bevy::input::keyboard::KeyboardInput {
-                    key_code: code,
-                    logical_key: bevy::input::keyboard::Key::Character("a".into()),
-                    state: bevy::input::ButtonState::Pressed,
-                    text: None,
-                    repeat: true,
-                    window: Entity::PLACEHOLDER,
-                });
-            };
-            repeat(&mut app);
-            repeat(&mut app);
-            let repeated = frame(&mut app, 250);
-            assert!(frame(&mut app, 1).is_empty());
-            if screen == "playing" {
-                assert_eq!(repeated, [action]);
-            } else {
-                assert!(repeated.is_empty());
+        use crate::system::config::{GameConfig, Profile};
+        use KeyCode::*;
+        for (profile, attack, cast) in [(Profile::Classic, KeyA, KeyS), (Profile::Modern, KeyQ, KeyE)] {
+            let mut cfg = GameConfig::default();
+            cfg.input.select(profile);
+            app.insert_resource(cfg);
+            if profile == Profile::Modern {
+                for key in [KeyW, KeyA, KeyS, KeyD, KeyF] {
+                    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+                    assert!(frame(&mut app, 1).is_empty());
+                }
+                app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyJ);
+                assert_eq!(frame(&mut app, 1), ["QuestLog()"]);
+                app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
             }
-            app.world_mut().resource_mut::<ConsoleState>().open = true;
-            assert!(frame(&mut app, 200).is_empty());
-            app.world_mut().resource_mut::<ConsoleState>().open = false;
-            repeat(&mut app);
-            assert!(frame(&mut app, 200).is_empty());
-            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+            for (code, action) in [(attack, "Attack()"), (cast, "CastReadySpell()")] {
+                app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(code);
+                assert_eq!(frame(&mut app, 1), [action]);
+                assert!(frame(&mut app, 10).is_empty());
+                assert!(
+                    frame(&mut app, 260).is_empty(),
+                    "elapsed time alone must not issue an attack"
+                );
+                let repeat = |app: &mut App| {
+                    app.world_mut().write_message(bevy::input::keyboard::KeyboardInput {
+                        key_code: code,
+                        logical_key: bevy::input::keyboard::Key::Character("a".into()),
+                        state: bevy::input::ButtonState::Pressed,
+                        text: None,
+                        repeat: true,
+                        window: Entity::PLACEHOLDER,
+                    });
+                };
+                repeat(&mut app);
+                repeat(&mut app);
+                let repeated = frame(&mut app, 250);
+                assert!(frame(&mut app, 1).is_empty());
+                if screen == "playing" {
+                    assert_eq!(repeated, [action]);
+                } else {
+                    assert!(repeated.is_empty());
+                }
+                app.world_mut().resource_mut::<ConsoleState>().open = true;
+                assert!(frame(&mut app, 200).is_empty());
+                app.world_mut().resource_mut::<ConsoleState>().open = false;
+                repeat(&mut app);
+                assert!(frame(&mut app, 200).is_empty());
+                app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+            }
         }
     }
 }

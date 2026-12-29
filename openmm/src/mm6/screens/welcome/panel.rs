@@ -1,10 +1,10 @@
 //! Shared Advanced sheet for the title and in-game HUD.
 mod terminal;
 use super::{
-    Advanced, Choice, GameAssets, GameConfig, GameFonts, Profile, egui,
-    settings::{Field, Kind, SECTIONS},
+    Action, Advanced, Choice, GameAssets, GameConfig, GameFonts, Profile, egui,
+    settings::{AXES, Field, Kind, SECTIONS},
 };
-use bevy::prelude::{Gamepad, GamepadButton};
+use bevy::prelude::{ButtonInput, Gamepad, GamepadButton, KeyCode};
 use egui::{Color32 as Color, Rect, RichText, Stroke, Ui, UiBuilder, pos2, vec2};
 
 const INK: Color = Color::from_rgb(51, 29, 17);
@@ -227,8 +227,12 @@ fn background(ui: &mut Ui, r: Rect, art: &Textures) {
 /// Presets and Reset replace many settings, so they wait for a second answer.
 fn confirm(ctx: &egui::Context, a: &mut Advanced, choice: Choice, yes: bool, no: bool) {
     let question = match choice {
-        Choice::Preset(Profile::Classic) => "Switch to Classic? Graphics and controls return to the original game.",
-        Choice::Preset(Profile::Modern) => "Switch to Modern? Graphics and controls change to the enhanced set.",
+        Choice::Preset(Profile::Classic) => {
+            "Switch to Classic? This changes graphics and mouse look. Input bindings stay the same."
+        }
+        Choice::Preset(Profile::Modern) => {
+            "Switch to Modern? This changes graphics and mouse look. Input bindings stay the same."
+        }
         Choice::Preset(Profile::Custom) => "Switch to Custom?",
         Choice::Reset => "Reset every setting except the game folders to Classic?",
     };
@@ -266,6 +270,89 @@ fn confirm(ctx: &egui::Context, a: &mut Advanced, choice: Choice, yes: bool, no:
         Some(false) => a.confirming = None,
         None => {}
     }
+}
+
+pub(super) fn capture(
+    ctx: &egui::Context,
+    a: &mut Advanced,
+    action: Action,
+    keys: &ButtonInput<KeyCode>,
+    pads: &[&Gamepad],
+) {
+    if ctx.current_pass_index() == 0 {
+        let key = keys
+            .get_just_pressed()
+            .copied()
+            .find(|k| !matches!(k, KeyCode::Unidentified(_) | KeyCode::F1 | KeyCode::F4 | KeyCode::F11));
+        let pad = pads.iter().find_map(|p| p.get_just_pressed().next().copied());
+        if key.is_some() || pad.is_some() {
+            if key != Some(KeyCode::Escape) {
+                a.draft.input.bind(action, key, pad.filter(|_| key.is_none()));
+            }
+            a.capture = None;
+            return;
+        }
+    }
+    ctx.layer_painter(egui::LayerId::background())
+        .rect_filled(ctx.content_rect(), 0., Color::from_black_alpha(160));
+    egui::Area::new("capture-input".into())
+        .anchor(egui::Align2::CENTER_CENTER, vec2(0., 0.))
+        .show(ctx, |ui| {
+            style(ui);
+            egui::Frame::new()
+                .fill(PAPER)
+                .stroke(Stroke::new(2., BRASS))
+                .inner_margin(INSET)
+                .show(ui, |ui| {
+                    ui.set_width(390.);
+                    ui.strong(action.label());
+                    ui.label("Press a key or controller button. Esc cancels.");
+                    ui.label("F1, F4 and F11 are reserved.");
+                    ui.label("This replaces the binding for that device and removes it from other actions.");
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            a.capture = None;
+                        }
+                        if ui.button("Clear both").clicked() {
+                            a.draft.input.bind(action, None, None);
+                            a.capture = None;
+                        }
+                    });
+                });
+        });
+}
+
+fn binding_label(cfg: &GameConfig, action: Action) -> String {
+    let keys = cfg
+        .input
+        .keys(action)
+        .iter()
+        .map(|k| {
+            format!("{k:?}")
+                .trim_start_matches("Key")
+                .trim_start_matches("Digit")
+                .to_owned()
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    let pads = cfg
+        .input
+        .buttons(action)
+        .iter()
+        .map(|p| match p {
+            GamepadButton::RightTrigger => "RB".into(),
+            GamepadButton::LeftTrigger => "LB".into(),
+            GamepadButton::RightTrigger2 => "RT".into(),
+            GamepadButton::LeftTrigger2 => "LT".into(),
+            _ => format!("{p:?}"),
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    format!(
+        "{}   ·   {}",
+        if keys.is_empty() { "—" } else { &keys },
+        if pads.is_empty() { "—" } else { &pads }
+    )
 }
 
 pub(super) fn draw(
@@ -369,7 +456,15 @@ pub(super) fn draw(
                     return;
                 }
             }
-            let w = (right - split - 16.) / 3.;
+            let presets = split + 90.;
+            ui.painter().text(
+                pos2(split, top + 15.),
+                egui::Align2::LEFT_CENTER,
+                "Game preset",
+                egui::FontId::proportional(FONT),
+                INK,
+            );
+            let w = (right - presets - 16.) / 3.;
             for (i, (label, preset)) in [
                 ("Classic", Profile::Classic),
                 ("Modern", Profile::Modern),
@@ -380,7 +475,7 @@ pub(super) fn draw(
             {
                 if button(
                     ui,
-                    Rect::from_min_size(pos2(split + i as f32 * (w + 8.), top), vec2(w, 30.)),
+                    Rect::from_min_size(pos2(presets + i as f32 * (w + 8.), top), vec2(w, 30.)),
                     label,
                     a.draft.profile == preset,
                 ) {
@@ -393,13 +488,28 @@ pub(super) fn draw(
                 .enumerate()
                 .filter(|(i, _)| !query.is_empty() || *i == a.section)
                 .flat_map(|(_, (_, fields))| *fields)
+                .chain(
+                    AXES.iter()
+                        .filter(|_| a.draft.input.profile == Profile::Custom && (a.section == 1 || !query.is_empty())),
+                )
                 .filter(|f| f.key.contains(&query) || f.label.to_lowercase().contains(&query))
                 .collect();
+            let bindings: Vec<_> = Action::ALL
+                .iter()
+                .copied()
+                .filter(|action| {
+                    if query.is_empty() {
+                        a.section == 1
+                    } else {
+                        action.label().to_lowercase().contains(&query)
+                    }
+                })
+                .collect();
+            let n = fields.len() + bindings.len();
             let mut moved = pressed(LeftTrigger) || pressed(RightTrigger);
-            if !fields.is_empty()
+            if n != 0
                 && (pressed(DPadUp) || pressed(DPadDown) || pressed(DPadLeft) || pressed(DPadRight) || pressed(South))
             {
-                let n = fields.len();
                 let index = a.focus.map_or(0, |f| {
                     (f + if pressed(DPadUp) {
                         n - 1
@@ -413,7 +523,11 @@ pub(super) fn draw(
                 a.pad = true;
                 moved = true;
                 if pressed(DPadLeft) || pressed(DPadRight) || pressed(South) {
-                    fields[index].edit(&mut a.draft, None, if pressed(DPadLeft) { -1 } else { 1 });
+                    if let Some(field) = fields.get(index) {
+                        field.edit(&mut a.draft, None, if pressed(DPadLeft) { -1 } else { 1 });
+                    } else if pressed(South) && a.draft.input.profile == Profile::Custom {
+                        a.capture = Some(bindings[index - fields.len()]);
+                    }
                 }
             }
             let list = Rect::from_min_max(pos2(split, top + 40.), pos2(right, bottom - FOOTER - 6.));
@@ -422,7 +536,7 @@ pub(super) fn draw(
                 .id_salt(("options", a.section, &query))
                 .auto_shrink([false, false])
                 .show(&mut child, |ui| {
-                    if fields.is_empty() {
+                    if n == 0 {
                         ui.label("No matching settings");
                     }
                     for (i, field) in fields.iter().enumerate() {
@@ -469,6 +583,51 @@ pub(super) fn draw(
                             }
                             control(ui, bounds, field, &mut a.draft);
                         });
+                    }
+                    if !bindings.is_empty() {
+                        let custom = a.draft.input.profile == Profile::Custom;
+                        ui.strong("Gameplay bindings    ·    Keyboard / controller");
+                        ui.label(if custom {
+                            "Select an action to change its key or button."
+                        } else {
+                            "Choose Custom under Input profile to edit bindings."
+                        });
+                        for (i, action) in bindings.into_iter().enumerate() {
+                            let focused = a.focus == Some(fields.len() + i);
+                            let (row, response) =
+                                ui.allocate_exact_size(vec2(ui.available_width(), ROW), egui::Sense::hover());
+                            if focused && moved {
+                                response.scroll_to_me(None);
+                            }
+                            let bounds =
+                                Rect::from_min_max(pos2(row.center().x, row.top() + 2.), row.max - vec2(12., 2.));
+                            if focused || response.hovered() {
+                                ui.painter().rect_filled(row, 1., Color::from_white_alpha(92));
+                            }
+                            ui.painter()
+                                .with_clip_rect(Rect::from_min_max(row.min, pos2(bounds.left() - 4., row.bottom())))
+                                .text(
+                                    row.left_center() + vec2(8., 0.),
+                                    egui::Align2::LEFT_CENTER,
+                                    action.label(),
+                                    egui::FontId::proportional(FONT),
+                                    INK,
+                                );
+                            let label = binding_label(&a.draft, action);
+                            if custom {
+                                if button(ui, bounds, &label, focused) {
+                                    a.capture = Some(action);
+                                }
+                            } else {
+                                ui.painter().text(
+                                    bounds.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    label,
+                                    egui::FontId::proportional(FONT),
+                                    WINE,
+                                );
+                            }
+                        }
                     }
                 });
             ui.painter()

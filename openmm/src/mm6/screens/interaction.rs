@@ -404,39 +404,16 @@ fn resolve_click_sound_id(
     })
 }
 
-/// Reuse the active HUD's actions without simulating keyboard input.
-fn gamepad_shortcut(pad: &Gamepad, battle: bool, flying: bool) -> Option<&'static str> {
-    use GamepadButton::*;
-    let pressed = |button| pad.just_pressed(button);
-    if pressed(RightTrigger) || (!flying && pressed(RightTrigger2)) {
-        return Some("A");
-    }
-    if pressed(LeftTrigger) || (!flying && pressed(LeftTrigger2)) {
-        return Some("S");
-    }
-    if battle && pressed(South) {
-        return Some("B");
-    }
-    [
-        (North, "Tab"),
-        (Start, "Return"),
-        (DPadLeft, "1"),
-        (DPadUp, "2"),
-        (DPadDown, "3"),
-        (DPadRight, "4"),
-    ]
-    .into_iter()
-    .find_map(|(button, key)| pressed(button).then_some(key))
-}
+use crate::mm6::game::controls::{Action, Controls};
 
 /// Check keyboard shortcuts first, then controller actions on the active gameplay screen.
 pub(super) fn screen_keys(
     mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
-    mut repeat: Local<Option<KeyCode>>,
+    mut repeat: Local<Option<(KeyCode, KeyCode)>>,
     inspecting: Option<Res<super::inspection::Inspecting>>,
     creation: Option<Res<crate::mm6::game::ui::party_creation::PartyCreationState>>,
     keys: Res<ButtonInput<KeyCode>>,
-    gamepads: Query<&Gamepad>,
+    input: Controls,
     ui: Res<crate::mm6::game::ui::UiState>,
     world: Option<Res<crate::mm6::game::state::WorldState>>,
     layers: Res<ScreenLayers>,
@@ -450,7 +427,7 @@ pub(super) fn screen_keys(
     // and coalesce a slow frame's keyboard repeats into at most one attempt.
     let mut repeated = false;
     for event in keyboard.read() {
-        repeated |= event.repeat && event.state.is_pressed() && Some(event.key_code) == held;
+        repeated |= event.repeat && event.state.is_pressed() && held.is_some_and(|(key, _)| key == event.key_code);
     }
     if creation.is_some_and(|cs| cs.editing_name()) {
         return;
@@ -465,20 +442,33 @@ pub(super) fn screen_keys(
     if inspecting.is_some_and(|s| s.held) {
         return;
     }
-    let back = gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::East));
+    let back = input.pads.iter().any(|pad| pad.just_pressed(GamepadButton::East))
+        && (layers.top_modal_id() != Some("turnbattle")
+            || input.layout().buttons(Action::Interact).contains(&GamepadButton::East));
     let cycle = matches!(ui.mode, UiMode::Building | UiMode::NpcDialogue)
-        && gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::North));
+        && input.pads.iter().any(|pad| pad.just_pressed(GamepadButton::North));
     for screen in layers.keyboard_targets() {
         for (key_name, action_strings) in &screen.keys {
-            if let Some(code) = crate::mm6::game::controls::parse_key_code(key_name)
-                && (keys.just_pressed(code) || (back && code == KeyCode::Escape) || (cycle && code == KeyCode::Tab))
-            {
+            let Some(code) = crate::mm6::game::controls::parse_key_code(key_name) else {
+                continue;
+            };
+            let hud = matches!(screen.id.as_str(), "playing" | "turnbattle")
+                .then(|| Action::hud(key_name))
+                .flatten();
+            let physical = match hud {
+                Some(action) => input.key(action),
+                None => {
+                    (keys.just_pressed(code) || (back && code == KeyCode::Escape) || (cycle && code == KeyCode::Tab))
+                        .then_some(code)
+                }
+            };
+            if let Some(key) = physical {
                 if screen.id == "playing"
                     && ui.mode == UiMode::World
                     && !layers.has_modal()
-                    && matches!(code, KeyCode::KeyA | KeyCode::KeyS)
+                    && matches!(hud, Some(Action::Attack | Action::Cast))
                 {
-                    *repeat = Some(code);
+                    *repeat = Some((key, code));
                 }
                 info!("screen key [{}]: {}", screen.id, key_name);
                 actions.try_write(ScreenActions {
@@ -495,29 +485,23 @@ pub(super) fn screen_keys(
         _ => return,
     };
     // A targeted interaction can itself issue an attack. Never add a second, untargeted one.
-    if !battle
-        && (keys.any_just_pressed([KeyCode::Space, KeyCode::KeyE])
-            || gamepads.iter().any(crate::mm6::game::interaction::gamepad_interact))
-    {
+    if !battle && (input.just(Action::Search) || input.just(Action::Interact)) {
         return;
     }
-    if !battle
-        && layers.input_screen("playing").is_some()
-        && gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::LeftThumb))
-    {
+    if !battle && layers.input_screen("playing").is_some() && input.pad(Action::Options) {
         actions.try_write(ScreenActions {
             actions: vec![r#"ShowScreen("ingame_menu_options")"#.into()],
         });
         return;
     }
     if !battle
-        && let Some(code) = held
-        && keys.pressed(code)
+        && let Some((key, code)) = held
+        && keys.pressed(key)
         && let Some(bindings) = layers
             .input_screen(screen)
             .and_then(|s| s.keys.get(crate::mm6::game::controls::get_key_name(code)?))
     {
-        *repeat = Some(code);
+        *repeat = held;
         if repeated {
             actions.try_write(ScreenActions {
                 actions: bindings.clone(),
@@ -526,12 +510,23 @@ pub(super) fn screen_keys(
         }
     }
     let flying = world.is_some_and(|w| w.player.fly_mode);
-    if let Some(key) = gamepads.iter().find_map(|pad| gamepad_shortcut(pad, battle, flying))
-        && let Some(bindings) = layers.input_screen(screen).and_then(|s| s.keys.get(key))
-    {
-        actions.try_write(ScreenActions {
-            actions: bindings.clone(),
-        });
+    let Some(layer) = layers.input_screen(screen) else {
+        return;
+    };
+    for (name, bindings) in &layer.keys {
+        let Some(action) = Action::hud(name) else { continue };
+        // The analog triggers double as climb and descend during flight.
+        let pressed = match action {
+            Action::Attack if flying => input.pad_except(action, Action::FlyUp),
+            Action::Cast if flying => input.pad_except(action, Action::FlyDown),
+            _ => input.pad(action),
+        };
+        if pressed {
+            actions.try_write(ScreenActions {
+                actions: bindings.clone(),
+            });
+            return;
+        }
     }
 }
 

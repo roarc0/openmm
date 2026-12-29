@@ -1,10 +1,11 @@
+use super::super::controls::{Action, Controls};
 use super::WaterWalking;
 use crate::mm6::game::{
     events::reactions::{Kind, Reaction},
     player::party::Party,
 };
 use bevy::ecs::system::SystemParam;
-use bevy::input::gamepad::{GamepadAxis, GamepadButton, GamepadInput};
+use bevy::input::gamepad::{GamepadAxis, GamepadInput};
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
@@ -16,9 +17,7 @@ use crate::mm6::game::spawn::WorldObstacle;
 use crate::mm6::prepare::loading::PreparedIndoorWorld;
 use crate::system::config::GameConfig;
 
-use super::{
-    MouseLookEnabled, Player, PlayerCamera, PlayerKeyBindings, PlayerPhysics, PlayerSettings, SpeedMultiplier,
-};
+use super::{MouseLookEnabled, Player, PlayerCamera, PlayerPhysics, PlayerSettings, SpeedMultiplier};
 use crate::mm6::game::actors::Actor;
 
 // --- Map collision bundle ---
@@ -62,32 +61,25 @@ fn right_stick_with_fallback(gp: &Gamepad) -> Vec2 {
 
 // --- Movement ---
 
-pub(super) fn toggle_run_mode(
-    keys: Res<ButtonInput<KeyCode>>,
-    key_bindings: Res<PlayerKeyBindings>,
-    mut world_state: ResMut<crate::mm6::game::state::WorldState>,
-) {
-    if keys.just_pressed(key_bindings.toggle_run) {
+pub(super) fn toggle_run_mode(input: Controls, mut world_state: ResMut<crate::mm6::game::state::WorldState>) {
+    if input.just(Action::ToggleRun) {
         world_state.player.is_running = !world_state.player.is_running;
         info!("Run mode: {}", if world_state.player.is_running { "ON" } else { "OFF" });
     }
 }
 
 pub(super) fn toggle_fly_mode(
-    keys: Res<ButtonInput<KeyCode>>,
-    key_bindings: Res<PlayerKeyBindings>,
-    gamepads: Query<&Gamepad>,
+    input: Controls,
     physics_query: Query<&PlayerPhysics, With<Player>>,
     mut world_state: ResMut<crate::mm6::game::state::WorldState>,
 ) {
-    let gamepad_toggle = gamepads.iter().any(|gp| gp.just_pressed(GamepadButton::Select));
-    let home = keys.any_just_pressed(key_bindings.land.iter().copied());
-    if home && !keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
+    let home = input.just(Action::Land);
+    if home && !input.held(Action::Modifier) {
         world_state.player.fly_mode = false;
         world_state.game_vars.flying = false;
         return;
     }
-    if home || gamepad_toggle {
+    if home || input.just(Action::ToggleFly) {
         world_state.player.fly_mode = !world_state.player.fly_mode;
         info!("Fly mode: {}", if world_state.player.fly_mode { "ON" } else { "OFF" });
         // The ground flag still describes the frame before takeoff.
@@ -104,12 +96,12 @@ pub(super) fn toggle_fly_mode(
 }
 
 pub(super) fn toggle_mouse_look(
-    keys: Res<ButtonInput<KeyCode>>,
+    input: Controls,
     cfg: Res<GameConfig>,
     mut mouse_look: ResMut<MouseLookEnabled>,
     mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
-    if cfg.capslock_toggle_mouse_look && keys.just_pressed(KeyCode::F3) {
+    if cfg.capslock_toggle_mouse_look && input.just(Action::MouseLook) {
         mouse_look.0 = !mouse_look.0;
         crate::mm6::game::ui::grab_cursor(&mut cursors, mouse_look.0);
         info!("Mouse look: {}", if mouse_look.0 { "ON" } else { "OFF" });
@@ -195,11 +187,10 @@ fn push_out_of_obstacles(
 
 pub(super) fn player_movement(
     air: Option<Res<super::air::AirMagic>>,
-    keys: Res<ButtonInput<KeyCode>>,
+    input: Controls,
     time: Res<Time>,
     settings: Res<PlayerSettings>,
     cfg: Res<GameConfig>,
-    key_bindings: Res<PlayerKeyBindings>,
     world_state: Res<crate::mm6::game::state::WorldState>,
     speed_mul: Res<SpeedMultiplier>,
     controls: Option<Res<crate::mm6::game::controls::ControlSettings>>,
@@ -208,23 +199,31 @@ pub(super) fn player_movement(
     map: MapColliders<'_>,
     obstacles: Query<(&Transform, &WorldObstacle, Option<&Actor>), Without<Player>>,
     cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
-    gamepads: Query<&Gamepad>,
     mut query: Query<(&mut Transform, &mut PlayerPhysics), With<Player>>,
 ) {
-    // Read gamepad left stick (movement)
+    // Read the movement axes.
     let mut gp_left = Vec2::ZERO;
-    let mut gp_jump = false;
-    let mut gp_fly_up = false;
-    let mut gp_fly_down = false;
-    for gp in gamepads.iter() {
-        let stick = gp.left_stick();
-        gp_left.x += apply_deadzone(stick.x);
-        gp_left.y += apply_deadzone(stick.y);
-        gp_jump = gp_jump || gp.just_pressed(GamepadButton::South);
-        gp_fly_up = gp_fly_up || gp.pressed(GamepadButton::RightTrigger2);
-        gp_fly_down = gp_fly_down || gp.pressed(GamepadButton::LeftTrigger2);
+    let jump = input.just(Action::Jump);
+    for gp in input.pads.iter() {
+        let [side, forward, _, _] = cfg.input.sticks(gp.left_stick(), right_stick_with_fallback(gp));
+        gp_left.x += apply_deadzone(side);
+        gp_left.y += apply_deadzone(forward);
     }
-    let has_gamepad_input = gp_left != Vec2::ZERO || gp_jump || gp_fly_up || gp_fly_down;
+    let has_gamepad_input = gp_left != Vec2::ZERO
+        || input.pads.iter().any(|pad| {
+            [
+                Action::Forward,
+                Action::Backward,
+                Action::StrafeLeft,
+                Action::StrafeRight,
+                Action::TurnLeft,
+                Action::TurnRight,
+                Action::FlyUp,
+                Action::FlyDown,
+            ]
+            .iter()
+            .any(|&action| pad.any_pressed(cfg.input.buttons(action).iter().copied()))
+        });
 
     let Ok(cursor_options) = cursor_query.single() else {
         return;
@@ -237,13 +236,13 @@ pub(super) fn player_movement(
         && looking
         && !world_state.player.fly_mode
         && !has_gamepad_input
-        && !keys.just_pressed(key_bindings.jump)
+        && !jump
         && matches!(cursor_options.grab_mode, CursorGrabMode::None)
     {
         return;
     }
 
-    let running = world_state.player.is_running ^ keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let running = world_state.player.is_running ^ input.held(Action::Run);
     let scale = speed_mul.0 * cfg.movement_speed;
     let fly_speed = if running { settings.fly_speed } else { settings.speed } * scale;
 
@@ -251,16 +250,15 @@ pub(super) fn player_movement(
     let turn_speed = cfg.turn_speed.to_radians();
 
     for (mut transform, mut physics) in query.iter_mut() {
-        let left = key_bindings.rotate_left;
-        let right = key_bindings.rotate_right;
-        let strafe = (!battle && cfg.always_strafe && looking)
-            || keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-        if !strafe && keys.pressed(left) != keys.pressed(right) {
-            let sign = if keys.pressed(left) { 1. } else { -1. };
+        let left = input.held(Action::TurnLeft);
+        let right = input.held(Action::TurnRight);
+        let strafe = (!battle && !cfg.input.modern() && cfg.always_strafe && looking) || input.held(Action::Modifier);
+        if !strafe && left != right {
+            let sign = if left { 1. } else { -1. };
             let delta = turn_speed * time.delta_secs();
             let turn = if let Some(steps) = controls.as_ref().and_then(|c| c.turning.steps()) {
                 let step = std::f32::consts::TAU / f32::from(steps);
-                if keys.any_just_pressed([left, right]) {
+                if input.just(Action::TurnLeft) || input.just(Action::TurnRight) {
                     *turn_progress = step;
                 }
                 *turn_progress += delta;
@@ -285,11 +283,12 @@ pub(super) fn player_movement(
         let right_flat = Vec3::new(right.x, 0.0, right.z).normalize_or_zero();
 
         // MM6 adds axes independently. Running only boosts forward ground travel.
-        let axis = |positive, negative| f32::from(keys.pressed(positive)) - f32::from(keys.pressed(negative));
-        let ahead = (gp_left.y + axis(key_bindings.move_forward, key_bindings.move_backward)).clamp(-1., 1.);
+        let axis = |positive, negative| f32::from(input.held(positive)) - f32::from(input.held(negative));
+        let ahead = (gp_left.y + axis(Action::Forward, Action::Backward)).clamp(-1., 1.);
         let side = (gp_left.x
+            + axis(Action::StrafeRight, Action::StrafeLeft)
             + if strafe {
-                axis(key_bindings.strafe_right, key_bindings.strafe_left)
+                axis(Action::TurnRight, Action::TurnLeft)
             } else {
                 0.
             })
@@ -412,7 +411,7 @@ pub(super) fn player_movement(
         }
 
         // Jump (keyboard or gamepad South/A button)
-        if !world_state.player.fly_mode && physics.on_ground && (keys.just_pressed(key_bindings.jump) || gp_jump) {
+        if !world_state.player.fly_mode && physics.on_ground && jump {
             physics.vertical_velocity = settings.jump_velocity;
             physics.on_ground = false;
         }
@@ -420,10 +419,10 @@ pub(super) fn player_movement(
         // Fly vertical with BSP collision
         if world_state.player.fly_mode {
             let mut dy = 0.0_f32;
-            if keys.any_pressed(key_bindings.fly_up.iter().copied()) || gp_fly_up {
+            if input.held(Action::FlyUp) {
                 dy += fly_speed * time.delta_secs();
             }
-            if keys.any_pressed(key_bindings.fly_down.iter().copied()) || gp_fly_down {
+            if input.held(Action::FlyDown) {
                 dy -= fly_speed * time.delta_secs();
             }
             if dy.abs() > 0.0 {
@@ -451,25 +450,24 @@ pub(super) fn player_look(
     party: Res<Party>,
     mut reactions: MessageWriter<Reaction>,
     mut keyboard: MessageReader<bevy::input::keyboard::KeyboardInput>,
+    input: Controls,
     keys: Res<ButtonInput<KeyCode>>,
-    key_bindings: Res<PlayerKeyBindings>,
     settings: Res<PlayerSettings>,
     cfg: Res<GameConfig>,
     mouse_look: Res<MouseLookEnabled>,
     cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
     accumulated: Res<AccumulatedMouseMotion>,
     primary_window: Query<&Window, With<PrimaryWindow>>,
-    gamepads: Query<&Gamepad>,
     time: Res<Time>,
     mut player_query: Query<&mut Transform, With<Player>>,
     mut camera_query: Query<&mut Transform, (With<PlayerCamera>, Without<Player>)>,
 ) {
     // Gamepad right stick look (with fallback for unmapped controllers)
     let mut gp_look = Vec2::ZERO;
-    for gp in gamepads.iter() {
-        let stick = right_stick_with_fallback(gp);
-        gp_look.x += apply_deadzone(stick.x);
-        gp_look.y += apply_deadzone(stick.y);
+    for gp in input.pads.iter() {
+        let [_, _, yaw, pitch] = cfg.input.sticks(gp.left_stick(), right_stick_with_fallback(gp));
+        gp_look.x += apply_deadzone(yaw);
+        gp_look.y += apply_deadzone(pitch);
     }
 
     let Ok(cursor_options) = cursor_query.single() else {
@@ -506,7 +504,7 @@ pub(super) fn player_look(
     const PITCH_STEP: f32 = 25. * std::f32::consts::TAU / 2048.;
 
     // MM6 queues pitch actions on WM_KEYDOWN, including OS repeats.
-    let just = |codes: &[KeyCode]| keys.any_just_pressed(codes.iter().copied());
+
     // VI 0x46434B/0x464399 and 0x465A92 react to the command even at the pitch limit.
     let mut steps = 0;
     let mut look = |direction| {
@@ -516,23 +514,23 @@ pub(super) fn player_look(
             kind: Kind::Animation(if direction > 0 { 63 } else { 64 }),
         });
     };
-    if just(&key_bindings.look_up) {
+    if input.just(Action::LookUp) {
         look(1);
     }
-    if just(&key_bindings.look_down) {
+    if input.just(Action::LookDown) {
         look(-1);
     }
-    let mut reset = just(&key_bindings.center_view);
+    let mut reset = input.just(Action::Center);
     for event in keyboard
         .read()
         .filter(|e| e.repeat && e.state.is_pressed() && keys.pressed(e.key_code))
     {
         let code = &event.key_code;
-        if key_bindings.look_up.contains(code) {
+        if cfg.input.keys(Action::LookUp).contains(code) {
             look(1);
-        } else if key_bindings.look_down.contains(code) {
+        } else if cfg.input.keys(Action::LookDown).contains(code) {
             look(-1);
-        } else if key_bindings.center_view.contains(code) {
+        } else if cfg.input.keys(Action::Center).contains(code) {
             reset = true;
         }
     }
@@ -568,12 +566,13 @@ pub(super) fn player_look(
 /// ESC two-stage: first press ungrab cursor, second press (cursor already free) opens options.
 pub(super) fn cursor_grab(
     keys: Res<ButtonInput<KeyCode>>,
-    key_bindings: Res<PlayerKeyBindings>,
+    input: Controls,
     mut cursor_query: Query<&mut CursorOptions, With<PrimaryWindow>>,
     mut actions: Option<bevy::ecs::message::MessageWriter<crate::mm6::screens::runtime::ScreenActions>>,
     screen_layers: Option<Res<crate::mm6::screens::runtime::ScreenLayers>>,
 ) {
-    if !keys.just_pressed(key_bindings.toggle_grab_cursor) {
+    // Keep an escape route even when Custom has cleared both bindings.
+    if !keys.just_pressed(KeyCode::Escape) && input.key(Action::Options).is_none() {
         return;
     }
 
@@ -620,7 +619,6 @@ mod tests {
             .init_resource::<PlayerSettings>()
             .init_resource::<GameConfig>()
             .init_resource::<SpeedMultiplier>()
-            .init_resource::<PlayerKeyBindings>()
             .init_resource::<ButtonInput<KeyCode>>()
             .insert_resource(TerrainHeightMap {
                 heights: vec![0; 128 * 128],
@@ -718,7 +716,6 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<PlayerSettings>()
             .init_resource::<GameConfig>()
-            .insert_resource(PlayerKeyBindings::for_platform(true))
             .insert_resource(MouseLookEnabled(false))
             .init_resource::<AccumulatedMouseMotion>()
             .add_message::<bevy::input::keyboard::KeyboardInput>()
@@ -727,6 +724,7 @@ mod tests {
             .add_systems(Update, player_look);
         app.world_mut()
             .spawn((Window::default(), PrimaryWindow, CursorOptions::default()));
+        app.world_mut().resource_mut::<GameConfig>().input.mac = true;
         let camera = app.world_mut().spawn((PlayerCamera, Transform::default())).id();
         let mut press = |key| {
             let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
@@ -777,40 +775,20 @@ mod tests {
 
     #[test]
     fn mac_alternates_extend_original_fly_and_pitch_keys_without_collisions() {
-        let pc = PlayerKeyBindings::for_platform(false);
-        let mac = PlayerKeyBindings::for_platform(true);
-        let actions = |b: &PlayerKeyBindings| {
-            [
-                &b.fly_up,
-                &b.fly_down,
-                &b.land,
-                &b.look_up,
-                &b.look_down,
-                &b.center_view,
-            ]
-            .map(|keys| keys.clone())
-        };
+        use crate::system::config::input::InputConfig;
+        let mut pc = InputConfig::default();
+        pc.mac = false;
+        let mut mac = pc.clone();
+        mac.mac = true;
         let mut seen = Vec::new();
-        for (pc_keys, mac_keys) in actions(&pc).into_iter().zip(actions(&mac)) {
-            assert_eq!(pc_keys.len(), 1);
-            assert_eq!(mac_keys[0], pc_keys[0], "original key must keep working on macOS");
-            seen.extend(mac_keys);
+        for &action in Action::ALL {
+            assert!(mac.keys(action).starts_with(pc.keys(action)));
+            for &key in mac.keys(action) {
+                assert!(!seen.contains(&key));
+                seen.push(key);
+            }
         }
-        let others = [
-            mac.move_forward,
-            mac.move_backward,
-            mac.strafe_left,
-            mac.strafe_right,
-            mac.jump,
-        ];
-        let len = seen.len();
-        seen.sort_by_key(|k| format!("{k:?}"));
-        seen.dedup();
-        assert_eq!(seen.len(), len, "each key drives one action");
-        assert!(
-            seen.iter()
-                .all(|k| !others.contains(k) && *k != mac.toggle_run && *k != mac.toggle_grab_cursor)
-        );
+        assert_eq!(mac.keys(Action::FlyUp), &[KeyCode::PageUp, KeyCode::Quote]);
     }
 
     #[test]
@@ -825,7 +803,6 @@ mod tests {
             .init_resource::<PlayerSettings>()
             .init_resource::<GameConfig>()
             .init_resource::<SpeedMultiplier>()
-            .init_resource::<PlayerKeyBindings>()
             .init_resource::<ButtonInput<KeyCode>>()
             .add_systems(Update, player_movement);
         app.world_mut().spawn((
@@ -869,6 +846,18 @@ mod tests {
             app.world_mut().resource_mut::<GameConfig>().movement_speed = factor;
             let z = frame(&mut app, &[ArrowUp]).translation.z;
             assert!((z + 76.8 * factor).abs() < 0.001);
+        }
+        app.world_mut()
+            .resource_mut::<GameConfig>()
+            .input
+            .select(crate::system::config::Profile::Modern);
+        for looking in [false, true] {
+            app.world_mut().resource_mut::<GameConfig>().mouse_look = looking;
+            let diagonal = frame(&mut app, &[KeyW, KeyA]);
+            assert_eq!(diagonal.translation, Vec3::new(-19.2, 0., -76.8));
+            assert_eq!(diagonal.rotation, Quat::IDENTITY);
+            assert_eq!(frame(&mut app, &[KeyS, KeyD]).translation, Vec3::new(19.2, 0., 38.4));
+            assert_eq!(frame(&mut app, &[KeyQ, KeyE]).translation, Vec3::ZERO);
         }
         app.world_mut().resource_mut::<UiState>().mode = UiMode::TurnBattle;
         let turn = frame(&mut app, &[ArrowRight, ArrowUp]);

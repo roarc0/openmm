@@ -116,7 +116,7 @@ fn toggle_console(
 ) {
     let f1 = cfg.console && console_toggle_pressed(&keys);
     if let Some(mut sheet) = advanced {
-        if f1 {
+        if f1 && sheet.capture.is_none() {
             if sheet.console_selected() {
                 welcome::close(&mut commands);
             } else {

@@ -187,22 +187,16 @@ impl Pointer<'_, '_> {
 
 // --- Helpers ---
 
-pub(crate) fn gamepad_interact(pad: &Gamepad) -> bool {
-    pad.any_just_pressed([GamepadButton::West, GamepadButton::East])
+use super::controls::{Action, Controls};
+
+fn search_pressed(input: Controls) -> bool {
+    input.just(Action::Search)
 }
 
-fn search_pressed(keys: Res<ButtonInput<KeyCode>>, gamepads: Query<&Gamepad>) -> bool {
-    keys.just_pressed(KeyCode::Space) || gamepads.iter().any(|pad| pad.just_pressed(GamepadButton::West))
-}
-
-pub(crate) fn check_interact_input(
-    keys: &ButtonInput<KeyCode>,
-    mouse: &ButtonInput<MouseButton>,
-    gamepads: &Query<&Gamepad>,
-) -> (bool, bool, bool) {
-    let key = keys.any_just_pressed([KeyCode::Space, KeyCode::KeyE]);
+fn check_interact_input(input: &Controls, mouse: &ButtonInput<MouseButton>) -> (bool, bool, bool) {
+    let key = input.key(Action::Search).is_some() || input.key(Action::Interact).is_some();
     let click = mouse.just_pressed(MouseButton::Left);
-    let gamepad = gamepads.iter().any(gamepad_interact);
+    let gamepad = input.pad(Action::Search) || input.pad(Action::Interact);
     (key, click, gamepad)
 }
 
@@ -240,7 +234,7 @@ fn gamepad_interaction_reaches_the_world_picker_once_per_press() {
     let mut world = World::new();
     world.init_resource::<ButtonInput<KeyCode>>();
     let id = world.spawn(Gamepad::default()).id();
-    let interact = |pads: Query<&Gamepad>| check_interact_input(&default(), &default(), &pads).2;
+    let interact = |input: Controls| check_interact_input(&input, &default()).2;
     for button in [
         GamepadButton::South,
         GamepadButton::West,

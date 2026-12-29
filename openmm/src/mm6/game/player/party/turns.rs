@@ -284,7 +284,7 @@ pub(crate) fn update(
     mut actors: Query<(&mut Actor, Option<&Transform>, Option<&mut AnimationState>)>,
     player: Query<&Transform, With<Player>>,
     settings: Option<Res<PlayerSettings>>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
+    input: crate::mm6::game::controls::Controls,
     flights: Query<&Flight>,
     mut commands: MessageReader<Command>,
     mut reactions: Option<MessageWriter<crate::mm6::game::events::reactions::Reaction>>,
@@ -386,9 +386,7 @@ pub(crate) fn update(
                     && !inspecting
                     && i < delays.len()
                     && i != party.active
-                    && keys
-                        .as_ref()
-                        .is_some_and(|k| k.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight])) =>
+                    && input.held(crate::mm6::game::controls::Action::Modifier) =>
             {
                 // 0x48A470 swaps whole character records and follows the selected character.
                 let old = party.active;

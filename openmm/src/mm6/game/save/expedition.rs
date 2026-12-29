@@ -8,7 +8,7 @@ use crate::mm6::{
             collision::BuildingColliders,
             indoor::{self, BlvDoors},
         },
-        player::{Player, PlayerKeyBindings, PlayerPhysics, SpeedMultiplier, walk_schedule},
+        player::{Player, PlayerPhysics, SpeedMultiplier, walk_schedule},
         state::WorldState,
         ui::{UiMode, UiState},
     },
@@ -150,7 +150,6 @@ impl Walker {
         assert!(w.contains_resource::<BuildingColliders>());
         w.resource_mut::<UiState>().mode = UiMode::World;
         assert!(!w.resource::<WorldState>().player.fly_mode);
-        w.init_resource::<PlayerKeyBindings>();
         w.init_resource::<SpeedMultiplier>();
         let mut keys = ButtonInput::default();
         keys.press(KeyCode::ArrowUp);

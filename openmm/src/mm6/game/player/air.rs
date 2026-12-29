@@ -1,5 +1,6 @@
 //! Jump uses the normal collision sweep. Track spell flight separately from debug Home flight.
-use super::{Player, PlayerKeyBindings, PlayerPhysics, PlayerSettings, party::Party};
+use super::super::controls::{Action, Controls};
+use super::{Player, PlayerPhysics, PlayerSettings, party::Party};
 use crate::mm6::game::{
     save::ActiveSave,
     state::{GameTime, WorldState},
@@ -59,7 +60,7 @@ pub(super) fn update(
     mut save: ResMut<ActiveSave>,
     mut party: ResMut<Party>,
     mut players: Query<&mut PlayerPhysics, With<Player>>,
-    (keys, bindings): (Res<ButtonInput<KeyCode>>, Res<PlayerKeyBindings>),
+    input: Controls,
 ) {
     let Ok(mut physics) = players.single_mut() else { return };
     let now = clock.total_minutes();
@@ -71,8 +72,10 @@ pub(super) fn update(
         .party
         .buff(PartyBuff::Fly, now)
         .filter(|_| save.map_name.is_outdoor());
-    let start = (std::mem::take(&mut air.launch) || keys.any_just_pressed(bindings.fly_up.iter().copied()))
-        && !keys.any_just_pressed(bindings.land.iter().copied());
+    let start = (std::mem::take(&mut air.launch)
+        || input.key(Action::FlyUp).is_some()
+        || input.pad_except(Action::FlyUp, Action::Attack))
+        && !input.just(Action::Land);
     if !world.game_vars.flying && !start {
         return;
     }

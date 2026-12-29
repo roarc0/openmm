@@ -34,6 +34,44 @@ macro_rules! field {
 }
 const FILTER: Kind = Select(&["nearest", "linear"]);
 const UNIT: Kind = Number(0., 1., 0.05);
+use crate::system::config::input::StickAxis;
+
+const AXIS_NAMES: &[&str] = &["Left X", "Left Y", "Right X", "Right Y", "Off"];
+const AXIS_VALUES: [StickAxis; 5] = [
+    StickAxis::LeftX,
+    StickAxis::LeftY,
+    StickAxis::RightX,
+    StickAxis::RightY,
+    StickAxis::Off,
+];
+
+const fn axis<const I: usize>(key: &'static str, label: &'static str) -> Field {
+    Field {
+        key,
+        label,
+        kind: Select(AXIS_NAMES),
+        get: |cfg| AXIS_NAMES[AXIS_VALUES.iter().position(|v| *v == cfg.input.axes[I]).unwrap()].into(),
+        set: |cfg, value| {
+            let axis = AXIS_VALUES[AXIS_NAMES.iter().position(|v| *v == value)?];
+            // Swap axes to keep a single stick motion from firing two actions.
+            if axis != StickAxis::Off
+                && let Some(other) = cfg.input.axes.iter().position(|v| *v == axis)
+            {
+                cfg.input.axes[other] = cfg.input.axes[I];
+            }
+            cfg.input.axes[I] = axis;
+            Some(())
+        },
+    }
+}
+
+pub(super) const AXES: &[Field] = &[
+    axis::<0>("stick_strafe", "Stick strafe"),
+    axis::<1>("stick_move", "Stick forward / back"),
+    axis::<2>("stick_turn", "Stick turn"),
+    axis::<3>("stick_pitch", "Stick look up / down"),
+];
+
 pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     (
         "Display",
@@ -61,8 +99,18 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
         ],
     ),
     (
-        "Controls",
+        "Input",
         &[
+            Field {
+                key: "input",
+                label: "Input profile",
+                kind: Select(&["Classic", "Modern", "Custom"]),
+                get: |c| format!("{:?}", c.input.profile),
+                set: |c, s| {
+                    c.input.select(<Profile as clap::ValueEnum>::from_str(s, true).ok()?);
+                    Some(())
+                },
+            },
             field!(mouse_look, "Mouse look", Toggle),
             field!(mouse_sensitivity_x, "Sensitivity X", Number(-20., 20., 0.1)),
             field!(mouse_sensitivity_y, "Sensitivity Y", Number(-20., 20., 0.1)),
@@ -71,7 +119,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
             field!(movement_speed, "Movement speed (×)", Number(0.1, 8., 0.05)),
             field!(always_run, "Always run", Toggle),
             field!(always_strafe, "Always strafe", Toggle),
-            field!(capslock_toggle_mouse_look, "F3 toggles mouse look", Toggle),
+            field!(capslock_toggle_mouse_look, "Enable mouse look shortcut", Toggle),
             field!(mouse_look_fly, "Look to fly (inactive)", Toggle),
             field!(mouse_wheel_fly, "Wheel flight (inactive)", Toggle),
         ],
@@ -254,13 +302,17 @@ fn fields() -> impl Iterator<Item = &'static Field> {
 
 /// True when the profile and every option shown on the sheet match.
 pub(super) fn same(a: &GameConfig, b: &GameConfig) -> bool {
-    a.profile == b.profile && a.custom_profile == b.custom_profile && fields().all(|f| (f.get)(a) == (f.get)(b))
+    a.input == b.input
+        && a.profile == b.profile
+        && a.custom_profile == b.custom_profile
+        && fields().all(|f| (f.get)(a) == (f.get)(b))
 }
 
 /// The Classic preset over the defaults, with the game folders kept.
 pub(super) fn reset(cfg: &mut GameConfig) {
     let defaults = reset_defaults();
     cfg.profile = defaults.profile;
+    cfg.input = defaults.input.clone();
     for field in fields().filter(|f| !KEPT_ON_RESET.contains(&f.key)) {
         (field.set)(cfg, &(field.get)(&defaults));
     }
@@ -543,4 +595,18 @@ fn presets_choose_their_tone_mapping_and_editing_it_leaves_the_preset() {
     field.edit(&mut cfg, None, 1).unwrap();
     assert_eq!(cfg.profile, Profile::Custom);
     assert_eq!(crate::shared::engine::camera_tonemapping(&cfg), Tonemapping::Reinhard);
+}
+
+#[test]
+fn custom_stick_swap_keeps_presets_intact() {
+    use bevy::math::Vec2;
+    let mut cfg = GameConfig::default();
+    cfg.input.select(Profile::Custom);
+    AXES[0].edit(&mut cfg, None, 2).unwrap();
+    let read = |cfg: &GameConfig| cfg.input.sticks(Vec2::X, Vec2::NEG_X);
+    assert_eq!(read(&cfg), [-1., 0., 1., 0.]);
+    cfg.input.select(Profile::Classic);
+    assert_eq!(read(&cfg), [1., 0., -1., 0.]);
+    cfg.input.select(Profile::Custom);
+    assert_eq!(read(&cfg), [-1., 0., 1., 0.]);
 }

@@ -28,11 +28,11 @@ OpenMM/
 
 ### First launch
 
-**Advanced** has three tabs. Click a tab, press Tab, or use left and right on the D-pad. Each change applies at once and is saved to your configuration file shortly afterwards. **Reset** restores the defaults for every option on the sheet except the game folders.
+In **Advanced**, click a section or use the controller bumpers to change sections. Each change applies at once and is saved to your configuration file shortly afterwards. **Reset** restores the defaults for every option on the sheet except the game folders.
 
 - **World** offers Classic with balanced dynamic lighting, animated water and a free pointer. Modern enables mouse look, the crosshair and dynamic lighting. Both default to running and smooth turning. Custom restores your last saved combination or starts from the current settings on first use.
   **Open world** is optional in Modern and Custom. Reload the map to rebuild the connected terrain. Leave it off for the normal border prompt, travel time and food cost. Enable it for seamless outdoor crossings. You can also use `--profile modern --open-world`, YAML `open_world: true` or TOML `open_world = true`. [Loading and memory use](loading-pipeline.md#experimental-connected-outdoors)
-- **Controls** lets you mix those choices. Click **Movement speed** to type a multiplier from 0.1× to 8×, or drag to adjust travel on foot and in flight. Classic uses 1× and switches to Custom if you change it. Modern starts at 1.25×. Combat and the game clock keep their usual pace. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
+- **Input** lets you pick a [keyboard and controller profile](#input-profiles) and adjust mouse look. Click **Movement speed** to type a multiplier from 0.1× to 8×, or drag to adjust travel on foot and in flight. Classic uses 1× and switches to Custom if you change it. Modern starts at 1.25×. Combat and the game clock keep their usual pace. Choose 16 or 32 steps in the in-game Controls panel for stepped turning. In Advanced, pick a world preset first, then adjust mouse look, sensitivity (50–200%), vertical inversion, crosshair, always run and arrow turning or strafing. With a free pointer the arrows always turn, and clicking in the world targets the object under the pointer.
 - **Developer** controls the F1 console, debug HUD and outdoor map boundaries independently. Boundary lines default to off even when the HUD is enabled.
 
 Click **Done** or press **Enter** or **Esc**. After the intro, choose **New** to create a party. The suggested preset shown on first launch is kept like any other change. Once you reach the main menu, setup stays out of the way.
@@ -139,7 +139,7 @@ use `just extract 7` or `just extract all`. Extraction is optional.
 ### World settings
 
 Open **Options → Advanced** or select a category from the F1 panel. Type
-`settings` in the console to switch to Controls. These use the same searchable
+`settings` in the console to switch to Input. These use the same searchable
 Advanced panel as the title screen.
 Edits apply as you make them and are written to the active configuration after
 a short pause or when the panel closes. **Reset** restores defaults for the
@@ -244,6 +244,27 @@ Use `--reflective-water false` to override the config for one run.
 ## Controls
 
 These bindings apply to VI. See [VII and VIII](#select-a-game) for preview controls.
+
+### Input profiles
+
+Choose **Advanced → Input → Input profile** at the title screen or **Options → Advanced → Input** during play. The game preset at the top controls presentation and mouse look. Changing it keeps your input profile.
+
+| Action | Classic (default) | Modern |
+|---|---|---|
+| Forward / backward | ↑ / ↓ | W / S |
+| Strafe left / right | Ctrl + ← / → | A / D |
+| Attack / ready spell | A / S | Q / E |
+| Quest log | Q | J |
+| Interact | E | F |
+| Search and interact | Space | Space |
+
+Modern keeps the left and right arrows for turning. WASD works with mouse look on or off. Turn-based combat allows turning while movement stays disabled.
+
+**Custom** starts from the active input preset on first edit. Select an action and press a key or controller button. This replaces that device’s binding and transfers the input from any previous action. **Clear both** removes both bindings. Esc cancels capture and always provides a way back to Options. F1, F4 and F11 remain system shortcuts. The four stick settings let you swap axes or disable a motion. Menu navigation and text entry keep their usual controls.
+
+Edits save automatically. Switching back to Custom restores your bindings. To select Modern by hand in TOML, set `profile = "modern"` inside the `[input]` table.
+
+### Classic shortcuts
 
 | Input | Action |
 |-------|--------|

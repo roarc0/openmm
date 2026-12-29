@@ -222,3 +222,61 @@ fn loaded_heading_matches_goblinwatch_readback() {
         assert_eq!(bevy_to_mm6_direction(mode.loaded_yaw(raw)), expected);
     }
 }
+
+pub(crate) use crate::system::config::input::Action;
+use crate::system::config::{GameConfig, input::InputConfig};
+
+/// Read the live layout without rewriting raw inputs used by text fields and menus.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct Controls<'w, 's> {
+    cfg: Option<Res<'w, GameConfig>>,
+    keys: Option<Res<'w, ButtonInput<KeyCode>>>,
+    pub pads: Query<'w, 's, &'static Gamepad>,
+}
+
+impl Controls<'_, '_> {
+    pub fn layout(&self) -> &InputConfig {
+        static CLASSIC: std::sync::LazyLock<InputConfig> = std::sync::LazyLock::new(InputConfig::default);
+        self.cfg.as_ref().map_or(&CLASSIC, |c| &c.input)
+    }
+
+    pub fn key(&self, action: Action) -> Option<KeyCode> {
+        let keys = self.keys.as_ref()?;
+        self.layout()
+            .keys(action)
+            .iter()
+            .copied()
+            .find(|k| keys.just_pressed(*k))
+    }
+
+    pub fn pad(&self, action: Action) -> bool {
+        self.pads
+            .iter()
+            .any(|p| p.any_just_pressed(self.layout().buttons(action).iter().copied()))
+    }
+
+    /// Combat and flight share the analog triggers in the stock layouts.
+    pub fn pad_except(&self, action: Action, excluded: Action) -> bool {
+        let cfg = self.layout();
+        self.pads.iter().any(|pad| {
+            cfg.buttons(action)
+                .iter()
+                .any(|&button| pad.just_pressed(button) && !cfg.buttons(excluded).contains(&button))
+        })
+    }
+
+    pub fn just(&self, action: Action) -> bool {
+        self.key(action).is_some() || self.pad(action)
+    }
+
+    pub fn held(&self, action: Action) -> bool {
+        let cfg = self.layout();
+        self.keys
+            .as_ref()
+            .is_some_and(|k| k.any_pressed(cfg.keys(action).iter().copied()))
+            || self
+                .pads
+                .iter()
+                .any(|p| p.any_pressed(cfg.buttons(action).iter().copied()))
+    }
+}

@@ -1058,6 +1058,7 @@ dependencies = [
  "bevy_reflect",
  "derive_more",
  "log",
+ "serde",
  "smol_str",
  "thiserror 2.0.24",
 ]
@@ -4438,6 +4439,7 @@ dependencies = [
  "bevy-inspector-egui",
  "bevy_egui",
  "bevy_framepace",
+ "bevy_input",
  "chrono",
  "clap",
  "image",

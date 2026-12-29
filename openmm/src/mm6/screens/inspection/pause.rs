@@ -57,7 +57,7 @@ fn update(
     mut s: ResMut<Inspecting>,
     mut time: ResMut<Time<Virtual>>,
     buttons: Res<ButtonInput<MouseButton>>,
-    pads: Query<&Gamepad>,
+    input: crate::mm6::game::controls::Controls,
     console: Option<Res<ConsoleState>>,
     layers: Res<ScreenLayers>,
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
@@ -65,6 +65,6 @@ fn update(
     let held = window.single().is_ok_and(|w| w.focused)
         && layers.screens.contains_key("ingame")
         && !console.is_some_and(|c| c.open)
-        && (buttons.pressed(MouseButton::Right) || pads.iter().any(|pad| pad.pressed(GamepadButton::RightThumb)));
+        && (buttons.pressed(MouseButton::Right) || input.held(crate::mm6::game::controls::Action::Inspect));
     s.set(&mut time, held);
 }

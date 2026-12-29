@@ -42,6 +42,7 @@ Default values from `PlayerSettings`:
 - Classic and Modern start with `always_run` enabled. Disable it in Advanced to start walking. Caps Lock toggles it during play. Holding Shift temporarily reverses it.
 - MM6.exe initializes the walking speed at `0x457FEE`. Both movement paths read it at `0x463D4E` and `0x465147`. Forward running doubles the pace. Strafing adds 192 units/s independently, including while moving forward. Backpedaling stays at walking speed. MM6r also uses 90 degrees/s for normal keyboard turning.
 - **Movement speed** scales walking, running and flight. Classic uses 1×. Modern starts at 1.25× and accepts values from 0.1× to 8×. Turning, jumps, the clock and combat recovery are independent. Vertical flight remains time-based in OpenMM. The original applies vertical steps per frame.
+- [Input profiles](playing.md#input-profiles) choose bindings independently of movement speed. Modern gives A and D dedicated strafe actions, leaving the arrows available to turn.
 - Jump key default is `X` (not Space)
 - With Fly active, climb with Page Up, descend with Insert and land with Home. Ctrl+Home or gamepad Select toggles developer flight, stored in `WorldState.player.fly_mode`
 - `MouseLookEnabled` starts from `mouse_look` when entering the game. F3 toggles it when `capslock_toggle_mouse_look` is enabled. Both run and look toggles persist through map transitions.
@@ -49,7 +50,7 @@ Default values from `PlayerSettings`:
 - `mouse_sensitivity_x` and `mouse_sensitivity_y` scale camera motion. Negative Y inverts the vertical axis. Advanced keeps custom axis values until you cycle sensitivity.
 - Gamepad: left stick moves, right stick looks. See [controller bindings](playing.md#controller) for combat and flight controls. Unmapped controllers (e.g. GameSir) expose right stick as LeftZ/RightZ axes — the code has a fallback
 - Page Down and Delete change pitch by 25/2048 of a turn per keydown, including keyboard repeats. End levels the view.
-- macOS builds add alternates for keys that compact Mac keyboards lack or hide behind Fn: `'` climbs, `/` descends, `;` lands, `.` and `,` pitch up and down and `` ` `` levels the view. The original keys still work. See `PlayerKeyBindings::for_platform`.
+- macOS builds add alternates for keys that compact Mac keyboards lack or hide behind Fn: `'` climbs, `/` descends, `;` lands, `.` and `,` pitch up and down and `` ` `` levels the view. The original keys still work. See `InputConfig::keys`.
 - See [controls](playing.md#controls) for combat, search, portraits and screen shortcuts.
 
 ## Gravity and Vertical Movement

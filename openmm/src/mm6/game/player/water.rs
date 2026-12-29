@@ -140,7 +140,7 @@ fn water_timing_uses_game_ticks_and_resets_after_a_load() {
 
 #[test]
 fn shoreline_blocks_walking_in_but_allows_jumping_in_and_walking_out() {
-    use super::{PlayerKeyBindings, SpeedMultiplier, input::player_movement};
+    use super::{SpeedMultiplier, input::player_movement};
     use crate::{mm6::game::ui::UiState, system::config::GameConfig};
     use bevy::window::{CursorOptions, PrimaryWindow};
 
@@ -159,7 +159,6 @@ fn shoreline_blocks_walking_in_but_allows_jumping_in_and_walking_out() {
         .init_resource::<PlayerSettings>()
         .init_resource::<GameConfig>()
         .init_resource::<SpeedMultiplier>()
-        .init_resource::<PlayerKeyBindings>()
         .init_resource::<ButtonInput<KeyCode>>()
         .add_systems(Update, player_movement);
     app.world_mut().resource_mut::<GameConfig>().mouse_look = false;
