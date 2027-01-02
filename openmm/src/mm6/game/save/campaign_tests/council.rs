@@ -53,7 +53,7 @@ fn silvertongue_investigation_recovers_one_cloak_and_persists_exposure() {
     assert_eq!(vars.item_count(485), 1);
 
     let mut save = app.world_mut().resource_mut::<ActiveSave>();
-    assert!(save.party.characters.iter_mut().any(|c| c.surrender(485)));
+    assert!(save.party.surrender_cursor_item(485));
     reload(&mut app);
     assert_eq!(app.world().resource::<WorldState>().game_vars.item_count(485), 0);
     topic(&mut app, 4, 102, 179, 102);

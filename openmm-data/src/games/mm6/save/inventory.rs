@@ -14,6 +14,23 @@ use super::{character::SaveCharacter, party::SaveParty};
 mod tests {
     use super::*;
     #[test]
+    fn cursor_preserves_the_record_until_the_matching_item_is_taken() {
+        let mut bytes = vec![0; super::super::party::PARTY_BIN_SIZE];
+        let mut record = [0; ITEM_SIZE];
+        record[0] = 23;
+        record[8] = 7;
+        record[FLAGS] = 1;
+        record[27] = 42;
+        bytes[CURSOR..CURSOR + ITEM_SIZE].copy_from_slice(&record);
+        let mut party = SaveParty::parse(&bytes);
+        assert!(!party.surrender_cursor_item(24));
+        assert_eq!(party.cursor_loot(), Some(rewards::LootItem::Generated(record)));
+        assert!(party.surrender_cursor_item(23));
+        assert_eq!(party.cursor_loot(), None);
+        assert_eq!(party.to_bytes()[CURSOR + 27], 42);
+    }
+
+    #[test]
     fn purchase_moves_one_complete_record_and_reserves_the_footprint() {
         let mut bytes = vec![0; super::super::party::PARTY_BIN_SIZE];
         let offset = STANDARD + ROW_SIZE;
@@ -113,6 +130,28 @@ impl SaveParty {
     /// Native saves can carry one item outside all four characters' packs.
     pub fn cursor_item(&self) -> Option<u16> {
         number(&self.raw[CURSOR..])
+    }
+
+    pub fn inspect_cursor(&self) -> Option<equipment::InspectedItem> {
+        Some(equipment::InspectedItem {
+            id: self.cursor_item()?,
+            bytes: self.raw[CURSOR..CURSOR + ITEM_SIZE].try_into().ok()?,
+        })
+    }
+
+    pub fn cursor_loot(&self) -> Option<rewards::LootItem> {
+        Some(rewards::LootItem::Generated(self.inspect_cursor()?.bytes))
+    }
+
+    /// MM6 0x4200E0 transfers all seven dwords to just the clicked portrait.
+    pub fn store_cursor_item(&mut self, a: &crate::Assets, member: usize) -> bool {
+        let Some(item) = self.cursor_loot() else {
+            return false;
+        };
+        if !self.characters.get_mut(member).is_some_and(|c| c.receive_loot(a, item)) {
+            return false;
+        }
+        self.surrender_cursor_item(item.id())
     }
 
     pub fn surrender_cursor_item(&mut self, id: u16) -> bool {

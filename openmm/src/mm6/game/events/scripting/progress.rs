@@ -157,8 +157,7 @@ pub(super) fn compare(
     }
 }
 
-/// A direct pickup and Telekinesis consume the same map object. Scripted
-/// inventory awards use give() without triggering the world pickup rules.
+/// A direct pickup and Telekinesis consume the same map object.
 pub(crate) fn take_ground_item(
     save: &mut ActiveSave,
     world: &mut WorldState,
@@ -178,7 +177,7 @@ pub(crate) fn take_ground_item(
     true
 }
 
-pub(super) fn first_recipient(party: &Party) -> usize {
+fn first_recipient(party: &Party) -> usize {
     match party.active_target {
         openmm_data::enums::EvtTargetCharacter::Party => party.active,
         _ => party.target_indices(party.active_target)[0],
@@ -187,7 +186,11 @@ pub(super) fn first_recipient(party: &Party) -> usize {
 
 pub(crate) fn give(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, value: i32) -> bool {
     let Ok(id) = u16::try_from(value) else { return false };
-    transfer(save, vars, party, a, LootItem::Fixed(id))
+    if !save.party.give_item(a.assets(), party.active, id) {
+        return false;
+    }
+    vars.give_item(value, 1);
+    true
 }
 
 fn transfer(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &GameAssets, item: LootItem) -> bool {
@@ -208,11 +211,14 @@ fn transfer(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, a: &
 }
 pub(super) fn take(save: &mut ActiveSave, vars: &mut GameVariables, party: &Party, id: i32) -> bool {
     let Ok(item) = u16::try_from(id) else { return false };
-    for i in party.target_indices(party.active_target) {
-        if save.party.characters[i].surrender(item) || save.party.surrender_cursor_item(item) {
-            vars.remove_item(id, 1);
-            return true;
-        }
+    if party
+        .target_indices(party.active_target)
+        .into_iter()
+        .any(|i| save.party.characters[i].surrender(item))
+        || save.party.surrender_cursor_item(item)
+    {
+        vars.remove_item(id, 1);
+        return true;
     }
     false
 }
@@ -308,11 +314,7 @@ pub(super) fn change(
             }
             Some(false)
         }
-        V::INVENTORY => Some(if subtract {
-            take(save, vars, party, value)
-        } else {
-            give(save, vars, party, assets, value)
-        }),
+        V::INVENTORY if subtract => Some(take(save, vars, party, value)),
         V::NPCS => {
             let Some(npc) = save.npcs.iter_mut().find(|npc| npc.id == value) else {
                 return Some(false);

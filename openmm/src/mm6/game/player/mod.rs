@@ -238,11 +238,22 @@ fn grab_cursor_on_enter(
 }
 
 // Overlay close handlers can request a grab independently of the player.
-fn restore_free_pointer(mode: Res<MouseLookEnabled>, mut windows: Query<&mut CursorOptions, With<PrimaryWindow>>) {
-    if !mode.0
+fn restore_free_pointer(
+    mode: Res<MouseLookEnabled>,
+    save: Option<Res<ActiveSave>>,
+    layers: Option<Res<crate::mm6::screens::runtime::ScreenLayers>>,
+    mut released: Local<bool>,
+    mut windows: Query<&mut CursorOptions, With<PrimaryWindow>>,
+) {
+    let holding = save.is_some_and(|s| s.party.cursor_item().is_some());
+    if !holding && std::mem::take(&mut *released) && mode.0 && !layers.is_some_and(|l| l.has_modal()) {
+        crate::mm6::game::ui::grab_cursor(&mut windows, true);
+    }
+    if (!mode.0 || holding)
         && let Ok(mut cursor) = windows.single_mut()
         && (cursor.grab_mode != CursorGrabMode::None || !cursor.visible)
     {
+        *released = mode.0 && holding;
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;
     }

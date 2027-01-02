@@ -310,6 +310,64 @@ pub(crate) fn process_events(
             }
         }
 
+        let reward = match *event {
+            GameEvent::Add {
+                var: EvtVariable::INVENTORY,
+                value,
+            }
+            | GameEvent::Set {
+                var: EvtVariable::INVENTORY,
+                value,
+            } => Some((u16::try_from(value), None)),
+            GameEvent::GiveItem {
+                strength,
+                item_type,
+                item_id,
+            } => Some((u16::try_from(item_id), Some((strength, item_type)))),
+            _ => None,
+        };
+        if let Some((id, treasure)) = reward {
+            let Ok(id) = id else { continue };
+            let eye = world_state.player.position;
+            let forward = Quat::from_rotation_y(world_state.player.yaw) * Vec3::NEG_Z;
+            match transition.active_save.party.give_reward(
+                game_assets.assets(),
+                party.active,
+                id,
+                treasure,
+                |n| random.index(n),
+                |old| {
+                    crate::mm6::game::actors::projectile::ground::throw_item(
+                        &mut output.commands,
+                        game_assets,
+                        &mut world_state.game_vars,
+                        old,
+                        eye,
+                        forward,
+                    )
+                },
+            ) {
+                Ok(id) => {
+                    world_state.game_vars.give_item(id.into(), 1);
+                    if !reward_sound {
+                        feedback.ui_sound.try_write(PlayUiSoundEvent {
+                            sound_id: openmm_data::assets::portraits::REWARD_SOUND,
+                        });
+                        reward_sound = true;
+                    }
+                }
+                Err(openmm_data::save::inventory::equipment::Failure::Occupied) => {
+                    feedback.reactions.write(Reaction::house(
+                        party.active,
+                        crate::mm6::game::events::reactions::Cue::CantCarry,
+                    ));
+                    return;
+                }
+                Err(_) => warn!("Missing scripted reward {id} {treasure:?}"),
+            }
+            continue;
+        }
+
         if let GameEvent::Add { var, .. } | GameEvent::Set { var, .. } | GameEvent::Subtract { var, .. } = event
             && let Some(changed) = progress::change(
                 &mut world_state.game_vars,
@@ -348,13 +406,6 @@ pub(crate) fn process_events(
                         kind: Kind::Animation(cue),
                     });
                 }
-            }
-            if !changed && *var == EvtVariable::INVENTORY && !matches!(event, GameEvent::Subtract { .. }) {
-                feedback.reactions.write(Reaction::house(
-                    party.active,
-                    crate::mm6::game::events::reactions::Cue::CantCarry,
-                ));
-                return;
             }
             continue;
         }
@@ -904,49 +955,7 @@ pub(crate) fn process_events(
                     }
                 }
             }
-            GameEvent::GiveItem {
-                strength,
-                item_type,
-                item_id,
-            } => {
-                let given = if *item_id == 0 {
-                    match transition.active_save.party.give_treasure(
-                        game_assets.assets(),
-                        progress::first_recipient(&party),
-                        *strength,
-                        *item_type,
-                        |n| random.index(n),
-                    ) {
-                        Ok(id) => {
-                            world_state.game_vars.give_item(id.into(), 1);
-                            true
-                        }
-                        Err(openmm_data::save::inventory::equipment::Failure::Occupied) => false,
-                        Err(_) => {
-                            warn!("Missing reward for level {strength}, category {item_type}");
-                            continue;
-                        }
-                    }
-                } else {
-                    let Ok(id) = u16::try_from(*item_id) else { continue };
-                    progress::give(
-                        &mut transition.active_save,
-                        &mut world_state.game_vars,
-                        &party,
-                        game_assets,
-                        id.into(),
-                    )
-                };
-                if !given {
-                    feedback.reactions.write(Reaction::house(
-                        party.active,
-                        crate::mm6::game::events::reactions::Cue::CantCarry,
-                    ));
-                    return;
-                }
-                event_handlers::play_ui_sound_named("Quest", feedback.sound_manager.as_deref(), &mut feedback.ui_sound);
-                info!("GiveItem: id={} str={} type={}", item_id, strength, item_type);
-            }
+            GameEvent::GiveItem { .. } => unreachable!(),
             GameEvent::SummonObject { .. } => {
                 crate::mm6::game::actors::projectile::summon(&mut output.commands, event, game_assets.data(), |n| {
                     random.index(n)

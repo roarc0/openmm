@@ -47,7 +47,7 @@ fn custom_party_survives_town_and_cold_restart() {
         let mut w = start(save, assets);
         check_party(&w);
         assert_eq!(w.resource::<Party>().active, 2);
-        assert!(owns(&w, 489));
+        assert_eq!(w.resource::<ActiveSave>().party.cursor_item(), Some(489));
         assert_eq!(speak(&mut w), 4);
         return;
     }
@@ -85,6 +85,7 @@ fn custom_party_survives_town_and_cold_restart() {
         app.world_mut().remove_resource().unwrap(),
     );
     check_party(&w);
+    assert_eq!(w.resource::<GameTime>().ticks(), 0x21c00);
     assert!(!owns(&w, 489));
     let door = walk::to_town(&mut w);
     assert_eq!(speak_at(&mut w, door), 3);

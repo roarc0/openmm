@@ -298,3 +298,63 @@ fn check_body_search(button: Option<GamepadButton>, family: &str, variant: u8) {
     assert!(app.world().resource::<Messages<Reaction>>().is_empty());
     assert_eq!(count(&app), 1);
 }
+
+#[test]
+#[ignore = "installed New Sorpigal wall, item and object tables"]
+fn empty_world_click_throws_the_wall_scroll_and_pickup_preserves_it() {
+    use crate::mm6::{
+        assets::GameAssets,
+        game::{
+            actors::projectile::DropItem,
+            save::{ActiveSave, campaign_tests::campaign},
+            state::WorldState,
+            ui::{UiMode, game_input_active},
+        },
+        screens::runtime::ScreenLayers,
+    };
+    use openmm_data::save::inventory::equipment::Location;
+    let mut app = campaign();
+    let w = app.world_mut();
+    let map = openmm_data::odm::Odm::load(w.resource::<GameAssets>().assets(), "oute3.odm").unwrap();
+    assert!(
+        map.bsp_models
+            .iter()
+            .flat_map(|m| &m.faces)
+            .any(|f| f.cog_trigger_id == 225 && !f.is_invisible())
+    );
+    w.resource_scope(|w, mut queue: Mut<EventQueue>| {
+        queue.push_all(225, w.resource::<MapEvents>().evt.as_ref().unwrap())
+    });
+    app.update();
+    let item = app.world().resource::<ActiveSave>().party.inspect_cursor().unwrap();
+    assert_eq!(item.id, 220);
+    app.init_resource::<EntitySpatialIndex>()
+        .init_resource::<GameConfig>()
+        .init_resource::<ScreenLayers>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .add_systems(Update, world_interact_system.run_if(game_input_active));
+    let w = app.world_mut();
+    w.spawn((PlayerCamera, Camera::default(), GlobalTransform::IDENTITY));
+    w.resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+    w.resource_mut::<UiState>().mode = UiMode::NpcDialogue;
+    app.update();
+    assert_eq!(app.world().resource::<ActiveSave>().party.inspect_cursor(), Some(item));
+    app.world_mut().resource_mut::<UiState>().mode = UiMode::World;
+    app.update();
+    let w = app.world_mut();
+    assert_eq!(w.resource::<ActiveSave>().party.cursor_item(), None);
+    assert_eq!(w.resource::<WorldState>().game_vars.item_count(220), 0);
+    let entity = w.query_filtered::<Entity, With<DropItem>>().single(w).unwrap();
+    w.entity_mut(entity)
+        .insert(GlobalTransform::from_translation(Vec3::NEG_Z * 120.));
+    app.update();
+    let w = app.world();
+    assert!(w.get::<DropItem>(entity).is_none());
+    assert_eq!(w.resource::<WorldState>().game_vars.item_count(220), 1);
+    let c = &w.resource::<ActiveSave>().party.characters[0];
+    assert!(
+        (0..openmm_data::save::character::SaveCharacter::PACK_CELLS)
+            .any(|i| c.inspect_item(Location::Pack(i)) == Some(item))
+    );
+}

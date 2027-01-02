@@ -264,6 +264,11 @@ Modern keeps the left and right arrows for turning. WASD works with mouse look o
 
 Edits save automatically. Switching back to Custom restores your bindings. To select Modern by hand in TOML, set `profile = "modern"` inside the `[input]` table.
 
+When an NPC or hidden wall gives you an item, its picture follows the pointer.
+Left-click a character portrait to put it in that backpack. If the pack is full,
+try another portrait. Clicking the dialogue background keeps the item in hand.
+Clicking empty space in the world throws the item onto the ground.
+
 ### Classic shortcuts
 
 | Input | Action |

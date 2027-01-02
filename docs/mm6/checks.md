@@ -1196,7 +1196,34 @@ MM6.exe 0x4A6D54–0x4A6DB5 orders the ending. The one-shot path at 0x4A605E–0
 
 MM6.exe 0x4401A9 scans 138 item records and 0x4401C4 checks Mouse.Item at 0x90E81C. The party record starts at 0x908C70, so this item is at 0x5BAC in party.bin. Subtraction checks the cursor at 0x4426BC. The 0x45A910 routine clears six dwords and the body slot byte. The remaining three bytes are padding.
 
-Run `buford_accepts_native_cursor_proof_once_across_reload`. This constructs an imported cursor record for item 481, accepts G308 and reloads. Before the fix G309 returned refusal 322. Check message 323, the 1000 gold increase, Q130 cleared, topic 309 gone and the cursor record cleared after another save. This covers native save import and script consumption. Interactive cursor rendering remains separate.
+Run `buford_accepts_native_cursor_proof_once_across_reload`. This constructs an imported cursor record for item 481, accepts G308 and reloads. Before the fix G309 returned refusal 322. Check message 323, the 1000 gold increase, Q130 cleared, topic 309 gone and the cursor record cleared after another save. This covers native save import and script consumption.
+
+**START-01, START-06 and QUEST-04.** The English GOG executable identified above
+writes 0x21C00 ticks to both initial clocks at 0x485F59–0x485F70. Quick Start
+and confirmed character creation both reach 09:00 on day 1 of month 1, 1165.
+The native calendar stores zero for the first day and month.
+
+Janice’s G3 and New Sorpigal wall event 225 both add an inventory item. The
+Add and Set handlers at 0x44188C and 0x440D3E call 0x487750. GiveItem at
+0x43E055 rolls treasure before applying an optional ID override. All three
+put the 28-byte record on the cursor. The previous item goes to the active
+pack, then the first pack with space, then the ground (0x41FE70).
+A portrait click at 0x4200E0 transfers the record to that character and
+clears the cursor on success. A world click with no target can throw it
+(0x4208B9–0x4209A0). The supplied Town Hall image shows the held key during
+dialogue. The executable and MM6R agree on the separate world throw.
+
+Headless checks with installed data cover the following cases.
+
+- `janice_and_the_hidden_wall_give_items_to_the_cursor` checks the clock, key,
+  wall scroll, repeated interaction and checkpoint ownership.
+- `reward_follows_pointer_until_a_portrait_has_room` drives both HUD layouts,
+  checks pointer motion and the full-pack sound, then transfers to a different
+  member without issuing a selection action.
+- `empty_world_click_throws_the_wall_scroll_and_pickup_preserves_it` stages
+  the wall event and recovery position. It checks dialogue clicks, throwing
+  and picking up the same record. Live pointer placement and flight remain
+  to be compared.
 
 ## Custom party through both dungeons
 

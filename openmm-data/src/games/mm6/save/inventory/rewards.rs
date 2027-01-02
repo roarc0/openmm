@@ -47,11 +47,15 @@ fn plain(id: u16) -> [u8; ITEM_SIZE] {
     record
 }
 
+fn identified(id: u16) -> [u8; ITEM_SIZE] {
+    let mut record = plain(id);
+    record[FLAGS] = 1;
+    record
+}
+
 impl SaveCharacter {
     pub fn receive_item(&mut self, a: &Assets, id: u16) -> bool {
-        let mut record = plain(id);
-        record[FLAGS] = 1;
-        self.receive_loot(a, LootItem::Generated(record))
+        self.receive_loot(a, LootItem::Generated(identified(id)))
     }
 
     pub fn receive_loot(&mut self, a: &Assets, item: LootItem) -> bool {
@@ -132,24 +136,74 @@ impl super::SaveParty {
         generate(a, id, level, roll)
     }
 
-    /// A scripted reward has no backing container. Only reserve a discovery
-    /// if there is actually room to accept the reward.
+    pub fn give_item(&mut self, a: &Assets, active: usize, id: u16) -> bool {
+        self.hold_reward(a, active, identified(id), |_| false).is_ok()
+    }
+
     pub fn give_treasure(
         &mut self,
         a: &Assets,
-        first: usize,
+        active: usize,
         level: u8,
         kind: u8,
-        mut roll: impl FnMut(usize) -> usize,
+        roll: impl FnMut(usize) -> usize,
     ) -> Result<u16, Failure> {
-        let history: [u8; 30] = self.raw[FOUND].try_into().unwrap();
-        let item = LootItem::Generated(self.roll_treasure(a, level, kind, &mut roll).ok_or(Failure::Invalid)?);
-        let len = self.characters.len();
-        if (0..len).any(|i| self.characters[(first + i) % len].receive_loot(a, item)) {
-            return Ok(item.id());
+        self.give_reward(a, active, 0, Some((level, kind)), roll, |_| false)
+    }
+
+    /// 0x487750 empties the hand before replacing it. 0x41FEB3 tries the
+    /// active member first, then the roster in order before throwing the item.
+    fn hold_reward(
+        &mut self,
+        a: &Assets,
+        active: usize,
+        record: [u8; ITEM_SIZE],
+        drop: impl FnOnce(LootItem) -> bool,
+    ) -> Result<u16, Failure> {
+        let id = super::number(&record).ok_or(Failure::Invalid)?;
+        a.data()
+            .items_table
+            .as_ref()
+            .and_then(|db| db.get(id))
+            .ok_or(Failure::Invalid)?;
+        if let Some(old) = self.cursor_loot()
+            && !self.store_cursor_item(a, active)
+            && !(0..self.characters.len()).any(|i| i != active && self.store_cursor_item(a, i))
+            && !drop(old)
+        {
+            return Err(Failure::Occupied);
         }
-        self.raw[FOUND].copy_from_slice(&history);
-        Err(Failure::Occupied)
+        self.raw[super::CURSOR..super::CURSOR + ITEM_SIZE].copy_from_slice(&record);
+        if (400..430).contains(&id) {
+            self.raw[FOUND.start + usize::from(id - 400)] = 1;
+        }
+        Ok(id)
+    }
+
+    /// Add/Set give identified items. GiveItem rolls first, then optionally
+    /// replaces only the item number (0x43E055).
+    pub fn give_reward(
+        &mut self,
+        a: &Assets,
+        active: usize,
+        id: u16,
+        treasure: Option<(u8, u8)>,
+        mut roll: impl FnMut(usize) -> usize,
+        drop: impl FnOnce(LootItem) -> bool,
+    ) -> Result<u16, Failure> {
+        let Some((level, kind)) = treasure else {
+            return self.hold_reward(a, active, identified(id), drop);
+        };
+        let history: [u8; 30] = self.raw[FOUND].try_into().unwrap();
+        let mut record = self.roll_treasure(a, level, kind, &mut roll).ok_or(Failure::Invalid)?;
+        if id != 0 {
+            record[..2].copy_from_slice(&id.to_le_bytes());
+        }
+        let result = self.hold_reward(a, active, record, drop);
+        if result.is_err() {
+            self.raw[FOUND].copy_from_slice(&history);
+        }
+        result
     }
 }
 /// Jump table 0x44882b switches between equipment class and skill group.
@@ -263,12 +317,35 @@ fn scripted_artifact_waits_for_inventory_space() {
     for c in &mut party.characters {
         c.raw[super::GRID..super::GRID + super::COLS * super::ROWS * 4].fill(1);
     }
+    assert!(party.give_item(&a, 1, 489));
+    assert!(!party.store_cursor_item(&a, 1));
     assert_eq!(party.give_treasure(&a, 1, 6, 0, |_| 0), Err(Failure::Occupied));
+    assert_eq!(party.cursor_item(), Some(489));
     assert_eq!(party.raw[FOUND.start], 0);
     party.characters[2] = empty;
     assert_eq!(party.give_treasure(&a, 1, 6, 0, |_| 0), Ok(400));
     assert_eq!(party.raw[FOUND.start], 1);
-    assert_eq!(party.characters[2].pack_item(0).unwrap().id, 400);
+    assert_eq!(party.characters[2].pack_item(0).unwrap().id, 489);
+    assert_eq!(party.cursor_item(), Some(400));
+
+    party.characters[2].raw[super::GRID..super::GRID + super::COLS * super::ROWS * 4].fill(1);
+    let mut dropped = None;
+    assert_eq!(
+        party.give_reward(
+            &a,
+            1,
+            220,
+            None,
+            |_| unreachable!(),
+            |item| {
+                dropped = Some(item);
+                true
+            }
+        ),
+        Ok(220)
+    );
+    assert_eq!(dropped, Some(LootItem::Generated(plain(400))));
+    assert_eq!(party.cursor_item(), Some(220));
 }
 
 #[test]

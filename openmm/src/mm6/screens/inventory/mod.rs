@@ -15,7 +15,7 @@ use crate::mm6::{
 use bevy::{prelude::*, window::PrimaryWindow};
 use openmm_data::save::{
     character::SaveCharacter,
-    inventory::equipment::{Location, Slot},
+    inventory::equipment::{InspectedItem, Location, Slot},
 };
 fn use_on_portrait(id: u16) -> bool {
     matches!(id,160..=188 | 200..=298 | openmm_data::save::inventory::use_item::MAGIC_HORSESHOE)
@@ -37,6 +37,65 @@ const COLS: usize = SaveCharacter::COLUMNS;
 pub(super) struct Canvas;
 #[derive(Component)]
 pub(super) struct Held;
+
+#[derive(Component, Default)]
+pub(super) struct RewardCursor(Option<InspectedItem>);
+
+fn set_icon(
+    pic: image::DynamicImage,
+    item: InspectedItem,
+    images: &mut Assets<Image>,
+    ghost: &mut ImageNode,
+    node: &mut Node,
+) -> Vec2 {
+    let mut icon = crate::mm6::assets::dynamic_to_bevy_image(pic);
+    icon.sampler = bevy::image::ImageSampler::nearest();
+    let size = icon.size_f32();
+    ghost.image = images.add(icon);
+    ghost.color = super::item_tint::color(item.identified(), item.broken());
+    node.width = Val::Percent(size.x / REF_W * 100.);
+    node.height = Val::Percent(size.y / REF_H * 100.);
+    size
+}
+
+pub(super) fn reward_cursor(
+    save: Res<ActiveSave>,
+    assets: Res<GameAssets>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut images: ResMut<Assets<Image>>,
+    mut cursor: Query<(&mut RewardCursor, &mut ImageNode, &mut Node, &mut Visibility)>,
+) {
+    let Ok((mut shown, mut image, mut node, mut visibility)) = cursor.single_mut() else {
+        return;
+    };
+    let Some(item) = save.party.inspect_cursor() else {
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    if shown.0 != Some(item) {
+        let Some(pic) = assets
+            .data()
+            .items_table
+            .as_ref()
+            .and_then(|db| db.get(item.id))
+            .and_then(|info| assets.lod().item_icon(&info.pic_file))
+        else {
+            *visibility = Visibility::Hidden;
+            return;
+        };
+        set_icon(pic, item, &mut images, &mut image, &mut node);
+        shown.0 = Some(item);
+    }
+    let Ok(window) = windows.single() else { return };
+    let Some(pos) = window.cursor_position() else {
+        *visibility = Visibility::Hidden;
+        return;
+    };
+    node.left = Val::Px(pos.x);
+    node.top = Val::Px(pos.y);
+    *visibility = Visibility::Inherited;
+}
+
 #[derive(Clone, Copy)]
 struct Drag {
     picked: bool,
@@ -397,20 +456,15 @@ pub(super) fn update(
             let Some(item) = c.inspect_item(from) else { return };
             ui.footer.set(info.display_name(item.identified()));
             if mouse.just_pressed(left)
+                && save.party.cursor_item().is_none()
                 && grid.is_some()
                 && let Some(pic) = assets.lod().item_icon(&info.pic_file)
             {
-                let mut icon = crate::mm6::assets::dynamic_to_bevy_image(pic);
-                icon.sampler = bevy::image::ImageSampler::nearest();
-                let size = icon.size_f32();
+                let size = set_icon(pic, item, &mut images, &mut ghost, &mut node);
                 let offset = match from {
                     Location::Pack(i) => p - grid.unwrap() - cell_offset(i),
                     Location::Worn(_) => size / 2.,
                 };
-                ghost.image = images.add(icon);
-                ghost.color = super::item_tint::color(item.identified(), item.broken());
-                node.width = Val::Percent(size.x / REF_W * 100.);
-                node.height = Val::Percent(size.y / REF_H * 100.);
                 state.drag = Some(Drag {
                     picked: mouse.just_released(left),
                     pressed_at: actions.time.elapsed_secs_f64(),
@@ -449,5 +503,109 @@ pub(super) fn update(
         state.hits = hits;
         image.image = images.add(surface);
         *visible = Visibility::Inherited;
+    }
+}
+
+#[test]
+#[ignore = "installed VI key, portrait and sound data"]
+fn reward_follows_pointer_until_a_portrait_has_room() {
+    use super::{
+        ScreenButton, gamepad, interaction,
+        runtime::{RuntimeElement, ScreenActions},
+    };
+    use crate::mm6::game::{
+        save::campaign_tests::campaign,
+        sound::{SoundManager, effects::PlayUiSoundEvent},
+    };
+    let mut app = campaign();
+    let assets = app.world().resource::<GameAssets>();
+    let sounds = SoundManager::from_game_assets(assets).unwrap();
+    let error = sounds.dsounds.get_by_name("error").unwrap().sound_id;
+    app.insert_resource(sounds)
+        .init_resource::<gamepad::Focus>()
+        .init_resource::<ScreenLayers>()
+        .add_message::<ScreenActions>()
+        .add_message::<PlayUiSoundEvent>()
+        .add_systems(
+            Update,
+            (interaction::resolve_buttons, interaction::screen_click, reward_cursor).chain(),
+        );
+    let mut window = Window::default();
+    window.set_cursor_position(Some(Vec2::new(240., 140.)));
+    let window = app.world_mut().spawn((window, PrimaryWindow)).id();
+    let icon = app
+        .world_mut()
+        .spawn((
+            RewardCursor::default(),
+            ImageNode::default(),
+            Node::default(),
+            Visibility::Hidden,
+        ))
+        .id();
+
+    for modern in [false, true] {
+        let w = app.world_mut();
+        let mut hud = super::load_screen("ingame").unwrap();
+        if modern {
+            super::modern_hud::arrange(&mut hud);
+        }
+        let mut layers = w.resource_mut::<ScreenLayers>();
+        layers.order = vec!["ingame".into(), "npc_speak".into()];
+        layers.screens.insert("ingame".into(), hud.clone());
+        layers
+            .screens
+            .insert("npc_speak".into(), super::load_screen("npc_speak").unwrap());
+        w.resource_scope(|w, mut save: Mut<ActiveSave>| {
+            let a = w.resource::<GameAssets>().assets();
+            assert!(save.party.give_item(a, 0, 489));
+            while save.party.characters[1].receive_item(a, 120) {}
+        });
+        app.update();
+        assert_eq!(app.world().get::<Visibility>(icon), Some(&Visibility::Inherited));
+        assert_eq!(app.world().get::<Node>(icon).unwrap().left, Val::Px(240.));
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .set_cursor_position(Some(Vec2::new(40., 410.)));
+        for member in [1, 2] {
+            let name = format!("member{member}");
+            let button = app
+                .world_mut()
+                .spawn((
+                    ScreenButton,
+                    bevy::ui::DeprecatedInteraction::Pressed,
+                    RuntimeElement {
+                        screen_id: "ingame".into(),
+                        index: hud.elements.iter().position(|e| e.id() == name).unwrap(),
+                        element_id: name,
+                    },
+                ))
+                .id();
+            app.update();
+            let w = app.world_mut();
+            assert!(w.resource::<Messages<ScreenActions>>().is_empty());
+            let party = &w.resource::<ActiveSave>().party;
+            if member == 1 {
+                assert_eq!(party.cursor_item(), Some(489));
+                assert_eq!(w.get::<Node>(icon).unwrap().left, Val::Px(40.));
+                assert_eq!(
+                    w.resource_mut::<Messages<PlayUiSoundEvent>>()
+                        .drain()
+                        .next()
+                        .unwrap()
+                        .sound_id,
+                    error
+                );
+            } else {
+                assert_eq!(party.cursor_item(), None);
+                assert_eq!(w.get::<Visibility>(icon), Some(&Visibility::Hidden));
+                assert!(w.resource_mut::<ActiveSave>().party.characters[2].surrender(489));
+            }
+            w.despawn(button);
+        }
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .set_cursor_position(Some(Vec2::new(240., 140.)));
     }
 }

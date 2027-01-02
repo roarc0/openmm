@@ -351,6 +351,18 @@ pub(super) fn spawn_layer(
     // Spawn crosshair for the ingame screen.
     if screen_id == "ingame" {
         spawn_screen_crosshair(commands, &layer_tag);
+        commands.spawn((
+            super::inventory::RewardCursor::default(),
+            ImageNode::default(),
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            Visibility::Hidden,
+            bevy::ui::FocusPolicy::Pass,
+            GlobalZIndex(1200),
+            layer_tag.clone(),
+        ));
         super::hud_effects::spawn(commands, &layer_tag, ui_assets, game_assets, images, cfg);
     }
 }

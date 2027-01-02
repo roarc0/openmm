@@ -20,6 +20,15 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 use openmm_data::blv::Blv;
+
+// The recorded walks, chest interactions and strafes use Classic keys and speed.
+pub(super) fn classic_config() -> crate::system::config::GameConfig {
+    use crate::system::config::{GameConfig, Profile};
+    let mut cfg = GameConfig::default();
+    cfg.apply_profile(Profile::Classic);
+    cfg
+}
+
 pub(super) fn prepare(w: &mut World) {
     let save = w.resource::<ActiveSave>();
     let request = LoadRequest {

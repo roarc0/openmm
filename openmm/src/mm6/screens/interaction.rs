@@ -349,7 +349,11 @@ fn tick_anim(anim: &mut HoverAnimation, node: &mut ImageNode, delta: f32) {
 
 /// On click: swap to "clicked" texture (or hide if none), then fire actions after 200ms.
 pub(super) fn screen_click(
-    building: Option<Res<crate::mm6::game::ui::BuildingScreen>>,
+    (mut save, assets, building): (
+        Option<ResMut<crate::mm6::game::save::ActiveSave>>,
+        Option<Res<GameAssets>>,
+        Option<Res<crate::mm6::game::ui::BuildingScreen>>,
+    ),
     mut commands: Commands,
     mut query: Query<
         (
@@ -391,6 +395,22 @@ pub(super) fn screen_click(
         };
         let elem = &screen.elements[rt_elem.index];
         if elem.on_click().is_empty() && clicked_tex.is_none() {
+            continue;
+        }
+
+        // A held reward takes the portrait click before house or party selection.
+        if let Some(save) = save.as_mut()
+            && save.party.cursor_item().is_some()
+            && let Some(assets) = &assets
+            && let Some(image) = elem.as_image()
+            && image.bindings.get("source").is_some_and(|s| s == "party.portrait")
+            && let Some(member) = image.bindings.get("member").and_then(|s| s.parse().ok())
+        {
+            if !save.party.store_cursor_item(assets.assets(), member)
+                && let Some(sound_id) = resolve_click_sound_id("error", sound_manager.as_deref())
+            {
+                ui_sound.try_write(crate::mm6::game::sound::effects::PlayUiSoundEvent { sound_id });
+            }
             continue;
         }
 

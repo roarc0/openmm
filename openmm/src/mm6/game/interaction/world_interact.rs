@@ -401,7 +401,23 @@ pub(crate) fn world_interact_system(
                 ke.write(Turn::Attack(Some(entity)));
             }
         }
-        None => {}
+        None => {
+            if click
+                && !key
+                && !gamepad
+                && let Some(item) = save.party.cursor_loot()
+                && crate::mm6::game::actors::projectile::ground::throw_item(
+                    &mut commands,
+                    &assets,
+                    &mut world.game_vars,
+                    item,
+                    origin,
+                    dir,
+                )
+            {
+                save.party.surrender_cursor_item(item.id());
+            }
+        }
     }
 }
 

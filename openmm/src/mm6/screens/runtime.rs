@@ -38,6 +38,12 @@ impl Plugin for ScreenRuntimePlugin {
         super::reveal::register(app);
         super::inspection::register(app);
         app.init_resource::<super::gamepad::Focus>()
+            .add_systems(
+                PostUpdate,
+                super::inventory::reward_cursor
+                    .before(bevy::ui::UiSystems::Layout)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_plugins(super::bindings::BindingsPlugin)
             .add_message::<ScreenActions>()
             .add_message::<super::inventory::details::ScrollAwards>()

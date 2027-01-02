@@ -93,6 +93,7 @@ fn campaign_from_save(assets: GameAssets, save: ActiveSave) -> App {
     load_map_events(&mut app.world_mut().commands(), &assets, map.split_once('.').unwrap().0);
     app.world_mut().flush();
     app.init_resource::<Checkpoints>()
+        .insert_resource(super::expedition::classic_config())
         .insert_resource(GameFonts::load(&assets))
         .insert_resource(assets)
         .init_resource::<Time>()
@@ -682,19 +683,41 @@ fn house_audio_dispatch_reaches_nonspatial_players_only_when_open() {
 }
 
 #[test]
+#[ignore = "installed Town Hall and New Sorpigal wall events"]
+fn janice_and_the_hidden_wall_give_items_to_the_cursor() {
+    let mut app = campaign();
+    let clock = app.world().resource::<GameTime>();
+    assert_eq!(
+        (clock.calendar_date(), clock.hour(), clock.minute()),
+        ((1165, 1, 1), 9, 0)
+    );
+    let held = |app: &App| app.world().resource::<ActiveSave>().party.cursor_item();
+    assert_eq!(held(&app), None);
+    topic(&mut app, 291, 3, 4, 4);
+    assert_eq!(held(&app), Some(489));
+    topic(&mut app, 291, 4, 5, 4);
+    reload(&mut app);
+    assert_eq!(held(&app), Some(489));
+    map_event(&mut app, 225);
+    assert_eq!(held(&app), Some(220));
+    map_event(&mut app, 225);
+    reload(&mut app);
+    assert_eq!(held(&app), Some(220));
+    let w = app.world();
+    let vars = &w.resource::<WorldState>().game_vars;
+    assert_eq!((vars.item_count(489), vars.item_count(220)), (1, 1));
+    assert!(
+        w.resource::<ActiveSave>().party.characters[0]
+            .item_ids()
+            .any(|id| id == 489)
+    );
+}
+
+#[test]
 #[ignore = "installed New Sorpigal event and item data"]
 fn sword_failure_only_appears_on_an_unsuccessful_attempt() {
     let mut app = campaign();
-    let sword_count = |app: &App| {
-        app.world()
-            .resource::<ActiveSave>()
-            .party
-            .characters
-            .iter()
-            .flat_map(|c| c.item_ids())
-            .filter(|&id| id == 6)
-            .count()
-    };
+    let sword_count = |app: &App| app.world().resource::<WorldState>().game_vars.item_count(6);
     let initial = sword_count(&app);
     let mut party = app.world_mut().resource_mut::<Party>();
     party.active = 0;

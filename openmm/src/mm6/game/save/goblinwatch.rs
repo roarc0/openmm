@@ -94,7 +94,7 @@ fn start(save: ActiveSave, assets: GameAssets) -> World {
     let mut w = std::mem::take(app.world_mut());
     w.insert_resource(State::new(GameState::Game));
     w.init_resource::<Messages<crate::mm6::game::player::party::turns::Command>>();
-    w.init_resource::<crate::system::config::GameConfig>();
+    w.insert_resource(super::expedition::classic_config());
     w.init_resource::<Assets<crate::mm6::game::sprites::material::SpriteMaterial>>();
     let mut state = WorldState::default();
     let mut party = Party::default();
@@ -258,11 +258,8 @@ fn reload(mut w: World, copies: &mut Copies) -> World {
 }
 
 fn owns(w: &World, id: u16) -> bool {
-    w.resource::<ActiveSave>()
-        .party
-        .characters
-        .iter()
-        .any(|c| c.item_ids().any(|item| item == id))
+    let party = &w.resource::<ActiveSave>().party;
+    party.cursor_item() == Some(id) || party.characters.iter().any(|c| c.item_ids().any(|item| item == id))
 }
 
 fn pose(w: &World, id: u32) -> DoorState {
@@ -365,6 +362,10 @@ fn run_route(route: Route, continue_with: impl FnOnce(ActiveSave)) {
     assert_eq!(speak_at(&mut w, hall), 3);
     topic(&mut w, 3, 4);
     assert!(w.resource::<WorldState>().game_vars.has_qbit(83));
+    assert_eq!(w.resource::<ActiveSave>().party.cursor_item(), Some(489));
+    w.resource_scope(|w, mut save: Mut<ActiveSave>| {
+        assert!(save.party.store_cursor_item(w.resource::<GameAssets>().assets(), 2));
+    });
     assert!(owns(&w, 489));
     export(&w, "janice-key");
     topic(&mut w, 4, 5);

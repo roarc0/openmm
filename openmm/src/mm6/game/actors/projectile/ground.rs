@@ -60,6 +60,36 @@ impl LiveDrops<'_, '_> {
     }
 }
 
+/// 0x420971–0x4209A0 and 0x420077–0x4200A6 use the same launch.
+pub(crate) fn throw_item(
+    commands: &mut Commands,
+    assets: &GameAssets,
+    vars: &mut crate::mm6::game::state::state::GameVariables,
+    item: openmm_data::save::inventory::rewards::LootItem,
+    origin: Vec3,
+    direction: Vec3,
+) -> bool {
+    let Some(info) = assets.data().items_table.as_ref().and_then(|db| db.get(item.id())) else {
+        return false;
+    };
+    let sprite = info.sprite_index as i16;
+    let (up, forward) = (184. * std::f32::consts::TAU / 2048.).sin_cos();
+    let velocity = (direction.with_y(0.).normalize_or_zero() * forward + Vec3::Y * up) * 200.;
+    let drop = SavedDrop {
+        item,
+        sprite,
+        descriptor: 0,
+        position: origin.to_array(),
+        velocity: Some(velocity.to_array()),
+        age: 0.,
+    };
+    if !drop.restore(commands, assets) {
+        return false;
+    }
+    vars.remove_item(item.id().into(), 1);
+    true
+}
+
 impl SavedDrop {
     pub(crate) fn native(&self) -> Option<openmm_data::save::inventory::ground::export::DropRecord> {
         use crate::mm6::game::save::bevy_to_mm6_position;
@@ -73,9 +103,9 @@ impl SavedDrop {
         })
     }
 
-    fn restore(self, commands: &mut Commands, assets: &GameAssets) {
+    fn restore(self, commands: &mut Commands, assets: &GameAssets) -> bool {
         let Some(obj) = assets.data().projectiles.get(self.sprite) else {
-            return;
+            return false;
         };
         let mut entity = commands.spawn((
             InGame,
@@ -98,6 +128,7 @@ impl SavedDrop {
                 payload: Payload::Object,
             });
         }
+        true
     }
 }
 
