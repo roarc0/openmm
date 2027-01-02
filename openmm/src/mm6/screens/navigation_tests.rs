@@ -1182,3 +1182,168 @@ fn load_rows_select_beyond_the_end_of_a_short_name() {
         assert_eq!(label.color, format!("$saveslot[{i}].color"));
     }
 }
+
+#[test]
+fn town_hall_selects_portraits_and_keeps_the_speaker_at_the_top() {
+    let all = screens();
+    let hall = &all["town_hall"];
+    for (i, y) in [34., 129.].into_iter().enumerate() {
+        let face = hall
+            .elements
+            .iter()
+            .find(|e| e.id() == format!("resident_{i}"))
+            .unwrap();
+        assert_eq!(face.as_image().unwrap().size, (63., 73.));
+        assert_eq!(super::dialogue::portrait_position(2, i), (525., y));
+        assert_eq!(face.on_click(), [format!(r#"Resident("{i}")"#)]);
+    }
+    let speaker = all["npc_speak"].elements.iter().find(|e| e.id() == "portrait").unwrap();
+    assert_eq!(speaker.position(), (525., 34.));
+    assert_eq!(super::dialogue::portrait_position(4, 1), (486., 129.));
+    assert_eq!(super::dialogue::portrait_position(4, 3), (525., 224.));
+    assert_eq!(super::dialogue::portrait_position(6, 5), (564., 224.));
+}
+
+#[test]
+#[ignore = "requires installed VI NPCs, house records, fonts and portraits"]
+fn town_hall_portrait_opens_topics_and_returns_to_the_picker() {
+    use super::{
+        bindings::house_interior,
+        dialogue, gamepad, interaction,
+        runtime::{RuntimeElement, ScreenActions},
+        spellbook,
+        ui_assets::UiAssets,
+    };
+    use crate::mm6::{
+        GameState,
+        game::{
+            actors::npc_dialogue::NpcProfile,
+            events::{EventQueue, houses::HouseAction, rest, skills},
+            player::party::turns,
+            save::{campaign_tests::campaign, slots::SaveManager},
+            state::GameTime,
+            ui::{
+                HouseProfile, UiState, journal::Journal, npc_dialogue::hire, overlay::OverlayPlugin,
+                party_creation::CreationAction,
+            },
+        },
+    };
+    use bevy::{prelude::*, ui::DeprecatedInteraction as Interaction};
+    use openmm_data::evt::GameEvent;
+
+    let mut app = campaign();
+    app.add_plugins(bevy::state::app::StatesPlugin)
+        .init_state::<GameState>()
+        .init_resource::<crate::system::config::GameConfig>()
+        .init_resource::<ScreenLayers>()
+        .init_resource::<UiAssets>()
+        .init_resource::<Assets<AudioSource>>()
+        .init_resource::<Time<Real>>()
+        .init_resource::<SaveManager>()
+        .init_resource::<Journal>()
+        .init_resource::<gamepad::Focus>()
+        .add_message::<ScreenActions>()
+        .add_message::<rest::Command>()
+        .add_message::<skills::Command>()
+        .add_message::<turns::Command>()
+        .add_message::<spellbook::Command>()
+        .add_message::<hire::Command>()
+        .add_message::<HouseAction>()
+        .add_message::<CreationAction>()
+        .add_plugins(OverlayPlugin)
+        .add_systems(
+            PostUpdate,
+            (
+                interaction::resolve_buttons,
+                interaction::screen_click,
+                interaction::process_pending_actions,
+                house_interior,
+                dialogue::update,
+                interaction::dialogue_hint,
+            )
+                .chain(),
+        );
+    let w = app.world_mut();
+    w.resource_mut::<NextState<GameState>>().set(GameState::Game);
+    while w.resource::<GameTime>().hour() != 10 {
+        w.resource_mut::<GameTime>().advance_hours(1.);
+    }
+    w.resource_mut::<EventQueue>()
+        .push_single(GameEvent::SpeakInHouse { house_id: 89 });
+    let settle = |app: &mut App| {
+        for _ in 0..3 {
+            app.update();
+        }
+    };
+    let element = |app: &mut App, id: &str| {
+        let w = app.world_mut();
+        let (entity, _, node, image, vis) = w
+            .query::<(Entity, &RuntimeElement, &Node, &ImageNode, &Visibility)>()
+            .iter(w)
+            .find(|(_, e, ..)| e.element_id == id)
+            .unwrap();
+        let Val::Percent(y) = node.top else { panic!() };
+        (entity, (y * super::REF_H / 100.).round(), image.image.clone(), *vis)
+    };
+    settle(&mut app);
+    assert_eq!(app.world().resource::<HouseProfile>().picker_count(), 2);
+    let (_, top, first, _) = element(&mut app, "resident_0");
+    let (second, next, face, vis) = element(&mut app, "resident_1");
+    assert_eq!((top, next, vis), (34., 129., Visibility::Inherited));
+    assert_ne!(first, face);
+    assert_eq!(element(&mut app, "resident_name_0").1, 107.);
+    assert_eq!(element(&mut app, "resident_name_1").1, 202.);
+    assert_eq!(element(&mut app, "resident_2").3, Visibility::Hidden);
+    assert_eq!(element(&mut app, "house_owner").3, Visibility::Hidden);
+    *app.world_mut().get_mut::<Interaction>(second).unwrap() = Interaction::Hovered;
+    app.update();
+    let w = app.world();
+    assert!(
+        w.resource::<UiState>()
+            .footer
+            .text()
+            .ends_with(&w.resource::<HouseProfile>().residents[1].1)
+    );
+    *app.world_mut().get_mut::<Interaction>(second).unwrap() = Interaction::Pressed;
+    settle(&mut app);
+    let (_, y, selected, vis) = element(&mut app, "portrait");
+    assert_eq!((y, vis), (34., Visibility::Inherited));
+    let images = app.world().resource::<Assets<Image>>();
+    assert_eq!(images.get(&face).unwrap().data, images.get(&selected).unwrap().data);
+    let npc = app.world().resource::<NpcProfile>();
+    assert_eq!(npc.id, 291);
+    assert!(npc.greeting_text.is_none());
+    assert_eq!(npc.topics[1].0, 399);
+    let bounty = npc.topics[1].1.clone();
+    let (topic, last, _, _) = element(&mut app, "topic_1");
+    assert!(element(&mut app, "day_topic").1 < element(&mut app, "topic_0").1);
+    assert!(element(&mut app, "topic_0").1 < last);
+    *app.world_mut().get_mut::<Interaction>(topic).unwrap() = Interaction::Hovered;
+    app.update();
+    assert_eq!(app.world().resource::<UiState>().footer.text(), bounty);
+    let back = |app: &mut App| {
+        app.world_mut().write_message(ScreenActions {
+            actions: vec!["CloseWindow()".into()],
+        });
+        settle(app);
+    };
+    back(&mut app);
+    assert_eq!(app.world().resource::<ScreenLayers>().top_modal_id(), Some("town_hall"));
+    assert_eq!(element(&mut app, "resident_1").2, face);
+    back(&mut app);
+
+    // In the tavern, the proprietor shares the picker with two residents.
+    app.world_mut()
+        .resource_mut::<EventQueue>()
+        .push_single(GameEvent::SpeakInHouse { house_id: 92 });
+    settle(&mut app);
+    assert_eq!(app.world().resource::<HouseProfile>().picker_count(), 3);
+    assert_eq!(element(&mut app, "service_0").3, Visibility::Hidden);
+    let owner = element(&mut app, "resident_0").0;
+    *app.world_mut().get_mut::<Interaction>(owner).unwrap() = Interaction::Pressed;
+    settle(&mut app);
+    assert_eq!(element(&mut app, "service_0").3, Visibility::Inherited);
+    assert_eq!(element(&mut app, "resident_1").3, Visibility::Hidden);
+    back(&mut app);
+    assert_eq!(element(&mut app, "resident_1").3, Visibility::Inherited);
+}

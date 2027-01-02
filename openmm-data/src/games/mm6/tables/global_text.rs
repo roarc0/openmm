@@ -25,6 +25,7 @@ pub enum Label {
     Beg = 27,
     Bribe = 31,
     Threat = 226,
+    ConverseWith = 435,
     Join = 122,
     Hire = 406,
     MoreInformation = 407,

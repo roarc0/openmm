@@ -550,6 +550,14 @@ pub(super) fn spawn_image_element(
             Some("house.panel") => {
                 entity.insert(super::bindings::HouseArt::Panel);
             }
+            Some("npc.portrait") => {
+                entity.insert(super::bindings::HouseArt::Speaker);
+            }
+            Some("house.resident") => {
+                if let Some(slot) = img.bindings.get("slot").and_then(|i| i.parse().ok()) {
+                    entity.insert(super::bindings::HouseArt::Resident(slot));
+                }
+            }
             Some("house.portrait") => {
                 entity.insert(super::bindings::HouseArt::Portrait);
             }

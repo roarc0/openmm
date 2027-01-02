@@ -191,6 +191,58 @@ pub(super) fn text_hover(mut query: Query<(&ButtonState, &mut super::runtime::Ru
     }
 }
 
+pub(super) fn dialogue_hint(
+    mut ui: ResMut<crate::mm6::game::ui::UiState>,
+    layers: Res<ScreenLayers>,
+    assets: Res<GameAssets>,
+    house: Option<Res<crate::mm6::game::ui::HouseProfile>>,
+    npc: Option<Res<crate::mm6::game::actors::npc_dialogue::NpcProfile>>,
+    buttons: Query<(
+        &ButtonState,
+        &RuntimeElement,
+        Option<&super::bindings::HouseArt>,
+        &Visibility,
+    )>,
+    mut last: Local<Option<u64>>,
+) {
+    use super::PropertySource;
+    use openmm_data::assets::global_text::Label;
+    if !matches!(ui.mode, UiMode::Building | UiMode::NpcDialogue) && last.is_none() {
+        return;
+    }
+    let top = layers.top_modal_id();
+    let hint = buttons
+        .iter()
+        .find_map(|(ButtonState(state), element, art, visibility)| {
+            if *state == Interaction::None || *visibility == Visibility::Hidden || top != Some(&element.screen_id) {
+                return None;
+            }
+            if let Some(super::bindings::HouseArt::Resident(slot)) = art {
+                let person = house.as_ref()?.person(*slot)?;
+                return Some(
+                    assets
+                        .data()
+                        .text
+                        .get(Label::ConverseWith)?
+                        .replacen("%s", person.name, 1),
+                );
+            }
+            let text = layers
+                .screens
+                .get(&element.screen_id)?
+                .elements
+                .get(element.index)?
+                .as_text()?;
+            npc.as_ref()?.resolve(text.source.strip_prefix("npc.")?)
+        });
+    if let Some(hint) = hint {
+        ui.footer.set(&hint);
+        *last = Some(ui.footer.generation);
+    } else if last.take() == Some(ui.footer.generation) {
+        ui.footer.clear();
+    }
+}
+
 /// Dispatch on_hover actions via PendingActions on hover start.
 /// Only active when the cursor is free (not grabbed by gameplay crosshair).
 /// Maintains ScreenUiHovered flag every frame (not just on change)
@@ -1026,10 +1078,16 @@ pub(super) fn process_pending_actions(
                 }
                 Action::Resident(index) => {
                     if ui_action_set.p0().is_some_and(|ui| ui.mode == UiMode::Building)
-                        && let Some((id, _)) = params.house.as_ref().and_then(|h| h.resident(index))
-                        && let Some(queue) = params.event_queue.as_mut()
+                        && let Some(house) = params.house.as_mut()
+                        && let Some(person) = house.person(index)
                     {
-                        queue.speak_to(*id);
+                        if let Some(id) = person.npc_id {
+                            if let Some(queue) = params.event_queue.as_mut() {
+                                queue.speak_to(id);
+                            }
+                        } else {
+                            house.serving = true;
+                        }
                     }
                 }
                 Action::ScrollAwards(delta) => {

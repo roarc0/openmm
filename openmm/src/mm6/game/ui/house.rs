@@ -81,6 +81,7 @@ pub struct HouseProfile {
     /// 0x43c445 resets these four bytes on house entry.
     pub(crate) donations: [u8; 4],
     pub(crate) direct_dialogue: bool,
+    pub(crate) serving: bool,
     pub(crate) traded: bool,
     pub(crate) notice: String,
     pub(crate) reply: Option<String>,
@@ -105,22 +106,50 @@ pub(crate) struct ServiceRow {
     pub label: String,
 }
 
+pub(crate) struct Person<'a> {
+    pub npc_id: Option<i32>,
+    pub name: &'a str,
+}
+
 impl HouseProfile {
+    // A house record can name a clerk who is already in NPCData (Town Hall).
+    fn has_proprietor(&self) -> bool {
+        !self.services.is_empty()
+            || (!self.owner_name.is_empty() && (self.portrait.is_some() || !self.notice.is_empty()))
+    }
+
+    pub(crate) fn picker_count(&self) -> usize {
+        if self.serving || self.residents.is_empty() || !matches!(self.page, Page::Main) {
+            return 0;
+        }
+        (self.residents.len() + usize::from(self.has_proprietor())).min(6)
+    }
+
+    pub(crate) fn person(&self, index: usize) -> Option<Person<'_>> {
+        if index >= self.picker_count() {
+            return None;
+        }
+        let Some(slot) = index.checked_sub(usize::from(self.has_proprietor())) else {
+            return Some(Person {
+                npc_id: None,
+                name: &self.owner_name,
+            });
+        };
+        let (id, name) = &self.residents[slot];
+        Some(Person {
+            npc_id: Some(*id),
+            name,
+        })
+    }
+
     pub(crate) fn sole_resident(&self) -> Option<i32> {
         match self.residents.as_slice() {
-            [(id, _)] if self.services.is_empty() && self.owner_name.trim().is_empty() => Some(*id),
+            [(id, _)] if !self.has_proprietor() => Some(*id),
             _ => None,
         }
     }
     pub(crate) fn add_service(&mut self, action: Service, label: String) {
         self.services.push(ServiceRow { action, label });
-    }
-
-    pub(crate) fn resident(&self, index: usize) -> Option<&(i32, String)> {
-        if !matches!(self.page, Page::Main) {
-            return None;
-        }
-        self.residents.get(index.checked_sub(self.services.len())?)
     }
 
     pub(crate) fn refresh_residents(
@@ -174,7 +203,11 @@ impl HouseProfile {
     }
     pub fn back(&mut self) -> bool {
         if matches!(self.page, Page::Main) {
-            return false;
+            if !std::mem::take(&mut self.serving) {
+                return false;
+            }
+            self.reply = None;
+            return true;
         }
         self.page = Page::Main;
         true
@@ -194,6 +227,12 @@ impl PropertySource for HouseProfile {
 
     fn resolve(&self, path: &str) -> Option<String> {
         let indexed = |prefix: &str| path.strip_prefix(prefix)?.parse::<usize>().ok();
+        if let Some(i) = indexed("resident_") {
+            return self.person(i).map(|p| p.name.to_owned());
+        }
+        if self.picker_count() > 0 && !matches!(path, "" | "name" | "title" | "owner") {
+            return None;
+        }
         if let Some(i) = indexed("service_") {
             return match &self.page {
                 Page::Main => self.services.get(i).map(|row| row.label.clone()),
@@ -216,7 +255,6 @@ impl PropertySource for HouseProfile {
                 }
             }
             "" | "name" => Some(self.name.clone()),
-            key if key.starts_with("resident_") => self.resident(indexed("resident_")?).map(|(_, name)| name.clone()),
             "proprietor" => Some(self.proprietor_caption.clone()),
             "owner" => Some(self.owner_name.clone()),
             "title" => Some(self.title.clone()),
@@ -238,6 +276,15 @@ fn one_resident_without_a_proprietor_goes_directly_to_dialogue() {
         label: "Deposit".into(),
     });
     assert_eq!(profile.sole_resident(), None);
+    assert_eq!(profile.person(0).unwrap().npc_id, None);
+    assert_eq!(profile.person(1).unwrap().npc_id, Some(7));
+    assert!(profile.resolve("service_0").is_none());
+    profile.serving = true;
+    assert!(profile.person(1).is_none());
+    assert_eq!(profile.resolve("service_0").as_deref(), Some("Deposit"));
+    assert!(profile.back());
+    assert_eq!(profile.person(1).unwrap().npc_id, Some(7));
+    assert!(!profile.back());
     profile.services.clear();
     profile.residents.push((8, "Other".into()));
     assert_eq!(profile.sole_resident(), None);
