@@ -1099,15 +1099,10 @@ pub(super) fn process_pending_actions(
                 Action::Resident(index) => {
                     if ui_action_set.p0().is_some_and(|ui| ui.mode == UiMode::Building)
                         && let Some(house) = params.house.as_mut()
-                        && let Some(person) = house.person(index)
+                        && let Some(id) = house.select_person(index)
+                        && let Some(queue) = params.event_queue.as_mut()
                     {
-                        if let Some(id) = person.npc_id {
-                            if let Some(queue) = params.event_queue.as_mut() {
-                                queue.speak_to(id);
-                            }
-                        } else {
-                            house.serving = true;
-                        }
+                        queue.speak_to(id);
                     }
                 }
                 Action::ScrollAwards(delta) => {
