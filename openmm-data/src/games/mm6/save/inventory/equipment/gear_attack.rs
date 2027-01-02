@@ -26,6 +26,13 @@ impl GearResult {
 }
 impl GearAttack {
     pub(crate) fn parse(text: &str, level: u8) -> Option<Self> {
+        let (kind, multiplier) = Self::decode(text)?;
+        Some(Self {
+            kind,
+            chance: u16::from(multiplier) * u16::from(level),
+        })
+    }
+    fn decode(text: &str) -> Option<(Kind, u8)> {
         let lower = text.trim().to_ascii_lowercase();
         let (kind, n) = lower.rsplit_once('x').unwrap_or((&lower, "1"));
         let kind = match kind.trim() {
@@ -35,11 +42,20 @@ impl GearAttack {
             "steal" => Kind::Steal,
             _ => return None,
         };
-        Some(Self {
-            kind,
-            chance: u16::from(n.parse::<u8>().ok()?) * u16::from(level),
-        })
+        Some((kind, n.parse().ok()?))
     }
+    pub(crate) fn native(text: &str) -> Option<(u8, u8)> {
+        use crate::assets::actor_enums::MonsterSpecialAttack as Code;
+        let (kind, multiplier) = Self::decode(text)?;
+        let code = match kind {
+            Kind::Item => Code::BreakAny,
+            Kind::Armor => Code::BreakArmor,
+            Kind::Weapon => Code::BreakWeapon,
+            Kind::Steal => Code::Steal,
+        };
+        Some((code as u8, multiplier))
+    }
+
     pub fn apply(
         self,
         c: &mut SaveCharacter,

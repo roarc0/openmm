@@ -4,11 +4,11 @@ use crate::save::{inventory::rewards::LootItem, party::SaveParty};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Treasure {
-    count: u8,
-    sides: u8,
-    chance: u8,
-    level: u8,
-    kind: u8,
+    pub(super) count: u8,
+    pub(super) sides: u8,
+    pub(super) chance: u8,
+    pub(super) level: u8,
+    pub(super) kind: u8,
     fixed: u16,
 }
 

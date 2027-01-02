@@ -35,6 +35,41 @@ pub(super) struct Bonus {
 
 impl Bonus {
     pub(super) fn parse(text: &str, level: u8) -> Option<Self> {
+        let (effect, multiplier) = Self::decode(text, false)?;
+        Some(Self {
+            effect,
+            chance: u16::from(multiplier) * u16::from(level),
+        })
+    }
+
+    pub(super) fn native(text: &str) -> Option<(u8, u8)> {
+        use crate::assets::actor_enums::MonsterSpecialAttack as Code;
+        let (effect, multiplier) = Self::decode(text, true)?;
+        let code = match effect {
+            Effect::Curse => Code::Curse,
+            Effect::Weak => Code::Weak,
+            Effect::Sleep => Code::Sleep,
+            Effect::Fear => Code::Fear,
+            Effect::Drunk => Code::Drunk,
+            Effect::Insane => Code::Insane,
+            Effect::Poison1 => Code::PoisonWeak,
+            Effect::Poison2 => Code::PoisonMedium,
+            Effect::Poison3 => Code::PoisonSevere,
+            Effect::Disease1 => Code::DiseaseWeak,
+            Effect::Disease2 => Code::DiseaseMedium,
+            Effect::Disease3 => Code::DiseaseSevere,
+            Effect::Paralyze => Code::Paralyzed,
+            Effect::Unconscious => Code::Unconscious,
+            Effect::Dead => Code::Dead,
+            Effect::Stone => Code::Petrified,
+            Effect::Eradicated => Code::Eradicated,
+            Effect::Age => Code::Aging,
+            Effect::DrainSp => Code::ManaDrain,
+        };
+        Some((code as u8, multiplier))
+    }
+
+    fn decode(text: &str, native: bool) -> Option<(Effect, u8)> {
         use Effect::*;
         let text = text.trim().to_ascii_lowercase();
         let (name, multiplier) = match text.rsplit_once('x') {
@@ -48,6 +83,8 @@ impl Bonus {
             "drunk" => Drunk,
             "affraid" => Fear,
             "insane" => Insane,
+            // Native saves only encode the long form of poison bonuses.
+            "pois1" | "pois2" | "pois3" if native => return None,
             "pois1" | "poison1" => Poison1,
             "pois2" | "poison2" => Poison2,
             "pois3" | "poison3" => Poison3,
@@ -63,10 +100,7 @@ impl Bonus {
             "drainsp" => DrainSp,
             _ => return None,
         };
-        Some(Self {
-            effect,
-            chance: u16::from(multiplier) * u16::from(level),
-        })
+        Some((effect, multiplier))
     }
 
     pub(super) fn roll(

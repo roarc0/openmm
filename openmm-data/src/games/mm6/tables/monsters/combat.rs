@@ -325,6 +325,18 @@ impl Attack {
     /// 0x431D8F and 0x43201F select the primary or secondary damage kind
     /// independently of the object used for delivery (0x404F60).
     fn new(stats: &MonsterStats, kind: &str, name: &str, dice: Option<Dice>) -> Option<Self> {
+        let (kind, missile) = Self::codes(kind, name)?;
+        Self::from_codes(
+            stats.level,
+            stats.id,
+            super::behavior::Preference::parse(&stats.preferred_target),
+            kind,
+            missile,
+            dice?,
+        )
+    }
+
+    fn codes(kind: &str, name: &str) -> Option<(u8, u8)> {
         let kind = match kind.to_ascii_lowercase().as_str() {
             "phys" => 0,
             "magic" => 1,
@@ -349,14 +361,7 @@ impl Attack {
             "rock" => 9,
             _ => return None,
         };
-        Self::from_codes(
-            stats.level,
-            stats.id,
-            super::behavior::Preference::parse(&stats.preferred_target),
-            kind,
-            missile,
-            dice?,
-        )
+        Some((kind, missile))
     }
 
     /// Melee and the two physical-check projectile objects pass through

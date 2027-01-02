@@ -160,7 +160,7 @@ pub struct MonsterSchedule {
 ///   0xC4: SpellBuffs[14], 0x1A4: Group, 0x1A8: Ally,
 ///   0x1AC: Schedules[8], 0x20C: Summoner, 0x210: LastAttacker,
 ///   0x214: remaining padding to 0x224
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DdmActor {
     /// Actor name. Offset 0x00 (32 bytes, null-terminated).
     pub name: String,
