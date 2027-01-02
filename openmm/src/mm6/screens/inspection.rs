@@ -5,7 +5,13 @@ mod pause;
 pub(crate) use pause::Inspecting;
 pub(super) fn register(app: &mut App) {
     pause::register(app);
-    app.add_systems(Update, (help::inspect, animate_portrait));
+    app.add_systems(
+        Update,
+        (
+            help::inspect.before(crate::mm6::game::events::gear::handle),
+            animate_portrait,
+        ),
+    );
 }
 use super::{REF_H, REF_W, fonts::GameFonts, runtime::ScreenLayers};
 use crate::mm6::{

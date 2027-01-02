@@ -295,13 +295,17 @@ type HelpTarget = (
 
 pub(super) fn inspect(
     ctx: Context,
-    mut cache: Local<Option<Help>>,
+    (mut cache, mut used): (Local<Option<Help>>, Local<bool>),
     input: crate::mm6::game::controls::Controls,
     window: Query<(&Window, &CursorOptions), With<PrimaryWindow>>,
     nodes: Query<HelpTarget>,
     mut out: MessageWriter<Inspect>,
 ) {
     let Ok((win, cursor)) = window.single() else { return };
+    // 0x411419 uses the held item on a portrait instead of opening its card.
+    if ctx.mouse.just_pressed(MouseButton::Right) {
+        *used = ctx.save.as_ref().is_some_and(|s| s.party.cursor_item().is_some());
+    }
     let focus = ctx
         .focus
         .target
@@ -321,6 +325,9 @@ pub(super) fn inspect(
     let mut best = None;
     for (entity, el, node, tf, visible, text, order) in &nodes {
         if !visible.get() || ctx.layers.input_screen(&el.screen_id).is_none() {
+            continue;
+        }
+        if focus.is_none() && *used && el.screen_id == "ingame" {
             continue;
         }
         if let Some(target) = focus {

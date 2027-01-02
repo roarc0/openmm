@@ -575,9 +575,6 @@ pub(super) fn spawn_image_element(
             Some("chest.board") => {
                 entity.insert(super::chest::Board);
             }
-            Some("character.held") => {
-                entity.insert(super::inventory::Held);
-            }
             Some("character.paper") => {
                 entity.insert(super::inventory::Canvas);
             }
