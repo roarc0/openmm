@@ -41,10 +41,13 @@ jobs:
             target: x86_64-apple-darwin
             artifact: openmm
             asset: openmm-macos-x86_64.tar.gz
-          - os: macos-26
+          # Cross-compiled: GitHub often never assigns an arm64 macOS runner,
+          # which cancelled this job and blocked publication.
+          - os: macos-26-intel
             target: aarch64-apple-darwin
             artifact: openmm
             asset: openmm-macos-aarch64.tar.gz
+            foreign_arch: arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -83,8 +86,9 @@ jobs:
         if: runner.os == 'macOS'
         run: codesign --force --sign - target/${{ matrix.target }}/release/openmm
 
+      # A foreign binary cannot start here. Its signature and architecture are checked instead.
       - name: Package, extract and launch the download
-        run: python scripts/release_archive.py target/${{ matrix.target }}/release/${{ matrix.artifact }} ${{ matrix.asset }}
+        run: python scripts/release_archive.py target/${{ matrix.target }}/release/${{ matrix.artifact }} ${{ matrix.asset }} ${{ matrix.foreign_arch }}
 
       - name: Check Linux runtime dependencies on a clean Ubuntu image
         if: runner.os == 'Linux'
