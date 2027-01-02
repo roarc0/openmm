@@ -7,15 +7,18 @@ use crate::mm6::{
             npc_dialogue::NpcProfile,
             npc_text::{SubstitutionContext, substitute_npc_text},
         },
-        events::{GENERATED_NPC_ID_BASE, reactions::Reaction},
+        events::{
+            GENERATED_NPC_ID_BASE,
+            reactions::{Cue, Reaction},
+        },
         optional::OptionalWrite,
         player::{air::AirMagic, party::Party},
         save::ActiveSave,
-        sound::effects::PlayUiSoundEvent,
+        sound::effects::Feedback,
         state::{GameTime, WorldState},
         ui::set_ui_mode,
     },
-    screens::runtime::ScreenLayers,
+    screens::{FeedbackSound, runtime::ScreenLayers},
 };
 use bevy::{
     prelude::*,
@@ -60,7 +63,7 @@ pub(crate) fn handle(
     mut requests: MessageReader<Command>,
     mut reactions: Option<MessageWriter<Reaction>>,
     mut air: Option<ResMut<AirMagic>>,
-    mut sounds: Option<MessageWriter<PlayUiSoundEvent>>,
+    mut sounds: Feedback,
     time: Option<Res<Time>>,
     mut commands: Commands,
     mut profile: Option<ResMut<NpcProfile>>,
@@ -130,8 +133,17 @@ pub(crate) fn handle(
             continue;
         }
         if let Command::Persuade(index) = request {
-            if let Some(id) = npc.persuade(index, &assets, &mut save, &mut world, &party) {
-                reactions.try_write(Reaction::animation(party.active, id));
+            if let Some(cue) = npc.persuade(index, &assets, &mut save, &mut world, &party) {
+                match cue {
+                    Cue::Bribed => sounds.play(FeedbackSound::GoldChanged),
+                    Cue::InsufficientGold => ui.footer.set_status(
+                        &label(Label::Insufficient),
+                        2.,
+                        time.as_ref().map_or(0., |t| t.elapsed_secs_f64()),
+                    ),
+                    _ => {}
+                }
+                reactions.try_write(Reaction::animation(party.active, cue as u8));
             }
             continue;
         }
@@ -153,7 +165,7 @@ pub(crate) fn handle(
                     let now = clock.total_minutes();
                     let indoor = save.map_name.is_indoor();
                     let sound_id = spell.apply(&mut save.party, now, indoor);
-                    sounds.try_write(PlayUiSoundEvent { sound_id });
+                    sounds.play_id(Some(sound_id));
                     if spell == HireSpell::Fly {
                         if indoor {
                             ui.footer.set_status(

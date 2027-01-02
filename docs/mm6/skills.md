@@ -25,7 +25,7 @@ The audit covered all 31 skill indices, 186 class-family permissions at file off
 | Merchant | Active speaker, profession stacking and service price floors | 0x485340 |
 | Bodybuilding, Meditation | HP and SP use their respective class growth factors and rank × 1, 2, 3 | 0x483994, 0x4839c5 |
 | Perception | Each party member gets a separate chest blast avoidance check using the packed skill. Scripted checks are separate | 0x430aa6, 0x47fdc0 |
-| Diplomacy | Speaker and followers affect bribe price and reputation loss. Resident mood and party bribe count persist | 0x4852d0, 0x4a3f4b, 0x4a409f, 0x4a4116 |
+| Diplomacy | Speaker and followers affect bribe price and reputation loss. The party keeps its paid count across visits | 0x4852d0, 0x4a3f4b, 0x4a409f, 0x4a4116 |
 | Thievery | No eligible class or teacher. The item enchantment is separate | Class permissions and teacher services |
 | Disarm Traps | Rank scales by 2, 3, 4 before the lock check | 0x4853e0, 0x41e569 |
 | Learning | Trained XP bonus starts at 9 plus rank × 1, 2, 3 and applicable followers | 0x4215b9–0x42161a |
@@ -36,6 +36,6 @@ The combat profession check at 0x483930 adds weapon and armor ranks before maste
 
 Follow the executable for packed Perception, dagger chance, Blaster, hirelings and Disarm. No additional Staff or Mace stun was established. Check a controlled hit and target recovery in the original before adding one.
 
-Street residents use stable map and actor identities. OpenMM saves mood in its world state and bribe count in the party record. Greeting substitutions for similar names and awards use deterministic matches. Compare their selection, reactions and conversation timing during live play.
+Street residents use stable map and actor identities. Their mood resets on map load. The [bribe count](economy.md#street-bribes) persists in the party record. Greeting substitutions for similar names and awards use deterministic matches. Compare their selection, reactions and conversation timing during live play.
 
 For K7/K8 compare an intact and broken weapon, swap followers, then fire a Master bow and a blaster at one target. For F7/F8 compare failed disarm with untrained and Master Perception. For D7/D8 change speakers on the same quote, try one gold short, pay and reload. For E7/E8 and L7/L8 repeat the class and school checks through actual promotion and casting.

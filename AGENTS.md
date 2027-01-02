@@ -18,6 +18,9 @@ Edit this file directly. `CLAUDE.md` is a relative symlink.
   previous checkout. If a new test is missing or Cargo reports a missing method
   that exists, touch one changed source in each affected crate and rerun the
   focused tests. This keeps the shared Bevy build intact.
+- After VI preflight, run default and installed regressions in one build with
+  `cargo test -p openmm --lib -- --include-ignored <default_filter> <installed_filter>`.
+  Check the output for both names before relying on the result.
 - Never commit, attach or ship original files, extracts, saves, captures, dumps or disassembly.
   Keep personal paths and private material out of logs, fixtures and CI artifacts.
 - Treat installations and original saves as read-only. Compare on disposable copies.

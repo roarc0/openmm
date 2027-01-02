@@ -90,12 +90,37 @@ portrait, topic order, hover text and return path, then opens tavern
 services through the proprietor. Live comparison of other buildings,
 controller focus and localized long names remains open.
 
+### Street bribes
+
+In Windows VI (b804fda03f56, 0x43BF51–0x43BFF4), generated residents
+offer no choices below 1,000 combined party experience. From that point
+a neutral resident talks freely. For other residents the party needs a
+reputation of the same sign and greater magnitude after hireling adjustments.
+A refusal offers Beg, Threat and Bribe. The [personality flags](services.md)
+decide the result when clicked. There is no success roll.
+
+The price is half of (100 minus [Diplomacy](skills.md)) times (paid bribes
+plus one), rounded down with a minimum of 10 gold. An accepted payment
+subtracts `max(0, 20 − Diplomacy)` from reputation and unlocks the
+current conversation. Returning to the same bribed resident requires persuasion
+again. A successful threat lasts for the rest of the map visit. VI builds
+fresh residents at 0x4567D8 and clears their mood at 0x46927E. The party
+keeps its paid count in party.bin at 0xDC across map changes and saves.
+
+MM6R b7ff495b agrees on the price, personality check and return visit.
+For insufficient funds follow VI 0x4A41A7–0x4A41D0, which sends GLOBAL
+155 to the footer for two seconds. A refusal or shortfall costs nothing.
+Only payment calls 0x487680 and requests the gold sound (200).
+The N3 companion checks `street_dialogue_requotes_bribes_and_remembers_threats`
+and `street_reactions_follow_the_speakers_actual_outcome` use installed data
+and scripted inputs. Live timing remains open.
+
 ### Remaining checks
 
 - [ ] Resolve fixed identity from NPCData and apply npcdata.bin changes. Do not dereference saved name pointers. The local reader uses +4 picture, +8 flags, bit 0x80 hired, +0x14 house and +0x24 three event IDs. A zero slot is a real deletion. Preserve moved, absent, hired and returned NPCs.
 - [ ] Resolve speaking peasants from DMonList, NPCNames and the two executable portrait pools. Check [actor identity](../actors-and-sprites.md). The reference uses random selection. OpenMM uses stable map-and-slot draws. Decide how to identify hired street NPCs through map changes and refills. Keep a missing portrait from substituting a stranger.
 - [ ] Join profession, personality, greeting and weekday data using NPCProf, NPCBTB, ProfText, NPCNews, NPCTopic and NPCText. Resolve first encounter, return visits, fame, reputation, party leader versus active speaker, gendered address and localized substitutions. Check text containing literal percent signs. Test paging, cancellation and topic replacement.
-- [ ] Model beg, bribe and threat availability, attempt flags, costs, refusal, changed greeting, reputation and retry time. Keep personality-specific restrictions. The [profession matrix](services.md) gives raw eligibility flags.
+- [ ] Compare [persuasion](#street-bribes) across repeat visits in live play, including the greeting and status duration after an unsuccessful attempt.
 - [ ] Model two regular hire slots and separate quest followers. Test one-time hire cost, share of found gold, hire eligibility, dismissal, duplicate professions, stacked effects, dead or absent NPCs, availability on return and special quest exemptions. Verify percentage rounding against the gold-acquisition path before implementing payroll.
 - [ ] Implement each profession's passive effect in the consuming system. Verify repair, identification, skill bonuses, XP, prices, reputation, travel days, food and increased treasure. Test each of the ten action-bearing rows separately, including three healers, Cook, Chef, Wind Master, Water Master, Gate Master, Acolyte and Piper. Track charges, cooldown and daily reset.
 - [ ] Verify profession generation. The original Random Chance field gives 10 each for IDs 1–76 and an unknown marker for Child 77. The total row is 760. Fixed NPC Join is a flag. Their fee and benefits come from the profession. Avoid deriving gender from a name or profession.
