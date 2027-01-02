@@ -33,6 +33,8 @@ MM6 damage kinds are physical 0, magic 1, fire 2, electricity 3, cold 4, poison 
 
 For incoming objects 500 and 590, MM6.exe 0x431EEE–0x431FE2 halves damage once for each active source. These are the Shield spell, an intact special enchantment 36, intact armor 408 and intact item 423 in either hand. Two matching enchantments or two qualifying hand slots count once each. The gear scan at 0x47D5A0 skips broken items. Shrinking Ray divides the result at 0x431FE4. See `missile_protections_stack_once_per_source_and_ignore_broken_gear`.
 
+Outdoor walkers use a [40-unit movement radius](checks.md#self-guild-balcony-pursuit) for wall clearance, detours and recoil. Combat reach still uses the actor’s body radius.
+
 Enemy acquisition, pursuit stopping distance, attack selection and release use the same terrain and face occlusion test as party targeting. In `ridge_cover_blocks_enemy_acquisition_and_interrupts_release` an archer loses sight during windup. This verifies consistency within OpenMM. A live original comparison of the interrupted shot remains open.
 
 ### Attacks, speed and time modes

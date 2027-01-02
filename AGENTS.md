@@ -55,6 +55,10 @@ Edit this file directly. `CLAUDE.md` is a relative symlink.
   [engine reference](docs/engine.md#build)) instead of manual play.
 - Run focused tests. For Rust run `just test` and `just lint`. For VI installations set
   `OPENMM_PATH_MM6` and run `just mm6-preflight` before selecting installed tests.
+- If concurrent worktrees keep reusing the wrong test binary, give the affected
+  crate a distinct test profile setting for that run, e.g.
+  `cargo test -p openmm --lib --config 'profile.test.package.openmm.codegen-units=128' FILTER`.
+  This reuses Bevy. Check that the named test ran.
 - Update the affected docs and [index](docs/README.md#documentation-index). Run `just dev-check`
   on Linux with Pillow. See the [engine reference](docs/engine.md) for build and debugging commands.
 - Remove abandoned experiments. Stage only your changes, run `just repo-check` and review

@@ -63,6 +63,7 @@ WORLD-06 | Tested | Reject early and repeated Arena claims with staged arrival a
 WORLD-07 | Tested | Refill an imported dungeon once at its deadline and retain the new seed | [Refills](checks.md#encounter-refills) | imported_dungeon_uses_native_day_until_refilled
 AI-01 | Tested | Block acquisition and interrupt release behind a ridge | [AI](checks.md#monster-decisions-and-initiative) | ridge_cover_blocks_enemy_acquisition_and_interrupts_release
 AI-02 | Open | Check whether draw distance changes enemy recovery and Moon Ray targets at a fixed pose | [Reproduction](../todo.md#combat-comparisons) | -
+AI-03 | Tested | Pursue the party from the Self Guild balcony through the corridor to the street | [Outdoor movement](checks.md#self-guild-balcony-pursuit) | balcony_pursuit_uses_the_guild_corridor
 FIGHT-01 | Tested | Resolve live enemy melee and ranged recovery | [Encounters](checks.md#monster-decisions-and-initiative) | live_encounter_sight_melee_and_ranged_recovery
 FIGHT-02 | Open | Match one Goblinwatch attack, interruption, recovery and return strike in both real time and turn mode | [Combat](checks.md#monster-decisions-and-initiative) | -
 FIGHT-03 | Difference | Match temple-exit movement, targets and damage across repeated equal-clock runs | [Exit](checks.md#temple-exit-combat) | -
