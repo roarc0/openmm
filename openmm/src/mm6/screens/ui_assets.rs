@@ -113,7 +113,8 @@ impl UiAssets {
     }
 
     pub(crate) fn invalidate_save_preview(&mut self, slot_name: &str) {
-        self.textures.remove(&format!("saveslot:preview:{slot_name}"));
+        let key = format!("saveslot:preview:{slot_name}");
+        self.textures.retain(|name, _| !name.eq_ignore_ascii_case(&key));
     }
 
     /// Load a save file screenshot (`image.pcx`) into a cached handle.

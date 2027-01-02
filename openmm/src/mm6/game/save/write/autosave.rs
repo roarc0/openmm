@@ -141,7 +141,7 @@ impl Drop for Probe {
 fn autosave_new_game_replaces_only_the_local_slot_and_loading_does_not_save() {
     let mut w = World::new();
     w.init_resource::<NextState<crate::mm6::GameState>>();
-    let slot = Probe::install(&mut w);
+    let mut slot = Probe::install(&mut w);
     let imported = slot.0.with_extension("source");
     let source = super::super::test_template(&imported);
     let bytes = fs::read(&source).unwrap();
@@ -151,6 +151,9 @@ fn autosave_new_game_replaces_only_the_local_slot_and_loading_does_not_save() {
     save.clone().start_campaign(&mut w.commands());
     w.flush();
     assert_eq!(slot.read().party.gold, 200);
+    let mixed = slot.0.with_file_name("AutoSave.Mm6");
+    fs::rename(&slot.0, &mixed).unwrap();
+    slot.0 = mixed;
     save.party.gold = 90;
     save.clone().enter(&mut w.commands());
     w.flush();

@@ -262,7 +262,7 @@ fn commit(dir: &Path, mut snapshot: ActiveSave, name: &str, overwrite: bool) -> 
     }
     fs::create_dir_all(dir)?;
     check_directory(dir, slots::original_saves_dir().as_deref())?;
-    let file = dir.join(format!("{name}.mm6"));
+    let file = slots::slot_file(dir, name);
     let pending = dir.join(format!(".{name}-{}.tmp", stamp.timestamp_micros()));
     // The data writer creates the staging file exclusively. Only clean up a file we own.
     let mut maps = std::collections::BTreeMap::<&str, openmm_data::save::actors::MapUpdates>::new();
