@@ -266,6 +266,10 @@ pub(super) fn battle(app: App) -> App {
                 tick - start
             );
             if hp == 0 {
+                assert!(
+                    w.resource::<WorldState>().game_vars.has_qbit(boss.bit()),
+                    "{boss:?} died without completing its quest event"
+                );
                 println!(
                     "HIVE DUEL {boss:?} boss defeated after {} ticks, {hp} boss HP, {standing} members standing, attack windup observed {countered}",
                     tick - start

@@ -101,7 +101,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 
 ### VI investigation procedures
 
-- [Campaign pickup tracker](mm6/campaign-runs.md#campaign-pickup-tracker) · [Custom party, live Goblinwatch checkpoints, Hive and promotions](mm6/campaign-runs.md)
+- [Campaign pickup tracker](mm6/campaign-runs.md#campaign-pickup-tracker) · [Longfang and the Reactor](mm6/checks.md#longfang-and-the-reactor) · [Custom party, live Goblinwatch checkpoints, Hive and promotions](mm6/campaign-runs.md)
 - [Real-time party recovery, fight timelines, movement distances, simultaneous attacks and spell validation](mm6/combat-runs.md) · [Physical hit checks](mm6/combat-runs.md#physical-hit-checks) · [Monster hits and feedback](mm6/combat-runs.md#monster-hits-and-feedback) · [Charged attacks and weapon powers](mm6/combat.md#charged-attacks-and-weapon-powers)
 - [Classic frames, controls, audio, map loading, streaming and frame times](mm6/presentation-runs.md)
 - [Interrupted writes, native transfers and probe limits](mm6/save-runs.md)

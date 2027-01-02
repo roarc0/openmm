@@ -258,8 +258,7 @@ fn reload(mut w: World, copies: &mut Copies) -> World {
 }
 
 fn owns(w: &World, id: u16) -> bool {
-    let party = &w.resource::<ActiveSave>().party;
-    party.cursor_item() == Some(id) || party.characters.iter().any(|c| c.item_ids().any(|item| item == id))
+    w.resource::<ActiveSave>().party.item_ids().any(|item| item == id)
 }
 
 fn pose(w: &World, id: u32) -> DoorState {

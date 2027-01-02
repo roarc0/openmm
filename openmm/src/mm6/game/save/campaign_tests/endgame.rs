@@ -156,7 +156,10 @@ fn finish_campaign(mut app: App) {
     super::training::train(&mut app);
     invest(&mut app);
     super::healing::prepare(&mut app);
+    // Keep the ritual in hand through the Reactor check and consume it only on exit.
+    assert_eq!(app.world().resource::<ActiveSave>().party.cursor_item(), Some(544));
     let mut app = hive::battle(app);
+    assert_eq!(app.world().resource::<ActiveSave>().party.cursor_item(), Some(544));
     map_event(&mut app, 60);
     assert_eq!(
         app.world().resource::<UiState>().mode,

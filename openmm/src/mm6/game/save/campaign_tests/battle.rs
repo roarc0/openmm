@@ -53,18 +53,24 @@ pub(super) fn fight_carriers(app: &mut App, targets: &[Entity]) {
     sync_positions(app.world_mut());
     for &target in targets {
         face(app.world_mut(), player, target);
-        for _ in 0..4000 {
-            let w = app.world_mut();
-            if w.get::<Actor>(target).unwrap().hp == 0 {
-                break;
+        // Carriers don't retaliate or heal here. Bound time without damage,
+        // so native recovery and a tough opponent can extend the fight.
+        let mut hp = app.world().get::<Actor>(target).unwrap().hp;
+        while hp > 0 {
+            for _ in 0..60 * 8 {
+                let w = app.world_mut();
+                w.resource_mut::<Time>()
+                    .advance_by(std::time::Duration::from_millis(125));
+                w.write_message(turns::Command::Attack(None));
+                app.update();
+                if app.world().get::<Actor>(target).unwrap().hp < hp {
+                    break;
+                }
             }
-            w.resource_mut::<Time>()
-                .advance_by(std::time::Duration::from_millis(125));
-            w.write_message(turns::Command::Attack(None));
-            app.update();
+            let enemy = app.world().get::<Actor>(target).unwrap();
+            assert!(enemy.hp < hp, "{} took no damage for 60s at {hp} HP", enemy.name);
+            hp = enemy.hp;
         }
-        let enemy = app.world().get::<Actor>(target).unwrap();
-        assert_eq!(enemy.hp, 0, "{} survived", enemy.name);
     }
     app.world_mut().despawn(player);
 }

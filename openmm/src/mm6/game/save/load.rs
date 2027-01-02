@@ -63,7 +63,7 @@ pub fn populate_state_from_save(
             world_state.game_vars.npc_topics.insert((npc.id, index as u8), *topic);
         }
     }
-    for item in sp.characters.iter().flat_map(|c| c.item_ids()).chain(sp.cursor_item()) {
+    for item in sp.item_ids() {
         *world_state.game_vars.items.entry(i32::from(item)).or_default() += 1;
     }
     world_state.game_vars.gold = sp.gold;

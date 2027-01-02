@@ -53,8 +53,7 @@ const COLLECTED: usize = 0xf4;
 impl SaveParty {
     // MM6.exe 0x4965a4 checks the reactor item first, before walking the installed recovery list.
     pub fn lost_item(&self, pairs: &[(u16, u16)], has: impl Fn(i32) -> bool) -> Option<u16> {
-        let missing =
-            |id| self.cursor_item() != Some(id) && !self.characters.iter().any(|c| c.item_ids().any(|item| item == id));
+        let missing = |id| !self.item_ids().any(|item| item == id);
         if !has(237) && has(177) && missing(544) {
             return Some(544);
         }

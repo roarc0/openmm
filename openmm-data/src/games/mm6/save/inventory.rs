@@ -23,10 +23,12 @@ mod tests {
         record[27] = 42;
         bytes[CURSOR..CURSOR + ITEM_SIZE].copy_from_slice(&record);
         let mut party = SaveParty::parse(&bytes);
+        assert_eq!(party.item_ids().collect::<Vec<_>>(), [23]);
         assert!(!party.surrender_cursor_item(24));
         assert_eq!(party.cursor_loot(), Some(rewards::LootItem::Generated(record)));
         assert!(party.surrender_cursor_item(23));
         assert_eq!(party.cursor_loot(), None);
+        assert_eq!(party.item_ids().next(), None);
         assert_eq!(party.to_bytes()[CURSOR + 27], 42);
     }
 
@@ -127,6 +129,14 @@ fn number(bytes: &[u8]) -> Option<u16> {
 // Mouse.Item (0x90E81C) relative to party.bin (0x908C70).
 const CURSOR: usize = 0x5bac;
 impl SaveParty {
+    /// MM6 0x4401A9 checks each character's records and the held item.
+    pub fn item_ids(&self) -> impl Iterator<Item = u16> + '_ {
+        self.characters
+            .iter()
+            .flat_map(SaveCharacter::item_ids)
+            .chain(self.cursor_item())
+    }
+
     /// Native saves can carry one item outside all four characters' packs.
     pub fn cursor_item(&self) -> Option<u16> {
         number(&self.raw[CURSOR..])

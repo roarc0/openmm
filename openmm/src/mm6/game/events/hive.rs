@@ -67,7 +67,7 @@ pub(crate) fn on_death(
         return;
     }
     // The ritual is consumed by exit event 60, never by the reactor itself.
-    if !save.party.characters.iter().any(|c| c.item_ids().any(|id| id == 544)) {
+    if !save.party.item_ids().any(|id| id == 544) {
         scene.queue.clear();
         set_ui_mode(&mut scene.ui, &mut scene.cursor, UiMode::Ending(Ending::start(false)));
         return;

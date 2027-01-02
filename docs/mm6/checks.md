@@ -868,6 +868,26 @@ Only the target crystal decoration is spawned in each prepared dungeon. Space mu
 
 **LOOT-07.** During the Control Center check, Space selected chest 13 when the harness aimed near a face of chest 12. E also missed chest 8 from an unverified angle. Aiming along a ray whose first visible face belongs to the intended event and pressing E opened the selected caches. Compare the same player position and direction with MM6, first using Space and then a direct click. Record both targets, whether each was in reach and whether a second chest was closer in the search strip. This is an open targeting question. The tested route can proceed.
 
+### Longfang and the Reactor
+
+On the [English GOG build](evidence.md), MM6.exe 0x421CB0 checks the attack
+roll against armor. Real-time melee recovery at 0x42A254 includes a 128/60
+multiplier. MM6R's hit and recovery rules agree. In the staged **QUEST-06**
+fight Longfang fell from 880 to 328 HP in one run before the former 500-second
+cutoff. The party took no damage because this pickup test omits retaliation.
+It now fails if a carrier takes no damage for 60 simulated seconds. The
+attack cadence, recovery, death, corpse search and proof checks are unchanged.
+
+For **END-01**, 0x4031F8 calls the inventory comparison for item 544.
+The handler at 0x4401A9 checks character records and at 0x4401C4 checks
+the cursor. MM6R's Reactor check also includes the held item. The old
+pack-only check sent a living party to the losing ending and prevented the
+Queen fight from starting. The victory test keeps the ritual on the cursor
+through both bosses. Exit event 60 consumes it. Separate Hive checks cover
+a backpack ritual and the losing ending without one. The installed headless
+run reached victory after 82 reloads with four party members standing. The
+Longfang check also completed the proof handoff to Humphrey.
+
 ## Council through Hive regression
 
 Run `just gameplay campaign` with installed data. In `quick_start_to_victory` the Quick Start party completes the C15 walking route and hands its saved archive to the Council scenario. Award 54 must survive through victory. The party delivers Sulman’s letter, earns the six Council awards, gathers evidence, installs the four crystals, opens the Pyramid chests and exchanges the Third Eye.
