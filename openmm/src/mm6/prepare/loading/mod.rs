@@ -785,13 +785,28 @@ mod timeline_tests {
 fn imported_outdoor_refill_replaces_the_native_population_at_expiry() {
     use crate::mm6::game::save::{ActiveSave, slots};
     let assets = GameAssets::new(openmm_data::get_data_path().into()).unwrap();
+    // Play rewrites the installed new.lod. Build the imported population from
+    // the shipped map: a known day and five extra actors beside the fixed ones.
+    const COUNT: usize = 1944;
+    const ACTOR: usize = 548;
     for (name, fixed) in [("oute3", 38), ("outd3", 33)] {
-        let path = slots::new_game_template();
-        let file = openmm_data::save::SaveFile::open(&path).unwrap();
-        let delta = file.chunk(&format!("{name}.ddm")).unwrap();
-        let day = u32::from_le_bytes(delta[4..8].try_into().unwrap());
-        assert!(day > 0);
-        let mut save = ActiveSave::from_file(path).unwrap();
+        let day = 40u32;
+        let mut delta = assets.assets().get_decompressed(format!("games/{name}.ddm")).unwrap();
+        assert_eq!(delta[COUNT..COUNT + 4], (fixed as u32).to_le_bytes());
+        delta[4..8].copy_from_slice(&day.to_le_bytes());
+        delta[COUNT..COUNT + 4].copy_from_slice(&(fixed as u32 + 5).to_le_bytes());
+        let extra = delta[COUNT + 4..COUNT + 4 + ACTOR].repeat(5);
+        let end = COUNT + 4 + fixed * ACTOR;
+        delta.splice(end..end, extra);
+        let path = std::env::temp_dir().join(format!(
+            "openmm-refill-{name}-{}-{}.mm6",
+            std::process::id(),
+            chrono::Utc::now().timestamp_micros()
+        ));
+        let ddm = format!("{name}.ddm");
+        openmm_data::save::SaveFile::write_patched(&slots::new_game_template(), &path, &[(ddm.as_str(), delta)])
+            .unwrap();
+        let mut save = ActiveSave::from_file(path.clone()).unwrap();
         let map = MapName::try_from(format!("{name}.odm").as_str()).unwrap();
         let interval = assets.data().mapstats.get(&map.filename()).unwrap().respawn_days;
         let deadline = (u64::from(day) - 1 + u64::from(interval)) * 1440;
@@ -808,7 +823,7 @@ fn imported_outdoor_refill_replaces_the_native_population_at_expiry() {
         assert!(!save.enter_encounter_map(&map, deadline - 1, interval, false));
         let before = load(&save);
         assert!(before.resolved_monsters.is_none());
-        assert!(before.resolved_actors.unwrap().get_actors().len() > fixed);
+        assert_eq!(before.resolved_actors.unwrap().get_actors().len(), fixed + 5);
         assert!(save.enter_encounter_map(&map, deadline, interval, false));
         assert!(save.actors_on(&map).is_none());
         let after = load(&save);
@@ -817,5 +832,6 @@ fn imported_outdoor_refill_replaces_the_native_population_at_expiry() {
         assert!(pack.len() > 100 && pack.iter().all(|actor| actor.hp > 0));
         assert!(!save.enter_encounter_map(&map, deadline + 1, interval, true));
         assert_eq!(load(&save).resolved_monsters.unwrap().len(), pack.len());
+        std::fs::remove_file(path).unwrap();
     }
 }

@@ -387,6 +387,11 @@ fn inspect_portrait_and_stock_show_live_values_without_mutating() {
     assert!(lines.iter().any(|s| s.ends_with(assets.data().text.condition(2))));
     assert!(lines.contains(&"Bless   1h 40m".into()));
     assert!(lines.contains(&"Torch Light   1h 0m".into()));
+    // The installed new.lod is rewritten by play and may hold empty racks.
+    assert_eq!(
+        save.party.refill_shop(assets.assets(), 1, u64::MAX / 2, &mut 0, |_| 0),
+        Some(true)
+    );
     let record = save.party.inspect_stock(1, Stock::Standard, 0).unwrap();
     assert!(
         Subject::Shop(record, "Shop price   23 gold".into())
