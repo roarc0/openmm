@@ -200,7 +200,10 @@ fn ancient_weapons(app: &mut App) {
     assert_eq!(source.filename(), "oracle.blv");
     app.world_mut().remove_resource::<NpcProfile>();
     map_event(app, 3);
-    assert_eq!(app.world().resource::<HouseProfile>().id, 170);
+    let mut house = app.world_mut().resource_mut::<HouseProfile>();
+    assert_eq!(house.id, 170);
+    assert_eq!(house.select_person(0), None);
+    assert!(house.serving);
     app.add_message::<HouseAction>();
     let w = app.world_mut();
     w.write_message(HouseAction::Choose(0));

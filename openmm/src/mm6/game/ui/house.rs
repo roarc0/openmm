@@ -142,6 +142,13 @@ impl HouseProfile {
         })
     }
 
+    /// The proprietor opens services in place. Residents start a dialogue.
+    pub(crate) fn select_person(&mut self, index: usize) -> Option<i32> {
+        let npc = self.person(index)?.npc_id;
+        self.serving = npc.is_none();
+        npc
+    }
+
     pub(crate) fn sole_resident(&self) -> Option<i32> {
         match self.residents.as_slice() {
             [(id, _)] if !self.has_proprietor() => Some(*id),
@@ -279,7 +286,7 @@ fn one_resident_without_a_proprietor_goes_directly_to_dialogue() {
     assert_eq!(profile.person(0).unwrap().npc_id, None);
     assert_eq!(profile.person(1).unwrap().npc_id, Some(7));
     assert!(profile.resolve("service_0").is_none());
-    profile.serving = true;
+    assert_eq!(profile.select_person(0), None);
     assert!(profile.person(1).is_none());
     assert_eq!(profile.resolve("service_0").as_deref(), Some("Deposit"));
     assert!(profile.back());

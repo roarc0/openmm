@@ -31,7 +31,12 @@ fn enter(app: &mut App, screen: &str) {
     app.world_mut().resource_mut::<GameTime>().advance_hours(wait as f32);
     map_event(app, door);
     assert!(matches!(app.world().resource::<UiState>().mode, UiMode::Building));
-    assert_eq!(app.world().resource::<HouseProfile>().id, id);
+    let mut house = app.world_mut().resource_mut::<HouseProfile>();
+    assert_eq!(house.id, id);
+    if house.picker_count() > 0 {
+        assert_eq!(house.select_person(0), None);
+        assert!(house.serving);
+    }
 }
 
 fn action(app: &mut App, action: HouseAction) {

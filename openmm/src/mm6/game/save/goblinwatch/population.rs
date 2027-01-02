@@ -68,6 +68,7 @@ fn build(
         file.population_chunk(
             &key,
             Population {
+                game: a.data(),
                 placed,
                 encounters,
                 updates,
@@ -145,4 +146,30 @@ fn route_population_replaces_stale_roll_and_retains_map_tail() {
         &native[1948 + actors.len() * 548..native.len() - 56],
         &original[1948 + old_count * 548..original.len() - 56]
     );
+
+    let check_fresh = |actor: &openmm_data::ddm::DdmActor| {
+        let index = actor.monlist_id;
+        let stats = assets.data().monsters.by_monlist_id(index).unwrap();
+        let desc = assets.data().monlist.get(usize::from(index)).unwrap();
+        assert_eq!(actor.monster_id_type, i16::from(index) + 1);
+        assert_eq!(actor.name, stats.display_name);
+        assert_eq!(
+            (actor.hp, actor.common_props.level, actor.move_speed),
+            (stats.hp, stats.level, stats.speed)
+        );
+        assert_eq!(
+            (actor.radius, actor.height, actor.sound_ids),
+            (desc.radius, desc.height, desc.sound_ids)
+        );
+        assert_ne!(actor.sprite_ids[0], 0);
+        assert_eq!(actor.initial_position, actor.position);
+        assert_eq!((actor.npc_id, actor.carried_item), (0, 0));
+    };
+    check_fresh(&actors[69]);
+
+    let dungeon = "d01.blv".parse().unwrap();
+    let (_, packed) = build(&assets, &save, &source, &dungeon, ticks).unwrap();
+    let native = LodData::try_from(packed.as_slice()).unwrap();
+    let actors = Dlv::parse_actors(&native.data).unwrap();
+    check_fresh(actors.iter().find(|a| a.monster_id_type > 0).unwrap());
 }
