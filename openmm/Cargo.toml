@@ -16,7 +16,7 @@ shuffle = ["bevy/debug"]
 bevy_input = { version = "0.20.1", default-features = false, features = ["serialize"] }
 ron = "0.12.3"
 # Use Bevy's existing decoder to loop compressed map tracks without retaining PCM.
-rodio = { version = "0.22.2", default-features = false }
+rodio = { version = "0.23.0", default-features = false }
 openmm-data = { path = "../openmm-data" }
 bevy = { version = "0.20.1", default-features = false, features = [
     # App core
