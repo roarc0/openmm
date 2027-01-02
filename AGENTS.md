@@ -21,6 +21,9 @@ Edit this file directly. `CLAUDE.md` is a relative symlink.
 - After VI preflight, run default and installed regressions in one build with
   `cargo test -p openmm --lib -- --include-ignored <default_filter> <installed_filter>`.
   Check the output for both names before relying on the result.
+- To retry a test filter without waiting for Cargo’s build lock, run the binary
+  from the last successful `Running unittests` line with `--list` first. Only
+  reuse it if the source and binary are unchanged and it lists your new tests.
 - Never commit, attach or ship original files, extracts, saves, captures, dumps or disassembly.
   Keep personal paths and private material out of logs, fixtures and CI artifacts.
 - Treat installations and original saves as read-only. Compare on disposable copies.

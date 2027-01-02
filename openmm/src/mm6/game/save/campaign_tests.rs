@@ -673,6 +673,9 @@ fn house_audio_dispatch_reaches_nonspatial_players_only_when_open() {
         app.update();
         app.update();
         let w = app.world_mut();
+        let footer = &w.resource::<UiState>().footer;
+        assert_eq!(footer.text().is_empty(), hour == "10:00");
+        assert_eq!(footer.color(), if hour == "02:00" { "#ffff9b" } else { "white" });
         let mut players = w.query::<(&AudioPlayer, &PlaybackSettings)>();
         assert_eq!(players.iter(w).count(), count);
         for (player, settings) in players.iter(w) {

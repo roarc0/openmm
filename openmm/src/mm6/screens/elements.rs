@@ -847,22 +847,15 @@ pub(super) fn text_update(
         registry_changed || ui_changed || world_changed || npc_changed || house_changed || loading_changed;
 
     for (mut rt, mut img_node, mut vis, mut node, interaction) in &mut query {
-        // Resolve dynamic color only when registry changed or color uses interpolation.
-        if !rt.color_expr.is_empty() && (registry_changed || rt.color_expr.contains("${")) {
-            let resolved_color = crate::mm6::screens::interpolate(&rt.color_expr, &registry);
-            if !resolved_color.is_empty() {
-                let rgba = crate::mm6::screens::TextElement::resolve_color(&resolved_color);
-                rt.base_color = rgba;
-                let is_hovered = matches!(interaction, Some(Interaction::Hovered) | Some(Interaction::Pressed));
-                if (!is_hovered || rt.hover_color.is_none()) && rt.color != rgba {
-                    rt.color = rgba;
-                }
-            }
-        }
-
-        if rt.source == "ui.footer" && ui_changed {
-            let footer_color = ui.footer.color();
-            let rgba = crate::mm6::screens::TextElement::resolve_color(footer_color);
+        let color = if rt.source == "ui.footer" {
+            Some(TextElement::resolve_color(ui.footer.color()))
+        } else if !rt.color_expr.is_empty() && (registry_changed || rt.color_expr.contains("${")) {
+            let resolved = super::interpolate(&rt.color_expr, &registry);
+            (!resolved.is_empty()).then(|| TextElement::resolve_color(&resolved))
+        } else {
+            None
+        };
+        if let Some(rgba) = color {
             rt.base_color = rgba;
 
             let is_hovered = matches!(interaction, Some(Interaction::Hovered) | Some(Interaction::Pressed));
@@ -934,9 +927,11 @@ pub(super) fn text_update(
     }
 }
 
-fn scaled_text_size(width: f32, font_h: f32, glyph_h: f32, sx: f32, sy: f32) -> Vec2 {
+fn scaled_text_size(source: &str, width: f32, font_h: f32, glyph_h: f32, sx: f32, sy: f32) -> Vec2 {
     let font_scale = if font_h > 0.0 { glyph_h / font_h } else { 1.0 };
-    Vec2::new(width * font_scale * sx, glyph_h * sy)
+    // Keep footer glyphs square even when the frame stretches across a wide window.
+    let scale_x = if source == "ui.footer" { sy } else { sx };
+    Vec2::new(width * font_scale * scale_x, glyph_h * sy)
 }
 
 /// Reposition text using cached measurement — avoids per-frame `measure()` calls.
@@ -951,7 +946,7 @@ fn reposition_text(rt: &RuntimeText, game_fonts: &GameFonts, sx: f32, sy: f32, n
     let Vec2 {
         x: mut display_w,
         y: mut display_h,
-    } = scaled_text_size(rt.cached_measure_px, font_h, glyph_h_ref, sx, sy);
+    } = scaled_text_size(&rt.source, rt.cached_measure_px, font_h, glyph_h_ref, sx, sy);
 
     if rt.fit_width && display_w > box_w && box_w > 0. {
         display_h *= box_w / display_w;
@@ -1201,8 +1196,10 @@ mod tests {
     #[test]
     fn bitmap_text_tracks_horizontal_hud_scale() {
         for (width, height, expected) in [(1920.0, 1080.0, 120.0), (1440.0, 1080.0, 90.0)] {
-            let size = scaled_text_size(40.0, 12.0, 12.0, width / REF_W, height / REF_H);
+            let size = scaled_text_size("player.gold", 40.0, 12.0, 12.0, width / REF_W, height / REF_H);
             assert_eq!(size, Vec2::new(expected, 27.0));
+            let footer = scaled_text_size("ui.footer", 40., 17., 17., width / REF_W, height / REF_H);
+            assert_eq!(footer, Vec2::new(90., 38.25));
         }
     }
 }

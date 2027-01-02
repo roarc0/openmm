@@ -162,10 +162,13 @@ previous screens in place.
 
 ## FooterText
 
-`FooterText` resource has two modes:
-- `set(text)` — show a hover hint
-- `set_status(text, duration, now)` — show a timed status message that **locks out hover hints** until the timer expires
-- `tick(now)` must be called each frame to expire the lock
+The [examined MM6 executable](mm6/evidence.md#scope-of-the-investigation) loads Lucida at 0x418140. The footer at 0x418E50 centers both kinds of text in a 450-pixel span starting at x=11, y=355. Classic uses the installed font’s 17-pixel height. On widescreen both HUD layouts scale footer glyphs by window height so letters keep their proportions while the frame stretches.
+
+- `set(text)` shows a white hover hint.
+- `set_status(text, duration, now)` shows a pale yellow message (`#ffff9b`), including closed building hours. It blocks hints until dismissal or expiry.
+- `tick(now)` expires the lock each frame.
+
+For O8, compare a door hint, its closed-hours message and the return to white at 4:3 and widescreen. The installed `house_audio_dispatch_reaches_nonspatial_players_only_when_open` test checks the closed and open visits through event dispatch. Live visual comparison remains open.
 
 ## Layered Screens
 

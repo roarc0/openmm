@@ -1040,6 +1040,22 @@ fn active_character_tabs_use_highlight_art_and_award_arrows_scroll() {
 }
 
 #[test]
+fn classic_footer_uses_native_lucida_bounds() {
+    let all = screens();
+    let footer = all["ingame"]
+        .elements
+        .iter()
+        .filter_map(|e| e.as_text())
+        .find(|t| t.source == "ui.footer")
+        .unwrap();
+    assert_eq!(footer.font, "lucida");
+    assert_eq!(footer.position, (11., 355.));
+    assert_eq!(footer.size, (450., 17.));
+    assert_eq!(footer.font_size, 0.);
+    assert_eq!(footer.align, "center");
+}
+
+#[test]
 fn chest_keeps_the_hud_map_without_world_controls() {
     let all = screens();
     let chest = &all["chest"];
