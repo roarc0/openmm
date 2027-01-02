@@ -26,8 +26,15 @@ pub(crate) enum Kind {
     Animation(u8),
 }
 #[repr(u8)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Cue {
+    InsufficientGold = 38,
+    Begged = 53,
+    BegRefused = 54,
+    Threatened = 55,
+    ThreatRefused = 56,
+    Bribed = 57,
+    BribeRefused = 58,
     CannotRest = 13,
     SkillUp = 14,
     CannotLearn = 20,

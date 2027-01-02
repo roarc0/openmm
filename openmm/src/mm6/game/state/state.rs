@@ -64,8 +64,9 @@ pub struct GameVariables {
     /// Party item counts: item_id → count. Backing store for CheckItemsCount / RemoveItems.
     #[serde(skip)]
     pub items: std::collections::HashMap<i32, i32>,
-    /// A generated resident ID is only unique on its own map.
-    pub street_moods: std::collections::HashMap<(String, i32), openmm_data::save::party::diplomacy::Mood>,
+    /// VI 0x46927E initializes mood when the map generates its residents.
+    #[serde(skip)]
+    pub street_moods: std::collections::HashMap<i32, openmm_data::save::party::diplomacy::Mood>,
     /// NPC greeting overrides: npc_id → greeting_id (set by SetNPCGreeting).
     pub npc_greetings: std::collections::HashMap<i32, i32>,
     /// NPC location overrides: npc_id → map_id (set by MoveNPC).
@@ -197,6 +198,7 @@ impl GameVariables {
             return;
         }
         self.flying = false;
+        self.street_moods.clear();
         self.visited_locals.insert(source.filename(), MapLocals(self.map_vars));
         self.map_vars = self
             .visited_locals
@@ -279,6 +281,21 @@ impl GameVariables {
     pub fn item_count(&self, item_id: i32) -> i32 {
         self.items.get(&item_id).copied().unwrap_or(0)
     }
+}
+
+#[test]
+fn street_mood_lasts_only_for_the_current_map_visit() {
+    use openmm_data::save::party::diplomacy::Mood;
+    let mut vars = GameVariables::default();
+    let town = MapName::try_from("oute3.odm").unwrap();
+    vars.street_moods.insert(5000, Mood::Bribed);
+    vars.cross_map(&town, &town);
+    assert_eq!(vars.street_moods.get(&5000), Some(&Mood::Bribed));
+    vars.cross_map(&town, &MapName::try_from("d01.blv").unwrap());
+    assert!(vars.street_moods.is_empty());
+    let old: GameVariables = ron::from_str(r#"(street_moods:{("town",5000):Bribed},total_circus_prize:5)"#).unwrap();
+    assert!(old.street_moods.is_empty());
+    assert_eq!(old.total_circus_prize, 5);
 }
 
 pub struct WorldStatePlugin;
