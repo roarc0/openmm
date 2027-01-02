@@ -31,7 +31,9 @@ pub struct GameTime {
     slept: bool,
     /// First unprocessed 03:00 crossing. Loading a clock never replays previous days.
     pending_check: Option<u64>,
+    /// Equipment passes not yet applied, and the minute of the last one.
     worn_steps: u64,
+    worn_at: u64,
 }
 
 impl GameTime {
@@ -76,8 +78,14 @@ impl GameTime {
         if after < before {
             self.pending_check = None;
             self.worn_steps = 0;
+            self.worn_at = after;
         } else if after > before {
-            self.worn_steps += after / 5 - before / 5;
+            // MM6.exe 0x4879F0 runs one pass per clock update once five minutes
+            // have elapsed, then restarts the interval. Long jumps do not stack.
+            if after >= self.worn_at + 5 {
+                self.worn_steps += 1;
+                self.worn_at = after;
+            }
             let at = next_check(before);
             if at <= after {
                 self.pending_check.get_or_insert(at);
@@ -119,6 +127,7 @@ impl GameTime {
         self.elapsed_secs = 0.0;
         self.pending_check = None;
         self.worn_steps = 0;
+        self.worn_at = self.start_minute;
         true
     }
 
@@ -147,6 +156,7 @@ impl GameTime {
             paused: false,
             pending_check: None,
             worn_steps: 0,
+            worn_at: ticks / time::TICKS_PER_MINUTE,
         }
     }
 
@@ -215,6 +225,7 @@ impl GameTime {
             paused: false,
             pending_check: None,
             worn_steps: 0,
+            worn_at: total_minutes,
         }
     }
 
@@ -272,6 +283,7 @@ impl Default for GameTime {
             paused: false,
             pending_check: None,
             worn_steps: 0,
+            worn_at: 9 * time::MINS_PER_HOUR,
         }
     }
 }
@@ -338,8 +350,12 @@ mod tests {
     #[test]
     fn worn_ticks_skip_loaded_history() {
         let mut clock = GameTime::from_ticks(4 * time::TICKS_PER_MINUTE);
-        clock.advance_minutes(11);
-        assert_eq!(clock.take_worn_steps(), 3);
+        clock.advance_minutes(4);
+        assert_eq!(clock.take_worn_steps(), 0);
+        clock.advance_minutes(1);
+        assert_eq!(clock.take_worn_steps(), 1);
+        clock.advance_minutes(480);
+        assert_eq!(clock.take_worn_steps(), 1);
         assert_eq!(clock.take_worn_steps(), 0);
         assert_eq!(GameTime::from_ticks(clock.ticks()).take_worn_steps(), 0);
     }
