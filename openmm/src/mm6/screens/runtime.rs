@@ -252,6 +252,13 @@ impl Plugin for ScreenRuntimePlugin {
                     .after(text_hover)
                     .run_if(in_state(GameState::Game)),
             )
+            .add_systems(
+                Update,
+                super::interaction::dialogue_hint
+                    .after(super::dialogue::update)
+                    .before(text_update)
+                    .run_if(in_state(GameState::Game)),
+            )
             .add_systems(Update, text_update.run_if(screen_states.clone()))
             .add_systems(Update, dynamic_texture_update.run_if(screen_states.clone()))
             .add_systems(

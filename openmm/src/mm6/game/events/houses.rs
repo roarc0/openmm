@@ -257,6 +257,9 @@ pub(crate) fn handle(
             continue;
         }
         let Some(house) = profile.as_deref_mut() else { continue };
+        if house.picker_count() > 0 {
+            continue;
+        }
         let Some(db) = assets.data().houses.as_ref() else {
             return;
         };

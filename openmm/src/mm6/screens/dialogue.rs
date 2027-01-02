@@ -136,7 +136,20 @@ fn panel_rows(screen: &str, bounds: (f32, f32, f32, f32), heights: &[u32]) -> Ve
         .collect()
 }
 
-fn place(node: &mut Node, x: f32, y: f32, w: f32, h: f32) {
+// VI 0x4be7f8 fills three rows, splitting the middle, bottom, then top as needed.
+pub(super) fn portrait_position(count: usize, mut slot: usize) -> (f32, f32) {
+    for (row, split) in [count >= 6, count >= 4, count >= 5].into_iter().enumerate() {
+        let columns = if split { 2 } else { 1 };
+        if slot < columns {
+            let x = if split { 486. + slot as f32 * 78. } else { 525. };
+            return (x, 34. + 95. * row as f32);
+        }
+        slot -= columns;
+    }
+    unreachable!("the building panel holds at most six portraits")
+}
+
+pub(super) fn place(node: &mut Node, x: f32, y: f32, w: f32, h: f32) {
     node.left = Val::Percent(x * 100. / REF_W);
     node.top = Val::Percent(y * 100. / REF_H);
     node.width = Val::Percent(w * 100. / REF_W);
@@ -189,14 +202,32 @@ pub(super) fn update(
                 .and_then(|npc| npc.resolve(text.source.trim_start_matches("npc.")))
         }
         .unwrap_or_default();
-        let (x, y, w, _) = text.bounds;
+        let (mut x, mut y, mut w, _) = text.bounds;
         *visibility = Visibility::Hidden;
         node.display = Display::None;
         if value.trim().is_empty() {
             continue;
         }
-        let Some(font) = fonts.get(&text.font) else { continue };
-        let mut block = Block::new(font, &value, w as u32);
+        let caption = text.source.strip_prefix("house.resident_").and_then(|i| i.parse().ok());
+        if let (Some(slot), Some(house)) = (caption, house.as_ref()) {
+            let (left, top) = portrait_position(house.picker_count(), slot);
+            w = if left == 525. { 149. } else { 74. };
+            x = left + 31. - (w / 2.).floor();
+            y = top + 73.;
+        }
+        let font = if element.element_id == "name" && house.is_some() {
+            "create"
+        } else {
+            &text.font
+        };
+        let Some(font) = fonts.get(font) else { continue };
+        // Fit long picker names on one line so they cannot cover the next portrait.
+        let width = if caption.is_some() {
+            (w as u32).max(font.measure(&value).max(0) as u32 + 1)
+        } else {
+            w as u32
+        };
+        let mut block = Block::new(font, &value, width);
         if element.screen_id == "transition" && block.height() + 3 > text.bounds.3 as u32 {
             for small in ["create", "smallnum"].into_iter().filter_map(|name| fonts.get(name)) {
                 block = Block::new(small, &value, w as u32);
@@ -219,9 +250,17 @@ pub(super) fn update(
             panel_heights[usize::from(building)] = panel_height;
             height = panel_height - 4.;
             354. - panel_height
-        } else if element.element_id == "name" || text.source == "house.proprietor" || element.screen_id == "bank" {
+        } else if caption.is_some()
+            || element.element_id == "name"
+            || text.source == "house.proprietor"
+            || element.screen_id == "bank"
+        {
             y
         } else {
+            // The arena borrows the advice button for its fourth difficulty.
+            if element.element_id == "day_topic" && profile.as_ref().is_some_and(|p| p.arena_choices()) {
+                y = 300.;
+            }
             choices[usize::from(building)].push((y as u32, entity, block.height()));
             0.
         };

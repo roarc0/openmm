@@ -14,6 +14,10 @@ Edit this file directly. `CLAUDE.md` is a relative symlink.
   The link is ignored by `/target`. Never let a worktree build its own `target/`.
   `git worktree remove` deletes only the link.
 - When you find a faster way to build, test or iterate, record it in this file.
+- When switching worktrees, Cargo can reuse a test binary or library from the
+  previous checkout. If a new test is missing or Cargo reports a missing method
+  that exists, touch one changed source in each affected crate and rerun the
+  focused tests. This keeps the shared Bevy build intact.
 - Never commit, attach or ship original files, extracts, saves, captures, dumps or disassembly.
   Keep personal paths and private material out of logs, fixtures and CI artifacts.
 - Treat installations and original saves as read-only. Compare on disposable copies.

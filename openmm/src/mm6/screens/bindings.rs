@@ -173,18 +173,29 @@ pub(super) enum HouseArt {
     Interior,
     Panel,
     Portrait,
+    Resident(usize),
+    Speaker,
 }
 
-fn house_interior(
+pub(super) fn house_interior(
     mut commands: Commands,
     assets: Res<GameAssets>,
-    mut images: ResMut<Assets<Image>>,
     fallback: Option<Res<crate::mm6::game::ui::OverlayImage>>,
     profile: Option<Res<crate::mm6::game::ui::HouseProfile>>,
-    mut nodes: Query<(Entity, &HouseArt, &mut ImageNode, &mut Visibility), Added<HouseArt>>,
+    speaker: Option<Res<crate::mm6::game::actors::npc_dialogue::NpcPortrait>>,
+    (cfg, mut ui, mut images): (Res<GameConfig>, ResMut<UiAssets>, ResMut<Assets<Image>>),
+    mut nodes: Query<(Entity, Ref<HouseArt>, &mut Node, &mut ImageNode, &mut Visibility)>,
 ) {
-    for (entity, art, mut node, mut vis) in &mut nodes {
-        let handle = match art {
+    for (entity, art, mut bounds, mut node, mut vis) in &mut nodes {
+        let changed = match *art {
+            HouseArt::Speaker => speaker.as_ref().is_some_and(|s| s.is_changed()),
+            HouseArt::Resident(_) | HouseArt::Portrait => profile.as_ref().is_some_and(|p| p.is_changed()),
+            _ => false,
+        };
+        if !art.is_added() && !changed {
+            continue;
+        }
+        let handle = match *art {
             HouseArt::Interior => {
                 if let Some(bytes) = profile
                     .as_ref()
@@ -207,12 +218,38 @@ fn house_interior(
                 }
                 fallback.as_ref().map(|img| img.image.clone())
             }
+            HouseArt::Speaker => speaker.as_ref().map(|s| s.image.clone()),
             HouseArt::Panel => profile.as_ref().and_then(|p| p.panel.clone()),
-            HouseArt::Portrait => profile.as_ref().and_then(|p| p.portrait.clone()),
+            HouseArt::Portrait => profile
+                .as_ref()
+                .filter(|h| h.picker_count() == 0)
+                .and_then(|p| p.portrait.clone()),
+            HouseArt::Resident(slot) => profile.as_ref().and_then(|house| {
+                let person = house.person(slot)?;
+                let (x, y) = super::dialogue::portrait_position(house.picker_count(), slot);
+                let portrait = match person.npc_id {
+                    None => house.portrait.clone(),
+                    Some(id) => assets
+                        .data()
+                        .street_npcs
+                        .as_ref()
+                        .and_then(|table| table.get(id))
+                        .filter(|npc| npc.portrait != 0)
+                        .and_then(|npc| ui.get_or_load(&format!("NPC{:03}", npc.portrait), &assets, &mut images, &cfg)),
+                };
+                if portrait.is_some() {
+                    super::dialogue::place(&mut bounds, x, y, 63., 73.);
+                } else {
+                    // A missing icon leaves the caption as the selection target.
+                    super::dialogue::place(&mut bounds, x, y + 73., 63., 19.);
+                }
+                Some(portrait.unwrap_or_default())
+            }),
         };
         if let Some(image) = handle {
             node.image = image;
-        } else if matches!(art, HouseArt::Portrait) {
+            *vis = Visibility::Inherited;
+        } else if matches!(*art, HouseArt::Portrait | HouseArt::Resident(_) | HouseArt::Speaker) {
             *vis = Visibility::Hidden;
         }
     }

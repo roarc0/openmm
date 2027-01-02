@@ -11,40 +11,25 @@
             states: {"default": (texture: "icons/EVPAN019")}, bindings: {"source": "house.panel"},
         )),
         Image((
-            id: "proprietor", position: (525.0, 33.0), size: (63.0, 73.0), z: 31,
+            id: "proprietor", position: (525.0, 34.0), size: (63.0, 73.0), z: 31,
             states: {"default": (texture: "icons/NPC001")}, bindings: {"source": "house.portrait"},
         )),
         Text((
-            id: "house_name", position: (483.0, 1.0), size: (144.0, 19.0), z: 33,
+            id: "house_name", position: (483.0, 1.0), size: (144.0, 19.0), z: 42,
             source: "house.name", fit_width: true, font: "create", color: "white", align: "center",
         )),
         Text((
             id: "house_owner", position: (481.0, 107.0), size: (149.0, 32.0), z: 33,
             source: "house.proprietor", font: "create", color: "#1599e9", align: "center",
         )),
-        Text((
-            id: "resident_0", position: (483.0, 146.0), size: (148.0, 19.0), z: 33,
-            source: "house.resident_0", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["Resident(\"0\")"],
+        Image((
+            id: "resident_{index}", position: (525.0, 34.0), size: (63.0, 73.0), z: 34,
+            bindings: {"source": "house.resident", "slot": "{index}", "grid": "2x3"},
+            on_click: ["Resident(\"{index}\")"],
         )),
         Text((
-            id: "resident_1", position: (483.0, 172.0), size: (148.0, 19.0), z: 33,
-            source: "house.resident_1", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["Resident(\"1\")"],
-        )),
-        Text((
-            id: "resident_2", position: (483.0, 198.0), size: (148.0, 19.0), z: 33,
-            source: "house.resident_2", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["Resident(\"2\")"],
-        )),
-        Text((
-            id: "resident_3", position: (483.0, 224.0), size: (148.0, 19.0), z: 33,
-            source: "house.resident_3", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["Resident(\"3\")"],
-        )),
-        Text((
-            id: "resident_4", position: (483.0, 250.0), size: (148.0, 19.0), z: 33,
-            source: "house.resident_4", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["Resident(\"4\")"],
-        )),
-        Text((
-            id: "resident_5", position: (483.0, 276.0), size: (148.0, 19.0), z: 33,
-            source: "house.resident_5", font: "arrus", color: "white", align: "center", hover_color: Some("#e1cd23"), on_click: ["Resident(\"5\")"],
+            id: "resident_name_{index}", position: (481.0, 107.0), size: (149.0, 19.0), z: 33,
+            rows: Some((6, 3)), source: "house.resident_{index}", font: "create", color: "#1599e9", align: "center",
         )),
         Image((
             id: "exit",

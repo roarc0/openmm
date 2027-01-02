@@ -68,6 +68,30 @@ Training uses the ten limits at 0x4C3E80, current level, class ID modulo three p
 
 ## NPCs, dialogue and hirelings
 
+### Choosing a speaker
+
+Windows VI (b804fda03f56) places up to six 63×73 portraits in three rows
+(0x4BE7F8, 0x419AC7). At New Sorpigal Town Hall the two residents occupy
+(525, 34) and (525, 129). The house record also names the clerk. She appears
+once in the picker, with her profession added only after selection. The
+building title stays above the chosen portrait. Back restores the picker,
+while a sole resident without a proprietor opens directly.
+
+VI reference screens show blue Create captions indoors and an Arrus
+caption outdoors. Hovering a portrait uses GLOBAL 435. Hovering a topic
+shows its label. The weekday topic precedes the scripted topics
+(0x419774–0x41988F). A street refusal can offer Beg, Threat and Bribe
+in place of normal conversation.
+
+The N3 and O6 companion test
+`town_hall_portrait_opens_topics_and_returns_to_the_picker` drives
+the installed screens with simulated input. It checks the selected
+portrait, topic order, hover text and return path, then opens tavern
+services through the proprietor. Live comparison of other buildings,
+controller focus and localized long names remains open.
+
+### Remaining checks
+
 - [ ] Resolve fixed identity from NPCData and apply npcdata.bin changes. Do not dereference saved name pointers. The local reader uses +4 picture, +8 flags, bit 0x80 hired, +0x14 house and +0x24 three event IDs. A zero slot is a real deletion. Preserve moved, absent, hired and returned NPCs.
 - [ ] Resolve speaking peasants from DMonList, NPCNames and the two executable portrait pools. Check [actor identity](../actors-and-sprites.md). The reference uses random selection. OpenMM uses stable map-and-slot draws. Decide how to identify hired street NPCs through map changes and refills. Keep a missing portrait from substituting a stranger.
 - [ ] Join profession, personality, greeting and weekday data using NPCProf, NPCBTB, ProfText, NPCNews, NPCTopic and NPCText. Resolve first encounter, return visits, fame, reputation, party leader versus active speaker, gendered address and localized substitutions. Check text containing literal percent signs. Test paging, cancellation and topic replacement.

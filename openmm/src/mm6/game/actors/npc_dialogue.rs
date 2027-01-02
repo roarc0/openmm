@@ -81,9 +81,9 @@ pub fn prepare_npc_dialogue(
     let portrait = NpcPortrait { image };
 
     // Greeting text from npcbtb: look up greeting_id, match personality code to NPC type column.
-    // Default to greeting 1 (generic peasant greeting) when no EVT override exists.
+    // Street residents get their own greeting in meet(). A house visit starts with the topics.
     let greeting_text = (|| -> Option<String> {
-        let greeting_id = npc_greetings.get(&npc_id).copied().unwrap_or(1) as usize;
+        let greeting_id = *npc_greetings.get(&npc_id)? as usize;
         if greeting_id == 0 {
             return None;
         }
