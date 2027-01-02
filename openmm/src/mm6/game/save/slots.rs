@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use openmm_data::save::file::{SaveFile, list_saves};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::mm6::screens::PropertySource;
 
@@ -39,19 +39,55 @@ pub fn new_game_template() -> PathBuf {
 /// Full path for a named save slot, searching multiple locations.
 /// Prioritizes local saves in data/Saves/.
 pub fn slot_path(slot: &str) -> PathBuf {
-    let filename = format!("{slot}.mm6");
-    let local = local_saves_dir().join(&filename);
-    if local.exists() {
+    resolve_slot(slot, &local_saves_dir(), original_saves_dir().as_deref())
+}
+
+fn resolve_slot(slot: &str, dir: &Path, original: Option<&Path>) -> PathBuf {
+    let local = slot_file(dir, slot);
+    if local.is_file() {
         return local;
     }
-    if let Some(orig) = original_saves_dir() {
-        let orig_path = orig.join(&filename);
-        if orig_path.exists() {
-            return orig_path;
-        }
+    original
+        .map(|dir| slot_file(dir, slot))
+        .filter(|p| p.is_file())
+        .unwrap_or(local)
+}
+
+/// Look in one directory only so writers can never fall back to an imported slot.
+pub(super) fn slot_file(dir: &Path, slot: &str) -> PathBuf {
+    let filename = format!("{slot}.mm6");
+    let exact = dir.join(&filename);
+    if exact.is_file() {
+        return exact;
     }
-    // Fallback to local path if not found anywhere (so we create it there if needed)
-    local
+    openmm_data::find_path_case_insensitive(dir, &filename).unwrap_or(exact)
+}
+
+#[test]
+fn mixed_case_slots_match_the_picker_and_prefer_local_files() {
+    let local = std::env::temp_dir().join(format!("openmm-slots-{}", std::process::id()));
+    let source = super::test_template(&local);
+    let imported = local.join("original");
+    let other = super::test_template(&imported);
+    let resolve = |name| resolve_slot(name, &local, Some(&imported));
+    std::fs::rename(other, imported.join("autosave.mm6")).unwrap();
+    let path = local.join("AutoSave.Mm6");
+    let preview = openmm_data::assets::pcx::encode_preview(&image::RgbImage::new(150, 112)).unwrap();
+    SaveFile::write_patched(&source, &path, &[("image.pcx", preview)]).unwrap();
+    std::fs::remove_file(source).unwrap();
+    let picker = SaveManager {
+        saves: list_saves(&local),
+        absolute_selected: Some(0),
+        ..default()
+    };
+    assert_eq!(picker.selected_path().unwrap(), path);
+    for name in [picker.saves[0].slot.as_str(), "autosave"] {
+        assert!(SaveFile::open(resolve(name)).unwrap().screenshot().is_some());
+    }
+    std::fs::rename(&path, imported.join("Save001.MM6")).unwrap();
+    assert!(SaveFile::open(resolve("save001")).unwrap().screenshot().is_some());
+    assert_eq!(resolve("missing"), local.join("missing.mm6"));
+    std::fs::remove_dir_all(local).unwrap();
 }
 
 #[derive(Resource, Default)]

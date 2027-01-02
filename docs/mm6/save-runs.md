@@ -10,6 +10,10 @@ For each member the probe also reports [beacon slots](checks.md#beacon-pitch) wi
 
 An empty list covers only those fields. It omits faces, names, base attributes, condition timestamps, NPC overrides, active buff details, beacon thumbnails, cursor ownership, actor and chest deltas, doors, screenshots and private session data. Inspect the matching record or in-game screen separately. A zero native running clock may be reconstructed from calendar fields. Preserve raw clock evidence when studying time.
 
+## Slot lookup
+
+**SAVE-01 · Tested in OpenMM on Linux.** The picker keeps the discovered file path. Previews, `--save` and autosave lookup accept mixed case in the stem and extension. Local files take precedence over installed saves. The [slot test](../../openmm/src/mm6/game/save/slots.rs) uses synthetic archives in two directories. The [autosave test](../../openmm/src/mm6/game/save/write/autosave.rs) checks that replacement keeps the local filename and leaves the imported source intact.
+
 ## Automatic saves
 
 **SAVE-11 · Tested in OpenMM.** The game keeps one local `data/Saves/autosave.mm6`. Quick Start and accepted custom parties write the starting party with a blank preview. A load does not rewrite it. Subsequent saves capture the departing map and party. Loading the slot returns to the departure side.
