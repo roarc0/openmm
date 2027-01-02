@@ -225,6 +225,13 @@ fn browsing_keeps_purchases_sold_until_the_first_minute_past_refill() {
     app.world_mut().resource_mut::<GameTime>().advance_minutes(1);
     assert!(browse(&mut app).is_some());
     let gold = app.world().resource::<WorldState>().game_vars.gold;
+    // Outsiders cannot browse, so nothing generates this row for them.
+    // Stock it here instead of relying on the installed new.lod.
+    app.world_mut().resource_scope(|world, mut save: Mut<ActiveSave>| {
+        let now = world.resource::<GameTime>().ticks();
+        let assets = world.resource::<GameAssets>().assets();
+        assert_eq!(save.party.refill_shop(assets, 137, now, &mut 0, |_| 0), Some(true));
+    });
     enter(&mut app, 137, "guild");
     click(&mut app, 0);
     let book = app
