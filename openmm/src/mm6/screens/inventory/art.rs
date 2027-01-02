@@ -10,23 +10,18 @@ pub(super) struct Painter<'a> {
     c: &'a SaveCharacter,
     canvas: RgbaImage,
     hits: Vec<Option<Location>>,
-    skip: Option<Location>,
 }
 impl<'a> Painter<'a> {
-    pub fn new(assets: &'a GameAssets, db: &'a ItemsTable, c: &'a SaveCharacter, skip: Option<Location>) -> Self {
+    pub fn new(assets: &'a GameAssets, db: &'a ItemsTable, c: &'a SaveCharacter) -> Self {
         Self {
             assets,
             db,
             c,
             canvas: RgbaImage::new(WIDTH, HEIGHT),
             hits: vec![None; (WIDTH * HEIGHT) as usize],
-            skip,
         }
     }
     fn paint(&mut self, icon: &str, pos: [i16; 2], source: Option<Location>) {
-        if source.is_some() && self.skip == source {
-            return;
-        }
         let Some(pic) = self.assets.lod().item_icon(icon) else {
             return;
         };
@@ -108,7 +103,7 @@ impl<'a> Painter<'a> {
     }
     pub fn render(
         mut self,
-        layout: &Layout,
+        toggle: Rect,
         rings: bool,
         grid: Option<Vec2>,
         reading: Option<(&scroll::Reading, &crate::mm6::screens::fonts::GameFonts)>,
@@ -117,7 +112,7 @@ impl<'a> Painter<'a> {
         if rings {
             self.jewelry()
         }
-        self.paint(if rings { "guy_up" } else { GLASS }, point(layout.toggle.min), None);
+        self.paint(if rings { "guy_up" } else { GLASS }, point(toggle.min), None);
         if let Some(origin) = grid {
             for i in 0..SaveCharacter::PACK_CELLS {
                 if let Some(p) = self.c.pack_item(i)

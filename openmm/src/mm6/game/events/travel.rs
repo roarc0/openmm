@@ -31,7 +31,7 @@ const RECALL: &str = "beacon_recall";
 pub(crate) struct Picker {
     caster: usize,
     spell: usize,
-    scroll: Option<openmm_data::save::inventory::PackItem>,
+    scroll: Option<openmm_data::save::inventory::equipment::InspectedItem>,
     count: usize,
     choice: Option<(&'static str, usize)>,
 }
@@ -55,7 +55,7 @@ impl Travel<'_, '_> {
         save: &mut ActiveSave,
         clock: &GameTime,
         indoor: bool,
-        scroll: Option<openmm_data::save::inventory::PackItem>,
+        scroll: Option<openmm_data::save::inventory::equipment::InspectedItem>,
         assets: &GameAssets,
         close: &mut Vec<String>,
     ) -> bool {

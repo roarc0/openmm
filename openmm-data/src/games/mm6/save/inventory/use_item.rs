@@ -1,4 +1,4 @@
-//! Inventory right-click actions. Always validate both anchors before changing a record.
+//! Actions that spend or mix the held item. Validate everything before changing a record.
 use super::{
     equipment::{InspectedItem, Location},
     *,
@@ -38,12 +38,12 @@ mod tests {
         let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
         p.characters[0] = pair(447, 447);
         let mut mask = 0;
-        let item = p.characters[0].pack_item(0).unwrap();
-        assert!(p.draw_fate(0, item, 1, 0, 1, &mut mask));
+        p.pick_up(0, Location::Pack(0)).unwrap();
+        assert!(p.draw_fate(1, 0, 1, &mut mask));
         assert_eq!((p.characters[1].base_stats[0], mask), (1, 0));
-        assert!(!p.draw_fate(0, item, 1, 0, 1, &mut mask));
-        let item = p.characters[0].pack_item(1).unwrap();
-        assert!(p.draw_fate(0, item, 1, (8 * 28 + 12) * 1440, 2, &mut mask));
+        assert!(!p.draw_fate(1, 0, 1, &mut mask));
+        p.pick_up(0, Location::Pack(1)).unwrap();
+        assert!(p.draw_fate(1, (8 * 28 + 12) * 1440, 2, &mut mask));
         assert_eq!((p.characters[1].resistances[2], mask), (2, 1 << 14));
         assert_eq!(p.characters[1].condition_mask(), mask);
         assert_eq!(instrument_sound(447), None);
@@ -95,23 +95,30 @@ mod tests {
     #[ignore = "installed MM6 useitems and item tables"]
     fn inspect_original_recipes_and_bottles() {
         let Some(a) = crate::test_lod() else { return };
-        for (left, right, result) in [(162, 163, 164), (164, 165, 169), (164, 166, 167)] {
-            let mut c = pair(left, right);
-            let held = c.pack_item(0).unwrap();
-            let target = c.pack_item(1).unwrap();
-            assert_eq!(c.mix(held, target, &a), Some(Mix::Made(result)));
-            assert_eq!(c.pack_item(1).unwrap().id, result);
-            assert_eq!(c.pack_item(0).map(|p| p.id), (left > 163).then_some(163));
-            assert_eq!(c.mix(held, target, &a), None);
+        let holding = |held, target| {
+            let mut p = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+            p.characters[0] = pair(held, target);
+            p.pick_up(0, Location::Pack(0)).unwrap();
+            let target = p.characters[0].pack_item(1).unwrap();
+            (p, target)
+        };
+        for (held, target, id) in [(162, 163, 164), (164, 165, 169), (164, 166, 167)] {
+            let (mut p, target) = holding(held, target);
+            let bottle = held > BOTTLE;
+            assert_eq!(p.mix(0, target, &a), Some(Mix::Made { id, bottle }));
+            assert_eq!(p.cursor_item(), None);
+            assert_eq!(p.characters[0].pack_item(1).unwrap().id, id);
+            assert_eq!(p.characters[0].pack_item(0).map(|p| p.id), bottle.then_some(BOTTLE));
+            assert_eq!(p.mix(0, target, &a), None);
         }
         for (held, target, tier) in [(164, 168, 1), (164, 170, 2), (164, 178, 3), (170, 178, 4)] {
-            let mut c = pair(held, target);
-            assert_eq!(
-                c.mix(c.pack_item(0).unwrap(), c.pack_item(1).unwrap(), &a),
-                Some(Mix::Explosion(tier))
-            );
-            assert_eq!(c.item_ids().count(), 0);
+            let (mut p, target) = holding(held, target);
+            assert_eq!(p.mix(0, target, &a), Some(Mix::Explosion(tier)));
+            assert_eq!(p.item_ids().count(), 0);
         }
+        let (mut p, target) = holding(2, 164);
+        assert_eq!(p.mix(0, target, &a), None);
+        assert_eq!(p.cursor_item(), Some(2));
     }
     #[test]
     fn inspect_explosion_respects_fire_resistance_and_breaks_gear() {
@@ -296,7 +303,7 @@ impl SaveParty {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mix {
-    Made(u16),
+    Made { id: u16, bottle: bool },
     Explosion(u8),
 }
 
@@ -304,17 +311,48 @@ pub const MAGIC_HORSESHOE: u16 = 463;
 
 impl SaveParty {
     /// 459B58 adds two unspent points to the recipient and clears the held item.
-    pub fn use_horseshoe(&mut self, owner: usize, held: PackItem, recipient: usize, points: i32) -> Option<i32> {
+    pub fn use_horseshoe(&mut self, recipient: usize, points: i32) -> Option<i32> {
+        let held = self.inspect_cursor()?;
         if held.id != MAGIC_HORSESHOE || held.broken() || recipient >= self.characters.len() {
             return None;
         }
         let next = points.checked_add(2)?;
-        if !self.characters.get_mut(owner)?.consume_pack(held) {
-            return None;
-        }
+        self.consume_held(held);
         self.characters[recipient].skill_points = next;
         Some(next)
     }
+
+    /// Pour the held item into one in the member's pack (0x410A40). Two
+    /// potions leave a bottle in the pack if there is room.
+    /// USEITEMS.TXT stores the held item in rows and the destination in columns.
+    pub fn mix(&mut self, member: usize, target: PackItem, assets: &Assets) -> Option<Mix> {
+        let held = self.inspect_cursor()?;
+        let c = self.characters.get_mut(member)?;
+        if c.pack_item(target.cell)? != target || !mixable(held.id, target.id) {
+            return None;
+        }
+        let raw = assets.get_decompressed("icons/useitems.txt").ok()?;
+        let mut rows = raw.split(|&b| b == b'\n').map(|r| r.split(|&b| b == b'\t'));
+        let number = |b: &[u8]| std::str::from_utf8(b).ok()?.trim().parse::<u16>().ok();
+        let mut row = rows.find(|row| row.clone().next().and_then(number) == Some(held.id))?;
+        let value = row.nth(6 + usize::from(target.id - 160))?.trim_ascii();
+        let outcome = if let [b'E', tier @ b'1'..=b'4'] = value {
+            c.consume(target);
+            Mix::Explosion(tier - b'0')
+        } else {
+            let id = number(value).filter(|n| (164..=188).contains(n))?;
+            let bottle = held.id > BOTTLE && target.id > BOTTLE && c.receive_item(assets, BOTTLE);
+            c.replace(target, id);
+            Mix::Made { id, bottle }
+        };
+        self.consume_held(held);
+        Some(outcome)
+    }
+}
+
+pub const BOTTLE: u16 = 163;
+pub fn mixable(held: u16, target: u16) -> bool {
+    (160..=188).contains(&held) && held != BOTTLE && (160..=188).contains(&target)
 }
 
 impl SaveCharacter {
@@ -324,49 +362,6 @@ impl SaveCharacter {
         record.fill(0);
         record[..2].copy_from_slice(&id.to_le_bytes());
         record[FLAGS] = 1;
-    }
-
-    pub fn consume_pack(&mut self, item: PackItem) -> bool {
-        if self.pack_item(item.cell) != Some(item) {
-            return false;
-        }
-        if (164..=188).contains(&item.id) {
-            self.replace(item, 163)
-        } else {
-            self.consume(item)
-        }
-        true
-    }
-
-    /// USEITEMS.TXT stores the held item in rows and the destination in columns.
-    pub fn mix(&mut self, held: PackItem, target: PackItem, assets: &Assets) -> Option<Mix> {
-        if held.record == target.record
-            || self.pack_item(held.cell)? != held
-            || self.pack_item(target.cell)? != target
-            || !(160..=188).contains(&held.id)
-            || held.id == 163
-            || !(160..=188).contains(&target.id)
-        {
-            return None;
-        }
-        let raw = assets.get_decompressed("icons/useitems.txt").ok()?;
-        let mut rows = raw.split(|&b| b == b'\n').map(|r| r.split(|&b| b == b'\t'));
-        let number = |b: &[u8]| std::str::from_utf8(b).ok()?.trim().parse::<u16>().ok();
-        let mut row = rows.find(|row| row.clone().next().and_then(number) == Some(held.id))?;
-        let value = row.nth(6 + usize::from(target.id - 160))?.trim_ascii();
-        if let [b'E', tier @ b'1'..=b'4'] = value {
-            self.consume(held);
-            self.consume(target);
-            return Some(Mix::Explosion(tier - b'0'));
-        }
-        let id = number(value).filter(|n| (164..=188).contains(n))?;
-        if held.id > 163 && target.id > 163 {
-            self.replace(held, 163)
-        } else {
-            self.consume(held)
-        }
-        self.replace(target, id);
-        Some(Mix::Made(id))
     }
 }
 
@@ -512,7 +507,7 @@ impl SaveCharacter {
     }
 }
 
-// MM6.exe 0x459b3a. These portrait actions leave the instrument in the pack.
+// MM6.exe 0x459b3a. These portrait actions leave the instrument in the hand.
 pub fn instrument_sound(id: u16) -> Option<u32> {
     Some(match id {
         461 => 218,
@@ -525,22 +520,14 @@ pub fn instrument_sound(id: u16) -> Option<u32> {
 }
 
 impl SaveParty {
-    pub fn draw_fate(
-        &mut self,
-        owner: usize,
-        held: PackItem,
-        to: usize,
-        minutes: u64,
-        ticks: u64,
-        conditions: &mut u32,
-    ) -> bool {
-        if held.id != 447
-            || held.broken()
-            || to >= self.characters.len()
-            || !self.characters.get_mut(owner).is_some_and(|c| c.consume_pack(held))
-        {
+    pub fn draw_fate(&mut self, to: usize, minutes: u64, ticks: u64, conditions: &mut u32) -> bool {
+        let Some(held) = self.inspect_cursor() else {
+            return false;
+        };
+        if held.id != 447 || held.broken() || to >= self.characters.len() {
             return false;
         }
+        self.consume_held(held);
         let (_, month, day) = crate::utils::time::date(minutes);
         let c = &mut self.characters[to];
         // Calendar order differs from both native stat arrays.

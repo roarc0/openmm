@@ -64,7 +64,7 @@ pub(crate) enum Command {
     },
     Scroll {
         owner: usize,
-        item: openmm_data::save::inventory::PackItem,
+        item: openmm_data::save::inventory::equipment::InspectedItem,
         target: usize,
     },
 }
@@ -170,7 +170,7 @@ pub(crate) fn handle(
                     && (200..=298).contains(&item.id)
                     && !matches!(item.id, 228 | 278)
                     && !item.broken()
-                    && save.party.characters[owner].pack_item(item.cell) == Some(item) =>
+                    && save.party.inspect_cursor() == Some(item) =>
             {
                 scroll = Some(item);
                 (owner, usize::from(item.id) - 199, Some(target))
@@ -451,7 +451,7 @@ pub(crate) fn handle(
             }
         }
         if let Some(item) = scroll {
-            save.party.characters[caster].consume_pack(item);
+            save.party.consume_held(item);
             if let Some(w) = world.as_deref_mut() {
                 w.game_vars.remove_item(item.id.into(), 1);
             }
@@ -738,7 +738,10 @@ fn weakness_reaction_targets_only_a_newly_affected_patient() {
             let mut save = w.remove_resource::<ActiveSave>().unwrap();
             let caster = &mut save.party.characters[0];
             assert!(caster.receive_item(w.resource::<GameAssets>().assets(), 199 + spell));
-            let item = caster.pack_item(0).unwrap();
+            let item = save
+                .party
+                .pick_up(0, openmm_data::save::inventory::equipment::Location::Pack(0))
+                .unwrap();
             w.insert_resource(save);
             w.resource_mut::<Party>().members[2].conditions = mask;
             w.write_message(Command::Scroll {
@@ -771,8 +774,11 @@ fn inspect_scroll_uses_no_mana_and_consumes_only_on_success() {
     let mut save = w.remove_resource::<ActiveSave>().unwrap();
     let c = &mut save.party.characters[0];
     assert!(c.receive_item(w.resource::<GameAssets>().assets(), 266));
-    let item = c.pack_item(0).unwrap();
     c.recovery_delay = 1;
+    let item = save
+        .party
+        .pick_up(0, openmm_data::save::inventory::equipment::Location::Pack(0))
+        .unwrap();
     w.insert_resource(save);
     w.resource_mut::<Party>().members[2].conditions = 2;
     let cmd = Command::Scroll {
@@ -783,18 +789,14 @@ fn inspect_scroll_uses_no_mana_and_consumes_only_on_success() {
     w.write_message(cmd);
     app.update();
     let w = app.world_mut();
-    let c = &mut w.resource_mut::<ActiveSave>().party.characters[0];
-    assert_eq!(c.pack_item(0), Some(item));
-    c.recovery_delay = 0;
+    let party = &mut w.resource_mut::<ActiveSave>().party;
+    assert_eq!(party.inspect_cursor(), Some(item));
+    party.characters[0].recovery_delay = 0;
     w.write_message(cmd);
     app.update();
     assert_eq!(app.world().resource::<Party>().members[2].conditions, 0);
     assert_eq!(app.world().resource::<Party>().members[0].sp, 0);
-    assert!(
-        app.world().resource::<ActiveSave>().party.characters[0]
-            .pack_item(0)
-            .is_none()
-    );
+    assert_eq!(app.world().resource::<ActiveSave>().party.cursor_item(), None);
 }
 
 #[test]

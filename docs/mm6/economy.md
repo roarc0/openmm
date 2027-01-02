@@ -132,5 +132,5 @@ Windows VI b804fda03f56 routes consumables through 0x459b3a. The potion code at
 turn ticks. Drinking preserves a longer delay. Dropping the deck on a portrait
 gives the recipient a permanent monthly stat or resistance increase by week,
 including on dates that also inflict a condition. Musical instruments play
-the installed effect and stay in the pack. Synthetic tests cover consumption,
+the installed effect and stay in the hand. Synthetic tests cover consumption,
 date hazards and recovery. Live audio and portrait feedback still need comparison.

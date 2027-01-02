@@ -1033,7 +1033,17 @@ These checks cover OpenMM readback. Original-executable reload remains open.
 
 The GOG MM6 manual (Inventory Screen, p. 33) describes click to pick up and click again to place. Left-click the large figure to equip or use, left-click a face to transfer, or right-click a face to use the held item on that member. The installed executable handles the horseshoe reward at 0x459B58.
 
-OpenMM also supports dragging and a double-click shortcut (within 400 ms and under four reference pixels). Double-click a Magic Horseshoe to spend it on its owner, or click once and wait before clicking the same spot to put it back. Original double-click behavior is unverified. Check that dragging from a lower cell keeps that cell under the pointer and that right-clicking the source cancels without mixing.
+OpenMM also supports dragging and a double-click shortcut (within 400 ms and under four reference pixels). Double-click a Magic Horseshoe to spend it on its owner, or click once and wait before clicking the same spot to put it back. Double-click worn gear to stow it. Original double-click behavior is unverified.
+
+**Held item.** Read from Windows VI b804fda03f56. The hand is the 28-byte record at 0x90E81C.
+
+- 0x42067C moves a clicked pack item to the hand and clears its cells. 0x45A84D does the same for worn gear.
+- 0x4204D8 puts the held item down with its top left cell under the pointer. An item already there comes to the hand. Without room at that cell it goes to the first free place, and without any nothing changes.
+- 0x459FF0 handles the paper doll. Replaced gear comes to the hand. A two-handed weapon displaces a shield and a shield displaces a two-handed weapon. 0x45A6DB refuses a two-handed weapon while both hands are full. 0x45A1A7 swaps the sixth ring when all are worn. Other items go to the use handler 0x459040.
+- 0x411419 uses the held item on a right-clicked portrait before looking at the open screen.
+- 0x45979F empties the hand after a drink, so no bottle remains. Mixing two potions leaves one in the pack (0x410F9D).
+
+`save::inventory::hand` covers moves, swaps, refusals and save reload with synthetic items. With installed data, `clicked_item_stays_on_the_pointer_until_the_doll_or_a_pack_takes_it` drives the sheet with mouse input, including closing it and a reward already in hand. The original selects a member whose pack is full (0x420134). OpenMM plays the error sound. Live comparison remains open.
 
 Run `cargo test --locked --workspace --lib -- --include-ignored` with the installed MM6 archives.
 

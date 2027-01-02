@@ -23,7 +23,6 @@
     ],
     elements: [
         Image((id:"equipment",position:(0.0,0.0),size:(640.0,353.0),z:10,hidden:true,bindings:{"source":"character.paper"})),
-        Image((id:"held",position:(0.0,0.0),size:(32.0,32.0),z:60,hidden:true,bindings:{"source":"character.held"})),
         Image((id:"magnify",position:(603.0,299.0),size:(33.0,51.0),z:11,hidden:true,bindings:{"source":"character.jewelry"})),
         Image((id:"normal",position:(527.0,300.0),size:(64.0,32.0),z:11,hidden:true,bindings:{"source":"character.normal"})),
         Image((

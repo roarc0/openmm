@@ -226,7 +226,7 @@ fn ancient_weapons(app: &mut App) {
         .add_message::<casting::Command>()
         .add_message::<ScreenActions>();
     let w = app.world_mut();
-    use openmm_data::save::{character::SaveCharacter, inventory::Stock};
+    use openmm_data::save::character::SaveCharacter;
     // Fixed SCI-FI cache records (local event, chest, item). Try rifles first.
     let mut caches = vec![
         (31, 2, 65),
@@ -242,15 +242,18 @@ fn ancient_weapons(app: &mut App) {
     let mut weapons = [0; 4];
     for (member, weapon) in weapons.iter_mut().enumerate() {
         w.resource_mut::<Party>().active = member;
-        if let Some(id) = w.resource::<ActiveSave>().party.characters[member].equipped(Slot::OffHand) {
-            w.write_message(gear::Command {
-                member,
-                from: Location::Worn(Slot::OffHand),
-                id,
-                destination: gear::Destination::Stow,
-            });
+        let act = |w: &mut World, action| {
+            w.write_message(gear::Command { member, action });
             w.run_system_once(gear::handle).unwrap();
             w.resource_mut::<Messages<gear::Command>>().clear();
+        };
+        if w.resource::<ActiveSave>().party.characters[member]
+            .equipped(Slot::OffHand)
+            .is_some()
+        {
+            act(w, gear::Action::PickUp(Location::Worn(Slot::OffHand)));
+            act(w, gear::Action::Give(member));
+            assert_eq!(w.resource::<ActiveSave>().party.cursor_item(), None);
         }
         let character = &w.resource::<ActiveSave>().party.characters[member];
         assert!(character.skills[7] > 0);
@@ -272,17 +275,14 @@ fn ancient_weapons(app: &mut App) {
                     if chest.clone().take(assets.assets(), cell, &mut preview).is_none() {
                         return false;
                     }
-                    preview
-                        .change_gear(
-                            packed(&preview, id).unwrap(),
-                            assets.data().items_table.as_ref().unwrap(),
-                            Some(Slot::MainHand),
-                            |old| {
-                                let pic = assets.lod().item_icon(&old.pic_file)?;
-                                Some(Stock::footprint(pic.width(), pic.height()))
-                            },
-                        )
-                        .is_ok()
+                    let item = packed(&preview, id).unwrap();
+                    let mut trial = party.clone();
+                    trial.characters[member] = preview;
+                    trial.pick_up(member, Location::Pack(item.cell)).unwrap();
+                    let items = assets.data().items_table.as_ref().unwrap();
+                    trial.wear_held(member, items, Some(Slot::MainHand)).is_ok()
+                        // The old weapon has to go back into the same pack.
+                        && (trial.cursor_item().is_none() || trial.store_cursor_item(assets.assets(), member))
                 })
             })
             .unwrap_or_else(|| panic!("no available blaster fits member {member}"));
@@ -291,14 +291,10 @@ fn ancient_weapons(app: &mut App) {
         search_chest(w, event, chest_id, id);
         let item = packed(&w.resource::<ActiveSave>().party.characters[member], id)
             .unwrap_or_else(|| panic!("member {member} failed to take {id} from chest {chest_id}"));
-        w.write_message(gear::Command {
-            member,
-            from: Location::Pack(item.cell),
-            id,
-            destination: gear::Destination::Use(Some(Slot::MainHand)),
-        });
-        w.run_system_once(gear::handle).unwrap();
-        w.resource_mut::<Messages<gear::Command>>().clear();
+        act(w, gear::Action::PickUp(Location::Pack(item.cell)));
+        act(w, gear::Action::Use(Some(Slot::MainHand)));
+        act(w, gear::Action::Give(member));
+        assert_eq!(w.resource::<ActiveSave>().party.cursor_item(), None);
         *weapon = id;
     }
     w.resource_mut::<Party>().active = original;

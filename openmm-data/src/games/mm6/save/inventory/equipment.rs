@@ -97,21 +97,18 @@ mod tests {
         c.skills[1] = 0x88;
         c.equip(item, db, Some(Slot::OffHand)).unwrap();
         assert_eq!(c.equipped(Slot::OffHand), Some(11));
-        let mut c = character(115);
+        let mut party = SaveParty::parse(&[0; crate::save::party::PARTY_BIN_SIZE]);
+        party.characters[0] = character(115);
+        let c = &mut party.characters[0];
         c.equip(c.pack_item(0).unwrap(), db, None).unwrap();
         let mut replacement = [0; ITEM_SIZE];
         replacement[0] = 119;
         c.insert_item(&replacement, (2, 2)).unwrap();
-        let old = c.to_bytes();
-        let boots = c.pack_item(0).unwrap();
-        assert_eq!(
-            c.change_gear(boots, db, None, |_| Some((15, 1))),
-            Err(Failure::Occupied)
-        );
-        assert_eq!(c.to_bytes(), old);
-        c.change_gear(boots, db, None, |_| Some((2, 2))).unwrap();
-        assert_eq!(c.equipped(Slot::Boots), Some(119));
-        assert_eq!(c.pack_item(0).unwrap().id, 115);
+        assert_eq!(c.equip(c.pack_item(0).unwrap(), db, None), Err(Failure::Occupied));
+        party.pick_up(0, Location::Pack(0)).unwrap();
+        assert_eq!(party.wear_held(0, db, None), Ok(Slot::Boots));
+        assert_eq!(party.characters[0].equipped(Slot::Boots), Some(119));
+        assert_eq!(party.cursor_item(), Some(115));
         let mut c = character(305);
         let book = c.pack_item(0).unwrap();
         assert_eq!(c.read_book(book, db), Err(Failure::Skill));
@@ -247,6 +244,9 @@ impl ItemInfo {
             && ((self.skill_group.eq_ignore_ascii_case("sword") && c.skills[1] & 0x80 != 0)
                 || (self.skill_group.eq_ignore_ascii_case("dagger") && c.skills[2] & 0xc0 != 0))
     }
+    pub fn wearable(&self) -> bool {
+        self.gear_slot().is_some()
+    }
     fn gear_slot(&self) -> Option<Slot> {
         Some(match self.equip_stat.to_ascii_lowercase().as_str() {
             "weapon" | "weapon1or2" | "weapon2" | "weaponw" => Slot::MainHand,
@@ -338,19 +338,13 @@ impl SaveCharacter {
         }
         true
     }
-    pub fn equip(&mut self, item: PackItem, db: &ItemsTable, preferred: Option<Slot>) -> Result<Slot, Failure> {
-        self.change_gear(item, db, preferred, |_| None)
-    }
-    pub fn change_gear(
-        &mut self,
-        item: PackItem,
+    /// Resolve where an item goes and which worn item must come off for it.
+    pub(super) fn fitting(
+        &self,
+        item: InspectedItem,
         db: &ItemsTable,
         preferred: Option<Slot>,
-        size: impl FnOnce(&ItemInfo) -> Option<(usize, usize)>,
-    ) -> Result<Slot, Failure> {
-        if self.pack_item(item.cell) != Some(item) {
-            return Err(Failure::Invalid);
-        }
+    ) -> Result<(Slot, Option<Slot>), Failure> {
         let info = db.get(item.id).ok_or(Failure::Invalid)?;
         let mut slot = info.gear_slot().ok_or(Failure::Invalid)?;
         if item.broken() {
@@ -361,62 +355,94 @@ impl SaveCharacter {
         {
             return Err(Failure::Skill);
         }
+        let worn = |s| self.link(s).is_some();
+        let both = |i: &ItemInfo| i.equip_stat.eq_ignore_ascii_case("weapon2");
+        let two_handed = self
+            .equipped(Slot::MainHand)
+            .and_then(|id| db.get(id))
+            .is_some_and(both);
         if slot == Slot::MainHand && preferred == Some(Slot::OffHand) {
             if !info.can_dual_wield(self) {
                 return Err(Failure::Skill);
             }
-            slot = Slot::OffHand;
+            // 0x45A4C5 replaces a two-handed weapon instead.
+            if !two_handed {
+                slot = Slot::OffHand;
+            }
         }
         if slot == Slot::Ring1 {
             slot = preferred
                 .filter(|s| Slot::RINGS.contains(s))
-                .or_else(|| Slot::RINGS.into_iter().find(|&s| self.link(s).is_none()))
-                .ok_or(Failure::Occupied)?;
+                .or_else(|| Slot::RINGS.into_iter().find(|&s| !worn(s)))
+                // 0x45A1A7 swaps the sixth ring once every finger is taken.
+                .unwrap_or(Slot::Ring6);
         }
-        if preferred.is_some_and(|p| p != slot)
-            || (info.equip_stat.eq_ignore_ascii_case("weapon2") && self.link(Slot::OffHand).is_some())
-            || (slot == Slot::OffHand
-                && self
-                    .equipped(Slot::MainHand)
-                    .and_then(|id| db.get(id))
-                    .is_some_and(|m| m.equip_stat.eq_ignore_ascii_case("weapon2")))
-        {
-            return Err(Failure::Occupied);
-        }
-        if let Some(old) = self.link(slot) {
-            let footprint = self
-                .equipped(slot)
-                .and_then(|id| db.get(id))
-                .and_then(size)
-                .ok_or(Failure::Occupied)?;
-            // Try the vacated area first. No links on the original change until both items fit.
-            let mut next = self.clone();
-            next.clear_anchor(item.cell);
-            if old == item.record
-                || !std::iter::once(item.cell)
-                    .chain(0..Self::PACK_CELLS)
-                    .any(|cell| next.place(Location::Worn(slot), cell, footprint))
-            {
+        let displaced = if both(info) && worn(Slot::OffHand) {
+            if worn(Slot::MainHand) {
                 return Err(Failure::Occupied);
             }
-            *self = next;
+            Slot::OffHand
+        } else if slot == Slot::OffHand && two_handed {
+            Slot::MainHand
         } else {
-            self.clear_anchor(item.cell);
-        }
+            slot
+        };
+        Ok((slot, Some(displaced).filter(|&s| worn(s))))
+    }
 
-        self.raw[slot.offset()..slot.offset() + 4].copy_from_slice(&(item.record as u32 + 1).to_le_bytes());
-        self.raw[ITEMS + item.record * ITEM_SIZE + BODY_LOCATION] = slot as u8 + 1;
+    /// Remove an item with its grid or equipment links.
+    pub(super) fn detach(&mut self, from: Location) -> Option<InspectedItem> {
+        let mut item = self.inspect_item(from)?;
+        item.bytes[BODY_LOCATION] = 0;
+        match from {
+            Location::Pack(cell) => self.consume(self.pack_item(cell)?),
+            Location::Worn(slot) => {
+                let at = ITEMS + self.link(slot)? * ITEM_SIZE;
+                self.raw[at..at + ITEM_SIZE].fill(0);
+                self.raw[slot.offset()..slot.offset() + 4].fill(0);
+            }
+        }
+        Some(item)
+    }
+
+    pub(super) fn attach(&mut self, item: InspectedItem, slot: Slot) -> Option<()> {
+        let record = self.free_record()?;
+        let at = ITEMS + record * ITEM_SIZE;
+        self.raw[at..at + ITEM_SIZE].copy_from_slice(&item.bytes);
+        self.link_slot(slot, record);
+        Some(())
+    }
+
+    fn link_slot(&mut self, slot: Slot, record: usize) {
+        self.raw[slot.offset()..slot.offset() + 4].copy_from_slice(&(record as u32 + 1).to_le_bytes());
+        self.raw[ITEMS + record * ITEM_SIZE + BODY_LOCATION] = slot as u8 + 1;
+    }
+
+    /// Wear a pack item in a free slot. Replacing worn gear goes through the
+    /// hand, see `SaveParty::wear_held`.
+    pub fn equip(&mut self, item: PackItem, db: &ItemsTable, preferred: Option<Slot>) -> Result<Slot, Failure> {
+        if self.pack_item(item.cell) != Some(item) {
+            return Err(Failure::Invalid);
+        }
+        let inspected = self.inspect_item(Location::Pack(item.cell)).ok_or(Failure::Invalid)?;
+        let (slot, displaced) = self.fitting(inspected, db, preferred)?;
+        if displaced.is_some() || preferred.is_some_and(|p| p != slot) {
+            return Err(Failure::Occupied);
+        }
+        self.clear_anchor(item.cell);
+        self.link_slot(slot, item.record);
         Ok(slot)
     }
     pub fn read_book(&mut self, item: PackItem, db: &ItemsTable) -> Result<usize, Failure> {
         if self.pack_item(item.cell) != Some(item) {
             return Err(Failure::Invalid);
         }
-        let id = self.learn_from_book(item, db)?;
+        let book = self.inspect_item(Location::Pack(item.cell)).ok_or(Failure::Invalid)?;
+        let id = self.learn_from_book(book, db)?;
         self.consume(item);
         Ok(id)
     }
-    pub fn learn_from_book(&mut self, item: PackItem, db: &ItemsTable) -> Result<usize, Failure> {
+    pub fn learn_from_book(&mut self, item: InspectedItem, db: &ItemsTable) -> Result<usize, Failure> {
         let id = db.get(item.id).and_then(ItemInfo::book_spell).ok_or(Failure::Invalid)?;
         if item.broken() {
             return Err(Failure::Broken);
@@ -432,38 +458,7 @@ impl SaveCharacter {
     }
 }
 
-#[test]
-fn transfer_requires_space_before_the_source_is_removed() {
-    let mut source = SaveCharacter::parse(&[0; crate::save::character::CHARACTER_SIZE]);
-    let mut recipient = source.clone();
-    source
-        .insert_item(
-            &[
-                1, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            ],
-            (1, 1),
-        )
-        .unwrap();
-    let item = source.pack_item(0).unwrap();
-    assert!(!source.give(item, &mut recipient, (15, 1)));
-    assert!(source.give(item, &mut recipient, (1, 1)));
-    assert!(!source.give(item, &mut recipient, (1, 1)));
-    assert_eq!(recipient.raw[ITEMS + 8], 9);
-    assert_eq!(recipient.item_ids().count(), 1);
-    assert!(source.pack_item(0).is_none());
-}
 impl SaveCharacter {
-    pub fn give(&mut self, item: PackItem, to: &mut Self, size: (usize, usize)) -> bool {
-        if self.pack_item(item.cell) != Some(item) {
-            return false;
-        }
-        let at = ITEMS + item.record * ITEM_SIZE;
-        if to.insert_item(&self.raw[at..at + ITEM_SIZE], size).is_none() {
-            return false;
-        }
-        self.consume(item);
-        true
-    }
     pub(super) fn consume(&mut self, item: PackItem) {
         let at = ITEMS + item.record * ITEM_SIZE;
         self.raw[at..at + ITEM_SIZE].fill(0);

@@ -1,4 +1,5 @@
-//! Input is in 640x480 reference space. A drag leaves the original record intact until release.
+//! Input is in 640x480 reference space. A press moves the item itself to the hand, as in
+//! MM6.exe 0x4204D8. Dragging and double-clicking are shortcuts on top of that.
 mod art;
 pub(super) mod details;
 mod scroll;
@@ -6,7 +7,7 @@ use super::{REF_H, REF_W, runtime::ScreenLayers};
 use crate::mm6::{
     assets::GameAssets,
     game::{
-        events::gear::{Command, Destination},
+        events::gear::{Action, Command},
         player::party::Party,
         save::ActiveSave,
         ui::UiState,
@@ -15,19 +16,11 @@ use crate::mm6::{
 use bevy::{prelude::*, window::PrimaryWindow};
 use openmm_data::save::{
     character::SaveCharacter,
-    inventory::equipment::{InspectedItem, Location, Slot},
+    inventory::{
+        equipment::{InspectedItem, Location, Slot},
+        use_item::mixable,
+    },
 };
-fn use_on_portrait(id: u16) -> bool {
-    matches!(id,160..=188 | 200..=298 | openmm_data::save::inventory::use_item::MAGIC_HORSESHOE)
-}
-
-#[test]
-fn horseshoe_stays_on_cursor_for_portrait_use() {
-    assert!(use_on_portrait(463));
-    assert!(!use_on_portrait(462));
-    assert!(use_on_portrait(160));
-    assert!(use_on_portrait(200));
-}
 
 const WIDTH: u32 = REF_W as u32;
 const HEIGHT: u32 = 353;
@@ -35,8 +28,6 @@ const CELL: f32 = SaveCharacter::CELL_SIZE as f32;
 const COLS: usize = SaveCharacter::COLUMNS;
 #[derive(Component)]
 pub(super) struct Canvas;
-#[derive(Component)]
-pub(super) struct Held;
 
 #[derive(Component, Default)]
 pub(super) struct RewardCursor(Option<InspectedItem>);
@@ -47,7 +38,7 @@ fn set_icon(
     images: &mut Assets<Image>,
     ghost: &mut ImageNode,
     node: &mut Node,
-) -> Vec2 {
+) {
     let mut icon = crate::mm6::assets::dynamic_to_bevy_image(pic);
     icon.sampler = bevy::image::ImageSampler::nearest();
     let size = icon.size_f32();
@@ -55,7 +46,6 @@ fn set_icon(
     ghost.color = super::item_tint::color(item.identified(), item.broken());
     node.width = Val::Percent(size.x / REF_W * 100.);
     node.height = Val::Percent(size.y / REF_H * 100.);
-    size
 }
 
 pub(super) fn reward_cursor(
@@ -96,27 +86,21 @@ pub(super) fn reward_cursor(
     *visibility = Visibility::Inherited;
 }
 
+/// The press that picked up the held item.
 #[derive(Clone, Copy)]
-struct Drag {
-    picked: bool,
-    pressed_at: f64,
-    from: Location,
-    id: u16,
+struct Grab {
+    at: f64,
     start: Vec2,
-    offset: Vec2,
+    worn: bool,
 }
 #[derive(Default)]
 pub(super) struct Sheet {
     member: usize,
     rings: bool,
     hits: Vec<Option<Location>>,
-    drag: Option<Drag>,
+    grab: Option<Grab>,
     reading: Option<scroll::Reading>,
     closing_scroll: bool,
-}
-struct Layout {
-    toggle: Rect,
-    doll: Rect,
 }
 fn cell_offset(i: usize) -> Vec2 {
     Vec2::new((i % COLS) as f32, (i / COLS) as f32) * CELL
@@ -154,95 +138,52 @@ impl Sheet {
         *self.hits.get(p.x as usize + p.y as usize * WIDTH as usize)?
     }
 }
-fn quick_action(from: Location, id: u16, member: usize) -> Destination {
-    match from {
-        Location::Pack(_) if use_on_portrait(id) => Destination::Portrait(member),
-        Location::Pack(_) => Destination::Use(None),
-        Location::Worn(_) => Destination::Stow,
-    }
-}
-
-#[test]
-fn double_click_uses_horseshoe_on_its_owner() {
-    assert!(matches!(
-        quick_action(Location::Pack(8), 463, 2),
-        Destination::Portrait(2)
-    ));
-    assert!(matches!(quick_action(Location::Pack(8), 42, 2), Destination::Use(None)));
-}
-
 const CLICK_SLOP: f32 = 4.;
 const HIT_OFFSET: Vec2 = Vec2::new(-1., 1.);
 
-impl Drag {
+impl Grab {
     fn double_click(self, p: Vec2, now: f64) -> bool {
-        self.picked && self.start.distance(p) < CLICK_SLOP && (0.0..=0.4).contains(&(now - self.pressed_at))
+        !self.dragged(p) && (0.0..=0.4).contains(&(now - self.at))
     }
-
-    fn drop_cell(self, p: Vec2, origin: Vec2) -> Option<usize> {
-        let local = p - origin - HIT_OFFSET;
-        cell_at(local)?;
-        // Keep the grabbed cell of a large item under the pointer.
-        let grab = match self.from {
-            Location::Pack(_) => ((self.offset - HIT_OFFSET) / CELL).floor() * CELL,
-            Location::Worn(_) => self.offset - Vec2::splat(CELL / 2.),
-        };
-        cell_at(local - grab)
+    fn dragged(self, p: Vec2) -> bool {
+        self.start.distance(p) >= CLICK_SLOP
     }
 }
 
 #[test]
-fn second_click_and_drag_respect_time_and_grabbed_cell() {
-    let mut d = Drag {
-        from: Location::Pack(0),
-        id: 463,
+fn second_click_and_drag_respect_time_and_distance() {
+    let grab = Grab {
+        at: 1.,
         start: Vec2::new(30., 63.),
-        offset: Vec2::new(30., 63.),
-        pressed_at: 1.,
-        picked: false,
+        worn: false,
     };
-    assert!(!d.double_click(d.start, 1.1));
-    d.picked = true;
-    assert!(d.double_click(d.start + Vec2::X, 1.2));
-    assert!(!d.double_click(d.start, 1.5));
-    assert!(!d.double_click(d.start + Vec2::splat(10.), 1.2));
-    assert_eq!(d.drop_cell(Vec2::new(32., 34.), Vec2::ZERO), Some(1));
-    assert_eq!(d.drop_cell(Vec2::new(32., 2.), Vec2::ZERO), None);
+    assert!(grab.double_click(grab.start + Vec2::X, 1.2));
+    assert!(!grab.double_click(grab.start, 1.5));
+    assert!(!grab.double_click(grab.start + Vec2::splat(10.), 1.2));
+    assert!(!grab.dragged(grab.start + Vec2::X));
+    assert!(grab.dragged(grab.start + Vec2::splat(10.)));
 }
 
-fn release(
-    d: Drag,
-    p: Vec2,
-    grid: Option<Vec2>,
-    layout: &Layout,
-    layers: &ScreenLayers,
-    rings: bool,
-    assets: &GameAssets,
-    c: &SaveCharacter,
-) -> Option<Destination> {
-    for i in 0..4 {
-        if rect(layers, "ingame", &format!("member{i}")).is_some_and(|r| r.contains(p)) {
-            return Some(Destination::Give(i));
-        }
+fn portrait_at(layers: &ScreenLayers, p: Vec2) -> Option<usize> {
+    (0..4).find(|i| rect(layers, "ingame", &format!("member{i}")).is_some_and(|r| r.contains(p)))
+}
+
+/// The hand or ring under the pointer, when the held item has a choice.
+fn preferred_slot(id: u16, p: Vec2, doll: Rect, rings: bool, assets: &GameAssets, c: &SaveCharacter) -> Option<Slot> {
+    let item = assets.data().items_table.as_ref()?.get(id)?;
+    if !rings {
+        return (p.x > doll.center().x && item.can_dual_wield(c)).then_some(Slot::OffHand);
     }
-    if layout.doll.contains(p) && matches!(d.from, Location::Pack(_)) {
-        let item = assets.data().items_table.as_ref()?.get(d.id)?;
-        let slot = if !rings && p.x > layout.doll.center().x && item.can_dual_wield(c) {
-            Some(Slot::OffHand)
-        } else if rings && item.equip_stat.eq_ignore_ascii_case("ring") {
-            let points = &assets.data().interface.doll.as_ref()?.rings;
-            points.iter().zip(Slot::RINGS).find_map(|(&[x, y], s)| {
-                let origin = Vec2::new(x as f32, y as f32);
-                Rect::from_center_size(origin + Vec2::splat(CELL / 2.), Vec2::splat(47.))
-                    .contains(p)
-                    .then_some(s)
-            })
-        } else {
-            None
-        };
-        return Some(Destination::Use(slot));
+    if !item.equip_stat.eq_ignore_ascii_case("ring") {
+        return None;
     }
-    d.drop_cell(p, grid?).map(Destination::Cell)
+    let points = &assets.data().interface.doll.as_ref()?.rings;
+    points.iter().zip(Slot::RINGS).find_map(|(&[x, y], s)| {
+        let origin = Vec2::new(x as f32, y as f32);
+        Rect::from_center_size(origin + Vec2::splat(CELL / 2.), Vec2::splat(47.))
+            .contains(p)
+            .then_some(s)
+    })
 }
 #[derive(bevy::ecs::system::SystemParam)]
 pub(super) struct InventoryActions<'w> {
@@ -265,9 +206,28 @@ pub(super) fn update(
     mut images: ResMut<Assets<Image>>,
     mut ui: ResMut<UiState>,
     mut canvas: Query<(&mut ImageNode, &mut Visibility), With<Canvas>>,
-    mut held: Query<(&mut ImageNode, &mut Node, &mut Visibility), (With<Held>, Without<Canvas>)>,
     mut actions: InventoryActions,
 ) {
+    let left = MouseButton::Left;
+    let pos = windows.single().ok().and_then(|window| {
+        let p = window.cursor_position()?;
+        Some(p * Vec2::new(REF_W / window.width(), REF_H / window.height()))
+    });
+    let held = save.party.cursor_item();
+    // 0x411419 applies the held item to a portrait outside the sheet too.
+    if held.is_some()
+        && mouse.just_pressed(MouseButton::Right)
+        && matches!(
+            layers.top_modal_id(),
+            None | Some("npc_speak" | "turnbattle" | "spellbook" | "chest")
+        )
+        && let Some(to) = pos.and_then(|p| portrait_at(&layers, p))
+    {
+        actions.gear.write(Command {
+            member: party.active,
+            action: Action::Portrait(to),
+        });
+    }
     let targeting = layers.top_modal_id() == Some("item_target");
     let screen = if targeting { "item_target" } else { "chdetails" };
     if layers.input_screen(screen).is_none() {
@@ -277,30 +237,20 @@ pub(super) fn update(
         }
         return;
     }
-    let (Ok(window), Ok((mut image, mut visible)), Ok((mut ghost, mut node, mut ghost_vis)), Some(db)) = (
-        windows.single(),
-        canvas.single_mut(),
-        held.single_mut(),
-        assets.data().items_table.as_ref(),
-    ) else {
+    let (Ok((mut image, mut visible)), Some(db)) = (canvas.single_mut(), assets.data().items_table.as_ref()) else {
         return;
     };
     let mut dirty = layers.is_changed() || save.is_changed() || state.hits.is_empty() || party.active != state.member;
     if targeting || layers.input_screen("chdetails_inventory").is_none() || state.member != party.active {
         dirty |= state.reading.take().is_some();
     }
-    let reset = layers.is_changed()
-        || state.hits.is_empty()
-        || state.member != party.active
-        || state.drag.is_some_and(|d| {
-            save.party.characters[party.active]
-                .inspect_item(d.from)
-                .is_none_or(|v| v.id != d.id)
-        });
+    let reset = layers.is_changed() || state.hits.is_empty() || state.member != party.active;
     if reset {
         state.member = party.active;
-        state.drag = None;
-        *ghost_vis = Visibility::Hidden;
+        state.grab = None;
+    }
+    if held.is_none() {
+        state.grab = None;
     }
     let c = &save.party.characters[party.active];
     let Some(toggle) = rect(&layers, screen, if state.rings { "normal" } else { "magnify" }) else {
@@ -315,15 +265,12 @@ pub(super) fn update(
         "icons/fr_inven",
     )
     .map(|r| r.min);
-    let pos = window
-        .cursor_position()
-        .map(|p| p * Vec2::new(REF_W / window.width(), REF_H / window.height()));
-    let left = MouseButton::Left;
     if !mouse.pressed(MouseButton::Right) {
         state.closing_scroll = false;
     }
     if let Some(book) = state.reading.as_mut() {
-        if mouse.just_released(left) {
+        // On press, so releasing the click that opened it does not turn the page.
+        if mouse.just_pressed(left) {
             if !book.next() {
                 state.reading = None;
             }
@@ -350,18 +297,37 @@ pub(super) fn update(
             };
             Some((loc, db.get(id)?))
         });
-        if mouse.pressed(MouseButton::Right) && state.drag.is_none() {
-            if !state.closing_scroll
-                && let Some((location, _)) = hit
+        let member = state.member;
+        let mut send = |action| {
+            actions.gear.write(Command { member, action });
+        };
+        if mouse.pressed(MouseButton::Right) {
+            let target = portrait_at(&layers, p).or_else(|| doll.contains(p).then_some(member));
+            if state.closing_scroll {
+            } else if !targeting
+                && mouse.just_pressed(MouseButton::Right)
+                && let Some(id) = held
+                && let Some(to) = target
+            {
+                match scroll::Reading::open(&assets, &fonts, id) {
+                    Some(message) => state.reading = Some(message),
+                    None => send(Action::Portrait(to)),
+                }
+                state.closing_scroll = true;
+                dirty = true;
+            } else if !targeting
+                && mouse.just_pressed(MouseButton::Right)
+                && let Some(id) = held
+                && let Some((Location::Pack(i), _)) = hit
+                && let Some(other) = c.pack_item(i).filter(|other| mixable(id, other.id))
+            {
+                send(Action::Mix(other));
+                state.closing_scroll = true;
+            } else if let Some((location, _)) = hit
                 && let Some(item) = c.inspect_item(location)
             {
                 if !targeting && mouse.just_pressed(MouseButton::Right) && (!item.identified() || item.broken()) {
-                    actions.gear.write(Command {
-                        member: state.member,
-                        from: location,
-                        id: item.id,
-                        destination: Destination::Examine,
-                    });
+                    send(Action::Examine(location));
                 }
                 actions
                     .inspect
@@ -383,123 +349,65 @@ pub(super) fn update(
             {
                 ui.footer.set(&spell.name);
             }
-        } else if let Some(d) = state.drag {
-            if mouse.just_pressed(MouseButton::Right) {
-                let portrait =
-                    (0..4).find(|i| rect(&layers, "ingame", &format!("member{i}")).is_some_and(|r| r.contains(p)));
-                let target = portrait.or_else(|| doll.contains(p).then_some(state.member));
-                if let Location::Pack(_) = d.from {
-                    if let Some(to) = target {
-                        if let Some(message) = scroll::Reading::open(&assets, &fonts, d.id) {
-                            state.reading = Some(message);
-                        } else {
-                            actions.gear.write(Command {
-                                member: state.member,
-                                from: d.from,
-                                id: d.id,
-                                destination: Destination::Portrait(to),
-                            });
-                        }
-                    } else if let Some((Location::Pack(i), _)) = hit
-                        && d.from != Location::Pack(i)
-                        && let Some(other) = c.pack_item(i)
-                    {
-                        actions.gear.write(Command {
-                            member: state.member,
-                            from: d.from,
-                            id: d.id,
-                            destination: Destination::Mix(other),
-                        });
-                    }
-                }
-                state.closing_scroll = true;
-                state.drag = None;
-                dirty = true;
-            } else if mouse.just_released(left) && !d.picked && d.start.distance(p) < CLICK_SLOP {
-                state.drag = Some(Drag { picked: true, ..d });
-            } else if (d.picked && mouse.just_pressed(left)) || (!d.picked && mouse.just_released(left)) {
-                let destination = if d.double_click(p, actions.time.elapsed_secs_f64()) {
-                    Some(quick_action(d.from, d.id, state.member))
-                } else {
-                    release(d, p, grid, &Layout { toggle, doll }, &layers, state.rings, &assets, c)
-                };
-                if let Some(destination) = destination {
-                    if matches!(destination, Destination::Use(_)) && use_on_portrait(d.id) && doll.contains(p) {
-                        actions.gear.write(Command {
-                            member: state.member,
-                            from: d.from,
-                            id: d.id,
-                            destination: Destination::Portrait(state.member),
-                        });
-                    } else if matches!(destination, Destination::Use(_))
-                        && matches!(d.from, Location::Pack(_))
-                        && let Some(message) = scroll::Reading::open(&assets, &fonts, d.id)
-                    {
-                        state.reading = Some(message);
-                        ui.footer.clear();
-                    } else {
-                        actions.gear.write(Command {
-                            member: state.member,
-                            from: d.from,
-                            id: d.id,
-                            destination,
-                        });
-                    }
-                }
-                state.drag = None;
-                dirty = true;
-            }
         } else if toggle.contains(p) && mouse.just_pressed(left) {
             state.rings = !state.rings;
             dirty = true;
-        } else if let Some((from, info)) = hit {
-            let Some(item) = c.inspect_item(from) else { return };
-            ui.footer.set(info.display_name(item.identified()));
-            if mouse.just_pressed(left)
-                && save.party.cursor_item().is_none()
-                && grid.is_some()
-                && let Some(pic) = assets.lod().item_icon(&info.pic_file)
-            {
-                let size = set_icon(pic, item, &mut images, &mut ghost, &mut node);
-                let offset = match from {
-                    Location::Pack(i) => p - grid.unwrap() - cell_offset(i),
-                    Location::Worn(_) => size / 2.,
-                };
-                state.drag = Some(Drag {
-                    picked: mouse.just_released(left),
-                    pressed_at: actions.time.elapsed_secs_f64(),
-                    from,
-                    id: info.id,
-                    start: p,
-                    offset,
-                });
-                dirty = true;
-            }
         } else {
-            ui.footer.clear();
+            let now = actions.time.elapsed_secs_f64();
+            let pressed = mouse.just_pressed(left);
+            // A press ends the gesture that picked the item up, a release only after a drag.
+            let grab = if pressed || mouse.just_released(left) && state.grab.is_some_and(|g| g.dragged(p)) {
+                state.grab.take()
+            } else {
+                None
+            };
+            if let Some(id) = held {
+                let quick = grab.filter(|g| pressed && g.double_click(p, now));
+                if quick.is_some_and(|g| g.worn) {
+                    send(Action::Give(member));
+                } else if quick.is_some() || (pressed || grab.is_some()) && doll.contains(p) {
+                    if let Some(message) = scroll::Reading::open(&assets, &fonts, id) {
+                        state.reading = Some(message);
+                        ui.footer.clear();
+                        dirty = true;
+                    } else {
+                        let slot = if quick.is_some() {
+                            None
+                        } else {
+                            preferred_slot(id, p, doll, state.rings, &assets, c)
+                        };
+                        send(Action::Use(slot));
+                    }
+                } else if pressed || grab.is_some() {
+                    // Pressing a portrait is handled with the portrait buttons.
+                    if !pressed && let Some(to) = portrait_at(&layers, p) {
+                        send(Action::Give(to));
+                    } else if let Some(cell) = pack_cell {
+                        send(Action::PutDown(cell));
+                    }
+                }
+            } else if let Some((from, _)) = hit
+                && pressed
+            {
+                send(Action::PickUp(from));
+                state.grab = Some(Grab {
+                    at: now,
+                    start: p,
+                    worn: matches!(from, Location::Worn(_)),
+                });
+            }
+            match hit.and_then(|(from, info)| Some((info, c.inspect_item(from)?))) {
+                Some((info, item)) => ui.footer.set(info.display_name(item.identified())),
+                None => ui.footer.clear(),
+            }
         }
-    }
-    if let (Some(d), Some(p)) = (state.drag, pos)
-        && (mouse.pressed(left) || d.picked)
-    {
-        node.left = Val::Percent((p.x - d.offset.x) / REF_W * 100.);
-        node.top = Val::Percent((p.y - d.offset.y) / REF_H * 100.);
-        *ghost_vis = Visibility::Inherited;
-    } else {
-        dirty |= state.drag.take().is_some();
-        *ghost_vis = Visibility::Hidden;
     }
     if dirty {
         let Some(toggle) = rect(&layers, screen, if state.rings { "normal" } else { "magnify" }) else {
             return;
         };
-        let painter = art::Painter::new(&assets, db, c, state.drag.map(|d| d.from));
-        let (surface, hits) = painter.render(
-            &Layout { toggle, doll },
-            state.rings,
-            grid,
-            state.reading.as_ref().map(|r| (r, &*fonts)),
-        );
+        let painter = art::Painter::new(&assets, db, c);
+        let (surface, hits) = painter.render(toggle, state.rings, grid, state.reading.as_ref().map(|r| (r, &*fonts)));
         state.hits = hits;
         image.image = images.add(surface);
         *visible = Visibility::Inherited;
@@ -608,4 +516,96 @@ fn reward_follows_pointer_until_a_portrait_has_room() {
             .unwrap()
             .set_cursor_position(Some(Vec2::new(240., 140.)));
     }
+}
+
+#[test]
+#[ignore = "installed VI sheet art, item tables and a potion"]
+fn clicked_item_stays_on_the_pointer_until_the_doll_or_a_pack_takes_it() {
+    use crate::mm6::game::{events::gear, player::party::Party};
+    let mut app = gear::inventory_app(&[164, 42]);
+    let fonts = super::fonts::GameFonts::load(app.world().resource::<GameAssets>());
+    let mut layers = ScreenLayers::default();
+    for id in ["ingame", "chdetails", "chdetails_inventory"] {
+        layers.order.push(id.into());
+        layers.screens.insert(id.into(), super::load_screen(id).unwrap());
+    }
+    let grid = rect(&layers, "chdetails_inventory", "icons/fr_inven").unwrap().min;
+    let doll = rect(&layers, "chdetails", "icons/BACKDOLL").unwrap();
+    app.insert_resource(fonts)
+        .insert_resource(layers)
+        .init_resource::<Assets<Image>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<Time<Real>>()
+        .init_resource::<crate::mm6::game::events::item_magic::Selection>()
+        .add_message::<super::inspection::Inspect>()
+        .add_systems(Update, update.before(gear::handle));
+    let w = app.world_mut();
+    w.spawn((Canvas, ImageNode::default(), Visibility::Hidden));
+    let mut window = Window::default();
+    window.resolution.set(REF_W, REF_H);
+    let window = w.spawn((window, PrimaryWindow)).id();
+    w.resource_mut::<Party>().members[0].hp = 5;
+    w.resource_mut::<Party>().members[0].max_hp = 40;
+    app.update();
+
+    let mouse = |app: &mut App, p: Vec2, down: bool| {
+        // Leave the double-click window between gestures.
+        app.world_mut()
+            .resource_mut::<Time<Real>>()
+            .advance_by(std::time::Duration::from_secs(1));
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .set_cursor_position(Some(p));
+        let mut input = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        input.clear();
+        if down {
+            input.press(MouseButton::Left);
+        } else {
+            input.release(MouseButton::Left);
+        }
+        app.update();
+    };
+    let click = |app: &mut App, p: Vec2| {
+        mouse(app, p, true);
+        mouse(app, p, false);
+    };
+    let held = |app: &App| app.world().resource::<ActiveSave>().party.cursor_item();
+    let at = |app: &App, cell| {
+        app.world().resource::<ActiveSave>().party.characters[0]
+            .pack_item_at(cell)
+            .map(|i| i.id)
+    };
+    let cell = |i| grid + HIT_OFFSET + cell_offset(i) + Vec2::splat(CELL / 2.);
+
+    // Pick up, close the inventory page and reopen it. The item stays in hand.
+    click(&mut app, cell(0));
+    assert_eq!((held(&app), at(&app, 0)), (Some(164), None));
+    app.world_mut().resource_mut::<ScreenLayers>().order.truncate(1);
+    app.update();
+    app.update();
+    assert_eq!(held(&app), Some(164));
+    app.world_mut().resource_mut::<ScreenLayers>().order =
+        vec!["ingame".into(), "chdetails".into(), "chdetails_inventory".into()];
+    app.update();
+    app.update();
+    // A later click puts it down elsewhere, and a drag moves it in one gesture.
+    click(&mut app, cell(60));
+    assert_eq!((held(&app), at(&app, 60)), (None, Some(164)));
+    mouse(&mut app, cell(60), true);
+    mouse(&mut app, cell(64), false);
+    assert_eq!((held(&app), at(&app, 60), at(&app, 64)), (None, None, Some(164)));
+    // The doll drinks a held potion and leaves the hand empty.
+    click(&mut app, cell(64));
+    assert_eq!(held(&app), Some(164));
+    click(&mut app, doll.center());
+    assert_eq!(held(&app), None);
+    assert_eq!(app.world().resource::<Party>().members[0].hp, 15);
+    // A reward already on the pointer uses the same path.
+    app.world_mut().resource_scope(|w, mut save: Mut<ActiveSave>| {
+        assert!(save.party.give_item(w.resource::<GameAssets>().assets(), 0, 164));
+    });
+    click(&mut app, doll.center());
+    assert_eq!(held(&app), None);
+    assert_eq!(app.world().resource::<Party>().members[0].hp, 25);
 }

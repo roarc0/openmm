@@ -3,6 +3,7 @@
 pub mod chest;
 pub mod equipment;
 pub mod ground;
+pub mod hand;
 mod magic;
 mod refill;
 pub mod rewards;
@@ -208,17 +209,25 @@ impl SaveCharacter {
         let at = GRID + index * 4;
         i32::from_le_bytes(self.raw[at..at + 4].try_into().unwrap())
     }
-    fn insert_item(&mut self, record: &[u8], (w, h): (usize, usize)) -> Option<()> {
-        if !(1..=COLS).contains(&w) || !(1..=ROWS).contains(&h) {
+    /// Store in the first rectangle that fits, scanning rows from the top.
+    fn insert_item(&mut self, record: &[u8], size: (usize, usize)) -> Option<()> {
+        (0..ROWS * COLS).find_map(|start| self.insert_at(start, record, size))
+    }
+    fn free_record(&self) -> Option<usize> {
+        (0..ITEM_COUNT).find(|i| self.raw[ITEMS + i * ITEM_SIZE..][..4] == [0; 4])
+    }
+    fn insert_at(&mut self, start: usize, record: &[u8], (w, h): (usize, usize)) -> Option<()> {
+        if w == 0 || h == 0 || start % COLS + w > COLS || start / COLS + h > ROWS {
             return None;
         }
-        let idx = (0..ITEM_COUNT).find(|i| self.raw[ITEMS + i * ITEM_SIZE..][..4] == [0; 4])?;
-        let cells = |start: usize| (0..h).flat_map(move |y| (0..w).map(move |x| start + y * COLS + x));
-        let start = (0..ROWS * COLS)
-            .find(|&i| i % COLS + w <= COLS && i / COLS + h <= ROWS && cells(i).all(|c| self.cell(c) == 0))?;
+        let cells = || (0..h).flat_map(|y| (0..w).map(move |x| start + y * COLS + x));
+        if cells().any(|c| self.cell(c) != 0) {
+            return None;
+        }
+        let idx = self.free_record()?;
         let at = ITEMS + idx * ITEM_SIZE;
         self.raw[at..at + ITEM_SIZE].copy_from_slice(record);
-        for c in cells(start) {
+        for c in cells() {
             let link = if c == start {
                 idx as i32 + 1
             } else {
