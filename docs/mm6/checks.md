@@ -458,6 +458,12 @@ Run `imported_checkpoint_writes_only_the_native_placed_slot` with the installed 
 
 0x460A6B–0x460A74 computes vertical velocity and 0x460B6F includes it for flyers. Test `flying_pursuit_changes_height_over_water_and_respects_ceilings`. The engine approximates steering with a shared speed budget and floor and ceiling probes. `pursuit_escapes_a_dead_end_for_a_distant_party` covers pursuit beyond a local search. Test in real dungeons before claiming path parity.
 
+### Self Guild balcony pursuit
+
+On VI (MM6.exe `b804fda03f56`), 0x461A67–0x461A93 checks the fly byte at actor +0x3B. Grounded outdoor movement uses radius 40. Flyers take the radius at +0x78. MM6r's outdoor mover uses the actor radius for both. OpenMM follows the executable for outdoor walkers. Indoor and flying collision still use the existing sprite approximation.
+
+Before the fix, the goblin's padded sprite gave it an 88.75-unit radius. Its 177.5-unit footprint could never fit through the 128-unit opening. Run `balcony_pursuit_uses_the_guild_corridor` with installed VI data. The test stages one goblin at OUTE3 marker 52 and moves the party from the balcony to the street. It checks acquisition, passage through the upper opening and descent to the lower exit against the installed collision geometry. A separate headless check added outdoor sight polygons and staged the packs from map seeds 1, 24 and 2 at their rolled offsets. With goblin sprite dimensions and each member's movement speed, all three, three and five pursuers respectively reached the street in ten repeats. The party was repositioned between stages. K7 remains open for paired live play.
+
 ## Remote item pickup
 
 Run `telekinesis_collects_only_the_nearest_visible_drop` to learn the spell from its book, miss, attempt a cast through an outdoor wall and collect the nearer of two drops. The successful cast charges 30 SP and updates the pack and item count. Check trap strength and original targeting distances separately.

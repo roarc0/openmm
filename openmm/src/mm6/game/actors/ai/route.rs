@@ -151,7 +151,7 @@ impl Navigation<'_> {
 
     fn traverse(&self, actor: &Actor, mut from: Vec3, to: Vec3) -> Option<Vec3> {
         let delta = (to - from).with_y(0.);
-        let count = (delta.length() / actor.collision_radius).ceil().max(1.) as usize;
+        let count = (delta.length() / self.movement_radius(actor)).ceil().max(1.) as usize;
         let step = delta / count as f32;
         for _ in 0..count {
             let intended = from + step;

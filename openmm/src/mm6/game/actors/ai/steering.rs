@@ -33,6 +33,15 @@ impl Travel {
 }
 
 impl Navigation<'_> {
+    // VI 0x461A67 uses a fixed outdoor walking radius regardless of sprite width.
+    pub(super) fn movement_radius(&self, actor: &Actor) -> f32 {
+        if self.terrain.is_some() && !actor.can_fly {
+            40.
+        } else {
+            actor.collision_radius
+        }
+    }
+
     pub(super) fn indoor_floors(&self, actor: &Actor) -> Option<&BuildingColliders> {
         self.buildings
             .as_deref()
@@ -50,7 +59,7 @@ impl Navigation<'_> {
             actor.knockback = Vec3::ZERO;
         }
         while distance > 0. {
-            let step = distance.min(actor.collision_radius.max(1.));
+            let step = distance.min(self.movement_radius(actor).max(1.));
             let next = self.probe(actor, *pos, *pos + direction * step);
             let progress = (next - *pos).dot(direction);
             *pos = next;
@@ -86,7 +95,7 @@ impl Navigation<'_> {
             budget = stride.length();
             // Preserve integer endpoints on clear ground. Use the same
             // collision probes and detours as real time for blocked paths.
-            if budget <= actor.collision_radius && budget > 0. {
+            if budget <= self.movement_radius(actor) && budget > 0. {
                 let dest = *pos + stride;
                 let next = self.probe(actor, *pos, dest);
                 if next.xz() == dest.xz() {
@@ -101,7 +110,7 @@ impl Navigation<'_> {
         // Collision resolves penetration near the end of each step. A long
         // turn or a throttled actor must never jump across the whole wall.
         while budget > 0. {
-            let step = budget.min(actor.collision_radius);
+            let step = budget.min(self.movement_radius(actor));
             let target = actor.route.waypoint(*pos, target);
             let delta = target - *pos;
             let stride = if actor.can_fly { delta } else { delta.with_y(0.) }.clamp_length_max(step);
@@ -130,7 +139,7 @@ impl Navigation<'_> {
     }
 
     pub(super) fn probe(&self, actor: &Actor, from: Vec3, mut dest: Vec3) -> Vec3 {
-        let radius = actor.collision_radius;
+        let radius = self.movement_radius(actor);
         let height = actor.sprite_half_height;
         if let Some(walls) = &self.buildings {
             dest = walls.resolve_movement(from, dest, radius, height);

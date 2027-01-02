@@ -1181,3 +1181,50 @@ fn morale_waits_until_the_committed_attack_releases() {
     w.run_schedule(FixedUpdate);
     assert!(w.get::<Actor>(id).unwrap().fleeing);
 }
+
+#[test]
+#[ignore = "installed MM6 New Sorpigal geometry and goblin profile"]
+fn balcony_pursuit_uses_the_guild_corridor() {
+    use crate::mm6::game::map::collision::{TerrainHeightMap, build_outdoor_colliders};
+    let mut w = setup();
+    let assets = w.resource::<GameAssets>().assets();
+    let map = openmm_data::odm::Odm::load(assets, "oute3.odm").unwrap();
+    let [x, y, z] = map.spawn_points[52].position;
+    w.insert_resource(build_outdoor_colliders(&map.bsp_models));
+    w.insert_resource(TerrainHeightMap {
+        heights: map.height_map.to_vec(),
+    });
+    let id = add(&mut w, "Goblin", x as f32);
+    let eye = w.resource::<PlayerSettings>().eye_height;
+    // The padded goblin sprite is wider than the 128-unit doorway.
+    let mut actor = w.get_mut::<Actor>(id).unwrap();
+    actor.collision_radius = 88.75;
+    actor.sprite_half_height = 144.5;
+    actor.attack_range = MELEE + 56.;
+    let start = Vec3::new(x as f32, z as f32 + actor.sprite_half_height, -y as f32);
+    w.get_mut::<Transform>(id).unwrap().translation = start;
+    let player = w.query_filtered::<Entity, With<Player>>().single(&w).unwrap();
+    // Acquire the party on the balcony, then follow it down to the street.
+    w.get_mut::<Transform>(player).unwrap().translation = Vec3::new(-14100., 832. + eye, 894.);
+    w.run_schedule(FixedUpdate);
+    assert_eq!(w.get::<MonsterAiMode>(id), Some(&MonsterAiMode::Aggro));
+    w.get_mut::<Transform>(player).unwrap().translation = Vec3::new(-13632., 576. + eye, -40.);
+    let mut entered = false;
+    for tick in 1..=480 {
+        w.resource_mut::<GameTickConfig>().tick = tick;
+        w.run_schedule(FixedUpdate);
+        let at = w.get::<Transform>(id).unwrap().translation;
+        if !entered && at.z < 584. {
+            assert!((-14296.0..=-14248.0).contains(&at.x), "crossed a solid wall at {at:?}");
+            entered = true;
+        }
+        if at.z < 320. {
+            w.get_mut::<Transform>(player).unwrap().translation.z = -400.;
+        }
+        if at.z < 72. {
+            assert!(entered && at.x > -13696. && at.x < -13568. && at.y < 740., "{at:?}");
+            return;
+        }
+    }
+    panic!("failed to escape: {:?}", w.get::<Transform>(id).unwrap().translation);
+}
