@@ -145,6 +145,40 @@ fn short_wait_is_free_sleep_charges_once_and_long_waits_cause_weakness() {
     );
 }
 
+#[test]
+#[ignore = "uses installed rest screen and party template"]
+fn waiting_heals_only_regeneration_wearers_once_per_clock_step() {
+    use openmm_data::save::character::SaveCharacter;
+    let waited = |command, leave_early: bool| {
+        let mut app = rest_app();
+        // A ring of Regeneration in the first inventory record, worn by member 1.
+        let c = &mut app.world_mut().resource_mut::<ActiveSave>().party.characters[1];
+        let mut raw = c.to_bytes().to_vec();
+        raw[0x1428 + 10 * 4] = 1;
+        raw[0x144] = 120;
+        raw[0x144 + 12] = 37;
+        *c = SaveCharacter::parse(&raw);
+        for m in &mut app.world_mut().resource_mut::<Party>().members {
+            (m.hp, m.max_hp) = (1, 100);
+        }
+        app.world_mut().write_message(command);
+        if leave_early {
+            app.update();
+            app.world_mut().write_message(Command::Exit);
+        } else {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs(1));
+        }
+        app.update();
+        app.world().resource::<Party>().members.each_ref().map(|m| m.hp)
+    };
+    assert_eq!(waited(Command::Five, false), [1, 2, 1, 1]);
+    assert_eq!(waited(Command::Hour, false), [1, 11, 1, 1]);
+    // Leaving early advances the rest of the hour in one clock update.
+    assert_eq!(waited(Command::Hour, true), [1, 2, 1, 1]);
+}
+
 const PANEL: &str = "ingame_menu_rest";
 
 #[derive(Message, Clone, Copy, Debug, PartialEq)]
@@ -455,9 +489,14 @@ pub(crate) fn handle(
     }
     if session.remaining > 0 {
         let instant = session.remaining < rest::STEP && session.frames == 0.;
-        let minutes = session.step(time.delta_secs_f64(), close || instant);
-        if minutes > 0 {
-            clock.advance_minutes(minutes);
+        let finish = close || instant;
+        let mut minutes = session.step(time.delta_secs_f64(), finish);
+        // 0x41D330 updates the clock once per step. Leaving early (0x42BB92)
+        // passes the remaining time in a single update.
+        while minutes > 0 {
+            let step = if finish { minutes } else { minutes.min(rest::STEP) };
+            clock.advance_minutes(step);
+            minutes -= step;
         }
         if session.remaining == 0 {
             set_sleeping(&mut party, &mut save, clock.total_minutes(), false);
