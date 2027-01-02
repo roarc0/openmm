@@ -1,6 +1,12 @@
 //! Resolve a physical attack from the same party commands in live and paused combat.
+#[cfg(test)]
+use super::KillActorEvent;
 use super::projectile::{self, Arrival, Payload};
-use super::{Actor, KillActorEvent, damage::CombatProfile, target::CombatTargets};
+use super::{
+    Actor,
+    damage::{CombatProfile, PartyHit},
+    target::CombatTargets,
+};
 use crate::mm6::game::events::casting;
 use crate::mm6::game::events::reactions::{Kind, Reaction};
 use crate::mm6::{
@@ -49,7 +55,6 @@ pub(super) struct Strikes<'w, 's> {
     time: Res<'w, Time>,
     clock: Option<Res<'w, crate::mm6::game::state::GameTime>>,
     commands: Commands<'w, 's>,
-    kill: MessageWriter<'w, KillActorEvent>,
     reactions: MessageWriter<'w, Reaction>,
     random: Local<'s, Option<SplitMix64>>,
     controls: Option<Res<'w, crate::mm6::game::controls::ControlSettings>>,
@@ -285,7 +290,6 @@ impl Strikes<'_, '_> {
             ui,
             time,
             clock,
-            kill,
             reactions,
             random,
             controls,
@@ -327,11 +331,17 @@ impl Strikes<'_, '_> {
             (0, 0)
         };
         let damage = physical.saturating_add(extra);
-        // VI 0x431287: elemental damage alone reduces health without a flinch.
-        if physical == 0 {
-            actor.hp = actor.hp.saturating_sub(extra).max(0);
-        }
-        actor.take_party_hit(target, if physical > 0 { damage } else { 0 }, enemy, commands);
+        actor.take_party_hit(
+            target,
+            PartyHit::Weapon {
+                ranged,
+                physical,
+                extra,
+                overlays: weapon.overlays(),
+            },
+            enemy,
+            commands,
+        );
         if actor.hp > 0 && physical > 0 {
             let drain = weapon.drain(physical, actor.hp);
             if drain > 0 {
@@ -351,13 +361,7 @@ impl Strikes<'_, '_> {
                 kind: Kind::Animation(id),
             });
         }
-        if damage == 0 {
-            return;
-        }
-        if actor.hp == 0 {
-            kill.write(KillActorEvent(target));
-        }
-        if !show_damage {
+        if damage == 0 || !show_damage {
             return;
         }
         let label = if actor.hp == 0 {
@@ -433,6 +437,7 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
         .add_message::<KillActorEvent>()
         .add_message::<Reaction>()
         .add_message::<Arrival>()
+        .add_observer(super::splat::on_hit)
         .add_systems(Update, (attack, landed))
         .add_systems(PostUpdate, monster_die_system);
     let world = app.world_mut();
@@ -487,6 +492,14 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
     app.update();
     let world = app.world_mut();
     assert_eq!(world.get::<Actor>(target).unwrap().hp, 996);
+    let splats = |w: &World| {
+        w.get::<Children>(target)
+            .into_iter()
+            .flatten()
+            .filter(|child| w.get::<super::splat::Splat>(**child).is_some())
+            .count()
+    };
+    assert_eq!(splats(world), 0, "plain arrow");
     world.resource_mut::<Party>().members[0].conditions = 0;
     world.get_mut::<Actor>(target).unwrap().hp = 1000;
     let attack = Command::Attack(Some(target));
@@ -494,6 +507,7 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
     app.update();
     let hp = app.world().get::<Actor>(target).unwrap().hp;
     assert!((1..1000).contains(&hp));
+    assert_eq!(splats(app.world()), 1, "melee contact");
     let sounds = app.world().resource::<Messages<PlayUiSoundEvent>>();
     let mut heard = sounds.get_cursor();
     assert_eq!(heard.read(sounds).count(), 1);
@@ -501,6 +515,7 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
     app.world_mut().write_message(attack);
     app.update();
     assert_eq!(app.world().get::<Actor>(target).unwrap().hp, hp);
+    assert_eq!(splats(app.world()), 1, "blocked by recovery");
     assert_eq!(
         heard.read(app.world().resource::<Messages<PlayUiSoundEvent>>()).count(),
         0
@@ -510,6 +525,7 @@ fn paused_physical_attack_respects_recovery_and_processes_lethal_hit() {
     app.world_mut().write_message(attack);
     app.update();
     assert!(app.world().get::<DyingTimer>(target).is_some());
+    assert_eq!(splats(app.world()), 2, "lethal contact");
 
     // A spell and a weapon can both report a kill before the deferred
     // DyingTimer insertion. The shared death handler must pay XP only once.

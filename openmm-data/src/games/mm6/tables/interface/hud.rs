@@ -58,7 +58,7 @@ impl Animation {
     }
 }
 
-pub(super) fn load(assets: &Assets, dsft: &DSFT) -> Vec<Arc<Animation>> {
+pub(super) fn load(assets: &Assets, dsft: &DSFT, overlays: &OverlayList) -> Vec<Arc<Animation>> {
     use PartyBuff::*;
     use Source::*;
     let mut animations = Vec::new();
@@ -91,13 +91,6 @@ pub(super) fn load(assets: &Assets, dsft: &DSFT) -> Vec<Arc<Animation>> {
         }
         Err(e) => log::warn!("dift.bin: {e}"),
     }
-    let overlays = match OverlayList::load(assets) {
-        Ok(table) => table,
-        Err(e) => {
-            log::warn!("doverlay.bin: {e}");
-            return animations;
-        }
-    };
     for (source, id, origin) in [
         // 0x435500..0x4358E8
         (Panel(FeatherFall), 10013, (500, 254)),

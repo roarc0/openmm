@@ -68,18 +68,16 @@ fn play(
     }
 }
 
-#[derive(Event)]
-pub(crate) struct Flinch(pub Entity);
-
 pub(crate) fn flinch(
-    event: On<Flinch>,
+    event: On<crate::mm6::game::actors::damage::ActorHit>,
     actors: Query<(&Actor, &Transform)>,
     output: Option<MessageWriter<PlayOnceSoundEvent>>,
 ) {
-    if let Some(mut output) = output
-        && let Ok((actor, at)) = actors.get(event.0)
+    if event.flinched
+        && let Some(mut output) = output
+        && let Ok((actor, at)) = actors.get(event.victim)
     {
-        play(&mut output, event.0, actor, at.translation, ActorSoundSlot::GotHit);
+        play(&mut output, event.victim, actor, at.translation, ActorSoundSlot::GotHit);
     }
 }
 

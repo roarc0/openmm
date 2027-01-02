@@ -9,11 +9,11 @@ pub(crate) mod reanimate;
 mod telekinesis;
 use super::reactions::{Kind, PortraitEffect, Reaction};
 #[cfg(test)]
-use crate::mm6::game::sound::effects::PlayUiSoundEvent;
+use crate::mm6::game::{actors::KillActorEvent, sound::effects::PlayUiSoundEvent};
 use crate::mm6::{
     assets::GameAssets,
     game::{
-        actors::{Actor, KillActorEvent, target::CombatTargets},
+        actors::{Actor, damage::PartyHit, target::CombatTargets},
         player::party::{Party, creation::SplitMix64, member::PartyMember},
         save::ActiveSave,
         sound::effects::Feedback,

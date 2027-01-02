@@ -63,7 +63,7 @@ pub struct WeaponDamage {
     base: i32,
     demon: i32,
     dragon: i32,
-    elements: [(u8, u8); 2],
+    elements: [(u8, u8, i16); 2],
     drains: i16,
     explosive: bool,
     force: bool,
@@ -78,29 +78,30 @@ impl WeaponDamage {
         self.drains += i16::from(matches!(special, 16 | 41) || id == 400);
         // VI 0x430fba..0x431287. The elemental addend bypasses resistance,
         // even on physical immunity.
-        let range = match (id, special) {
-            (415 | 420, _) => (20, 20),
-            (416, _) => (30, 30),
+        let element = match (id, special) {
+            (415, _) => (20, 20, 903),
+            (420, _) => (20, 20, 902),
+            (416, _) => (30, 30, 900),
             (_, 4..=6) => {
                 let tier = special as u8 - 3;
-                (3 * tier, 4 * tier)
+                (3 * tier, 4 * tier, 901)
             }
             (_, 7..=9) => {
                 let tier = special as u8 - 6;
-                (2 * tier, 5 * tier)
+                (2 * tier, 5 * tier, 902)
             }
             (_, 10..=12) => {
                 let tier = special as u8 - 9;
-                (tier, 6 * tier)
+                (tier, 6 * tier, 900)
             }
-            (_, 13) => (5, 5),
-            (_, 14) => (8, 8),
-            (_, 15) => (12, 12),
-            (_, 46) => (10, 20),
-            _ => (0, 0),
+            (_, 13) => (5, 5, 903),
+            (_, 14) => (8, 8, 903),
+            (_, 15) => (12, 12, 903),
+            (_, 46) => (10, 20, 900),
+            _ => (0, 0, 0),
         };
         let index = usize::from(self.elements[0].0 != 0);
-        self.elements[index] = range;
+        self.elements[index] = element;
         if id == 402 || special == 39 {
             self.demon = self.demon.saturating_add(amount);
         }
@@ -132,7 +133,7 @@ impl WeaponDamage {
     fn elemental(self, mut roll: impl FnMut() -> u64) -> i16 {
         self.elements
             .into_iter()
-            .map(|(low, high)| {
+            .map(|(low, high, _)| {
                 i16::from(low)
                     + if high == low {
                         0
@@ -141,6 +142,11 @@ impl WeaponDamage {
                     }
             })
             .sum()
+    }
+
+    /// 0x43145E and 0x431AF6 request one additional overlay per elemental bonus.
+    pub fn overlays(self) -> [Option<i16>; 2] {
+        self.elements.map(|(_, _, id)| (id != 0).then_some(id))
     }
 
     pub fn explodes(self) -> bool {
@@ -623,6 +629,7 @@ fn powers_roll_per_hand_and_only_drain_survivors() {
     let mut hit = WeaponDamage::default();
     hit.add_weapon(10, 1, 10);
     hit.add_weapon(5, 400, 0);
+    assert_eq!(hit.overlays(), [Some(900), None]);
     assert_eq!(hit.elemental(|| 0), 1);
     assert_eq!(hit.elemental(|| 5), 6);
     assert_eq!(hit.drain(15, 1), 3);

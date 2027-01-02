@@ -617,7 +617,7 @@ fn advance(
             && let Ok((_, mut actor, at, profile)) = actors.get_mut(id)
         {
             flight.deflect(id, tf.translation - at.translation(), &mut f.velocity);
-            actor.flinch(id, profile, &mut commands);
+            actor.take_party_hit(id, damage::PartyHit::Deflection, profile, &mut commands);
             continue;
         }
         f.remaining -= length;
@@ -731,22 +731,59 @@ pub(super) struct VisualAssets<'w> {
     materials: ResMut<'w, Assets<SpriteMaterial>>,
 }
 
-struct Frame {
+pub(super) struct Frame {
     mesh: Handle<Mesh>,
     material: Handle<SpriteMaterial>,
-    ticks: usize,
+    pub(super) ticks: usize,
 }
+
+impl Frame {
+    pub(super) fn show(&self, commands: &mut Commands, entity: Entity, previous: Option<&Mesh3d>) {
+        if previous.is_none_or(|m| m.0 != self.mesh) {
+            commands.entity(entity).insert((
+                Mesh3d(self.mesh.clone()),
+                MeshMaterial3d(self.material.clone()),
+                bevy::light::NotShadowCaster,
+                bevy::light::NotShadowReceiver,
+            ));
+        }
+    }
+}
+
+impl VisualAssets<'_> {
+    pub(super) fn frame(
+        &mut self,
+        assets: &GameAssets,
+        f: &openmm_data::assets::dsft::DSFTFrame,
+        incoming: bool,
+    ) -> Option<Frame> {
+        let name = f.projectile_sprite(incoming)?;
+        let rgba = assets
+            .lod()
+            .sprite_with_palette(&name, f.palette_id as u16)?
+            .into_rgba8();
+        let scale = f.projectile_scale();
+        let mesh = self.meshes.add(Rectangle::new(
+            rgba.width() as f32 * scale,
+            rgba.height() as f32 * scale,
+        ));
+        let tex = self.images.add(rgba8_to_bevy_image(rgba));
+        let material = self.materials.add(unlit_billboard_material(tex, f.is_luminous()));
+        Some(Frame {
+            mesh,
+            material,
+            ticks: f.time.max(1) as usize,
+        })
+    }
+}
+
 type Art = HashMap<(i16, bool), Vec<Frame>>;
 fn render(
     mut commands: Commands,
     visuals: Query<(Entity, &Visual, Option<&Mesh3d>)>,
     assets: Res<GameAssets>,
     mut cache: Local<Art>,
-    VisualAssets {
-        mut meshes,
-        mut images,
-        mut materials,
-    }: VisualAssets,
+    mut art: VisualAssets,
 ) {
     let data = assets.data();
     for (entity, v, previous) in &visuals {
@@ -761,51 +798,27 @@ fn render(
                     .contains(openmm_data::assets::dobjlist::ObjectDescFlags::TRAIL_PARTICLES)
             {
                 let pixels = glow([obj.particle_r, obj.particle_g, obj.particle_b]);
-                let mut mat = unlit_billboard_material(images.add(rgba8_to_bevy_image(pixels)), true);
+                let mut mat = unlit_billboard_material(art.images.add(rgba8_to_bevy_image(pixels)), true);
                 mat.base.alpha_mode = AlphaMode::Add;
                 let size = 2. * f32::from(obj.radius);
                 return vec![Frame {
-                    mesh: meshes.add(Rectangle::new(size, size)),
-                    material: materials.add(mat),
+                    mesh: art.meshes.add(Rectangle::new(size, size)),
+                    material: art.materials.add(mat),
                     ticks: 1,
                 }];
             }
             obj.frames(&data.dsft)
                 .iter()
-                .filter_map(|f| {
-                    let name = f.projectile_sprite(v.incoming)?;
-                    let rgba = assets
-                        .lod()
-                        .sprite_with_palette(&name, f.palette_id as u16)?
-                        .into_rgba8();
-                    let scale = f.projectile_scale();
-                    let mesh = meshes.add(Rectangle::new(
-                        rgba.width() as f32 * scale,
-                        rgba.height() as f32 * scale,
-                    ));
-                    let tex = images.add(rgba8_to_bevy_image(rgba));
-                    let material = materials.add(unlit_billboard_material(tex, f.is_luminous()));
-                    Some(Frame {
-                        mesh,
-                        material,
-                        ticks: f.time.max(1) as usize,
-                    })
-                })
+                .filter_map(|f| art.frame(&assets, f, v.incoming))
                 .collect()
         });
         let mut tick = (v.age * 32.) as usize % frames.iter().map(|f| f.ticks).sum::<usize>().max(1);
         for f in frames.iter() {
             if tick < f.ticks {
-                if previous.is_none_or(|m| m.0 != f.mesh) {
-                    // Effect sprites never cast or receive shadows.
-                    commands.entity(entity).insert((
-                        Mesh3d(f.mesh.clone()),
-                        MeshMaterial3d(f.material.clone()),
-                        Billboard,
-                        bevy::light::NotShadowCaster,
-                        bevy::light::NotShadowReceiver,
-                    ));
+                if previous.is_none() {
+                    commands.entity(entity).insert(Billboard);
                 }
+                f.show(&mut commands, entity, previous);
                 break;
             }
             tick -= f.ticks;
@@ -1085,7 +1098,10 @@ fn untargeted_arrow_can_provoke_a_passing_civilian() {
     assert_eq!(sounds, [71]);
     assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);
     w.run_system_once(move |mut commands: Commands, mut actors: Query<&mut Actor>| {
-        actors.get_mut(id).unwrap().take_party_hit(id, 1, None, &mut commands);
+        actors
+            .get_mut(id)
+            .unwrap()
+            .take_party_hit(id, damage::PartyHit::Direct(1), None, &mut commands);
     })
     .unwrap();
     assert_eq!(w.resource::<WorldState>().game_vars.reputation, -50);

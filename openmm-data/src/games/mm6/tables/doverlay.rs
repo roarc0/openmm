@@ -19,9 +19,84 @@ pub struct OverlayDesc {
     pub _pad: i16,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct OverlayList {
     pub overlays: Vec<OverlayDesc>,
+}
+
+/// Actor overlays use a damage curve and per-monster vertical corrections from VI.
+#[derive(Default)]
+pub struct HitOverlays {
+    pub art: OverlayList,
+    curve: Vec<f32>,
+    offsets: Vec<i16>,
+}
+
+impl HitOverlays {
+    pub(super) fn load(assets: &Assets, exe: &[u8]) -> Self {
+        let art = OverlayList::load(assets).unwrap_or_else(|e| {
+            log::warn!("doverlay.bin: {e}");
+            OverlayList::default()
+        });
+        let curve = exe
+            .get(0xbe5d8..0xbe600)
+            .unwrap_or_default()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&v| f32::from_le_bytes(v))
+            .collect();
+        let offsets = exe
+            .get(0xbe600..0xbe600 + 173 * 2)
+            .unwrap_or_default()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&v| i16::from_le_bytes(v))
+            .collect();
+        Self { art, curve, offsets }
+    }
+
+    // 0x43276E and 0x432811 interpolate between five damage thresholds.
+    pub fn scale(&self, damage: i16) -> Option<f32> {
+        let (sizes, thresholds) = self.curve.split_at_checked(5)?;
+        if damage <= 0
+            || !sizes.iter().all(|s| *s > 0. && *s <= 1.)
+            || !thresholds.windows(2).all(|p| p[0] > 0. && p[0] < p[1])
+        {
+            return None;
+        }
+        let d = f32::from(damage);
+        let i = thresholds.partition_point(|&t| t <= d);
+        Some(match i {
+            0 => sizes[0],
+            5 => sizes[4],
+            _ => {
+                let fraction = (d - thresholds[i - 1]) / (thresholds[i] - thresholds[i - 1]);
+                sizes[i - 1] + fraction * (sizes[i] - sizes[i - 1])
+            }
+        })
+    }
+
+    // 0x4363F8 anchors the center four fifths of the way up the body.
+    pub fn height(&self, monster_id: u16, body_height: f32) -> f32 {
+        let correction = monster_id.checked_sub(1).and_then(|i| self.offsets.get(usize::from(i)));
+        (0.8 * body_height).round() - f32::from(correction.copied().unwrap_or_default())
+    }
+}
+
+#[test]
+fn hit_scale_interpolates_clamps_and_skips_zero() {
+    let hits = HitOverlays {
+        curve: vec![0.1, 0.2, 0.4, 0.6, 0.8, 2., 4., 8., 10., 12.],
+        ..Default::default()
+    };
+    assert_eq!(hits.scale(0), None);
+    assert_eq!(hits.scale(1), Some(0.1));
+    assert_eq!(hits.scale(6), Some(0.3));
+    assert_eq!(hits.scale(12), Some(0.8));
+    assert_eq!(hits.scale(100), Some(0.8));
+    assert_eq!(HitOverlays::default().scale(1), None);
 }
 
 impl OverlayList {

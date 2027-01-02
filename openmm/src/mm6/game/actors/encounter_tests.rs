@@ -482,7 +482,7 @@ fn faction_alert_hit_and_death_do_not_chain_or_charge_for_witnesses() {
         actors
             .get_mut(victim)
             .unwrap()
-            .take_party_hit(victim, 1, None, &mut commands);
+            .take_party_hit(victim, damage::PartyHit::Direct(1), None, &mut commands);
     })
     .unwrap();
     let alerted = |w: &World, id| w.get::<Actor>(id).unwrap().at_full_hostility();
@@ -582,7 +582,7 @@ fn a_second_strike_during_flight_makes_the_monster_turn_and_fight() {
             actors
                 .get_mut(id)
                 .unwrap()
-                .take_party_hit(id, damage, None, &mut commands);
+                .take_party_hit(id, damage::PartyHit::Direct(damage), None, &mut commands);
         })
         .unwrap()
     };
@@ -609,7 +609,7 @@ fn recoil_pauses_pursuit_without_restarting_or_cancelling_a_windup() {
         w.run_system_once(
             move |mut commands: Commands, mut actors: Query<(&mut Actor, &damage::CombatProfile)>| {
                 let (mut actor, profile) = actors.get_mut(id).unwrap();
-                actor.take_party_hit(id, 1, Some(profile), &mut commands)
+                actor.take_party_hit(id, damage::PartyHit::Direct(1), Some(profile), &mut commands)
             },
         )
         .unwrap()

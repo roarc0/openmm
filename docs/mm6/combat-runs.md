@@ -36,6 +36,18 @@ Blaster impact at 0x431505–0x431562 reads skill byte +0x67. Expert and Master 
 - Primary monster missiles carry equipment and condition effects through flight (0x432041). Secondary missiles skip them. Successful equipment attacks request reaction 40, sound 47 and an overlay (0x481822–0x48196D). Armor broken by severe HP loss at 0x47FFD9 has no extra break sound. Changed HP requests reaction 24. A melee blow reduced to zero by shrinking skips the low-HP warning at 0x431E2C.
 - At 0x431A9C–0x431ACA, projectile kills use the original caster or shooter for the 20% kill reaction. The [reaction audit](reactions.md) covers the other physical attack outcomes. Installed tests check the sound archive and portrait frames for all twelve portraits.
 
+### Hit splats
+
+**FIGHT-02, Windows VI b804fda03f56.** Melee uses the resisted physical roll at 0x430F63 and requests overlay 905 at 0x431441, including on kills. A miss returns at 0x430EFD. The projectile path requests 904 at 0x431AE1. Spells write that damage slot at 0x431911. Plain arrows and blasters leave it zero and store their roll separately at 0x4315D9. Moon Ray subtracts HP directly at 0x429938. Elemental weapon bonuses request additional overlays at 0x43145E and 0x431AF6, even if the physical roll was resisted.
+
+The zero check and scale interpolation start at 0x43276E and 0x432811. The client reads the curve and monster height corrections from the installation. DOVERLAY selects the DSFT animation and palette. Each DSFT time unit lasts eight game ticks (0x435E73, 0x444130). Both presentations attach the effect to the actor at the body height fraction used at 0x4363F8. OpenMM uses the species height where the native renderer reads the current actor height. Compare a resized actor and overlapping effects in a paired live fight.
+
+[Actor::take_party_hit](../../openmm/src/mm6/game/actors/damage.rs) applies damage and queues death once. Its `ActorHit` event carries the cause and recoil outcome. The sound observer plays the hit slot only on recoil. The [overlay observer](../../openmm/src/mm6/game/actors/splat.rs) can still show damage during a protected windup or a previous recoil. Incoming monster attacks use `Incoming::hit` and `wound` for the affected member's HP, save state and portrait reaction. Loading a checkpoint emits no hit event.
+
+After preflight run `cargo test -p openmm --lib -- --ignored a_hit_can_splat paused_physical_attack_respects_recovery destroy_undead_casts visible_spells_burst combat_feedback_uses`. These tests use scripted attacks and installed frames. They check repeated damage, a blocked repeat, kills, spell eligibility, expiry and the affected portrait.
+
+A temporary OpenMM lighting sweep placed a goblin in front of the camera in Classic and Modern. Injecting a 100-point melee result produced a transient red patch in both views. This isolates rendering from actual attack rolls and original-game playback.
+
 ## Fight timeline
 
 **K8 and FIGHT-02.** Start with one visible D01 goblin, a ready party and a known door. Record the actor’s native slot, HP, feet, facing and attack state. Keep weapons, conditions, buffs, target and relative angle fixed. Use a disposable save for each branch. Repeat in real time and turn mode.

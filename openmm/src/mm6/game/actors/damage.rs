@@ -1,4 +1,4 @@
-//! Runtime consequences of monster attacks and lethal player damage.
+//! Resolve hits on actors and party members before dispatching feedback.
 use super::projectile::{self, Arrival, Payload};
 use crate::mm6::{
     assets::GameAssets,
@@ -30,41 +30,75 @@ pub(super) fn penalize_aggression(_: On<Provoked>, world: Option<ResMut<crate::m
     }
 }
 
+/// Damage has already been rolled against the actual victim. Keep each
+/// elemental bonus separate from the part that can provoke and interrupt.
+#[derive(Clone, Copy)]
+pub(crate) enum PartyHit {
+    Weapon {
+        ranged: bool,
+        physical: i16,
+        extra: i16,
+        overlays: [Option<i16>; 2],
+    },
+    SpellProjectile(i16),
+    Direct(i16),
+    Deflection,
+}
+
+#[derive(Event)]
+pub(crate) struct ActorHit {
+    pub victim: Entity,
+    pub hit: PartyHit,
+    pub flinched: bool,
+}
+
 impl super::Actor {
     pub(crate) fn take_party_hit(
         &mut self,
         victim: Entity,
-        damage: i16,
+        hit: PartyHit,
         profile: Option<&CombatProfile>,
         commands: &mut Commands,
     ) -> bool {
         if self.hp <= 0 {
             return false;
         }
-        // 0x430EB2 and 0x4314EC check state 7 before the damage roll.
-        // Merely dropping below the morale threshold on this hit is insufficient.
-        if self.fleeing {
+        let (base, extra) = match hit {
+            PartyHit::Weapon { physical, extra, .. } => (physical, extra),
+            PartyHit::SpellProjectile(n) | PartyHit::Direct(n) => (n, 0),
+            PartyHit::Deflection => (0, 0),
+        };
+        let deflected = matches!(hit, PartyHit::Deflection);
+        // 0x430EB2 and 0x4314EC check flight even on a miss.
+        if self.fleeing && !deflected {
             self.attributes |= openmm_data::assets::monsters::behavior::STAND_GROUND;
             self.fleeing = false;
         }
-        if damage <= 0 {
+        let damage = base.saturating_add(extra);
+        if damage <= 0 && !deflected {
             return false;
         }
-        self.effects.break_charm();
-        // 0x403761 sets hostility 4 and subtracts reputation on the transition.
-        if !self.hostile {
-            commands.trigger(Provoked);
+        // VI 0x431287: elemental damage alone reduces health without a flinch.
+        if base > 0 {
+            self.effects.break_charm();
+            if !self.hostile {
+                commands.trigger(Provoked);
+            }
+            self.alert();
         }
-        self.alert();
         self.hp = self.hp.saturating_sub(damage).max(0);
-        if !self.flinch(victim, profile, commands) {
-            return false;
+        let flinched = (base > 0 || deflected) && self.flinch(victim, profile, commands);
+        if flinched && !deflected {
+            commands.trigger(super::aggression::Alert(victim));
         }
-        commands.trigger(super::aggression::Alert(victim));
-        true
+        if self.hp == 0 {
+            commands.write_message(super::KillActorEvent(victim));
+        }
+        commands.trigger(ActorHit { victim, hit, flinched });
+        flinched
     }
 
-    pub(super) fn flinch(&mut self, victim: Entity, profile: Option<&CombatProfile>, commands: &mut Commands) -> bool {
+    fn flinch(&mut self, victim: Entity, profile: Option<&CombatProfile>, commands: &mut Commands) -> bool {
         // 0x4037BD protects attack actions and the current recoil.
         if self.hp == 0 || self.winding.is_some() || self.attack_anim_remaining > 0. || self.hit_remaining > 0. {
             return false;
@@ -73,7 +107,6 @@ impl super::Actor {
         // remaining duration. Weapon recovery runs independently.
         self.route.clear();
         self.decision_delay = 0.;
-        commands.trigger(crate::mm6::game::sound::actor_sounds::Flinch(victim));
         if let Some(profile) = profile {
             self.hit_remaining =
                 f32::from(profile.0.animation_ticks[3]) / openmm_data::save::character::RECOVERY_PER_SECOND;

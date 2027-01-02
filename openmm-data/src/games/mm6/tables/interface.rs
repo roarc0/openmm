@@ -40,6 +40,7 @@ fn installed_reactions_and_spell_layout() {
 
 #[derive(Default)]
 pub struct Interface {
+    pub hits: super::doverlay::HitOverlays,
     pub hud: Vec<std::sync::Arc<hud::Animation>>,
     pub(super) variants: Vec<u8>,
     pub(super) priority: Vec<u8>,
@@ -55,6 +56,7 @@ pub struct School {
 }
 impl Interface {
     pub(super) fn load(assets: &Assets, exe: &[u8], dsft: &super::dsft::DSFT) -> Self {
+        let hits = super::doverlay::HitOverlays::load(assets, exe);
         let mut table = Self {
             variants: exe.get(0xc20d0..0xc22f0).unwrap_or_default().to_vec(),
             priority: exe
@@ -66,7 +68,8 @@ impl Interface {
                 .map(|row| row[0])
                 .filter(|i| *i < 17)
                 .collect(),
-            hud: hud::load(assets, dsft),
+            hud: hud::load(assets, dsft, &hits.art),
+            hits,
             doll: super::doll::Doll::read(exe),
             ..Self::default()
         };

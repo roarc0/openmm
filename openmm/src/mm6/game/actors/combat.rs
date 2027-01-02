@@ -51,6 +51,7 @@ impl Plugin for ActorCombatPlugin {
         }
         app.add_observer(super::damage::penalize_aggression)
             .add_observer(crate::mm6::game::sound::actor_sounds::flinch)
+            .add_observer(super::splat::on_hit)
             .add_observer(super::aggression::rally)
             .add_message::<KillActorEvent>()
             .add_systems(
@@ -62,6 +63,14 @@ impl Plugin for ActorCombatPlugin {
                     .run_if(in_state(GameState::Game)),
             )
             .add_systems(PostUpdate, monster_die_system.run_if(in_state(GameState::Game)))
+            .add_systems(
+                PostUpdate,
+                super::splat::render
+                    .before(bevy::transform::TransformSystems::Propagate)
+                    .run_if(in_state(GameState::Game))
+                    .run_if(crate::mm6::game::ui::combat_view)
+                    .run_if(resource_exists::<Assets<crate::mm6::game::sprites::material::SpriteMaterial>>),
+            )
             .add_systems(
                 FixedUpdate,
                 (

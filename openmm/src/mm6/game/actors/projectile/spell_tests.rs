@@ -1,5 +1,5 @@
 use super::*;
-use crate::mm6::game::actors::encounter_tests::add;
+use crate::mm6::game::actors::{encounter_tests::add, splat};
 
 #[test]
 #[ignore = "installed MM6 Destroy Undead book and living target"]
@@ -17,7 +17,9 @@ fn destroy_undead_casts_at_living_targets_but_does_not_hurt_them() {
         (Some((0., 400.)), None, false),
     ] {
         let mut app = learned_spell(19, 381, 82, 100);
-        app.init_resource::<PlayerSettings>().add_message::<Arrival>();
+        app.init_resource::<PlayerSettings>()
+            .add_message::<Arrival>()
+            .add_observer(splat::on_hit);
         let w = app.world_mut();
         w.spawn((Player, Transform::default()));
         let mut spawn = |name, x, distance: f32| {
@@ -48,6 +50,7 @@ fn destroy_undead_casts_at_living_targets_but_does_not_hurt_them() {
             assert_eq!(w.get::<Actor>(id).unwrap().hp, hp);
         }
         assert_eq!(w.query::<&Visual>().single(w).unwrap().id, 8041);
+        assert_eq!(w.query::<&splat::Splat>().iter(w).count(), usize::from(harms_skeleton));
         if let Some((id, hp)) = skeleton {
             assert_eq!(w.get::<Actor>(id).unwrap().hp < hp, harms_skeleton);
         }
@@ -70,7 +73,7 @@ fn visible_spells_burst_once_per_actor_within_depth() {
     use openmm_data::assets::spells::casting::Effect;
     for (skill, id, burst) in [(12, 10, 1091), (19, 84, 8071), (20, 96, 9071)] {
         let mut app = learned_spell(skill, 299 + id as u16, id, 200);
-        app.init_resource::<PlayerSettings>();
+        app.init_resource::<PlayerSettings>().add_observer(splat::on_hit);
         let w = app.world_mut();
         w.spawn((Player, Transform::default()));
         w.spawn((PlayerCamera, Camera::default(), GlobalTransform::IDENTITY));
@@ -117,6 +120,13 @@ fn visible_spells_burst_once_per_actor_within_depth() {
         }
         positions.sort();
         assert_eq!(positions, [-1000, -500]);
+        if id == 96 {
+            assert_eq!(
+                w.query::<&splat::Splat>().iter(w).count(),
+                0,
+                "Moon Ray damages directly"
+            );
+        }
         let data = w.resource::<GameAssets>().data();
         assert!(!data.projectiles.get(burst).unwrap().frames(&data.dsft).is_empty());
     }

@@ -60,10 +60,7 @@ impl impact::Impact<'_, '_> {
             }
             let amount = enemy.map_or(damage, |e| e.0.resist(Damage::Magic, damage, || rng.next_u64()));
             if amount > 0 {
-                actor.take_party_hit(entity, amount, enemy, &mut self.commands);
-                if actor.hp == 0 {
-                    self.kills.write(KillActorEvent(entity));
-                }
+                actor.take_party_hit(entity, PartyHit::Direct(amount), enemy, &mut self.commands);
             }
         }
     }

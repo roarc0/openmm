@@ -34,7 +34,6 @@ pub(crate) struct Impact<'w, 's> {
     terrain: Option<Res<'w, TerrainHeightMap>>,
     buildings: Option<Res<'w, BuildingColliders>>,
     pub(super) player: Query<'w, 's, &'static Transform, With<Player>>,
-    pub(super) kills: MessageWriter<'w, KillActorEvent>,
 }
 
 #[derive(Clone, Copy)]
@@ -197,6 +196,7 @@ impl Impact<'_, '_> {
         let mut report = spell.name.clone();
         let radius = attack.radius().map(f32::from).unwrap_or_default();
         let burst = data.projectiles.area_burst(shot.id);
+        let missile = data.projectiles.spell(shot.id).is_some();
         // MM6 0x42988f rolls once. 0x429938 subtracts the same amount
         // directly from each victim and 0x4299a8 passes it to party healing.
         let moon_ray = attack.moon_ray_amount(|| rng.next_u64());
@@ -238,14 +238,17 @@ impl Impact<'_, '_> {
                     || rng.next_u64(),
                 )
             });
-            actor.take_party_hit(entity, damage, enemy, &mut self.commands);
-            if actor.hp == 0 {
-                self.kills.write(KillActorEvent(entity));
-                if data.projectiles.spell(shot.id).is_some()
-                    && let Some(cue) = shot.kill_reaction(actor.max_hp, rng.next_u64())
-                {
-                    reactions.write(cue);
-                }
+            let hit = if moon_ray.is_none() && (missile || burst.is_some()) {
+                PartyHit::SpellProjectile(damage)
+            } else {
+                PartyHit::Direct(damage)
+            };
+            actor.take_party_hit(entity, hit, enemy, &mut self.commands);
+            if actor.hp == 0
+                && missile
+                && let Some(cue) = shot.kill_reaction(actor.max_hp, rng.next_u64())
+            {
+                reactions.write(cue);
             }
             if Some(entity) == target {
                 report = data
