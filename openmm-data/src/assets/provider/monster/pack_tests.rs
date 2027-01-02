@@ -260,3 +260,37 @@ fn native_pack_population_sample() {
         assert_eq!([totals[0], totals[64], totals[127]], expected, "{map}");
     }
 }
+
+#[test]
+#[ignore = "installed MM6 New Sorpigal markers, stats and palettes"]
+fn native_pack_self_guild_balcony_rolls_each_goblin() {
+    let assets = test_lod().expect("installed MM6 archives");
+    let map = "oute3.odm";
+    let odm = crate::odm::Odm::load(&assets, map).unwrap();
+    let info = assets.data().mapstats.get(map).unwrap();
+    let (_, _, slot, forced) = info.monster_for_index(odm.spawn_points[52].monster_index).unwrap();
+    assert_eq!(forced, 0);
+    assert_eq!(info.count_range_for_slot(slot), (3, 5));
+    let mut odds = [0; 3];
+    for roll in 0..100 {
+        odds[usize::from(info.spawn_variant(slot, roll) - 1)] += 1;
+    }
+    assert_eq!(odds, [90, 8, 2]);
+
+    // Replay the entire map stream so earlier groups consume their draws.
+    let pack = |seed, marker: usize| {
+        let roster = Monsters::load_seeded(&assets, map, assets.data(), Some(seed)).unwrap();
+        roster
+            .iter()
+            .filter(|m| m.spawn_position == odm.spawn_points[marker].position)
+            .map(|m| (m.combat.monster_id, m.hp, m.palette_id))
+            .collect::<Vec<_>>()
+    };
+    let goblin = (76, 13, 225);
+    let shaman = (77, 21, 226);
+    let king = (78, 40, 227);
+    assert_eq!(pack(1, 52), [goblin; 3]);
+    assert_eq!(pack(1, 20), [goblin, shaman, goblin, goblin]);
+    assert_eq!(pack(24, 52), [king, goblin, goblin]);
+    assert_eq!(pack(438, 52), [goblin, shaman, goblin, goblin, shaman]);
+}

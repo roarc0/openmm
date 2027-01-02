@@ -97,6 +97,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [Inventory gestures, ground pickup hints and inspection](mm6/checks.md#ground-pickups-and-portrait-feedback) · [Quest items on the cursor](mm6/checks.md#native-cursor-proof)
 - [Monster conditions and revival](mm6/checks.md#monster-conditions-and-revival)
 - [Character reactions and voice coverage](mm6/checks.md#character-reactions) · [Dungeon door audio](mm6/checks.md#dungeon-door-audio)
+- [New Sorpigal goblin variants and pack placement](mm6/checks.md#group-placement-in-four-opening-maps)
 - [Player-facing features and release verification](mm6/release.md)
 
 ### VI investigation procedures
