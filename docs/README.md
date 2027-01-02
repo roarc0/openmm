@@ -148,7 +148,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [HUD camera, compact layout, pointer input, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
 - [LoadRequest, pipeline steps, PreparedWorld, shared bitmaps, indoor meshes and background uploads](loading-pipeline.md)
 - [Full openmm-data crate module listing](openmm-data-crate.md)
-- [PlayerSettings, camera, Classic and Modern movement speeds, input, gravity, collision, slopes, doors, drowning](player-physics.md)
+- [PlayerSettings, camera, Classic and Modern movement speeds, input, gravity, building and decoration collision, slopes, doors, drowning](player-physics.md)
 - [Engine quirks and workarounds](quirks.md)
 - [SoundManager, events, live menu and map music volume, caching, monster voices, footsteps, spatial channels and temple traps](sound-system.md)
 - [Tile table format, tileset enums, atlas generation](terrain-tileset.md)
