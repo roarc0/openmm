@@ -101,5 +101,4 @@ Entering an open throne room with reputation at or below −1000 serves a
 336-day sentence, resets reputation and grants award 83 (0x43c598).
 After sleep, returning to world mode queues installed global event 20
 when Nicolai is still hired and quest 90 is active (0x410808). A brief wait
-does not qualify. Cross-check with MM6R 590da7fb World. Full live routes
-and original-save interchange remain open.
+does not qualify. Full live routes and original-save interchange remain open.

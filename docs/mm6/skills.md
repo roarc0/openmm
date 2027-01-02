@@ -2,9 +2,9 @@
 
 [Party](party.md) · [Combat](combat.md) · [Investigations](investigations.md)
 
-Compared the installed Windows VI executable with MM6R revision `590da7fb` and the OpenMM skill consumers. Addresses below are executable virtual addresses. This was static inspection and automated testing. The campaign and live combat cases remain open.
+Compared the installed Windows VI executable with the OpenMM skill consumers. Addresses below are executable virtual addresses. This was static inspection and automated testing. The campaign and live combat cases remain open.
 
-All 31 indices agree. The 186 class-family permissions at file offset `0xc2694`, starting and elective choices, 13 base recovery entries at `0xc2750`, and 99 sets of three spell recovery values at `0xbdd70` agreed with MM6R. The 60 teacher services agree on skill and fee. This comparison does not cover every prerequisite or spell outcome.
+The audit covered all 31 skill indices, 186 class-family permissions at file offset `0xc2694`, starting and elective choices, 13 base recovery entries at `0xc2750`, and 99 sets of three spell recovery values at `0xbdd70`. It also covered skill and fee for 60 teacher services. This comparison does not cover every prerequisite or spell outcome.
 
 | Skill | Gameplay check | VI evidence |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ The combat profession check at 0x483930 adds weapon and armor ranks before maste
 
 ## Limits and replay checks
 
-MM6R documents intentional changes in `docs/en/deviations.md` C3–C7 and C10. Follow the executable for packed Perception, dagger chance, Blaster, hirelings and Disarm. No additional Staff or Mace stun was established. Check a controlled hit and target recovery in the original before adding one.
+Follow the executable for packed Perception, dagger chance, Blaster, hirelings and Disarm. No additional Staff or Mace stun was established. Check a controlled hit and target recovery in the original before adding one.
 
 Street residents use stable map and actor identities. OpenMM saves mood in its world state and bribe count in the party record. Greeting substitutions for similar names and awards use deterministic matches. Compare their selection, reactions and conversation timing during live play.
 

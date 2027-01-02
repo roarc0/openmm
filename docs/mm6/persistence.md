@@ -120,5 +120,4 @@ remain readable. Direct pickup and Telekinesis transfer the stored roll.
 See the [VI loot checks](checks.md#vi-loot-generation-and-persistence)
 for selection boundaries and the scripted chest sweep.
 A scripted reward without storage reserves an artifact only on delivery.
-Cross-check with MM6R 590da7fb item generation. Live save interchange with
-an unclaimed reward remains to be checked.
+Live save interchange with an unclaimed reward remains to be checked.

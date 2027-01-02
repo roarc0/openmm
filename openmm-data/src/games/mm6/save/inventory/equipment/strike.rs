@@ -77,7 +77,7 @@ impl WeaponDamage {
         self.explosive |= special == 3 || id == 405;
         self.drains += i16::from(matches!(special, 16 | 41) || id == 400);
         // VI 0x430fba..0x431287. The elemental addend bypasses resistance,
-        // even on physical immunity (MM6R I10 intentionally changes this).
+        // even on physical immunity.
         let range = match (id, special) {
             (415 | 420, _) => (20, 20),
             (416, _) => (30, 30),

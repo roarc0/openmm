@@ -17,7 +17,7 @@
 
 The four actor slots are attack, death, hit and fidget. The original executable reads the attack slot at 0x403E64, 0x404054, 0x40425D and 0x40446D when melee, missile or spell actions start. A flinch uses the hit slot (0x403844). Entering death uses the death slot (0x4030EB). A lethal strike skips the flinch.
 
-MM6.exe and MM6r agree on the following chances per action start.
+MM6.exe rolls once per action start.
 
 | Action | Slot | Chance | MM6.exe |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ The installed tests `monster_voices_start_once_per_attack_and_death`, `recoil_pa
 
 MM6.exe selects channels by source at 0x48EBE8–0x48EDA9. Actors use 0–3, decorations use 4, projectile impacts use 5–7 and positional map events use 10–12. A request from a playing object keeps an identical sample or replaces a different one (0x48EDDB). Different actors can play the same death cry together (0x40316E). Once a pool fills, a louder object can replace its quietest member (0x48EE76). Events without an object enter with priority 10000 (0x48EBC0). These limits apply to spatial one-shots. UI and speech have separate playback paths.
 
-In the Abandoned Temple, D02 event 30 fires four Sparks casts every five game minutes, about ten seconds at normal speed. The previous UI playback made every volley audible throughout the dungeon. MM6 passes the cast coordinates to the mixer (0x43F985) and uses horizontal distance (0x48F40F–0x48F4F9). MM6r also positions the sound at the source in `World::castFrom`. Spell impacts use their projectile ID, including Ice Blast splitting (0x45D98E and 0x45CB55).
+In the Abandoned Temple, D02 event 30 fires four Sparks casts every five game minutes, about ten seconds at normal speed. The previous UI playback made every volley audible throughout the dungeon. MM6 passes the cast coordinates to the mixer (0x43F985) and uses horizontal distance (0x48F40F–0x48F4F9). Spell impacts use their projectile ID, including Ice Blast splitting (0x45D98E and 0x45CB55).
 
 `temple_sparks_are_silent_at_entry_but_still_fire` runs the installed timer continuation at the entrance and beside the trap. It checks all twelve projectiles, zero audio players at entry and three nearby. `bat_voices_share_four_channels_without_restarting` checks duplicate requests, simultaneous deaths and priority. These tests inspect playback entities without an audio device.
 
