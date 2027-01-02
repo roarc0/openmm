@@ -108,3 +108,14 @@ class ArchiveTest(unittest.TestCase):
             with patch("release_archive.check_launch") as launch:
                 package(binary, Path(temp) / "game.zip")
                 self.assertEqual(launch.call_args.args[0].name, "openmm.exe")
+
+    def test_windows_launch_restricts_path(self):
+        from unittest.mock import patch
+        from release_archive import check_launch
+
+        env = {"SYSTEMROOT": "C:/Windows", "PATH": "developer-tools"}
+        with patch("release_archive.os.environ", env), patch("release_archive.sys.platform", "win32"), \
+                patch("release_archive.subprocess.run") as run:
+            run.return_value.stdout = b"--game"
+            check_launch(Path("openmm.exe"))
+            self.assertEqual(run.call_args.kwargs["env"]["PATH"], "C:/Windows/System32")
