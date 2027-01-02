@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 
 
-def package(binary: Path, archive: Path) -> None:
+def package(binary: Path, archive: Path, foreign_arch: str | None = None) -> None:
     files = {Path(binary.name): binary, Path("LICENSE"): Path("LICENSE"), Path("NOTICE"): Path("NOTICE")}
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "openmm/assets"])
     for item in tracked.split(b"\0"):
@@ -46,8 +46,20 @@ def package(binary: Path, archive: Path) -> None:
             if (root / name).read_bytes() != source.read_bytes():
                 raise ValueError(f"archive mismatch for {name}")
 
-        check_launch(root / binary.name)
-        print(f"Verified {archive} ({len(files)} files) and launched {binary.name} --help")
+        if foreign_arch:
+            check_foreign_mac(root / binary.name, foreign_arch)
+            print(f"Verified {archive} ({len(files)} files, {foreign_arch}). Not launched on this machine")
+        else:
+            check_launch(root / binary.name)
+            print(f"Verified {archive} ({len(files)} files) and launched {binary.name} --help")
+
+
+def check_foreign_mac(exe: Path, arch: str) -> None:
+    """Check a cross-compiled macOS binary that this machine cannot start."""
+    subprocess.run(["codesign", "--verify", "--strict", exe], check=True)
+    found = subprocess.check_output(["lipo", "-archs", exe], text=True).split()
+    if found != [arch]:
+        raise ValueError(f"expected {arch} executable, found {found}")
 
 
 def check_launch(exe: Path) -> None:
@@ -65,4 +77,4 @@ def check_launch(exe: Path) -> None:
 
 
 if __name__ == "__main__":
-    package(Path(sys.argv[1]), Path(sys.argv[2]))
+    package(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:4])

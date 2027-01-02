@@ -109,6 +109,30 @@ class ArchiveTest(unittest.TestCase):
                 package(binary, Path(temp) / "game.zip")
                 self.assertEqual(launch.call_args.args[0].name, "openmm.exe")
 
+    def test_foreign_mac_binary_is_checked_without_launching(self):
+        from unittest.mock import patch
+        from release_archive import package
+
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "openmm"
+            binary.write_bytes(b"fixture")
+            archive = Path(temp) / "game.tar.gz"
+            with patch("release_archive.check_launch") as launch, \
+                    patch("release_archive.subprocess.run") as run, \
+                    patch("release_archive.subprocess.check_output") as output:
+                output.side_effect = [self.assets(), "arm64\n", self.assets(), "x86_64\n"]
+                package(binary, archive, "arm64")
+                self.assertEqual(run.call_args.args[0][0], "codesign")
+                with self.assertRaises(ValueError):
+                    package(binary, archive, "arm64")
+                launch.assert_not_called()
+
+    @staticmethod
+    def assets():
+        return b"\0".join(f"openmm/assets/{name}".encode() for name in (
+            "mm6/screens/menu.ron", "mm7/screens/menu.ron", "mm8/screens/menu.ron",
+            "shared/shaders/sky.wesl"))
+
     def test_windows_launch_restricts_path(self):
         from unittest.mock import patch
         from release_archive import check_launch
