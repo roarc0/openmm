@@ -40,7 +40,7 @@ Default values from `PlayerSettings`:
 
 - `PlayerInputSet` system set label — all systems that read player position or react to player input must run `.after(PlayerInputSet)`
 - Classic and Modern start with `always_run` enabled. Disable it in Advanced to start walking. Caps Lock toggles it during play. Holding Shift temporarily reverses it.
-- MM6.exe initializes the walking speed at `0x457FEE`. Both movement paths read it at `0x463D4E` and `0x465147`. Forward running doubles the pace. Strafing adds 192 units/s independently, including while moving forward. Backpedaling stays at walking speed. MM6r also uses 90 degrees/s for normal keyboard turning.
+- MM6.exe initializes the walking speed at `0x457FEE`. Both movement paths read it at `0x463D4E` and `0x465147`. Forward running doubles the pace. Strafing adds 192 units/s independently, including while moving forward. Backpedaling stays at walking speed.
 - **Movement speed** scales walking, running and flight. Classic uses 1×. Modern starts at 1.25× and accepts values from 0.1× to 8×. Turning, jumps, the clock and combat recovery are independent. Vertical flight remains time-based in OpenMM. The original applies vertical steps per frame.
 - [Input profiles](playing.md#input-profiles) choose bindings independently of movement speed. Modern gives A and D dedicated strafe actions, leaving the arrows available to turn.
 - Jump key default is `X` (not Space)

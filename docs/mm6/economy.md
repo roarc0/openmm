@@ -8,9 +8,9 @@ An item definition describes a type. A generated item is a particular instance w
 
 ### Identify and repair
 
-Right-click a backpack or worn item to use the active character's skills. Green marks unidentified items. Red takes priority for broken items. The masks retain the green or red channel, following MM6R's inventory and shop rendering.
+Right-click a backpack or worn item to use the active character's skills. Green marks unidentified items. Red takes priority for broken items. The masks retain the green or red channel in inventory and shop views.
 
-MM6.exe checks identification at 0x41C59B and independently attempts repair at 0x41C664. Compare the item difficulty with rank multiplied by 1, 2 or 3 for novice, expert or master, including specialist hireling overrides. Successful repair at 0x41C71C also identifies. OpenMM preserves unrelated flag bits. This differs from MM6R's documented W24 change requiring another inspection.
+MM6.exe checks identification at 0x41C59B and independently attempts repair at 0x41C664. Compare the item difficulty with rank multiplied by 1, 2 or 3 for novice, expert or master, including specialist hireling overrides. Successful repair at 0x41C71C also identifies. OpenMM preserves unrelated flag bits.
 
 Weapon, armor and magic shops offer separate paid services for eligible items. Shop repair clears only the damage flag. The D7 weapon shop test checks the quote, debit, condition and repeated clicks on a covered cell. Other vendor classes and live comparison remain open.
 
@@ -83,6 +83,5 @@ Windows VI b804fda03f56 routes consumables through 0x459b3a. The potion code at
 turn ticks. Drinking preserves a longer delay. Dropping the deck on a portrait
 gives the recipient a permanent monthly stat or resistance increase by week,
 including on dates that also inflict a condition. Musical instruments play
-the installed effect and stay in the pack. Cross-check against MM6R 590da7fb
-used_items and drinkHeld. Synthetic tests cover consumption, date hazards and
-recovery. Live audio and portrait feedback still need comparison.
+the installed effect and stay in the pack. Synthetic tests cover consumption,
+date hazards and recovery. Live audio and portrait feedback still need comparison.

@@ -76,8 +76,7 @@ Windows VI b804fda03f56 uses equipped wands before regular attacks
 The final charge removes the item. Curse can fail an attack or an ordinary
 spell at the 50 percent boundary (0x430ec2, 0x431531 and 0x422c56).
 
-Follow the executable at 0x430fba–0x431419 and 0x431615 where MM6R
-590da7fb documents differences I9–I12. Elemental additions bypass resistance.
+Elemental additions bypass resistance (0x430fba–0x431419 and 0x431615).
 An elemental addition alone does not trigger a flinch. Killing blows do not
 heal the attacker. Force checks worn items on melee hits. Exploding arrows
 use individual targets within sight at impact (0x45cd5d). Live comparisons

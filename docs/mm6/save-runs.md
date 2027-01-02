@@ -23,7 +23,7 @@ An empty list covers only those fields. It omits faces, names, base attributes, 
 | Same-map movement, refused or cancelled travel, defeat recovery | Previous slot unchanged |
 | Leave the Arena or leave the Hive after reactor destruction | Previous slot unchanged |
 
-On Windows MM6.exe `b804fda03f56`, the save routine at 0x44F320 conditionally copies the working archive to the autosave slot at 0x44FDF1–0x44FE01. Call sites include 0x42C13C for overland travel, 0x49D84D for transport and 0x45894C for startup. MM6R corroborates the departure ordering in `World::travel` and the exclusions in `InGame::autosave`.
+On Windows MM6.exe `b804fda03f56`, the save routine at 0x44F320 conditionally copies the working archive to the autosave slot at 0x44FDF1–0x44FE01. Call sites include 0x42C13C for overland travel, 0x49D84D for transport and 0x45894C for startup.
 
 Run `just gameplay all` with installed data. The [autosave tests](../../openmm/src/mm6/game/save/write/autosave.rs) reopen disposable slots after creation, replacement, failed writes and map changes. Travel, house, defeat and outdoor tests drive their respective systems. The streaming check crosses a loaded grid. The dungeon check sends movement events directly. Compare exact preview frames, departure poses and timing against live MM6.exe on an isolated copy before claiming full parity.
 
