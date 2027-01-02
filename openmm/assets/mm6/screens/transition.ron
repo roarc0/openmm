@@ -23,7 +23,7 @@
         )),
         Text((
             id: "destination", position: (493.0, 3.0), size: (126.0, 21.0), z: 32,
-            source: "house.name", font: "arrus", align: "center", fit_width: true,
+            source: "house.name", font: "create", font_size: 18.0, align: "center", fit_width: true,
         )),
         Text((
             id: "description", position: (483.0, 101.0), size: (148.0, 207.0), z: 32,

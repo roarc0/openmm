@@ -15,7 +15,7 @@
         Text((
             id: "creation_message",
             position: (0.0, 466.0),
-            size: (640.0, 13.0),
+            size: (640.0, 14.0),
             source: "creation.message",
             z: 30,
             font: "smallnum",

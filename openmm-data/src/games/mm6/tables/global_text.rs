@@ -230,7 +230,7 @@ impl GlobalText {
             .iter()
             .copied()
             .enumerate()
-            .filter(|(_, rank)| *rank != 0)
+            .filter(|(_, rank)| *rank & 0x3f != 0)
             .filter_map(|(i, rank)| Some((i, rank, self.skill_name(i)?)))
     }
 
@@ -246,7 +246,7 @@ impl GlobalText {
 }
 
 impl GlobalText {
-    pub fn skill_rank(&self, skill: u8) -> String {
+    pub fn skill_mastery(&self, skill: u8) -> &str {
         let mastery = if skill & 0x80 != 0 {
             Some(Label::Master)
         } else if skill & 0x40 != 0 {
@@ -254,7 +254,11 @@ impl GlobalText {
         } else {
             None
         };
-        let suffix = mastery.and_then(|m| self.get(m)).unwrap_or_default();
+        mastery.and_then(|m| self.get(m)).unwrap_or_default()
+    }
+
+    pub fn skill_rank(&self, skill: u8) -> String {
+        let suffix = self.skill_mastery(skill);
         format!("{} {}", suffix, skill & 0x3f).trim().to_owned()
     }
 }

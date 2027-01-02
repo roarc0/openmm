@@ -32,6 +32,24 @@ pub(super) enum Art {
     Icon(usize),
 }
 
+// MM6 0x40dec7 gives a selected quick spell its own color.
+fn spell_color(selected: bool, quick: bool) -> &'static str {
+    match (selected, quick) {
+        (true, true) => "#eb0fff",
+        (true, false) => "#ff0f0f",
+        (false, true) => "#0f0fff",
+        (false, false) => "black",
+    }
+}
+
+#[test]
+fn spell_labels_distinguish_selected_and_quick() {
+    assert_eq!(spell_color(false, false), "black");
+    assert_eq!(spell_color(false, true), "#0f0fff");
+    assert_eq!(spell_color(true, false), "#ff0f0f");
+    assert_eq!(spell_color(true, true), "#eb0fff");
+}
+
 #[derive(Default)]
 struct Labels {
     names: [String; 12],
@@ -221,14 +239,7 @@ pub(super) fn update(
                     };
                     if let Some(spell) = data.spells_table.as_ref().and_then(|t| t.get(id as u16)) {
                         labels.names[slot] = spell.short_name.clone();
-                        labels.colors[slot] = if book.selected == Some(id) {
-                            "red"
-                        } else if member.ready_spell() == id {
-                            "blue"
-                        } else {
-                            "black"
-                        }
-                        .into();
+                        labels.colors[slot] = spell_color(book.selected == Some(id), member.ready_spell() == id).into();
                     }
                 }
                 let (x, y) = layout.icons[slot];

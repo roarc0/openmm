@@ -148,7 +148,7 @@ Run `just dev-check` after adding, removing or renaming a page. Link each other 
 - [VI resource inventory and gameplay traces](engine.md#vi-resource-coverage)
 - [Actor/NPC/monster sprite system, DSFT palettes, sprite filtering, billboard updates, sprite padding, caching, wander AI, interaction, party defeat and revival](actors-and-sprites.md)
 - [WorldState, GameVariables, Party, MapEvents, save system](game-state.md)
-- [HUD camera, compact layout, pointer input, elements, UiState/FooterText, minimap, lighting, sky, terrain shaders](hud-rendering.md)
+- [HUD camera, compact layout, pointer input, elements, minimap, lighting, sky, terrain shaders](hud-rendering.md) and [Classic bitmap fonts and colors](hud-rendering.md#classic-bitmap-fonts-and-colors)
 - [LoadRequest, pipeline steps, PreparedWorld, shared bitmaps, indoor meshes and background uploads](loading-pipeline.md)
 - [Full openmm-data crate module listing](openmm-data-crate.md)
 - [PlayerSettings, camera, Classic and Modern movement speeds, input, gravity, building and decoration collision, slopes, doors, drowning](player-physics.md)

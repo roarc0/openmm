@@ -3,7 +3,7 @@ use super::reactions::{Cue, Reaction};
 use crate::mm6::{
     assets::GameAssets,
     game::{player::party::Party, save::ActiveSave, sound::effects::PlayUiSoundEvent, ui::UiState},
-    screens::runtime::ScreenLayers,
+    screens::runtime::{ScreenLayers, ScreenUiHovered},
 };
 use bevy::prelude::*;
 use openmm_data::assets::{
@@ -51,11 +51,16 @@ fn spending_respects_visible_order_and_updates_both_records() {
         app.world_mut().write_message(cmd);
         app.update();
     };
+    app.insert_resource(ScreenUiHovered(true));
     send(&mut app, Command::Inspect(1));
+    assert_eq!(app.world().resource::<UiState>().footer.color(), "white");
     assert_eq!(
         app.world().resource::<UiState>().footer.text(),
         "Clicking here will spend 7 Skill Points"
     );
+    app.world_mut().resource_mut::<ScreenUiHovered>().0 = false;
+    app.update();
+    assert!(app.world().resource::<UiState>().footer.text().is_empty());
     send(&mut app, Command::Raise(1));
     send(&mut app, Command::Raise(1));
     let m = &app.world().resource::<Party>().members[2];
@@ -66,6 +71,7 @@ fn spending_respects_visible_order_and_updates_both_records() {
         app.world().resource::<UiState>().footer.text(),
         "You don't have enough skill points!"
     );
+    assert_eq!(app.world().resource::<UiState>().footer.color(), "#ffff9b");
     app.world_mut().resource_mut::<ScreenLayers>().order.clear();
     app.world_mut().resource_mut::<Party>().members[2].skill_points = 10;
     send(&mut app, Command::Raise(1));
@@ -74,6 +80,8 @@ fn spending_respects_visible_order_and_updates_both_records() {
 
 pub(crate) fn handle(
     mut commands: MessageReader<Command>,
+    hovered: Option<Res<ScreenUiHovered>>,
+    mut hint_generation: Local<Option<u64>>,
     layers: Res<ScreenLayers>,
     mut party: ResMut<Party>,
     mut save: ResMut<ActiveSave>,
@@ -84,7 +92,11 @@ pub(crate) fn handle(
     mut reactions: MessageWriter<Reaction>,
     mut sfx: Option<MessageWriter<PlayUiSoundEvent>>,
 ) {
-    if layers.input_screen("chdetails_skills").is_none() {
+    let active = layers.input_screen("chdetails_skills").is_some();
+    if (!active || hovered.is_some_and(|h| !h.0)) && hint_generation.take() == Some(ui.footer.generation) {
+        ui.footer.clear();
+    }
+    if !active {
         commands.clear();
         return;
     }
@@ -124,6 +136,11 @@ pub(crate) fn handle(
                 continue;
             }
         };
-        ui.footer.set_status(&hint, 2., time.elapsed_secs_f64());
+        if matches!(command, Command::Inspect(_)) {
+            ui.footer.set(&hint);
+            *hint_generation = Some(ui.footer.generation);
+        } else {
+            ui.footer.set_status(&hint, 2., time.elapsed_secs_f64());
+        }
     }
 }

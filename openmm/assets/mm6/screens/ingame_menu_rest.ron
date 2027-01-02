@@ -228,19 +228,19 @@
         )),
         Text((
             id: "rest_hour_ampm",
-            position: (353.0, 164.0),
-            size: (95.0, 28.0),
+            position: (368.0, 168.0),
+            size: (95.0, 18.0),
             z: 14,
             source: "time.rest_clock",
             value: "",
             font: "create",
             font_size: 18.0,
             color: "white",
-            align: "center",
+            align: "left",
         )),
         Text((
             id: "rest_day",
-            position: (350.0, 184.0),
+            position: (350.0, 185.0),
             size: (50.0, 28.0),
             z: 14,
             source: "rest.day",
@@ -252,7 +252,7 @@
         )),
         Text((
             id: "rest_month",
-            position: (350.0, 216.0),
+            position: (350.0, 217.0),
             size: (50.0, 28.0),
             z: 14,
             source: "rest.month",
@@ -264,7 +264,7 @@
         )),
         Text((
             id: "rest_year",
-            position: (350.0, 248.0),
+            position: (350.0, 249.0),
             size: (50.0, 28.0),
             z: 14,
             source: "rest.year",
@@ -276,7 +276,7 @@
         )),
         Text((
             id: "rest_year_value",
-            position: (400.0, 248.0),
+            position: (400.0, 249.0),
             size: (40.0, 28.0),
             z: 14,
             source: "time.year",
@@ -288,7 +288,7 @@
         )),
         Text((
             id: "rest_month_value",
-            position: (400.0, 216.0),
+            position: (400.0, 217.0),
             size: (40.0, 28.0),
             z: 14,
             source: "time.month",
@@ -300,7 +300,7 @@
         )),
         Text((
             id: "rest_day_value",
-            position: (400.0, 184.0),
+            position: (400.0, 185.0),
             size: (40.0, 28.0),
             z: 14,
             source: "time.day",

@@ -218,7 +218,9 @@ impl Context<'_> {
                 }
                 class(text).or_else(|| class(id))
             }
-            "chdetails_stats" => h.stat(STATS.get(index("stat_").or_else(|| index("value_"))?)?),
+            "chdetails_stats" => {
+                h.stat(STATS.get(index("stat_").or_else(|| index("value_")).or_else(|| index("base_"))?)?)
+            }
             "chdetails_skills" => {
                 let p = party?;
                 let (i, _, _) = self

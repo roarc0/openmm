@@ -130,7 +130,6 @@ pub use house::HouseProfile;
 #[derive(Default)]
 pub struct FooterText {
     text: String,
-    color: String,
     /// Generation counter -- bumped on every change so consumers know to re-render.
     pub(crate) generation: u64,
     /// If set, this text is "locked" until the timer expires.
@@ -141,17 +140,8 @@ pub struct FooterText {
 impl FooterText {
     /// Set footer text. This is a "soft" set — won't overwrite locked (status) text.
     pub fn set(&mut self, text: &str) {
-        self.set_colored(text, "white");
-    }
-
-    /// Set footer text with a specific color.
-    pub fn set_colored(&mut self, text: &str, color: &str) {
-        if self.lock_until.is_some() {
-            return;
-        }
-        if self.text != text || self.color != color {
-            self.text = text.to_string();
-            self.color = color.to_string();
+        if self.lock_until.is_none() && self.text != text {
+            text.clone_into(&mut self.text);
             self.generation += 1;
         }
     }
@@ -159,13 +149,7 @@ impl FooterText {
     /// Set footer text that persists for `duration` seconds.
     /// Cannot be overwritten by hover hints until it expires.
     pub fn set_status(&mut self, text: &str, duration: f64, now: f64) {
-        self.set_status_colored(text, "white", duration, now);
-    }
-
-    /// Set colored footer text that persists for `duration` seconds.
-    pub fn set_status_colored(&mut self, text: &str, color: &str, duration: f64, now: f64) {
-        self.text = text.to_string();
-        self.color = color.to_string();
+        text.clone_into(&mut self.text);
         self.lock_until = Some(now + duration);
         self.generation += 1;
     }
@@ -177,7 +161,6 @@ impl FooterText {
         {
             self.lock_until = None;
             self.text.clear();
-            self.color = "white".to_string();
             self.generation += 1;
         }
     }
@@ -198,7 +181,7 @@ impl FooterText {
     }
 
     pub fn color(&self) -> &str {
-        &self.color
+        if self.lock_until.is_some() { "#ffff9b" } else { "white" }
     }
 }
 
@@ -227,6 +210,19 @@ impl PropertySource for UiState {
             _ => None,
         }
     }
+}
+
+#[test]
+fn footer_color_follows_the_status_lock() {
+    let mut footer = FooterText::default();
+    footer.set("hint");
+    assert_eq!(footer.color(), "white");
+    footer.set_status("notice", 2., 0.);
+    footer.set("hint");
+    assert_eq!(footer.color(), "#ffff9b");
+    footer.tick(2.);
+    footer.set("hint");
+    assert_eq!(footer.color(), "white");
 }
 
 #[test]

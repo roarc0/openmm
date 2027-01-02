@@ -15,7 +15,7 @@
             states: {"default": (texture: "icons/NPC001")}, bindings: {"source": "house.portrait"},
         )),
         Text((
-            id: "house_name", position: (483.0, 1.0), size: (144.0, 19.0), z: 42,
+            id: "house_name", position: (483.0, 1.0), size: (144.0, 18.0), z: 42,
             source: "house.name", fit_width: true, font: "create", color: "white", align: "center",
         )),
         Text((

@@ -436,9 +436,11 @@ fn skills_tab_substitutes_the_same_row_for_quotes_and_purchases() {
         let row = all["chdetails_skills"]
             .elements
             .iter()
-            .filter_map(|e| e.as_text())
-            .find(|t| t.source == format!("sheet.skill_{index}"))
-            .unwrap();
+            .find(|e| e.id() == format!("skill_{index}"))
+            .unwrap()
+            .as_image()
+            .expect("one button across the skill, mastery and rank");
+        assert_eq!(row.size, (204., 14.));
         assert_eq!(parse_action(&row.on_hover[0]), Action::Skill(Command::Inspect(index)));
         assert_eq!(parse_action(&row.on_click[0]), Action::Skill(Command::Raise(index)));
     }
@@ -1037,6 +1039,70 @@ fn active_character_tabs_use_highlight_art_and_award_arrows_scroll() {
         assert_eq!(parse_action(&arrow.on_click[0]), Action::ScrollAwards(delta));
         assert_ne!(arrow.texture_for_state("default"), arrow.texture_for_state("clicked"));
     }
+}
+
+#[test]
+fn classic_fonts_follow_the_original_draw_calls() {
+    let all = screens();
+    let label = |screen: &str, id: &str| {
+        all[screen]
+            .elements
+            .iter()
+            .find(|e| e.id() == id)
+            .unwrap()
+            .as_text()
+            .unwrap()
+    };
+    for (screen, id, font, height) in [
+        ("makeme", "title", "cchar", 29.),
+        ("makeme", "member0.name", "create", 18.),
+        ("makeme", "creation_message", "smallnum", 14.),
+        ("menu_load", "savefile_0", "smallnum", 14.),
+        ("quickref", "ref_1_name", "arrus", 19.),
+        ("ingame_menu_calendar", "year_label", "book", 25.),
+        ("ingame_menu_rest", "rest_hour_ampm", "create", 18.),
+        ("journal", "line0", "autonote", 18.),
+        ("ending_victory", "title", "endgame", 20.),
+        ("chdetails_skills", "title", "arrus", 19.),
+        ("chdetails_skills", "rank_0", "lucida", 17.),
+        ("chdetails_awards", "award_0", "arrus", 19.),
+        ("event_prompt", "prompt_0", "arrus", 19.),
+        ("event_prompt", "reply", "lucida", 17.),
+        ("beacon_set", "title", "book2", 30.),
+        ("beacon_recall", "name0", "spell", 16.),
+        ("spellbook", "name_1", "spell", 16.),
+    ] {
+        let t = label(screen, id);
+        assert_eq!(t.font, font, "{screen} {id}");
+        assert_eq!(
+            if t.font_size > 0. { t.font_size } else { t.size.1 },
+            height,
+            "{screen} {id}"
+        );
+    }
+    for id in ["food", "gold"] {
+        let t = label("ingame", id);
+        assert_eq!(
+            (t.font.as_str(), t.position.1, t.color.as_str()),
+            ("smallnum", 356., "#ffff00")
+        );
+    }
+}
+
+#[test]
+fn classic_footer_uses_native_lucida_bounds() {
+    let all = screens();
+    let footer = all["ingame"]
+        .elements
+        .iter()
+        .filter_map(|e| e.as_text())
+        .find(|t| t.source == "ui.footer")
+        .unwrap();
+    assert_eq!(footer.font, "lucida");
+    assert_eq!(footer.position, (11., 355.));
+    assert_eq!(footer.size, (450., 17.));
+    assert_eq!(footer.font_size, 0.);
+    assert_eq!(footer.align, "center");
 }
 
 #[test]

@@ -853,7 +853,7 @@ fn training_costs_a_week_and_ends_at_nine() {
     assert_eq!(training_minutes(4, 0), 10380);
 }
 
-fn required_xp(level: u8) -> i64 {
+pub(crate) fn required_xp(level: u8) -> i64 {
     let n = i64::from(level);
     n * (n + 1) * 500
 }

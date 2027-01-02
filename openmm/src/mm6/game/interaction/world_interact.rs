@@ -357,7 +357,7 @@ pub(crate) fn world_interact_system(
                         params.event_queue.push_interaction(event_id, None, evt, center);
                     }
                 } else {
-                    params.ui.footer.set_status_colored("Nothing here", "yellow", 2.0, now);
+                    params.ui.footer.set_status("Nothing here", 2.0, now);
                 }
             }
         }
