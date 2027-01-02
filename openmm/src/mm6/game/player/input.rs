@@ -10,6 +10,7 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
+use crate::mm6::game::events::scripting::decorations::Hidden;
 use crate::mm6::game::map::collision::{
     BuildingColliders, MAX_STEP_UP, TerrainHeightMap, WaterMap, sample_terrain_height,
 };
@@ -150,17 +151,19 @@ fn move_with_substeps(
     pos
 }
 
+type Obstacles<'w, 's> = Query<
+    'w,
+    's,
+    (&'static Transform, &'static WorldObstacle, Option<&'static Actor>),
+    (Without<Player>, Without<Hidden>),
+>;
+
 /// Push `pos` out of all `WorldObstacle` cylinders that overlap it in XZ.
 ///
 /// Each obstacle is a vertical cylinder centred at `obs_tf.translation` with
 /// the given radius. A Y-height guard skips obstacles whose centre is more
 /// than `2 * eye_height` away vertically (different floors / aerial actors).
-fn push_out_of_obstacles(
-    mut pos: Vec3,
-    player_radius: f32,
-    eye_height: f32,
-    obstacles: &Query<(&Transform, &WorldObstacle, Option<&Actor>), Without<Player>>,
-) -> Vec3 {
+fn push_out_of_obstacles(mut pos: Vec3, player_radius: f32, eye_height: f32, obstacles: &Obstacles) -> Vec3 {
     for (obs_tf, obs, actor) in obstacles.iter() {
         if let Some(actor) = actor
             && actor.hp <= 0
@@ -197,7 +200,7 @@ pub(super) fn player_movement(
     (mut turn_progress, ui): (Local<f32>, Res<crate::mm6::game::ui::UiState>),
     mouse_look: Option<Res<MouseLookEnabled>>,
     map: MapColliders<'_>,
-    obstacles: Query<(&Transform, &WorldObstacle, Option<&Actor>), Without<Player>>,
+    obstacles: Obstacles,
     cursor_query: Query<&CursorOptions, With<PrimaryWindow>>,
     mut query: Query<(&mut Transform, &mut PlayerPhysics), With<Player>>,
 ) {
@@ -604,6 +607,22 @@ pub(super) fn cursor_grab(
 mod tests {
     use super::*;
     use crate::mm6::game::state::WorldState;
+
+    #[test]
+    fn hidden_decorations_stop_blocking_until_shown() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut world = World::new();
+        let prop = world.spawn((Transform::default(), WorldObstacle { radius: 16. })).id();
+        let step = |obstacles: Obstacles| push_out_of_obstacles(Vec3::X, 24., 160., &obstacles);
+        assert_eq!(world.run_system_once(step).unwrap(), Vec3::X * 40.);
+        world.entity_mut(prop).insert(Hidden);
+        assert_eq!(world.run_system_once(step).unwrap(), Vec3::X);
+        world.entity_mut(prop).remove::<Hidden>();
+        assert_eq!(world.run_system_once(step).unwrap(), Vec3::X * 40.);
+        world.entity_mut(prop).remove::<WorldObstacle>();
+        assert_eq!(world.run_system_once(step).unwrap(), Vec3::X);
+    }
 
     #[test]
     fn free_cursor_allows_jump_takeoff_and_landing() {

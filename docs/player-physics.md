@@ -66,6 +66,10 @@ Default values from `PlayerSettings`:
 - Slide speed: `SLOPE_SLIDE_SPEED = 4000` units/s
 - Not applied indoors
 
+## Decoration collision
+
+VI movement ignores decorations hidden by an event or a restored map change. Showing a blocking prop restores its original collision radius. A replacement that allows movement has no obstacle. The [movement regression](../openmm/src/mm6/game/player/input.rs) checks the same step before hiding, while hidden and after showing the prop.
+
 ## Building Collision
 
 - `BuildingColliders::resolve_movement` iterates 3× to handle corners
