@@ -195,7 +195,6 @@ impl SaveManager {
 struct SaveSlotSource {
     slots: [String; VISIBLE_SLOTS],
     selected_preview: Option<String>,
-    saving: bool,
     confirming: bool,
     selected_location: String,
     selected_time: (String, String),
@@ -240,7 +239,7 @@ impl PropertySource for SaveSlotSource {
                 if sub == Some("color") {
                     let actual_idx = self.offset + idx;
                     if self.absolute_selected == Some(actual_idx) {
-                        return Some(if self.saving { "#ffff63" } else { "yellow" }.into());
+                        return Some("#ffff64".into());
                     } else {
                         return Some("white".to_string());
                     }
@@ -321,7 +320,6 @@ pub fn update_save_registry(
     registry.register(Box::new(SaveSlotSource {
         slots,
         selected_preview,
-        saving: save_manager.editor.is_some(),
         confirming: save_manager.editor.as_ref().is_some_and(|e| e.confirming),
         selected_location,
         selected_time,

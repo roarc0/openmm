@@ -24,7 +24,7 @@
             bindings: {},
             transparent_color: "cyan",
         )),
-        Text((id:"title",position:(23.0,17.0),size:(424.0,19.0),source:"sheet.title",font:"arrus",color:"#ffefa0",align:"left",z:5,fit_width:true)),
-        Text((id:"award_{index}",position:(29.0,47.0),size:(397.0,17.0),source:"sheet.award_{index}",font:"arrus",color:"white",align:"left",z:5,fit_width:true,rows:Some((15,15)))),
+        Text((id:"title",position:(24.0,18.0),size:(424.0,19.0),source:"sheet.title",font:"arrus",color:"#ffff9b",align:"left",z:5,fit_width:true)),
+        Text((id:"award_{index}",position:(29.0,48.0),size:(397.0,17.0),font_size:19.0,source:"sheet.award_{index}",font:"arrus",color:"white",align:"left",z:5,fit_width:true,rows:Some((15,15)))),
     ],
 )

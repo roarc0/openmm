@@ -350,13 +350,21 @@ pub const STAT_MAX: i16 = 25;
 /// Maximum points a attribute can be reduced below its class base.
 pub const STAT_MIN_DEFICIT: i16 = 2;
 
-/// Determine the color for a attribute value relative to its class base.
+#[test]
+fn creation_uses_class_base_and_cap_colors() {
+    assert_eq!(attribute_value_color(9, 10), "#ff2300");
+    assert_eq!(attribute_value_color(10, 10), "white");
+    assert_eq!(attribute_value_color(11, 10), "#00ff00");
+    assert_eq!(attribute_value_color(STAT_MAX, STAT_MAX), "#00ff00");
+}
+
+/// Determine the color for an attribute value relative to its class base.
 /// Green = above base, red = below base, white = at base.
 pub fn attribute_value_color(current: i16, class_base: i16) -> &'static str {
-    if current > class_base {
-        "green"
-    } else if current < class_base {
-        "red"
+    if current < class_base {
+        "#ff2300"
+    } else if current > class_base || current == STAT_MAX {
+        "#00ff00"
     } else {
         "white"
     }

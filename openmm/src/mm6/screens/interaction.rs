@@ -179,9 +179,8 @@ pub(super) fn screen_hover(
 }
 
 pub(super) fn text_hover(mut query: Query<(&ButtonState, &mut super::runtime::RuntimeText), Changed<ButtonState>>) {
-    for (ButtonState(interaction), mut rt) in &mut query {
-        let hovering = matches!(interaction, Interaction::Hovered | Interaction::Pressed);
-        if hovering {
+    for (button, mut rt) in &mut query {
+        if button.hovered() {
             if let Some(hover_color) = rt.hover_color {
                 rt.color = hover_color;
             }
@@ -265,8 +264,8 @@ pub(super) fn hover_actions(
     }
 
     // Check ALL hovered elements (not just changed) to keep the flag stable.
-    let any_hovered = all_query.iter().any(|(ButtonState(interaction), rt_elem)| {
-        matches!(interaction, Interaction::Hovered | Interaction::Pressed)
+    let any_hovered = all_query.iter().any(|(button, rt_elem)| {
+        button.hovered()
             && layers
                 .input_screen(&rt_elem.screen_id)
                 .is_some_and(|screen| !screen.elements[rt_elem.index].on_hover().is_empty())
@@ -790,6 +789,12 @@ pub(super) struct ScreenActionParams<'w, 's> {
 /// element so hover, animation and click systems all observe the same changes.
 #[derive(Component, Default, PartialEq)]
 pub(super) struct ButtonState(Interaction);
+
+impl ButtonState {
+    pub(super) fn hovered(&self) -> bool {
+        matches!(self.0, Interaction::Hovered | Interaction::Pressed)
+    }
+}
 
 #[derive(Component)]
 pub(super) struct InputNode(pub Entity);

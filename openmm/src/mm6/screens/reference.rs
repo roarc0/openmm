@@ -1,4 +1,5 @@
 //! Quick reference columns in the same order as the MM6 routine at 41692e.
+use super::inventory::details::{comparison_color, condition_color};
 use super::{PropertyRegistry, PropertySource, runtime::ScreenLayers};
 use crate::mm6::{
     assets::GameAssets,
@@ -17,6 +18,11 @@ fn shipped_reference_has_all_four_columns_and_summary() {
         let screen = super::loader::load_screen_in(&dir, id).unwrap();
         let texts = screen.elements.iter().filter_map(|e| e.as_text()).collect::<Vec<_>>();
         assert_eq!(texts.len(), 72);
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.source == "reference.1_2" && t.color == "$reference.color_1_2")
+        );
         assert!(texts.iter().all(|t| t.source.starts_with("reference.")));
         assert!(
             texts
@@ -28,6 +34,7 @@ fn shipped_reference_has_all_four_columns_and_summary() {
 
 struct Reference {
     columns: [[String; 14]; 5],
+    colors: [[&'static str; 14]; 5],
     reputation: String,
     fame: String,
 }
@@ -41,13 +48,18 @@ impl PropertySource for Reference {
             "reputation" => Some(self.reputation.clone()),
             "fame" => Some(self.fame.clone()),
             _ => {
-                let (column, row) = key.split_once('_')?;
+                let color = key.strip_prefix("color_");
+                let (column, row) = color.unwrap_or(key).split_once('_')?;
                 let row = if row == "name" {
                     0
                 } else {
                     row.parse::<usize>().ok()?.checked_add(1)?
                 };
-                self.columns.get(column.parse::<usize>().ok()?)?.get(row).cloned()
+                let i = column.parse::<usize>().ok()?;
+                if color.is_some() {
+                    return Some(self.colors.get(i)?.get(row)?.to_string());
+                }
+                self.columns.get(i)?.get(row).cloned()
             }
         }
     }
@@ -81,6 +93,7 @@ pub(super) fn update(
     let fame = party.fame();
     let mut panel = Reference {
         columns: Default::default(),
+        colors: [["white"; 14]; 5],
         reputation: format!("{}: {}", text.reference_label(14), text.reputation(rep)),
         fame: format!("{}: {fame}", text.reference_label(15)),
     };
@@ -89,13 +102,29 @@ pub(super) fn update(
         let c = save.party.characters[i].empowered(clock.total_minutes());
         let col = &mut panel.columns[i + 1];
         col[0] = m.name.clone();
-        col[1] = (i32::from(m.level) + i32::from(c.level_bonus()) + i32::from(c.gear_bonuses().level)).to_string();
+        let colors = &mut panel.colors[i + 1];
+        let level = i32::from(m.level) + i32::from(c.level_bonus()) + i32::from(c.gear_bonuses().level);
+        col[1] = level.to_string();
+        if level > i32::from(m.level) || m.experience >= crate::mm6::game::events::houses::required_xp(m.level) {
+            colors[1] = "#00ff00";
+        }
+        colors[3] = comparison_color(m.hp.into(), m.max_hp.into());
+        colors[4] = comparison_color(m.sp.into(), m.max_sp.into());
+        if m.skill_points != 0 {
+            colors[11] = "#00ff00";
+        }
+        colors[12] = condition_color(m.conditions);
         col[2] = m.class.name().to_owned();
         col[3] = m.hp.to_string();
         col[4] = m.sp.to_string();
         if let (Some(db), Some(growth)) = (&data.items_table, &data.growth) {
             let skills = save.party.combat_skills(&save.npcs);
-            col[5] = c.armor_class(db, growth, skills).to_string();
+            let ac = c.armor_class(db, growth, skills);
+            col[5] = ac.to_string();
+            colors[5] = comparison_color(
+                ac.into(),
+                save.party.characters[i].armor_class(db, growth, default()).into(),
+            );
             for (row, ranged) in [(6, false), (8, true)] {
                 col[row] = format!("{:+}", c.attack_bonus(db, growth, skills, ranged));
                 if let Some((lo, hi)) = c.damage_range(db, growth, skills, ranged) {

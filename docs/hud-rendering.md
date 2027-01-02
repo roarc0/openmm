@@ -170,6 +170,24 @@ The [examined MM6 executable](mm6/evidence.md#scope-of-the-investigation) loads 
 
 For O8, compare a door hint, its closed-hours message and the return to white at 4:3 and widescreen. The installed `house_audio_dispatch_reaches_nonspatial_players_only_when_open` test checks the closed and open visits through event dispatch. Live visual comparison remains open.
 
+## Classic bitmap fonts and colors
+
+For O8, the addresses below refer to the [examined VI edition](mm6/evidence.md#scope-of-the-investigation). Heights come from the installed fonts. Positions use the 640×480 frame. A row can advance by less than the font height. For example, Skills advances 14 pixels while drawing a 17-pixel font.
+
+| Screen | Draw calls | Observed use |
+|---|---|---|
+| Skills | 0x415540–0x4161C5 | Arrus 19 at (24,18) and group headers at y=47. Lucida 17 rows start at y=61. Text columns start at x=24 and 248. The 204-pixel hit areas start at x=24 and 246. |
+| Stats and Quick Reference | 0x413A8B–0x4150D8, 0x41692E–0x417379 | Arrus 19. Color the current value green above base, white at base, yellow below base and red at an integer percentage of 25 or lower. The base stays white. Conditions have a separate severity palette. |
+| Awards, HUD counters and Rest | 0x416544, 0x417A4C, 0x417F23, 0x41DA2D | Arrus 19 for awards. Food and gold use yellow Smallnum 14 at y=356. Rest uses Create 18 with its clock at (368,168). |
+| Books | 0x40C94B–0x40CBAB, 0x40DEC7–0x40E044, 0x40E0E0, 0x40E659, 0x40EBBB | Book2 30 headings, Book 25 calendar, Autonote 18 journal, Spell 16 beacon destinations and spell labels. Selected spells are red, quick spells blue and a selected quick spell magenta. |
+| Dialogue and prompts | 0x4977B0–0x497B11, 0x43A718–0x43AA3D | Arrus 19 for replies and questions, Create 18 for house titles and long replies, Lucida 17 for typed input. |
+| Creation and saves | 0x450F53, 0x45122A, 0x4846D0, 0x44E413, 0x45061E | CChar 29 title and Create 18 attributes. A reduced starting attribute uses orange-red. Save and load rows use Smallnum 14 and pale yellow for the selected slot. |
+| Inspection and story | 0x41D180, 0x41ACB5, 0x452E33 | Comic 19 and Smallnum 14 in inspection, Quick 20 for the prologue. The victory screen uses the installed Endgame 20 font. |
+
+With enough points for the next rank, a skill is blue and turns green under the pointer. Otherwise the name and rank are white, mastery is pale yellow, and the whole row turns red under the pointer. At 0x41F8D5 the price goes through the white hint path. A rejected purchase uses a timed status. The installed `skill_sheet_colors_follow_focus_and_remaining_points` test changes the points while the same row has focus and checks all three labels and the hit areas.
+
+The checks cover the executable and headless rendering. Live comparison of long localized strings, award-specific colors, mixed fonts in inspection help and widescreen placement remains open. OpenMM compresses very full skill lists to keep the tabs accessible. Custom Modern controls have no original placement.
+
 ## Layered Screens
 
 Screen input follows insertion order from front to back. The top modal and the layers opened above it receive keys, hover actions and clicks. A covered button cannot fire a delayed action when its click animation finishes. Leaving the game clears the active overlay so the HUD can reopen after loading a map.
