@@ -801,6 +801,8 @@ pub(super) struct InputNode(pub Entity);
 
 pub(super) fn resolve_buttons(
     focus: Res<super::gamepad::Focus>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    mut world_press: Local<bool>,
     cursors: Query<&CursorOptions, With<PrimaryWindow>>,
     mut buttons: Query<(Entity, Option<&InputNode>, &mut ButtonState)>,
     interactions: Query<&Interaction>,
@@ -809,13 +811,17 @@ pub(super) fn resolve_buttons(
     let grabbed = cursors
         .single()
         .is_ok_and(|c| c.grab_mode != bevy::window::CursorGrabMode::None);
+    // A world click can free the cursor while the button is still down. Bevy keeps
+    // reporting that press, so ignore it until release or a new click.
+    let held = mouse.is_some_and(|m| m.pressed(MouseButton::Left) && !m.just_pressed(MouseButton::Left));
+    *world_press = grabbed || *world_press && held;
     for (entity, input, mut state) in &mut buttons {
         let target = input.map_or(entity, |node| node.0);
         let interaction = match focus.target {
             Some(id) if id == entity && focus.select => Interaction::Pressed,
             Some(id) if id == entity => Interaction::Hovered,
             Some(_) => Interaction::None,
-            None if grabbed => Interaction::None,
+            None if *world_press => Interaction::None,
             None => interactions.get(target).copied().unwrap_or_default(),
         };
         state.set_if_neq(ButtonState(interaction));
@@ -1434,6 +1440,57 @@ mod tests {
         focus.select = true;
         app.update();
         assert_eq!(app.world().get::<ButtonState>(button).unwrap().0, Interaction::Pressed);
+    }
+
+    #[test]
+    fn press_begun_while_grabbed_stays_ignored_until_release() {
+        use super::{ButtonState, Interaction, ScreenButton, resolve_buttons};
+        use crate::mm6::screens::gamepad::Focus;
+        use bevy::prelude::*;
+        use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+
+        let mut app = App::new();
+        app.init_resource::<Focus>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .add_systems(Update, resolve_buttons);
+        let grabbed = CursorOptions {
+            grab_mode: CursorGrabMode::Confined,
+            ..default()
+        };
+        let window = app.world_mut().spawn((PrimaryWindow, grabbed)).id();
+        let button = app.world_mut().spawn((ScreenButton, Interaction::Pressed)).id();
+        let state = |app: &App| app.world().get::<ButtonState>(button).unwrap().0;
+        let clear = |app: &mut App| app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+
+        // The world click that takes an item also presses the button under the hidden pointer.
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
+        assert_eq!(state(&app), Interaction::None);
+
+        // The reward frees the cursor while the mouse button is still down.
+        clear(&mut app);
+        app.world_mut().get_mut::<CursorOptions>(window).unwrap().grab_mode = CursorGrabMode::None;
+        for _ in 0..2 {
+            app.update();
+            assert_eq!(state(&app), Interaction::None);
+        }
+
+        // Bevy drops its press on release, then a new click works.
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Left);
+        app.world_mut().entity_mut(button).insert(Interaction::Hovered);
+        app.update();
+        assert_eq!(state(&app), Interaction::Hovered);
+        clear(&mut app);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.world_mut().entity_mut(button).insert(Interaction::Pressed);
+        app.update();
+        assert_eq!(state(&app), Interaction::Pressed);
     }
 
     #[test]
